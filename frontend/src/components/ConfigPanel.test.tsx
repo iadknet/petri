@@ -565,7 +565,7 @@ describe("ConfigPanel", () => {
 	it("clamps the slider to the draft-derived bound on every change", () => {
 		render(<ConfigPanel />);
 
-		fireEvent.change(screen.getByLabelText("Food Max Density slider"), {
+		fireEvent.change(screen.getByRole("slider", { name: "Food Max Density slider" }), {
 			target: { value: "0.5" },
 		});
 
