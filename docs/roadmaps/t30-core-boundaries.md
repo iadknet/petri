@@ -1,7 +1,7 @@
 # T30 — Core Boundaries
 
 **Status**: In Progress
-**Last updated**: 2026-10-28
+**Last updated**: 2026-10-29
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -40,7 +40,7 @@ behavior.
   - Goal: The two capability experiments placed in `v3-core` before the T22 lab rule, recruitment paths (2026-09-12) and T20.F01's discovery and ecological-opportunity assay (2026-09-25), leave core together with their goal indicator, CLI commands and the recruitment half of the slow tier, and the lab's reachability assays answer their supply, discovery and retention questions, with no simulation behavior change.
 - [x] **T30.F10 — One Operator Catalog** — Depends on: None
   - Goal: Offspring mutate exactly as before, with each mutation operator defined once and selected and dispatched by one engine path for every domain, so adding an operator edits one catalog, with no behavior change.
-- [ ] **T30.F11 — Operators Report Their Own Edits** — Depends on: None
+- [ ] **T30.F11 — Operators Report Their Own Edits** — Depends on: T30.F05
   - Goal: Offspring mutate exactly as before, with every Graph edit reporting what it changed and keeping its own container rules, so the engine never infers an edit by comparing genome copies, with no behavior change.
 - [x] **T30.F12 — The Sink Catalog Is Whole** — Depends on: T30.F09
   - Goal: Every Graph node carries the full vote and parameter sink catalog by validation, not by convention, so no edit or reader handles a partial catalog, with no behavior change.
@@ -52,7 +52,7 @@ behavior.
   - Goal: Mean energy, clade entropy and mean capacity each have one definition in core's readers, so the benchmark report, the server, the NDJSON stream and telemetry never disagree on the same quantity, with no simulation behavior change.
 - [x] **T30.F16 — World-Input Keys Name Their Food Type** — Depends on: T30.F13
   - Goal: Every world-input count that leaves core is keyed by its food type as well as its family, so two food types' counts never share a key or overwrite each other, with no simulation behavior change.
-- [ ] **T30.F17 — The Genome Owns Its Nodes** — Depends on: None
+- [ ] **T30.F17 — The Genome Owns Its Nodes** — Depends on: T30.F11
   - Goal: Offspring inherit, mutate and run exactly as before, with a genome's brain nodes changed only through the genome's own operations, so no reader, lab probe or test can add, remove, reorder or rewrite a node behind the inheritance mapping, with no behavior change.
 
 ## Notes for AI Agents
@@ -142,7 +142,11 @@ behavior.
   them before writing; operators that rely on the restore
   (`add_bundle`/`add_sensor` errors and `RetargetBundle`'s skip mapped
   after their draws) keep their draws in order (user, 2026-10-27, from the
-  same audit).
+  same audit). The program edits move into named `genome/` submodules
+  (about 1,900 lines leave `mutation/vm/operators.rs` and
+  `mutation/topology/routing.rs`), not into `genome/mod.rs`, already about
+  1,140 lines; F05's spec names them (user, 2026-10-29, from an
+  architecture check-in).
 - F06 moves the per-action executors, action energy flooring and the
   removals actions cause from `simulation/tick.rs` into mechanics with
   narrow inputs (no whole `Simulation`), composes action costs there with
@@ -400,9 +404,19 @@ behavior.
   (`v3-lab/src/controllers.rs`, `readings.rs`; `eval.rs`'s plasticity writer
   is test-only); the list is not exhaustive. The field becomes private
   behind genome operations and read accessors, readers keep their own probe
-  and ablation policy, and the marker is deleted. F05 (G23 mutation edits)
-  and F11 (engine snapshots) also touch the engine's genome handling;
-  concurrent sessions reconcile at integration.
+  and ablation policy, and the marker is deleted. F05 (G23 mutation edits),
+  F11 (engine snapshots) and F17 all change the engine's genome handling, so
+  they run in that order as dependencies rather than concurrently: F05 moves
+  most of mutation's node writes into genome operations first, which
+  shrinks F17's writer list (user, 2026-10-29, from an architecture
+  check-in). F17's plan decides whether `InheritanceMapping`
+  (`genome/learning.rs`) keeps positional node indices, sound once the field
+  is private, or keys nodes by `NodeId`, which would not depend on node
+  order. F17 also closes the gap that let G28 go unseen: its last task
+  extends `scripts/architecture-check.mjs` to fail on a `pub` field of an
+  invariant-bearing owner type (`CreatureGenome` at least; the spec owner
+  sets the list), and the "Review alone checks the rest" sentence in
+  `docs/architecture.md` section 5 names the new check.
 - The master order puts F03 first (user, 2026-10-25), F01 and F07 before
   T25.F11, F08 after F07 (assistant proposal), F02 and F06 before T28, and
   F09 after F06 (assistant proposal), as preferences, not prerequisites.
