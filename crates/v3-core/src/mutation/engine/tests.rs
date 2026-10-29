@@ -410,7 +410,7 @@ fn engine_mutations_preserve_parseability() {
         let mut r = rng(seed);
         apply_events(&mut genome, &config, &[], &mut r, 4);
         assert!(
-            ParseabilityGate::validate(&genome).is_ok(),
+            genome.validate().is_ok(),
             "parseability violated at seed {}",
             seed
         );
@@ -498,7 +498,7 @@ fn stress_parseability_10000_chained_mutations() {
             apply_events(&mut genome, &config, &[], &mut r, 3);
         }
         assert!(
-            ParseabilityGate::validate(&genome).is_ok(),
+            genome.validate().is_ok(),
             "parseability violated for copy {} after 100 generations",
             copy
         );
@@ -913,7 +913,7 @@ fn engine_pressure_preserves_parseability_when_restricted() {
         let mut r = rng(seed);
         apply_events(&mut genome, &config, &[], &mut r, 4);
         assert!(
-            ParseabilityGate::validate(&genome).is_ok(),
+            genome.validate().is_ok(),
             "parseability violated at seed {} with pressure enabled",
             seed
         );

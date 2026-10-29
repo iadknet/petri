@@ -367,7 +367,7 @@ fn vm_copy_diverge_and_activate_trajectory() {
         )
         .unwrap();
         assert_eq!(
-            crate::runtime::vm::jump_target(0, span_start as i32, program.len()),
+            crate::genome::analysis::vm_jump_target(0, span_start as i32, program.len()),
             span_start + 1,
             "{label}: the authored jump lands on the first copied instruction"
         );

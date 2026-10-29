@@ -10,8 +10,9 @@ use super::*;
 use crate::contracts::votes::{DirectedVoteKind, VoteSink};
 use crate::contracts::{InputReference, NodeId, RouteTarget, WorldInputKey};
 use crate::creature::founder::v3alpha1_founder_genome;
-use crate::creature::parseability::ParseabilityGate;
-use crate::genome::cgp::{test_support::edit_sinks, BundleId, CgpGraphBackendDef, OutputSinkKind};
+use crate::genome::cgp::{
+    test_support::edit_sinks, validate_graph, BundleId, CgpGraphBackendDef, OutputSinkKind,
+};
 use crate::genome::{NodeGenome, VmBackendDef, VmInstruction};
 use crate::mutation::event::Broadcast;
 use crate::mutation::graph::GraphOperator;
@@ -814,7 +815,7 @@ proptest! {
         ],
     ) {
         let mut genome = grouped_mixed_genome(&bundles);
-        prop_assert!(ParseabilityGate::validate(&genome).is_ok());
+        prop_assert!(genome.validate().is_ok());
         for node in &genome.nodes {
             prop_assert_eq!(validate_graph(node), Ok(()));
         }

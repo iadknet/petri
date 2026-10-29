@@ -9,6 +9,7 @@ pub mod mesh_annotations;
 pub mod mesh_edit;
 mod node_edit;
 pub mod sensor_analysis;
+pub mod validity;
 
 pub use companions::{structural_companions, StructuralCompanions};
 pub(crate) use learning::retention_decays;
@@ -371,6 +372,10 @@ mod size_tests;
 #[cfg(test)]
 #[path = "tests/node_edit_tests.rs"]
 mod node_edit_tests;
+
+#[cfg(test)]
+#[path = "tests/validity_tests.rs"]
+mod validity_tests;
 
 #[cfg(test)]
 mod tests {

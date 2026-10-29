@@ -166,7 +166,7 @@ fn paired_vm_gate_insertion_repairs_jumps_and_precedes_first_terminal() {
         panic!()
     };
     assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, vm.program.len()),
+        crate::genome::analysis::vm_jump_target(0, offset, vm.program.len()),
         0
     );
     assert!(matches!(
@@ -661,7 +661,7 @@ fn vm_gate_can_append_without_terminal_and_preserve_shifted_jump_target() {
             panic!()
         };
         assert_eq!(
-            crate::runtime::vm::jump_target(0, offset, vm.program.len()),
+            crate::genome::analysis::vm_jump_target(0, offset, vm.program.len()),
             3
         );
         assert_eq!(vm.program[2], terminal);

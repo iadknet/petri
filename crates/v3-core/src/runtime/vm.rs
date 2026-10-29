@@ -2,6 +2,7 @@ use crate::config::RuntimeConfig;
 use crate::contracts::votes::{VoteSink, VoteVector, VOTE_SINK_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, MAX_GATE_SLOTS, SHARED_MEMORY_SLOTS};
+use crate::genome::analysis::vm_jump_target;
 use crate::genome::{VmBackendDef, VmInstruction};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
 use crate::runtime::inputs::{resolve_input, ResolveCtx};
@@ -367,12 +368,12 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
 
             VmInstruction::JumpIfZero { cond, offset } => {
                 if !is_truthy(regs[nr(*cond, reg_count)]) {
-                    next_pc = jump_target(pc, *offset, program_len);
+                    next_pc = vm_jump_target(pc, *offset, program_len);
                 }
             }
 
             VmInstruction::Jump { offset } => {
-                next_pc = jump_target(pc, *offset, program_len);
+                next_pc = vm_jump_target(pc, *offset, program_len);
             }
 
             VmInstruction::ReadInput {
@@ -580,14 +581,6 @@ pub(crate) fn nr(idx: u8, reg_count: usize) -> usize {
 #[inline]
 pub(crate) fn is_truthy(v: f32) -> bool {
     v >= 0.5
-}
-
-/// Compute jump target PC with rem_euclid wrapping.
-/// `offset` is signed relative to the instruction AFTER the jump.
-#[inline]
-pub(crate) fn jump_target(pc: usize, offset: i32, program_len: usize) -> usize {
-    let provisional = pc as i64 + 1 + offset as i64;
-    provisional.rem_euclid(program_len as i64) as usize
 }
 
 /// Base energy cost per opcode per v3-vm-isa-spec.md Section 6.

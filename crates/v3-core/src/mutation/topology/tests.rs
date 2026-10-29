@@ -2,7 +2,6 @@ use super::*;
 use crate::config::MutationConfig;
 use crate::contracts::RouteTarget;
 use crate::creature::founder::v3alpha1_founder_genome;
-use crate::creature::parseability::ParseabilityGate;
 use crate::genome::cgp::OutputSinkKind;
 use crate::genome::{VmBackendDef, VmInstruction};
 use rand::rngs::SmallRng;
@@ -196,10 +195,10 @@ fn topology_after_each_operator_passes_parseability_gate() {
         match result {
             Ok(_) | Err(MutationSkipReason::NoApplicableTarget) => {
                 assert!(
-                    ParseabilityGate::validate(&genome).is_ok(),
+                    genome.validate().is_ok(),
                     "parseability failed after {:?}: {:?}",
                     op,
-                    ParseabilityGate::validate(&genome)
+                    genome.validate()
                 );
             }
             Err(other) => panic!("unexpected skip reason {:?} for {:?}", other, op),
@@ -817,7 +816,7 @@ fn splice_node_passes_parseability_gate() {
     match result {
         Ok(_) | Err(MutationSkipReason::NoApplicableTarget) => {
             assert!(
-                ParseabilityGate::validate(&genome).is_ok(),
+                genome.validate().is_ok(),
                 "parseability failed after SpliceNode"
             );
         }
@@ -865,10 +864,10 @@ fn copy_mesh_operators_pass_parseability_gate() {
         match result {
             Ok(_) | Err(MutationSkipReason::NoApplicableTarget) => {
                 assert!(
-                    ParseabilityGate::validate(&genome).is_ok(),
+                    genome.validate().is_ok(),
                     "parseability failed after {:?}: {:?}",
                     op,
-                    ParseabilityGate::validate(&genome)
+                    genome.validate()
                 );
             }
             Err(other) => panic!("unexpected skip reason {:?} for {:?}", other, op),

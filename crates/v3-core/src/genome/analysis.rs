@@ -4,8 +4,6 @@
 //! VM programs and graph backends. Used by mutation operators, and available
 //! for sexual reproduction, visualization, and selective reproduction.
 
-use rand::Rng;
-
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::HashSet;
@@ -143,6 +141,24 @@ pub fn vm_is_output_instruction(instr: &VmInstruction) -> bool {
     )
 }
 
+/// The instruction that ends a dispatch when control flow reaches it.
+#[inline]
+#[must_use]
+pub fn vm_is_terminal_instruction(instr: &VmInstruction) -> bool {
+    matches!(instr, VmInstruction::Halt)
+}
+
+/// The program counter a jump at `pc` with `offset` lands on: `offset` is
+/// signed relative to the instruction after the jump and wraps modulo
+/// `program_len` (`rem_euclid`). The interpreter and the program edits'
+/// jump-reference repair read this one definition.
+#[inline]
+#[must_use]
+pub fn vm_jump_target(pc: usize, offset: i32, program_len: usize) -> usize {
+    let provisional = pc as i64 + 1 + i64::from(offset);
+    provisional.rem_euclid(program_len as i64) as usize
+}
+
 // ── VM slice functions ──────────────────────────────────────────────────────
 
 /// Backward-slice from an anchor instruction (must be an output instruction).
@@ -175,25 +191,6 @@ pub fn vm_backward_slice(program: &[VmInstruction], anchor_idx: usize) -> Option
     })
 }
 
-/// Backward-slice from a randomly chosen output instruction.
-#[must_use]
-pub fn vm_backward_slice_random(
-    program: &[VmInstruction],
-    rng: &mut impl Rng,
-) -> Option<DetectedGene> {
-    let outputs: Vec<usize> = program
-        .iter()
-        .enumerate()
-        .filter(|(_, instr)| vm_is_output_instruction(instr))
-        .map(|(i, _)| i)
-        .collect();
-    if outputs.is_empty() {
-        return None;
-    }
-    let anchor = outputs[rng.gen_range(0..outputs.len())];
-    vm_backward_slice(program, anchor)
-}
-
 /// Forward-slice from a seed instruction (must write a register).
 ///
 /// Traces register dependencies forward through the program, collecting
@@ -222,25 +219,6 @@ pub fn vm_forward_slice(program: &[VmInstruction], seed_idx: usize) -> Option<De
     Some(DetectedGene {
         indices: gene_indices,
     })
-}
-
-/// Forward-slice from a randomly chosen register-writing instruction.
-#[must_use]
-pub fn vm_forward_slice_random(
-    program: &[VmInstruction],
-    rng: &mut impl Rng,
-) -> Option<DetectedGene> {
-    let writers: Vec<usize> = program
-        .iter()
-        .enumerate()
-        .filter(|(_, instr)| vm_register_write(instr).is_some())
-        .map(|(i, _)| i)
-        .collect();
-    if writers.is_empty() {
-        return None;
-    }
-    let seed_idx = writers[rng.gen_range(0..writers.len())];
-    vm_forward_slice(program, seed_idx)
 }
 
 /// The reachable mesh nodes that lie on a cycle: every node the mesh can

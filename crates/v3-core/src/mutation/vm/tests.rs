@@ -6,7 +6,6 @@ use super::*;
 use crate::contracts::votes::{ActionParamField, VOTE_SINK_COUNT};
 use crate::contracts::NodeId;
 use crate::creature::founder::vm_decision_founder_genome as v3alpha1_founder_genome;
-use crate::creature::parseability::ParseabilityGate;
 use crate::genome::analysis::vm_forward_slice;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
 use crate::mutation::event::MutationSkipReason;
@@ -443,7 +442,7 @@ fn vm_after_mutation_passes_parseability_gate() {
             &MutationConfig::default(),
         );
         assert!(
-            ParseabilityGate::validate(&genome).is_ok(),
+            genome.validate().is_ok(),
             "parseability failed after {:?}",
             op
         );
@@ -1294,6 +1293,81 @@ fn copy_gene_backward_slice_no_output_returns_no_applicable_target() {
         &MutationConfig::default(),
     );
     assert_eq!(result, Err(MutationSkipReason::NoApplicableTarget));
+}
+
+/// G15: with no anchor candidate the anchor draw skips before drawing.
+#[test]
+fn backward_slice_anchor_draw_skips_without_a_draw_for_no_outputs() {
+    let program = vec![
+        VmInstruction::LoadConst {
+            dst: 0,
+            const_idx: 0,
+        },
+        VmInstruction::Halt,
+    ];
+    let mut r = rng(42);
+    let untouched = r.clone();
+    assert_eq!(
+        draw_anchor(&program, vm_is_output_instruction, &mut r),
+        Err(MutationSkipReason::NoApplicableTarget)
+    );
+    assert_eq!(r.gen::<u64>(), untouched.clone().gen::<u64>());
+}
+
+#[test]
+fn forward_slice_anchor_draw_skips_without_a_draw_for_no_writers() {
+    let program = vec![VmInstruction::Halt, VmInstruction::Noop];
+    let mut r = rng(42);
+    let untouched = r.clone();
+    assert_eq!(
+        draw_anchor(&program, |instr| vm_register_write(instr).is_some(), &mut r),
+        Err(MutationSkipReason::NoApplicableTarget)
+    );
+    assert_eq!(r.gen::<u64>(), untouched.clone().gen::<u64>());
+}
+
+/// A valid program copies its backward slice to the dormant tail.
+#[test]
+fn copy_gene_backward_slice_copies_the_slice_of_a_valid_program() {
+    let program = vec![
+        VmInstruction::LoadConst {
+            dst: 0,
+            const_idx: 0,
+        },
+        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
+    ];
+    let mut genome = slot_program_genome(program.clone());
+    let result = apply_copy_gene_backward_slice(&mut genome, 0, &mut rng(42));
+    assert_eq!(result, Ok(()));
+    let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+        panic!("expected VM backend");
+    };
+    let mut expected = program.clone();
+    expected.push(VmInstruction::Halt);
+    expected.extend(program);
+    assert_eq!(vm.program, expected);
+}
+
+/// A valid program copies its forward slice to the dormant tail.
+#[test]
+fn copy_gene_forward_slice_copies_the_slice_of_a_valid_program() {
+    let program = vec![
+        VmInstruction::LoadConst {
+            dst: 0,
+            const_idx: 0,
+        },
+        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
+    ];
+    let mut genome = slot_program_genome(program.clone());
+    let result = apply_copy_gene_forward_slice(&mut genome, 0, &mut rng(42));
+    assert_eq!(result, Ok(()));
+    let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+        panic!("expected VM backend");
+    };
+    let mut expected = program.clone();
+    expected.push(VmInstruction::Halt);
+    expected.extend(program);
+    assert_eq!(vm.program, expected);
 }
 
 #[test]
@@ -3039,7 +3113,7 @@ fn motif_insertion_keeps_old_jump_target_identity() {
                 _ => None,
             })
             .expect("the old jump must survive insertion");
-        let target = crate::runtime::vm::jump_target(jump_pc, offset, vm.program.len());
+        let target = crate::genome::analysis::vm_jump_target(jump_pc, offset, vm.program.len());
         assert!(matches!(
             vm.program[target],
             VmInstruction::AddVote { sink: 37, src: 0 }
@@ -3059,7 +3133,7 @@ proptest! {
             VmInstruction::AddVote { sink: 1, src: 0 },
             VmInstruction::Halt,
         ];
-        let old_target = crate::runtime::vm::jump_target(0, offset, program.len());
+        let old_target = crate::genome::analysis::vm_jump_target(0, offset, program.len());
 
         insert_new_instruction_with_reference_repair(
             &mut program,
@@ -3074,7 +3148,7 @@ proptest! {
         };
         let expected_target = old_target + usize::from(old_target >= insert_at);
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(new_pc, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(new_pc, offset, program.len()),
             expected_target,
         );
     }
@@ -3091,7 +3165,7 @@ proptest! {
             VmInstruction::AddVote { sink: 9, src: 0 },
             VmInstruction::Halt,
         ];
-        let old_target = crate::runtime::vm::jump_target(0, offset, program.len());
+        let old_target = crate::genome::analysis::vm_jump_target(0, offset, program.len());
 
         splice_program_with_reference_repair(&mut program, delete_at..delete_at + 1, vec![])
             .unwrap();
@@ -3107,7 +3181,7 @@ proptest! {
         let expected_target = redirected_old_target
             - usize::from(redirected_old_target > delete_at);
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(0, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(0, offset, program.len()),
             expected_target,
         );
     }
@@ -3124,7 +3198,7 @@ proptest! {
             VmInstruction::AddVote { sink: 1, src: 0 },
             VmInstruction::Halt,
         ];
-        let old_target = crate::runtime::vm::jump_target(0, old_offset, program.len());
+        let old_target = crate::genome::analysis::vm_jump_target(0, old_offset, program.len());
         let copied = [1, 2]
             .into_iter()
             .map(|source_index| SpliceInstruction {
@@ -3141,14 +3215,14 @@ proptest! {
         };
         let expected_old_target = old_target + 2 * usize::from(old_target >= insert_at);
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(old_jump_pc, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(old_jump_pc, offset, program.len()),
             expected_old_target,
         );
         let VmInstruction::Jump { offset } = program[insert_at] else {
             panic!("the copied jump must be at the copied source position");
         };
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(insert_at, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(insert_at, offset, program.len()),
             insert_at + 1,
         );
     }
@@ -3161,7 +3235,7 @@ proptest! {
     ) {
         let mut program = vec![VmInstruction::Noop; 6];
         program[jump_pc] = VmInstruction::Jump { offset };
-        let old_target = crate::runtime::vm::jump_target(jump_pc, offset, program.len());
+        let old_target = crate::genome::analysis::vm_jump_target(jump_pc, offset, program.len());
 
         insert_new_instruction_with_reference_repair(
             &mut program,
@@ -3176,7 +3250,7 @@ proptest! {
         };
         let expected_target = old_target + usize::from(old_target >= insert_at);
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(new_jump_pc, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(new_jump_pc, offset, program.len()),
             expected_target,
         );
     }
@@ -3190,7 +3264,7 @@ proptest! {
         prop_assume!(jump_pc != delete_at);
         let mut program = vec![VmInstruction::Noop; 6];
         program[jump_pc] = VmInstruction::Jump { offset };
-        let old_target = crate::runtime::vm::jump_target(jump_pc, offset, program.len());
+        let old_target = crate::genome::analysis::vm_jump_target(jump_pc, offset, program.len());
 
         splice_program_with_reference_repair(&mut program, delete_at..delete_at + 1, vec![])
             .unwrap();
@@ -3206,7 +3280,7 @@ proptest! {
         };
         let expected_target = redirected - usize::from(redirected > delete_at);
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(new_jump_pc, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(new_jump_pc, offset, program.len()),
             expected_target,
         );
     }
@@ -3220,7 +3294,7 @@ proptest! {
         prop_assume!(jump_pc != replace_at);
         let mut program = vec![VmInstruction::Noop; 5];
         program[jump_pc] = VmInstruction::Jump { offset };
-        let old_target = crate::runtime::vm::jump_target(jump_pc, offset, program.len());
+        let old_target = crate::genome::analysis::vm_jump_target(jump_pc, offset, program.len());
 
         splice_program_with_reference_repair(
             &mut program,
@@ -3236,7 +3310,7 @@ proptest! {
             panic!("the surviving old jump must retain its opcode");
         };
         prop_assert_eq!(
-            crate::runtime::vm::jump_target(jump_pc, offset, program.len()),
+            crate::genome::analysis::vm_jump_target(jump_pc, offset, program.len()),
             old_target,
         );
         let VmInstruction::Jump { offset } = program[replace_at] else {
@@ -3258,7 +3332,7 @@ fn splice_repair_handles_deleted_and_replaced_targets() {
         panic!("jump must survive deletion");
     };
     assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, middle_delete.len()),
+        crate::genome::analysis::vm_jump_target(0, offset, middle_delete.len()),
         1,
         "a deleted middle target follows the first survivor"
     );
@@ -3277,7 +3351,7 @@ fn splice_repair_handles_deleted_and_replaced_targets() {
         panic!("jump must survive deletion");
     };
     assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, tail_delete.len()),
+        crate::genome::analysis::vm_jump_target(0, offset, tail_delete.len()),
         0
     );
     assert_eq!(
@@ -3299,7 +3373,7 @@ fn splice_repair_handles_deleted_and_replaced_targets() {
         panic!("incoming jump must survive replacement");
     };
     assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, replacement.len()),
+        crate::genome::analysis::vm_jump_target(0, offset, replacement.len()),
         1
     );
     assert!(matches!(
@@ -3330,7 +3404,7 @@ fn copy_repair_uses_selected_copies_only_for_copied_jumps() {
 
     let jump_target = |pc| match program[pc] {
         VmInstruction::Jump { offset } => {
-            crate::runtime::vm::jump_target(pc, offset, program.len())
+            crate::genome::analysis::vm_jump_target(pc, offset, program.len())
         }
         _ => panic!("expected jump"),
     };
@@ -3374,7 +3448,7 @@ fn noncontiguous_conditional_slice_copy_preserves_selected_target_identity() {
     let VmInstruction::JumpIfZero { offset, .. } = program[3] else {
         panic!("conditional source must be copied into the noncontiguous slice");
     };
-    assert_eq!(crate::runtime::vm::jump_target(3, offset, program.len()), 4);
+    assert_eq!(crate::genome::analysis::vm_jump_target(3, offset, program.len()), 4);
     assert!(matches!(
         program[4],
         VmInstruction::WriteInternalPayload {

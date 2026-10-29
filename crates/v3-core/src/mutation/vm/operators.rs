@@ -4,7 +4,10 @@ use std::ops::Range;
 use crate::config::MutationConfig;
 use crate::contracts::votes::{ACTION_PARAM_FIELD_COUNT, VOTE_SINK_COUNT};
 use crate::contracts::MAX_GATE_SLOTS;
-use crate::genome::analysis::{vm_backward_slice_random, vm_forward_slice_random};
+use crate::genome::analysis::{
+    vm_backward_slice, vm_forward_slice, vm_is_output_instruction, vm_is_terminal_instruction,
+    vm_register_write,
+};
 use crate::genome::{BackendDef, CreatureGenome, VmBackendDef, VmInstruction};
 use crate::mutation::event::MutationSkipReason;
 
@@ -725,7 +728,7 @@ pub(crate) fn splice_program_with_reference_repair(
             VmInstruction::Jump { offset } | VmInstruction::JumpIfZero { offset, .. } => offset,
             _ => continue,
         };
-        let old_target = crate::runtime::vm::jump_target(source_index, old_offset, old_len);
+        let old_target = crate::genome::analysis::vm_jump_target(source_index, old_offset, old_len);
         let target = if (replaced.start..replaced.start + inserted_len).contains(&new_pc) {
             copied_target_positions[old_target].or(old_target_positions[old_target])
         } else {
@@ -752,11 +755,6 @@ pub(crate) fn splice_program_with_reference_repair(
 
 // ── VM Copy Operators ──
 
-/// The instruction that ends a dispatch when control flow reaches it.
-pub(crate) fn is_terminal_instruction(instruction: &VmInstruction) -> bool {
-    matches!(instruction, VmInstruction::Halt)
-}
-
 /// Splice a copy of `source_indices` into a dormant span at the program tail
 /// (T11.F08).
 ///
@@ -776,7 +774,7 @@ fn copy_span_to_dormant_tail(
     let mut inserted: Vec<SpliceInstruction> = Vec::new();
     if program
         .last()
-        .is_some_and(|last| !is_terminal_instruction(last))
+        .is_some_and(|last| !vm_is_terminal_instruction(last))
     {
         inserted.push(SpliceInstruction {
             instruction: VmInstruction::Halt,
@@ -866,6 +864,25 @@ pub(super) fn apply_copy_constant_block(
     Ok(())
 }
 
+/// Draw a slice anchor uniformly among the instructions `is_anchor` accepts,
+/// in index order (G15): no candidate skips without a draw.
+pub(super) fn draw_anchor(
+    program: &[VmInstruction],
+    is_anchor: impl Fn(&VmInstruction) -> bool,
+    rng: &mut impl Rng,
+) -> Result<usize, MutationSkipReason> {
+    let candidates: Vec<usize> = program
+        .iter()
+        .enumerate()
+        .filter(|(_, instr)| is_anchor(instr))
+        .map(|(i, _)| i)
+        .collect();
+    if candidates.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
+    }
+    Ok(candidates[rng.gen_range(0..candidates.len())])
+}
+
 pub(super) fn apply_copy_gene_backward_slice(
     genome: &mut CreatureGenome,
     node_idx: usize,
@@ -876,11 +893,10 @@ pub(super) fn apply_copy_gene_backward_slice(
         if vm.program.is_empty() {
             return Err(MutationSkipReason::NoApplicableTarget);
         }
-        if let Some(gene) = vm_backward_slice_random(&vm.program, rng) {
-            copy_span_to_dormant_tail(&mut vm.program, gene.indices)?;
-        } else {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
+        let anchor = draw_anchor(&vm.program, vm_is_output_instruction, rng)?;
+        let gene = vm_backward_slice(&vm.program, anchor)
+            .ok_or(MutationSkipReason::NoApplicableTarget)?;
+        copy_span_to_dormant_tail(&mut vm.program, gene.indices)?;
     }
     Ok(())
 }
@@ -895,11 +911,10 @@ pub(super) fn apply_copy_gene_forward_slice(
         if vm.program.is_empty() {
             return Err(MutationSkipReason::NoApplicableTarget);
         }
-        if let Some(gene) = vm_forward_slice_random(&vm.program, rng) {
-            copy_span_to_dormant_tail(&mut vm.program, gene.indices)?;
-        } else {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
+        let seed = draw_anchor(&vm.program, |instr| vm_register_write(instr).is_some(), rng)?;
+        let gene =
+            vm_forward_slice(&vm.program, seed).ok_or(MutationSkipReason::NoApplicableTarget)?;
+        copy_span_to_dormant_tail(&mut vm.program, gene.indices)?;
     }
     Ok(())
 }
@@ -969,7 +984,7 @@ pub(super) fn apply_insert_read_bid_motif(
             .program
             .iter()
             .enumerate()
-            .filter(|(_, instr)| is_terminal_instruction(instr))
+            .filter(|(_, instr)| vm_is_terminal_instruction(instr))
             .map(|(idx, _)| idx)
             .collect();
 

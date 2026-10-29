@@ -4,7 +4,6 @@ use crate::contracts::votes::{ActionParamField, VoteSink, VOTE_SINK_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{DynamicIntrospectionKey, NodeId, StaticIntrospectionKey, WorldInputKey};
 use crate::creature::founder::v3alpha1_founder_genome;
-use crate::creature::parseability::ParseabilityGate;
 use crate::genome::cgp::{
     CgpGraphBackendDef, ComputeNode, ComputeNodeKind, GraphEdge, GraphSource, OutputSinkKind,
 };
@@ -703,7 +702,7 @@ fn input_ref_after_mutation_passes_parseability_gate() {
             &default_config(),
         );
         assert!(
-            ParseabilityGate::validate(&genome).is_ok(),
+            genome.validate().is_ok(),
             "parseability failed after {:?}",
             op
         );

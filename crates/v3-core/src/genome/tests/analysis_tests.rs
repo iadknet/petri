@@ -7,7 +7,6 @@ use crate::genome::cgp::{
     CgpGraphBackendDef, ComputeNode, ComputeNodeKind, GraphEdge, GraphSource, OutputSinkKind,
 };
 use crate::genome::{BackendDef, NodeGenome, VmBackendDef};
-use rand::SeedableRng;
 use std::collections::BTreeSet;
 
 // ── VM helper tests ─────────────────────────────────────────────────
@@ -218,56 +217,6 @@ fn forward_slice_seed_only_when_no_consumers() {
     ];
     let gene = vm_forward_slice(&program, 0).unwrap();
     assert_eq!(gene.indices, vec![0]);
-}
-
-// ── VM random slice tests ───────────────────────────────────────────
-
-#[test]
-fn backward_slice_random_returns_none_for_no_outputs() {
-    let program = vec![
-        VmInstruction::LoadConst {
-            dst: 0,
-            const_idx: 0,
-        },
-        VmInstruction::Halt,
-    ];
-    let mut rng = rand::rngs::SmallRng::seed_from_u64(42);
-    assert_eq!(vm_backward_slice_random(&program, &mut rng), None);
-}
-
-#[test]
-fn forward_slice_random_returns_none_for_no_writers() {
-    let program = vec![VmInstruction::Halt, VmInstruction::Noop];
-    let mut rng = rand::rngs::SmallRng::seed_from_u64(42);
-    assert_eq!(vm_forward_slice_random(&program, &mut rng), None);
-}
-
-#[test]
-fn backward_slice_random_returns_some_for_valid_program() {
-    let program = vec![
-        VmInstruction::LoadConst {
-            dst: 0,
-            const_idx: 0,
-        },
-        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
-    ];
-    let mut rng = rand::rngs::SmallRng::seed_from_u64(42);
-    let gene = vm_backward_slice_random(&program, &mut rng).unwrap();
-    assert_eq!(gene.indices, vec![0, 1]);
-}
-
-#[test]
-fn forward_slice_random_returns_some_for_valid_program() {
-    let program = vec![
-        VmInstruction::LoadConst {
-            dst: 0,
-            const_idx: 0,
-        },
-        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
-    ];
-    let mut rng = rand::rngs::SmallRng::seed_from_u64(42);
-    let gene = vm_forward_slice_random(&program, &mut rng).unwrap();
-    assert_eq!(gene.indices, vec![0, 1]);
 }
 
 // ── Mesh reachability tests ─────────────────────────────────────────

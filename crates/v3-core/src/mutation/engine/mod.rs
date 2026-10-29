@@ -4,10 +4,9 @@ use rand::Rng;
 
 use crate::config::MutationConfig;
 use crate::contracts::{NodeId, SensorContext};
-use crate::creature::parseability::ParseabilityGate;
 use crate::genome::body::{BodyGenome, BodyRanges};
-use crate::genome::cgp::validate_graph;
 use crate::genome::learning::InheritanceMapping;
+use crate::genome::validity::GenomeValidityError;
 use crate::genome::{BackendDef, CreatureGenome};
 use crate::mutation::body::sample_body_edit;
 use crate::mutation::graph::{GraphMutator, GraphOperator};
@@ -512,10 +511,10 @@ fn select_weighted_index<T: Copy>(
     unreachable!("weight draw must return an index");
 }
 
-/// Apply one mutation event with the parseability and graph-invariant gate:
-/// snapshot the genome, apply, and commit when the event applied, the
-/// genome still parses and every Graph backend passes `validate_graph`
-/// (T25.F03); otherwise restore the snapshot. A rejected event leaves the
+/// Apply one mutation event with the genome validity gate: snapshot the
+/// genome, apply, and commit when the event applied and
+/// [`CreatureGenome::validate`] passes (T25.F03, T30.F05); otherwise restore
+/// the snapshot. A rejected event leaves the
 /// draft exactly as it was, and its report, the inheritance mapping
 /// included, is dropped with the `Err`. Shared by all four domains.
 fn apply_gated<T>(
@@ -523,20 +522,13 @@ fn apply_gated<T>(
     apply: impl FnOnce(&mut CreatureGenome) -> Result<T, MutationSkipReason>,
 ) -> Result<T, MutationSkipReason> {
     let snapshot = genome.clone();
-    let result = match apply(genome) {
-        Ok(_) if ParseabilityGate::validate(genome).is_err() => {
+    let result = apply(genome).and_then(|applied| match genome.validate() {
+        Ok(()) => Ok(applied),
+        Err(GenomeValidityError::Graph { .. }) => Err(MutationSkipReason::GraphInvariantViolation),
+        Err(GenomeValidityError::EmptyNodeList | GenomeValidityError::DuplicateNodeId { .. }) => {
             Err(MutationSkipReason::ParseabilityViolation)
         }
-        Ok(_)
-            if genome
-                .nodes
-                .iter()
-                .any(|node| validate_graph(node).is_err()) =>
-        {
-            Err(MutationSkipReason::GraphInvariantViolation)
-        }
-        result => result,
-    };
+    });
     if result.is_err() {
         *genome = snapshot;
     }
