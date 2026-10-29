@@ -114,6 +114,12 @@ user decisions and review:
   in the next generation's start, an uptake mutation in the mutant's own.
   Whether T27.F02's signals join the payload under their own masks is
   T27's decision.
+- F03 and the config panel's hand-copied defaults (user, 2026-10-29,
+  answering "How should T29.F03 treat it?" after the spec challenge's
+  step-back, multiple choice "Keep deferral"): "Update the copies by hand
+  in F03 with a WORKAROUND(T29.F03) marker. Record your choice as a
+  Decision. The real fix stays unpaid and gets proposed as a row at
+  closure. Smallest scope."
 - Open after T25.F11: whether every edit touching a node's sensor
   declarations goes through one node edit transaction (the note's L7).
 - Verification (assistant proposal): F01 gate, pins unchanged; F02
