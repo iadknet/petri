@@ -259,3 +259,8 @@ not run (Verification Plan).
   copy of the score rule) are duplicates of rules this feature moves and go
   with them. The lab loader's graph-only check is a different acceptance
   policy, not a copy of the gate, and stays.
+- Deferred: the retained markers `WORKAROUND(T30.F17)` at
+  `crates/v3-core/src/genome/mod.rs:250` (public `nodes`) and
+  `WORKAROUND(T30.F11)` at `crates/v3-core/src/mutation/engine/mod.rs:61`
+  (whole-genome clone diffed per event) are paid by T30.F17 and T30.F11;
+  this feature neither adds nor widens them (code-health lens P3).
