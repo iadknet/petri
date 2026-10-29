@@ -97,20 +97,6 @@ impl VmOperator {
         }
     }
 
-    const TOTAL_WEIGHT: u16 = {
-        assert!(
-            Self::ALL.len() == 15,
-            "ALL must cover every VmOperator variant"
-        );
-        let mut sum = 0u16;
-        let mut i = 0;
-        while i < Self::ALL.len() {
-            sum += Self::ALL[i].weight() as u16;
-            i += 1;
-        }
-        sum
-    };
-
     /// Whether this operator increases, decreases, or preserves genome complexity.
     #[must_use]
     pub const fn complexity_effect(self) -> crate::mutation::event::ComplexityEffect {
@@ -132,20 +118,6 @@ impl VmOperator {
             | Self::VmMutateSlotAddress
             | Self::VmMutatePairedSlotAddress => ComplexityEffect::Neutral,
         }
-    }
-
-    /// Pick a random VM operator weighted by impact tier.
-    // WORKAROUND(T30.F05): a test-only sampler beside the engine's select_weighted_index over the enabled catalog; the Graph and InputRef samplers went with T25.F11, and this one goes when the VM/Topology catalog's tests draw through the engine's sampler. Unpaid accept recorded in T25.F11's spec; payer proposed to the user at closure.
-    pub fn random(rng: &mut impl Rng) -> Self {
-        let mut r = rng.gen_range(0..Self::TOTAL_WEIGHT);
-        for &op in &Self::ALL {
-            let w = op.weight() as u16;
-            if r < w {
-                return op;
-            }
-            r -= w;
-        }
-        unreachable!()
     }
 
     /// Whether this operator has a site to apply to on one VM-backend node.

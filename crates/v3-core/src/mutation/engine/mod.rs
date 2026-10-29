@@ -489,7 +489,7 @@ fn collect_added_node_world_inputs_for_operator(
     }
 }
 
-fn select_weighted_index<T: Copy>(
+pub(in crate::mutation) fn select_weighted_index<T: Copy>(
     options: &[T],
     mut weight_of: impl FnMut(T) -> u16,
     rng: &mut impl Rng,

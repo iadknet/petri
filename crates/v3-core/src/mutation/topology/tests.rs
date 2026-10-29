@@ -4,6 +4,8 @@ use crate::contracts::RouteTarget;
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::genome::cgp::OutputSinkKind;
 use crate::genome::{VmBackendDef, VmInstruction};
+use crate::mutation::engine::select_weighted_index;
+use crate::mutation::types::{BrainDomain, BrainOperator};
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 
@@ -875,12 +877,23 @@ fn copy_mesh_operators_pass_parseability_gate() {
     }
 }
 
+/// One topology operator drawn through the engine's sampler over the
+/// Topology catalog under the default weights.
+fn catalog_draw(rng: &mut SmallRng) -> TopologyOperator {
+    let catalog = BrainDomain::Topology.catalog();
+    let config = MutationConfig::default();
+    match catalog[select_weighted_index(catalog, |op| op.weight(&config), rng)] {
+        BrainOperator::Topology(op) => op,
+        _ => unreachable!("the Topology catalog holds only topology operators"),
+    }
+}
+
 #[test]
 fn topology_weighted_random_favors_refinement() {
     let mut counts = std::collections::HashMap::new();
     let mut r = rng(42);
     for _ in 0..10_000 {
-        let op = TopologyOperator::random(&mut r);
+        let op = catalog_draw(&mut r);
         *counts.entry(op).or_insert(0u32) += 1;
     }
     let rewrite = counts
@@ -900,13 +913,19 @@ fn topology_weighted_random_favors_refinement() {
 fn change_entry_node_is_a_rare_topology_draw() {
     // The whole-brain macro stays in the catalog at weight 1 while every
     // other weight is scaled, so it is drawn in well under 1% of topology
-    // events (1 of TOPOLOGY_TOTAL_WEIGHT) instead of 1 in 22.
+    // events (1 of the 221 base weight) instead of 1 in 22.
     assert_eq!(TopologyOperator::ChangeEntryNode.weight(), 1);
-    assert_eq!(TopologyOperator::TOTAL_WEIGHT, 221);
+    assert_eq!(
+        TopologyOperator::ALL
+            .iter()
+            .map(|op| u16::from(op.weight()))
+            .sum::<u16>(),
+        221
+    );
     let mut rng = SmallRng::seed_from_u64(0xC0DE);
     let draws = 200_000u32;
     let entry_draws = (0..draws)
-        .filter(|_| TopologyOperator::random(&mut rng) == TopologyOperator::ChangeEntryNode)
+        .filter(|_| catalog_draw(&mut rng) == TopologyOperator::ChangeEntryNode)
         .count();
     let share = entry_draws as f64 / f64::from(draws);
     assert!(

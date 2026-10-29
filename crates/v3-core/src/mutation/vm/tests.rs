@@ -4,7 +4,9 @@ use crate::contracts::votes::{ActionParamField, VOTE_SINK_COUNT};
 use crate::contracts::NodeId;
 use crate::creature::founder::vm_decision_founder_genome as v3alpha1_founder_genome;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use crate::mutation::engine::select_weighted_index;
 use crate::mutation::event::MutationSkipReason;
+use crate::mutation::types::{BrainDomain, BrainOperator};
 use proptest::prelude::*;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
@@ -1512,20 +1514,28 @@ fn copy_gene_forward_slice_captures_dependency_chain() {
     );
 }
 
+/// One operator drawn through the engine's sampler over `domain`'s catalog
+/// under the default weights.
+fn catalog_draw(domain: BrainDomain, rng: &mut SmallRng) -> BrainOperator {
+    let catalog = domain.catalog();
+    let config = MutationConfig::default();
+    catalog[select_weighted_index(catalog, |op| op.weight(&config), rng)]
+}
+
 #[test]
 fn vm_weighted_random_favors_refinement() {
     let mut counts = std::collections::HashMap::new();
     let mut r = rng(42);
     for _ in 0..10_000 {
-        let op = VmOperator::random(&mut r);
+        let op = catalog_draw(BrainDomain::Vm, &mut r);
         *counts.entry(op).or_insert(0u32) += 1;
     }
     let constant = counts
-        .get(&VmOperator::VmConstantMutation)
+        .get(&BrainOperator::Vm(VmOperator::VmConstantMutation))
         .copied()
         .unwrap_or(0);
     let copy_block = counts
-        .get(&VmOperator::VmCopyInstructionBlock)
+        .get(&BrainOperator::Vm(VmOperator::VmCopyInstructionBlock))
         .copied()
         .unwrap_or(0);
     assert!(
