@@ -26,14 +26,7 @@ fn with_capacity(
     creature: &v3_core::creature::state::CreatureState,
     capacity: f32,
 ) -> v3_core::creature::state::CreatureState {
-    let body = creature.genome().body();
-    let body = v3_core::genome::body::BodyGenome::new(
-        *body.colour(),
-        body.kin_tag(),
-        capacity,
-        body.steal_share(),
-        body.give_share(),
-    );
+    let body = creature.genome().body().with_capacity(capacity);
     let place = v3_core::creature::birth::BirthPlace {
         position: creature.position,
         heading: creature.heading,

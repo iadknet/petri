@@ -307,21 +307,28 @@ impl BodyGenome {
     }
 }
 
-/// A fixture's body differing in one gene.
-#[cfg(test)]
+/// One-gene replacements: a body differing from this one in one gene,
+/// built before a birth (a body changes only by a birth, T29.F02 invariant
+/// 10), so no caller copies the gene list.
 impl BodyGenome {
-    pub(crate) const fn with_capacity(self, capacity: f32) -> Self {
+    /// This body with capacity `capacity`.
+    #[must_use]
+    pub const fn with_capacity(self, capacity: f32) -> Self {
         Self { capacity, ..self }
     }
 
-    pub(crate) const fn with_steal_share(self, steal_share: f32) -> Self {
+    /// This body with steal share `steal_share`.
+    #[must_use]
+    pub const fn with_steal_share(self, steal_share: f32) -> Self {
         Self {
             steal_share,
             ..self
         }
     }
 
-    pub(crate) const fn with_give_share(self, give_share: f32) -> Self {
+    /// This body with give share `give_share`.
+    #[must_use]
+    pub const fn with_give_share(self, give_share: f32) -> Self {
         Self { give_share, ..self }
     }
 }
