@@ -6,6 +6,7 @@
 //! the genome as it was.
 
 use crate::contracts::{NodeId, RouteTarget, MAX_GATE_SLOTS};
+use crate::genome::analysis::vm_is_terminal_instruction;
 use crate::genome::cgp::{GraphEdge, GraphSource, OutputSinkKind};
 use crate::genome::learning::{GraphMapping, InheritanceMapping};
 use crate::genome::vm_edit::{insert_new_instruction_with_reference_repair, VmEditError};
@@ -116,8 +117,13 @@ pub fn lowest_unused_slot(targets: &[RouteTarget]) -> Option<u8> {
 #[must_use]
 pub fn writes_gate(backend: &BackendDef, slot: u8) -> bool {
     match backend {
-        BackendDef::Vm(vm) => vm.program.iter().any(|instruction| matches!(instruction, VmInstruction::WriteRouteGate { slot: written, .. } if *written == slot)),
-        BackendDef::Graph(graph) => graph.output_sinks().iter().any(|sink| matches!(sink.kind, OutputSinkKind::RouterGate(written) if written == slot) && !sink.inputs.is_empty()),
+        BackendDef::Vm(vm) => vm.program.iter().any(|instruction| {
+            matches!(instruction, VmInstruction::WriteRouteGate { slot: written, .. } if *written == slot)
+        }),
+        BackendDef::Graph(graph) => graph.output_sinks().iter().any(|sink| {
+            matches!(sink.kind, OutputSinkKind::RouterGate(written) if written == slot)
+                && !sink.inputs.is_empty()
+        }),
     }
 }
 
@@ -182,7 +188,7 @@ fn write_gate(
             let at = vm
                 .program
                 .iter()
-                .position(|i| matches!(i, VmInstruction::Halt))
+                .position(vm_is_terminal_instruction)
                 .unwrap_or(vm.program.len());
             insert_new_instruction_with_reference_repair(
                 &mut vm.program,

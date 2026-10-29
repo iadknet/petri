@@ -160,7 +160,7 @@ pub fn splice_program_with_reference_repair(
     replaced: Range<usize>,
     inserted: Vec<SpliceInstruction>,
 ) -> Result<(), VmEditError> {
-    let old_program = program.clone();
+    let old_program: &[VmInstruction] = program;
     let old_len = old_program.len();
     if replaced.start > replaced.end || replaced.end > old_len {
         return Err(VmEditError::InvalidRange);
@@ -195,11 +195,12 @@ pub fn splice_program_with_reference_repair(
         });
     }
 
+    let copied_span = replaced.start..replaced.start + inserted_len;
     let mut old_target_positions = vec![None; old_len];
     let mut copied_target_positions = vec![None; old_len];
     for (new_index, item) in new_items.iter().enumerate() {
         if let Some(source_index) = item.source_index {
-            if (replaced.start..replaced.start + inserted_len).contains(&new_index) {
+            if copied_span.contains(&new_index) {
                 copied_target_positions[source_index] = Some(new_index);
             } else {
                 old_target_positions[source_index] = Some(new_index);
@@ -219,7 +220,7 @@ pub fn splice_program_with_reference_repair(
             _ => continue,
         };
         let old_target = vm_jump_target(source_index, old_offset, old_len);
-        let target = if (replaced.start..replaced.start + inserted_len).contains(&new_pc) {
+        let target = if copied_span.contains(&new_pc) {
             copied_target_positions[old_target].or(old_target_positions[old_target])
         } else {
             old_target_positions[old_target]

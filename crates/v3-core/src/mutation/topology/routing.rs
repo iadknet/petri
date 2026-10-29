@@ -6,8 +6,7 @@ use crate::genome::learning::InheritanceMapping;
 use crate::genome::routes::{
     free_gate_slot, lowest_unused_slot, static_incumbent, writes_gate, GateSource,
 };
-use crate::genome::CreatureGenome;
-use crate::genome::{BackendDef, NodeGenome};
+use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::mutation::event::{MutationSkipReason, TargetReachability};
 use crate::mutation::graph::operators::{random_graph_source, NodeInputs};
 use crate::mutation::reachability::TargetSelector;
@@ -189,7 +188,6 @@ pub(super) fn apply_add_feedback_route(
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    feedback_slot(genome, executed, idx).ok_or(MutationSkipReason::NoApplicableTarget)?;
     let gate = draw_gate_source(&genome.nodes[idx], context, rng)?;
     let candidates = feedback_destinations(genome, executed, idx);
     let destination = candidates[rng.gen_range(0..candidates.len())];

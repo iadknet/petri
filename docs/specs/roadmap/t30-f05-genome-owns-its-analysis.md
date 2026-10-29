@@ -207,14 +207,14 @@ threshold on the route and jump hot paths would show it wrong.
       lists only test files.
 - [x] Invariant 7: `grep -rnE "WORKAROUND\(T30.F05\)|fn random\(|TOTAL_WEIGHT" crates/v3-core/src/mutation`
       is empty.
-- [ ] Invariant 8: `cargo test -p v3-core draw_stream` passes with the hash
-      unchanged; `cargo test -p v3-core --test viability` and
-      `--test reproducibility` pass; `make check` exits 0 with no newly
-      ignored test. `cargo test -p v3-core` (lib 2,275 passed,
-      3 ignored as on main; viability 30, reproducibility 4, every
-      integration target green, pin file unedited), `cargo fmt --all
-      --check`, `cargo check --workspace --all-targets` and
-      `make rust-clippy` pass; `make check` not yet run.
+- [x] Invariant 8, tests: `cargo test -p v3-core --test viability`
+      (30 passed), `--test reproducibility` (4 passed),
+      `cargo test -p v3-core draw_stream` (2 passed, hash unchanged, pin
+      file unedited) and `cargo test -p v3-core --lib` (2,275 passed,
+      3 ignored as on main) pass; `cargo fmt --all --check`,
+      `cargo check --workspace --all-targets` and `make rust-clippy` are
+      clean.
+- [ ] Invariant 8, `make check`: exits 0 with no newly ignored test.
 - [ ] Gate profile: summary at `docs/progress/features/t30-f05.json`,
       deterministic blocks equal to the epoch, raw hash and size in the
       readings, series entry added, no full report staged.
