@@ -4,9 +4,9 @@ use super::*;
 use crate::config::{RuntimeConfig, SimulationConfig};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::genome::analysis::mesh_cycle_nodes;
+use crate::genome::routes::losing_bias;
 use crate::mutation::reachability::TargetSets;
 use crate::neighborhood::Battery;
-use crate::genome::routes::losing_bias;
 use rand::Rng;
 use routing::feedback_destinations;
 

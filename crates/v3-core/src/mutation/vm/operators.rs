@@ -578,7 +578,11 @@ pub(super) fn apply_copy_instruction_block_remapped(
         let source_start = rng.gen_range(0..=vm.program.len() - block_size);
         let reg_offset = rng.gen_range(1..register_count.max(2));
         let insert_at = rng.gen_range(0..=vm.program.len());
-        vm.copy_block_remapped(source_start..source_start + block_size, reg_offset, insert_at)?;
+        vm.copy_block_remapped(
+            source_start..source_start + block_size,
+            reg_offset,
+            insert_at,
+        )?;
     }
     Ok(())
 }
@@ -632,8 +636,8 @@ pub(super) fn apply_copy_gene_backward_slice(
             return Err(MutationSkipReason::NoApplicableTarget);
         }
         let anchor = draw_anchor(&vm.program, vm_is_output_instruction, rng)?;
-        let gene = vm_backward_slice(&vm.program, anchor)
-            .ok_or(MutationSkipReason::NoApplicableTarget)?;
+        let gene =
+            vm_backward_slice(&vm.program, anchor).ok_or(MutationSkipReason::NoApplicableTarget)?;
         vm.copy_to_dormant_tail(gene.indices)?;
     }
     Ok(())

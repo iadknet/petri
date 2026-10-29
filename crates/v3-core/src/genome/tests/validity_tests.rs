@@ -1,5 +1,5 @@
-//! T30.F05: the genome validity check, moved from `creature::parseability`
-//! with a graph-failure case.
+//! T30.F05: the genome validity check, moved from the creature domain's
+//! parseability gate, with a graph-failure case.
 use crate::contracts::{NodeId, RouteTarget};
 use crate::creature::founder::{default_founder_body, v3alpha1_founder_genome};
 use crate::genome::cgp::{

@@ -173,44 +173,48 @@ threshold on the route and jump hot paths would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] 1. `genome/validity.rs` with its tests (moved from
+- [x] 1. `genome/validity.rs` with its tests (moved from
       `creature/parseability.rs` plus a graph-failure case); `apply_gated`
       calls it; delete `creature/parseability.rs`; switch
       the test callers (invariant 4).
-- [ ] 2. `vm_jump_target` and `vm_is_terminal_instruction` in
+- [x] 2. `vm_jump_target` and `vm_is_terminal_instruction` in
       `genome/analysis.rs`; runtime and mutation call them; the slice
       anchors drawn in mutation and the `*_random` functions deleted
       (invariants 2 and 6).
-- [ ] 3. `genome/vm_edit.rs` (invariant 1) with the splice, register-count
+- [x] 3. `genome/vm_edit.rs` (invariant 1) with the splice, register-count
       and copy tests moved from `mutation/vm/tests.rs` and
       `runtime/tests/vm_execution.rs`'s imports pointed at it; the VM
       operators call it and map `VmEditError` (invariants 2 and 3).
-- [ ] 4. `genome/routes.rs` (invariant 1) with the resolver and slot-fact
+- [x] 4. `genome/routes.rs` (invariant 1) with the resolver and slot-fact
       tests moved from `runtime/routing.rs`, `mutation/topology/routing.rs`
       and `f15_tests.rs`/`f29_tests.rs` (`static_incumbent`,
       `losing_bias`); the three compositions; `routing.rs`,
       `structural.rs`, `birth.rs`, runtime and `mesh_execution.rs` call it
       (invariants 2, 3 and 5).
-- [ ] 5. Delete the two samplers, their markers and `TOTAL_WEIGHT`; rewrite
+- [x] 5. Delete the two samplers, their markers and `TOTAL_WEIGHT`; rewrite
       the three distribution tests (invariant 7).
-- [ ] 6. Delete G2, G12, G15 and G23 from `docs/architecture.md` section 5
+- [x] 6. Delete G2, G12, G15 and G23 from `docs/architecture.md` section 5
       and their lines from `scripts/architecture-debts.txt`.
 - [ ] 7. `make check`; at close, the gate profile.
 
 ## Verification
 
-- [ ] Invariants 1, 4 and 5: `scripts/architecture-check.mjs` passes (in
+- [x] Invariants 1, 4 and 5: `scripts/architecture-check.mjs` passes (in
       `make check-docs`) with the G2 and G12 lines deleted;
       `grep -rnE "runtime::routing::resolve_gated_route|runtime::vm::jump_target|creature::parseability|ParseabilityGate|mutation::vm::(splice|insert_new|SpliceInstruction)" crates`
       is empty, test files included.
-- [ ] Invariant 6: `grep -rlnE "rand::|extern crate rand" crates/v3-core/src/genome`
+- [x] Invariant 6: `grep -rlnE "rand::|extern crate rand" crates/v3-core/src/genome`
       lists only test files.
-- [ ] Invariant 7: `grep -rnE "WORKAROUND\(T30.F05\)|fn random\(|TOTAL_WEIGHT" crates/v3-core/src/mutation`
+- [x] Invariant 7: `grep -rnE "WORKAROUND\(T30.F05\)|fn random\(|TOTAL_WEIGHT" crates/v3-core/src/mutation`
       is empty.
 - [ ] Invariant 8: `cargo test -p v3-core draw_stream` passes with the hash
       unchanged; `cargo test -p v3-core --test viability` and
       `--test reproducibility` pass; `make check` exits 0 with no newly
-      ignored test.
+      ignored test. Build pass: `cargo test -p v3-core` (lib 2,275 passed,
+      3 ignored as on main; viability 30, reproducibility 4, every
+      integration target green, pin file unedited), `cargo fmt --all
+      --check`, `cargo check --workspace --all-targets` and
+      `make rust-clippy` pass; `make check` not yet run.
 - [ ] Gate profile: summary at `docs/progress/features/t30-f05.json`,
       deterministic blocks equal to the epoch, raw hash and size in the
       readings, series entry added, no full report staged.

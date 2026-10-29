@@ -4,12 +4,12 @@ use super::{Battery, Signature};
 use crate::config::RuntimeConfig;
 use crate::contracts::NodeId;
 use crate::contracts::WorldAction;
+use crate::genome::routes::static_incumbent;
 use crate::genome::{
     analysis::{mesh_cycle_nodes, mesh_reachable_nodes},
     BackendDef, CreatureGenome,
 };
 use crate::runtime::mesh::{MeshObservation, ObservedMeshExecution};
-use crate::genome::routes::static_incumbent;
 use crate::runtime::trace::domain::TerminationReason;
 use std::collections::{BTreeMap, BTreeSet};
 

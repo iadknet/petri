@@ -4,8 +4,8 @@ use proptest::prelude::*;
 
 use crate::genome::analysis::{vm_forward_slice, vm_jump_target};
 use crate::genome::vm_edit::{
-    insert_new_instruction_with_reference_repair, splice_program_with_reference_repair,
-    remap_register_refs, RegisterResize, SpliceInstruction, VmEditError,
+    insert_new_instruction_with_reference_repair, remap_register_refs,
+    splice_program_with_reference_repair, RegisterResize, SpliceInstruction, VmEditError,
 };
 use crate::genome::{VmBackendDef, VmInstruction};
 
@@ -238,10 +238,7 @@ fn splice_repair_handles_deleted_and_replaced_targets() {
     let VmInstruction::Jump { offset } = tail_delete[0] else {
         panic!("jump must survive deletion");
     };
-    assert_eq!(
-        vm_jump_target(0, offset, tail_delete.len()),
-        0
-    );
+    assert_eq!(vm_jump_target(0, offset, tail_delete.len()), 0);
     assert_eq!(
         offset, -1,
         "the wrapped target must use canonical offset encoding"
@@ -260,10 +257,7 @@ fn splice_repair_handles_deleted_and_replaced_targets() {
     let VmInstruction::Jump { offset } = replacement[0] else {
         panic!("incoming jump must survive replacement");
     };
-    assert_eq!(
-        vm_jump_target(0, offset, replacement.len()),
-        1
-    );
+    assert_eq!(vm_jump_target(0, offset, replacement.len()), 1);
     assert!(matches!(
         replacement[1],
         VmInstruction::Jump { offset: i32::MAX }
@@ -291,9 +285,7 @@ fn copy_repair_uses_selected_copies_only_for_copied_jumps() {
     splice_program_with_reference_repair(&mut program, 1..1, copies).unwrap();
 
     let jump_target = |pc| match program[pc] {
-        VmInstruction::Jump { offset } => {
-            vm_jump_target(pc, offset, program.len())
-        }
+        VmInstruction::Jump { offset } => vm_jump_target(pc, offset, program.len()),
         _ => panic!("expected jump"),
     };
     assert_eq!(jump_target(0), 5, "old jump must keep the original target");
@@ -368,10 +360,22 @@ fn vm_def(register_count: u8, program: Vec<VmInstruction>) -> VmBackendDef {
 #[test]
 fn register_count_moves_reads_width_and_the_removed_register() {
     let neutral = vec![VmInstruction::Move { dst: 0, src: 0 }];
-    assert_eq!(vm_def(0, neutral.clone()).register_count_moves(), (false, false));
-    assert_eq!(vm_def(33, neutral.clone()).register_count_moves(), (false, false));
-    assert_eq!(vm_def(1, neutral.clone()).register_count_moves(), (true, false));
-    assert_eq!(vm_def(4, neutral.clone()).register_count_moves(), (true, true));
+    assert_eq!(
+        vm_def(0, neutral.clone()).register_count_moves(),
+        (false, false)
+    );
+    assert_eq!(
+        vm_def(33, neutral.clone()).register_count_moves(),
+        (false, false)
+    );
+    assert_eq!(
+        vm_def(1, neutral.clone()).register_count_moves(),
+        (true, false)
+    );
+    assert_eq!(
+        vm_def(4, neutral.clone()).register_count_moves(),
+        (true, true)
+    );
     assert_eq!(vm_def(32, neutral).register_count_moves(), (false, true));
     // r7 canonicalizes to r3 under width 4, the register a shrink removes.
     let raw7 = vec![VmInstruction::Move { dst: 7, src: 7 }];
@@ -430,7 +434,11 @@ fn dormant_tail_copy_guards_a_nonterminal_tail_with_halt() {
     assert_eq!(def.copy_to_dormant_tail([0]), Ok(()));
     assert_eq!(
         def.program,
-        vec![VmInstruction::Noop, VmInstruction::Halt, VmInstruction::Noop]
+        vec![
+            VmInstruction::Noop,
+            VmInstruction::Halt,
+            VmInstruction::Noop
+        ]
     );
 }
 
@@ -449,7 +457,10 @@ fn dormant_tail_copy_rejects_a_source_past_the_end() {
 fn remapped_block_copy_shifts_registers_and_splices_at_the_insert_point() {
     let mut def = vm_def(
         4,
-        vec![VmInstruction::Add { dst: 0, a: 1, b: 3 }, VmInstruction::Halt],
+        vec![
+            VmInstruction::Add { dst: 0, a: 1, b: 3 },
+            VmInstruction::Halt,
+        ],
     );
     assert_eq!(def.copy_block_remapped(0..1, 2, 1), Ok(()));
     assert_eq!(

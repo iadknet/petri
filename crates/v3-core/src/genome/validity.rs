@@ -46,11 +46,10 @@ impl CreatureGenome {
             }
         }
         for (node_index, node) in self.nodes.iter().enumerate() {
-            validate_graph(node)
-                .map_err(|violation| GenomeValidityError::Graph {
-                    node_index,
-                    violation,
-                })?;
+            validate_graph(node).map_err(|violation| GenomeValidityError::Graph {
+                node_index,
+                violation,
+            })?;
         }
         Ok(())
     }

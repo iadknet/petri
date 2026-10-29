@@ -135,7 +135,6 @@ impl TopologyOperator {
             | Self::MutateGateBias => ComplexityEffect::Neutral,
         }
     }
-
 }
 
 /// Topology domain mutator.

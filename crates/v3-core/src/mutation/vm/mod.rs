@@ -8,9 +8,9 @@ use crate::mutation::event::{EventReport, MutationSkipReason, TargetReachability
 use crate::mutation::reachability::TargetSelector;
 
 pub(crate) mod operators;
-use operators::*;
 #[cfg(test)]
 pub(crate) use operators::mutate_one_instruction_field;
+use operators::*;
 
 /// VM mutation operator variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

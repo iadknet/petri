@@ -5,6 +5,7 @@ use proptest::prelude::*;
 use crate::contracts::{NodeId, RouteTarget, MAX_GATE_SLOTS};
 use crate::creature::founder::default_founder_body;
 use crate::genome::cgp::GraphSource;
+use crate::genome::learning::InheritanceMapping;
 use crate::genome::routes::{
     detour_node, effective_gate_score, free_gate_slot, gate_slot_score, losing_bias,
     lowest_unused_slot, resolve_gated_route, static_incumbent, writes_gate, GateSource,
@@ -269,8 +270,10 @@ fn vm_node(id: u32, targets: &[(u32, u8, f32)], program: Vec<VmInstruction>) -> 
     )
 }
 
-fn halt_vm(id: u32) -> BackendDef {
-    vm_node(id, &[], vec![VmInstruction::Halt]).backend_def().clone()
+fn halt_vm() -> BackendDef {
+    vm_node(0, &[], vec![VmInstruction::Halt])
+        .backend_def()
+        .clone()
 }
 
 fn two_node_genome() -> CreatureGenome {
@@ -303,7 +306,7 @@ fn writes_gate_and_free_gate_slot_skip_written_and_used_slots() {
 fn a_route_branch_adds_the_slot_target_detour_and_gate_write() {
     let mut genome = two_node_genome();
     genome
-        .add_route_branch(0, NodeId::new(2), GateSource::Register(1), halt_vm(2))
+        .add_route_branch(0, NodeId::new(2), GateSource::Register(1), halt_vm())
         .unwrap();
     let source = &genome.nodes[0];
     assert_eq!(
@@ -324,7 +327,10 @@ fn a_route_branch_adds_the_slot_target_detour_and_gate_write() {
             VmInstruction::Halt,
         ]
     );
-    assert_eq!(genome.nodes[2], detour_node(NodeId::new(2), NodeId::new(1), halt_vm(2)));
+    assert_eq!(
+        genome.nodes[2],
+        detour_node(NodeId::new(2), NodeId::new(1), halt_vm())
+    );
 }
 
 #[test]
@@ -348,9 +354,12 @@ fn a_feedback_route_adds_a_losing_target_on_the_free_slot() {
 #[test]
 fn a_splice_routes_the_target_through_a_new_detour() {
     let mut genome = two_node_genome();
-    genome.splice_node(0, 0, NodeId::new(2), halt_vm(2)).unwrap();
+    genome.splice_node(0, 0, NodeId::new(2), halt_vm()).unwrap();
     assert_eq!(genome.nodes[0].targets[0].target_id, NodeId::new(2));
-    assert_eq!(genome.nodes[2], detour_node(NodeId::new(2), NodeId::new(1), halt_vm(2)));
+    assert_eq!(
+        genome.nodes[2],
+        detour_node(NodeId::new(2), NodeId::new(1), halt_vm())
+    );
 }
 
 #[test]
@@ -360,18 +369,19 @@ fn a_rejected_route_edit_writes_nothing() {
         slot: 0,
         previous: false,
     });
-    let cases: [(RouteEditError, fn(&mut CreatureGenome) -> Result<_, RouteEditError>); 7] = [
+    type RouteEdit = fn(&mut CreatureGenome) -> Result<InheritanceMapping, RouteEditError>;
+    let cases: [(RouteEditError, RouteEdit); 7] = [
         (RouteEditError::NodeOutOfRange, |g| {
-            g.add_route_branch(5, NodeId::new(2), GateSource::Register(0), halt_vm(2))
+            g.add_route_branch(5, NodeId::new(2), GateSource::Register(0), halt_vm())
         }),
         (RouteEditError::NotSingleRoute, |g| {
-            g.add_route_branch(1, NodeId::new(2), GateSource::Register(0), halt_vm(2))
+            g.add_route_branch(1, NodeId::new(2), GateSource::Register(0), halt_vm())
         }),
         (RouteEditError::NodeIdInUse, |g| {
-            g.add_route_branch(0, NodeId::new(1), GateSource::Register(0), halt_vm(1))
+            g.add_route_branch(0, NodeId::new(1), GateSource::Register(0), halt_vm())
         }),
         (RouteEditError::GateSource, |g| {
-            g.add_route_branch(0, NodeId::new(2), GateSource::Register(2), halt_vm(2))
+            g.add_route_branch(0, NodeId::new(2), GateSource::Register(2), halt_vm())
         }),
         (RouteEditError::NoIncumbent, |g| {
             g.add_feedback_route(1, NodeId::new(0), GateSource::Register(0))
@@ -380,7 +390,7 @@ fn a_rejected_route_edit_writes_nothing() {
             g.add_feedback_route(0, NodeId::new(9), GateSource::Register(0))
         }),
         (RouteEditError::TargetOutOfRange, |g| {
-            g.splice_node(0, 1, NodeId::new(2), halt_vm(2))
+            g.splice_node(0, 1, NodeId::new(2), halt_vm())
         }),
     ];
     for (expected, edit) in cases {
@@ -390,7 +400,9 @@ fn a_rejected_route_edit_writes_nothing() {
     }
     let mut genome = base.clone();
     assert_eq!(
-        genome.add_feedback_route(0, NodeId::new(0), graph_source).map(|_| ()),
+        genome
+            .add_feedback_route(0, NodeId::new(0), graph_source)
+            .map(|_| ()),
         Err(RouteEditError::GateSource)
     );
     assert_eq!(genome, base);
