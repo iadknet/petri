@@ -10,10 +10,7 @@ use crate::mutation::reachability::TargetSelector;
 pub(crate) mod operators;
 use operators::*;
 #[cfg(test)]
-pub(crate) use operators::{
-    insert_new_instruction_with_reference_repair, mutate_one_instruction_field,
-    splice_program_with_reference_repair, SpliceInstruction,
-};
+pub(crate) use operators::mutate_one_instruction_field;
 
 /// VM mutation operator variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -165,7 +162,7 @@ impl VmOperator {
             | Self::VmInsertLoadCompareMotif => true,
             Self::VmDeleteInstruction => vm.program.len() > 1,
             Self::VmRegisterCountMutation => {
-                let (grow, shrink) = register_count_moves(vm);
+                let (grow, shrink) = vm.register_count_moves();
                 grow || shrink
             }
             Self::VmInstructionRawFieldMutation => vm.program.iter().any(has_mutable_field),

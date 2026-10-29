@@ -431,7 +431,7 @@ fn inserted_noop_preserves_outputs_with_ample_budget_but_charges_its_cost() {
         VmInstruction::Halt,
     ];
     let mut inserted = original.clone();
-    crate::mutation::vm::insert_new_instruction_with_reference_repair(
+    crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
         &mut inserted,
         1,
         VmInstruction::Noop,
@@ -465,7 +465,7 @@ fn inserted_noop_preserves_outputs_with_ample_budget_but_charges_its_cost() {
 
 #[test]
 fn copied_unreachable_middle_span_preserves_outputs_with_ample_budget() {
-    use crate::mutation::vm::{splice_program_with_reference_repair, SpliceInstruction};
+    use crate::genome::vm_edit::{splice_program_with_reference_repair, SpliceInstruction};
 
     // The entry jump skips indices 1..=3.  The copied action suffix remains
     // unreachable because repair follows the original output instruction.
@@ -522,7 +522,7 @@ proptest! {
         cfg.vm.opcode_cost_multiplier = 1.0;
         for insert_at in 0..=original.len() {
             let mut inserted = original.clone();
-            crate::mutation::vm::insert_new_instruction_with_reference_repair(
+            crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
                 &mut inserted,
                 insert_at,
                 VmInstruction::Noop,
@@ -579,12 +579,12 @@ proptest! {
         let mut copied = original.clone();
         let selected = [1, 2]
             .into_iter()
-            .map(|source_index| crate::mutation::vm::SpliceInstruction {
+            .map(|source_index| crate::genome::vm_edit::SpliceInstruction {
                 instruction: original[source_index].clone(),
                 source_index: Some(source_index),
             })
             .collect();
-        crate::mutation::vm::splice_program_with_reference_repair(
+        crate::genome::vm_edit::splice_program_with_reference_repair(
             &mut copied,
             original.len()..original.len(),
             selected,
@@ -611,7 +611,7 @@ fn noop_insertion_can_change_step_cap_without_being_an_energy_exhaustion() {
         VmInstruction::Halt,
     ];
     let mut inserted = original.clone();
-    crate::mutation::vm::insert_new_instruction_with_reference_repair(
+    crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
         &mut inserted,
         0,
         VmInstruction::Noop,
@@ -653,7 +653,7 @@ fn noop_insertion_can_cause_energy_exhaustion_without_reaching_the_step_cap() {
         VmInstruction::Halt,
     ];
     let mut inserted = original.clone();
-    crate::mutation::vm::insert_new_instruction_with_reference_repair(
+    crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
         &mut inserted,
         0,
         VmInstruction::Noop,

@@ -5,6 +5,7 @@
 use crate::contracts::votes::VoteSink;
 use crate::genome::cgp::Wiring;
 use crate::genome::learning::InheritanceMapping;
+use crate::genome::vm_edit::VmEditError;
 
 /// How far a learning edit reached (T25.F12 invariant 9): its one picked
 /// target, or every member of the picked member's bundle the operator's
@@ -127,6 +128,15 @@ pub enum MutationSkipReason {
     /// The event left a Graph backend breaking a graph invariant
     /// (`validate_graph`, T25.F03); the draft was rolled back.
     GraphInvariantViolation,
+}
+
+/// A VM program edit the genome refused: every variant is
+/// `NoApplicableTarget`, the reason mutation recorded at each edit site
+/// before the edits moved to the genome (T30.F05).
+impl From<VmEditError> for MutationSkipReason {
+    fn from(_: VmEditError) -> Self {
+        Self::NoApplicableTarget
+    }
 }
 
 impl MutationSkipReason {

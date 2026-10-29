@@ -358,7 +358,7 @@ fn vm_copy_diverge_and_activate_trajectory() {
     for (label, genome, expect_equal) in [("exact", copied, true), ("diverged", diverged, false)] {
         let mut activated = genome;
         let mut program = program_of(&activated);
-        crate::mutation::vm::insert_new_instruction_with_reference_repair(
+        crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
             &mut program,
             0,
             VmInstruction::Jump {

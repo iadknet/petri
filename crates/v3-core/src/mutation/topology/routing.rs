@@ -9,7 +9,7 @@ use crate::genome::{BackendDef, NodeGenome, VmInstruction};
 use crate::mutation::event::{MutationSkipReason, TargetReachability};
 use crate::mutation::graph::operators::{random_graph_source, NodeInputs};
 use crate::mutation::reachability::TargetSelector;
-use crate::mutation::vm::operators::insert_new_instruction_with_reference_repair;
+use crate::genome::vm_edit::insert_new_instruction_with_reference_repair;
 use crate::runtime::routing::{resolve_gated_route, RouteGateMap};
 
 const _: () = assert!(MAX_GATE_SLOTS <= 8, "lowest_unused_slot uses u8 bitmask");
@@ -70,6 +70,7 @@ fn add_gate_write(
             };
             insert_new_instruction_with_reference_repair(&mut vm.program, at, instruction)
                 .map(|()| GraphMapping::Identity)
+                .map_err(MutationSkipReason::from)
         }
         BackendDef::Graph(graph) => {
             let sink = graph.sink_surface(OutputSinkKind::RouterGate(slot));

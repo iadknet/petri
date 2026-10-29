@@ -1,5 +1,4 @@
 use rand::Rng;
-use std::ops::Range;
 
 use crate::config::MutationConfig;
 use crate::contracts::votes::{ACTION_PARAM_FIELD_COUNT, VOTE_SINK_COUNT};
@@ -8,7 +7,11 @@ use crate::genome::analysis::{
     vm_backward_slice, vm_forward_slice, vm_is_output_instruction, vm_is_terminal_instruction,
     vm_register_write,
 };
-use crate::genome::{BackendDef, CreatureGenome, VmBackendDef, VmInstruction};
+use crate::genome::vm_edit::{
+    insert_new_instruction_with_reference_repair, splice_program_with_reference_repair,
+    RegisterResize, SpliceInstruction,
+};
+use crate::genome::{BackendDef, CreatureGenome, VmInstruction};
 use crate::mutation::event::MutationSkipReason;
 
 /// Nudge one constant of the node's VM pool by a share of its scale.
@@ -37,35 +40,6 @@ pub(super) fn apply_constant_mutation(
     Ok(())
 }
 
-/// The register-count moves a VM def admits, as `(can_grow, can_shrink)`.
-/// Growing needs room under the 32-register bound; shrinking needs a width
-/// above 1 and a program that, canonicalized modulo the current width,
-/// never reads or writes the register that would disappear. The
-/// applicability predicate and `apply_register_count_mutation`'s direction
-/// draw read the same answer.
-pub(super) fn register_count_moves(vm: &VmBackendDef) -> (bool, bool) {
-    let old_width = vm.register_count;
-    if !(1..=32).contains(&old_width) {
-        return (false, false);
-    }
-    if old_width == 1 {
-        // Nothing to shrink into, so the program scan cannot change the answer.
-        return (true, false);
-    }
-    let removed_register = old_width - 1;
-    let mut uses_removed_register = false;
-    for instruction in &vm.program {
-        let mut canonical: VmInstruction = instruction.clone();
-        for_each_register_ref(&mut canonical, &mut |register| {
-            uses_removed_register |= *register % old_width == removed_register;
-        });
-        if uses_removed_register {
-            break;
-        }
-    }
-    (old_width < 32, !uses_removed_register)
-}
-
 pub(super) fn apply_register_count_mutation(
     genome: &mut CreatureGenome,
     node_idx: usize,
@@ -73,25 +47,20 @@ pub(super) fn apply_register_count_mutation(
 ) -> Result<(), MutationSkipReason> {
     let node = &mut genome.nodes[node_idx];
     if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        let old_width = vm.register_count;
         // The direction is drawn only among the feasible ones, so a def with
         // either move available never skips here.
-        let grow = match register_count_moves(vm) {
+        let grow = match vm.register_count_moves() {
             (true, true) => rng.gen_bool(0.5),
             (true, false) => true,
             (false, true) => false,
             (false, false) => return Err(MutationSkipReason::NoApplicableTarget),
         };
-        let new_width = if grow { old_width + 1 } else { old_width - 1 };
-
-        let mut canonical_program = vm.program.clone();
-        for instruction in &mut canonical_program {
-            for_each_register_ref(instruction, &mut |register| {
-                *register %= old_width;
-            });
-        }
-        vm.program = canonical_program;
-        vm.register_count = new_width;
+        let resize = if grow {
+            RegisterResize::Grow
+        } else {
+            RegisterResize::Shrink
+        };
+        vm.resize_registers(resize)?;
     }
     Ok(())
 }
@@ -570,227 +539,7 @@ pub(super) fn has_mutable_field(instruction: &VmInstruction) -> bool {
     !matches!(instruction, VmInstruction::Noop | VmInstruction::Halt)
 }
 
-/// Remap all register-typed fields: `(reg + offset) % register_count`.
-fn remap_register_refs(instr: &mut VmInstruction, offset: u8, register_count: u8) {
-    let rc = register_count.max(1);
-    for_each_register_ref(instr, &mut |reg| {
-        let canonical = *reg % rc;
-        let shifted = u16::from(canonical) + u16::from(offset);
-        *reg = u8::try_from(shifted % u16::from(rc))
-            .expect("register remapping result is bounded by register_count");
-    });
-}
-
-fn for_each_register_ref(instruction: &mut VmInstruction, callback: &mut impl FnMut(&mut u8)) {
-    match instruction {
-        VmInstruction::Noop | VmInstruction::Halt | VmInstruction::Jump { .. } => {}
-        VmInstruction::LoadConst { dst, .. }
-        | VmInstruction::ReadInput { dst, .. }
-        | VmInstruction::ReadActionQueueLength { dst }
-        | VmInstruction::LoadSlotImm { dst, .. }
-        | VmInstruction::LoadSlotPrev { dst, .. } => callback(dst),
-        VmInstruction::Move { dst, src }
-        | VmInstruction::Abs { dst, src }
-        | VmInstruction::Neg { dst, src }
-        | VmInstruction::Clamp01 { dst, src }
-        | VmInstruction::Not { dst, src }
-        | VmInstruction::ToI32 { dst, src }
-        | VmInstruction::ToU8 { dst, src }
-        | VmInstruction::ToBool { dst, src } => {
-            callback(dst);
-            callback(src);
-        }
-        VmInstruction::Add { dst, a, b }
-        | VmInstruction::Sub { dst, a, b }
-        | VmInstruction::Mul { dst, a, b }
-        | VmInstruction::Div { dst, a, b }
-        | VmInstruction::Min { dst, a, b }
-        | VmInstruction::Max { dst, a, b }
-        | VmInstruction::CmpGt { dst, a, b }
-        | VmInstruction::CmpLt { dst, a, b }
-        | VmInstruction::And { dst, a, b }
-        | VmInstruction::Or { dst, a, b } => {
-            callback(dst);
-            callback(a);
-            callback(b);
-        }
-        VmInstruction::CmpEq { dst, a, b, eps } => {
-            callback(dst);
-            callback(a);
-            callback(b);
-            callback(eps);
-        }
-        VmInstruction::JumpIfZero { cond, .. } => callback(cond),
-        VmInstruction::WriteInternalPayload { src, .. }
-        | VmInstruction::WriteActionParam { src, .. }
-        | VmInstruction::AddVote { src, .. }
-        | VmInstruction::WriteRouteGate { src, .. }
-        | VmInstruction::SetPriorityBid { src }
-        | VmInstruction::StoreSlotImm { src, .. } => callback(src),
-        VmInstruction::ClearSlot { .. } => {}
-        VmInstruction::ReadActionQueueType { index_src, dst }
-        | VmInstruction::ReadActionQueueParam { index_src, dst, .. } => {
-            callback(index_src);
-            callback(dst);
-        }
-        VmInstruction::LoadSlot { dst, slot_reg } => {
-            callback(dst);
-            callback(slot_reg);
-        }
-        VmInstruction::StoreSlot { slot_reg, src } => {
-            callback(slot_reg);
-            callback(src);
-        }
-    }
-}
-
-#[derive(Clone)]
-pub(crate) struct SpliceInstruction {
-    pub(crate) instruction: VmInstruction,
-    pub(crate) source_index: Option<usize>,
-}
-
-pub(crate) fn insert_new_instruction_with_reference_repair(
-    program: &mut Vec<VmInstruction>,
-    insert_at: usize,
-    instruction: VmInstruction,
-) -> Result<(), MutationSkipReason> {
-    splice_program_with_reference_repair(
-        program,
-        insert_at..insert_at,
-        vec![SpliceInstruction {
-            instruction,
-            source_index: None,
-        }],
-    )
-}
-
-pub(crate) fn splice_program_with_reference_repair(
-    program: &mut Vec<VmInstruction>,
-    replaced: Range<usize>,
-    inserted: Vec<SpliceInstruction>,
-) -> Result<(), MutationSkipReason> {
-    let old_program = program.clone();
-    let old_len = old_program.len();
-    if replaced.start > replaced.end || replaced.end > old_len {
-        return Err(MutationSkipReason::NoApplicableTarget);
-    }
-    if inserted
-        .iter()
-        .any(|item| item.source_index.is_some_and(|source| source >= old_len))
-    {
-        return Err(MutationSkipReason::NoApplicableTarget);
-    }
-    let inserted_len = inserted.len();
-    let new_len = old_len
-        .checked_sub(replaced.end - replaced.start)
-        .and_then(|remaining| remaining.checked_add(inserted.len()))
-        .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    if new_len > i32::MAX as usize {
-        return Err(MutationSkipReason::NoApplicableTarget);
-    }
-
-    let mut new_items = Vec::with_capacity(new_len);
-    for (old_index, instruction) in old_program.iter().take(replaced.start).enumerate() {
-        new_items.push(SpliceInstruction {
-            instruction: instruction.clone(),
-            source_index: Some(old_index),
-        });
-    }
-    new_items.extend(inserted);
-    for (old_index, instruction) in old_program.iter().enumerate().skip(replaced.end) {
-        new_items.push(SpliceInstruction {
-            instruction: instruction.clone(),
-            source_index: Some(old_index),
-        });
-    }
-
-    let mut old_target_positions = vec![None; old_len];
-    let mut copied_target_positions = vec![None; old_len];
-    for (new_index, item) in new_items.iter().enumerate() {
-        if let Some(source_index) = item.source_index {
-            if (replaced.start..replaced.start + inserted_len).contains(&new_index) {
-                copied_target_positions[source_index] = Some(new_index);
-            } else {
-                old_target_positions[source_index] = Some(new_index);
-            }
-        }
-    }
-    if replaced.end - replaced.start == 1 && new_items.len() == old_len {
-        old_target_positions[replaced.start] = Some(replaced.start);
-    }
-
-    for (new_pc, item) in new_items.iter_mut().enumerate() {
-        let Some(source_index) = item.source_index else {
-            continue;
-        };
-        let old_offset = match old_program[source_index] {
-            VmInstruction::Jump { offset } | VmInstruction::JumpIfZero { offset, .. } => offset,
-            _ => continue,
-        };
-        let old_target = crate::genome::analysis::vm_jump_target(source_index, old_offset, old_len);
-        let target = if (replaced.start..replaced.start + inserted_len).contains(&new_pc) {
-            copied_target_positions[old_target].or(old_target_positions[old_target])
-        } else {
-            old_target_positions[old_target]
-        }
-        .or_else(|| {
-            (1..old_len)
-                .map(|distance| (old_target + distance) % old_len)
-                .find_map(|candidate| old_target_positions[candidate])
-        })
-        .ok_or(MutationSkipReason::NoApplicableTarget)?;
-        let encoded = i32::try_from(target as i64 - (new_pc as i64 + 1))
-            .map_err(|_| MutationSkipReason::NoApplicableTarget)?;
-        match &mut item.instruction {
-            VmInstruction::Jump { offset } | VmInstruction::JumpIfZero { offset, .. } => {
-                *offset = encoded;
-            }
-            _ => unreachable!("only old jump instructions reach this branch"),
-        }
-    }
-    *program = new_items.into_iter().map(|item| item.instruction).collect();
-    Ok(())
-}
-
 // ── VM Copy Operators ──
-
-/// Splice a copy of `source_indices` into a dormant span at the program tail
-/// (T11.F08).
-///
-/// Every surviving jump keeps its old resolved target through T11.F02 repair,
-/// so nothing outside the span jumps into it; when the program's last
-/// instruction is not already a terminal, a newly authored `Halt` guard is
-/// spliced immediately before the copied span in the same event, so
-/// fall-through halts where running past the old program's end used to halt.
-/// The span becomes reachable only through a later jump mutation, short of a
-/// mutation removing or replacing the guard or the program's final terminal.
-/// Executing the guard costs its own `Halt` step.
-fn copy_span_to_dormant_tail(
-    program: &mut Vec<VmInstruction>,
-    source_indices: impl IntoIterator<Item = usize>,
-) -> Result<(), MutationSkipReason> {
-    let tail = program.len();
-    let mut inserted: Vec<SpliceInstruction> = Vec::new();
-    if program
-        .last()
-        .is_some_and(|last| !vm_is_terminal_instruction(last))
-    {
-        inserted.push(SpliceInstruction {
-            instruction: VmInstruction::Halt,
-            source_index: None,
-        });
-    }
-    inserted.extend(
-        source_indices
-            .into_iter()
-            .map(|source_index| SpliceInstruction {
-                instruction: program[source_index].clone(),
-                source_index: Some(source_index),
-            }),
-    );
-    splice_program_with_reference_repair(program, tail..tail, inserted)
-}
 
 pub(super) fn apply_copy_instruction_block(
     genome: &mut CreatureGenome,
@@ -804,7 +553,7 @@ pub(super) fn apply_copy_instruction_block(
         }
         let block_size = rng.gen_range(2..=32).min(vm.program.len());
         let source_start = rng.gen_range(0..=vm.program.len() - block_size);
-        copy_span_to_dormant_tail(&mut vm.program, source_start..source_start + block_size)?;
+        vm.copy_to_dormant_tail(source_start..source_start + block_size)?;
     }
     Ok(())
 }
@@ -827,20 +576,9 @@ pub(super) fn apply_copy_instruction_block_remapped(
         }
         let block_size = rng.gen_range(2..=32).min(vm.program.len());
         let source_start = rng.gen_range(0..=vm.program.len() - block_size);
-        let mut block = vm.program[source_start..source_start + block_size]
-            .iter()
-            .enumerate()
-            .map(|(offset, instruction)| SpliceInstruction {
-                instruction: instruction.clone(),
-                source_index: Some(source_start + offset),
-            })
-            .collect::<Vec<_>>();
         let reg_offset = rng.gen_range(1..register_count.max(2));
         let insert_at = rng.gen_range(0..=vm.program.len());
-        for item in &mut block {
-            remap_register_refs(&mut item.instruction, reg_offset, register_count);
-        }
-        splice_program_with_reference_repair(&mut vm.program, insert_at..insert_at, block)?;
+        vm.copy_block_remapped(source_start..source_start + block_size, reg_offset, insert_at)?;
     }
     Ok(())
 }
@@ -896,7 +634,7 @@ pub(super) fn apply_copy_gene_backward_slice(
         let anchor = draw_anchor(&vm.program, vm_is_output_instruction, rng)?;
         let gene = vm_backward_slice(&vm.program, anchor)
             .ok_or(MutationSkipReason::NoApplicableTarget)?;
-        copy_span_to_dormant_tail(&mut vm.program, gene.indices)?;
+        vm.copy_to_dormant_tail(gene.indices)?;
     }
     Ok(())
 }
@@ -914,7 +652,7 @@ pub(super) fn apply_copy_gene_forward_slice(
         let seed = draw_anchor(&vm.program, |instr| vm_register_write(instr).is_some(), rng)?;
         let gene =
             vm_forward_slice(&vm.program, seed).ok_or(MutationSkipReason::NoApplicableTarget)?;
-        copy_span_to_dormant_tail(&mut vm.program, gene.indices)?;
+        vm.copy_to_dormant_tail(gene.indices)?;
     }
     Ok(())
 }
