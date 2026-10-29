@@ -1,5 +1,6 @@
-//! The per-sample `body` block (T29.F02): the body census of the living
-//! population, how far its colour and kin-tag genes have spread.
+//! The per-sample `body` block (T29.F02, T29.F03): the body census of the
+//! living population, how far its colour, kin-tag and memory-mask genes have
+//! spread.
 
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +23,12 @@ pub struct BodyBlock {
     /// Mean kin-tag Hamming distance over pairs of different `lineage_id`;
     /// `null` without such a pair.
     pub kin_hamming_across_clades: Option<String>,
+    /// For each of the 16 provisioning-mask bits, the share of creatures
+    /// whose mask has it set.
+    pub memory_provisioning_bit_frequency: [String; 16],
+    /// For each of the 16 uptake-mask bits, the share of creatures whose
+    /// mask has it set.
+    pub memory_uptake_bit_frequency: [String; 16],
 }
 
 impl BodyBlock {
@@ -39,6 +46,8 @@ impl From<BodyCensus> for BodyBlock {
             distinct_kin_tags: census.distinct_kin_tags,
             kin_hamming_within_clade: census.kin_hamming_within_clade.map(six),
             kin_hamming_across_clades: census.kin_hamming_across_clades.map(six),
+            memory_provisioning_bit_frequency: census.memory_provisioning_bit_frequency.map(six),
+            memory_uptake_bit_frequency: census.memory_uptake_bit_frequency.map(six),
         }
     }
 }
@@ -58,8 +67,12 @@ mod tests {
         assert_eq!(block.distinct_kin_tags, 3);
         assert_eq!(block.kin_hamming_within_clade, None);
         assert!(block.kin_hamming_across_clades.is_some());
+        let all_set: [String; 16] = std::array::from_fn(|_| six(1.0));
+        assert_eq!(block.memory_provisioning_bit_frequency, all_set);
+        assert_eq!(block.memory_uptake_bit_frequency, all_set);
         let json = serde_json::to_value(&block).unwrap();
         assert!(json["kin_hamming_within_clade"].is_null());
+        assert_eq!(json["memory_uptake_bit_frequency"][15], six(1.0));
         sim.creatures.clear();
         assert_eq!(BodyBlock::observe(&sim), None);
     }

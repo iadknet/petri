@@ -207,6 +207,8 @@ fn body_block() -> crate::bench::body::BodyBlock {
         distinct_kin_tags: 3,
         kin_hamming_within_clade: None,
         kin_hamming_across_clades: Some(six(16.0)),
+        memory_provisioning_bit_frequency: std::array::from_fn(|_| six(1.0)),
+        memory_uptake_bit_frequency: std::array::from_fn(|_| six(1.0)),
     }
 }
 

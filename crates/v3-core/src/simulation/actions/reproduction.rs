@@ -501,8 +501,8 @@ mod tests {
 
     #[test]
     fn replication_multiplier_is_exactly_one_below_the_founder_anchor() {
-        // T29.F02: the anchor is 85 (T25.F02 80, was 97).
-        for size in [0, 1, 7, 79, 84] {
+        // T29.F03: the anchor is 87 (T29.F02 85, T25.F02 80, was 97).
+        for size in [0, 1, 7, 79, 86] {
             assert_eq!(genome_replication_cost_multiplier(0.1, size), 1.0);
         }
     }
@@ -515,12 +515,13 @@ mod tests {
     }
 
     #[test]
-    fn replication_multiplier_charges_the_reference_genome_31_1_times() {
-        // The T03.F08 cost arm's 386-unit genome: 301 units above the 85-unit
-        // founder (T29.F02 body genes; 306 above the 80-unit T25.F02 anchor
-        // gave 31.6, 289 above the 97-unit anchor 29.9).
+    fn replication_multiplier_charges_the_reference_genome_30_9_times() {
+        // The T03.F08 cost arm's 386-unit genome: 299 units above the 87-unit
+        // founder (T29.F03 memory masks; 301 above the 85-unit T29.F02 anchor
+        // gave 31.1, 306 above the 80-unit T25.F02 anchor 31.6, 289 above
+        // the 97-unit anchor 29.9).
         let factor = genome_replication_cost_multiplier(0.1, 386);
-        assert!((factor - 31.1).abs() < 1e-4, "factor {factor}");
+        assert!((factor - 30.9).abs() < 1e-4, "factor {factor}");
     }
 
     proptest::proptest! {
@@ -584,10 +585,10 @@ mod tests {
         assert_eq!(gestation_ticks(FOUNDER_GENOME_SIZE_UNITS, 1.0), 1);
         assert_eq!(gestation_ticks(1, 1.0), 1);
         assert_eq!(gestation_ticks(0, 1.0), 0);
-        // T29.F02 anchor 85 (T25.F02's 80 restores 81 / 160 / 161).
-        assert_eq!(gestation_ticks(86, 1.0), 2);
-        assert_eq!(gestation_ticks(170, 1.0), 2);
-        assert_eq!(gestation_ticks(171, 1.0), 3);
+        // T29.F03 anchor 87 (T29.F02's 85 restores 86 / 170 / 171).
+        assert_eq!(gestation_ticks(88, 1.0), 2);
+        assert_eq!(gestation_ticks(174, 1.0), 2);
+        assert_eq!(gestation_ticks(175, 1.0), 3);
         assert_eq!(gestation_ticks(FOUNDER_GENOME_SIZE_UNITS, 2.0), 2);
         assert_eq!(gestation_ticks(FOUNDER_GENOME_SIZE_UNITS, 0.5), 1);
         assert_eq!(gestation_ticks(u32::MAX, f32::MAX), u64::MAX);

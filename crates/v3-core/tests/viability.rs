@@ -27,7 +27,7 @@ use v3_core::config::SimulationConfig;
 use v3_core::contracts::ActionOutcome;
 use v3_core::contracts::{CreatureId, Position};
 use v3_core::creature::action_log::ActionType;
-use v3_core::genome::body::{BodyGenome, Phenotype};
+use v3_core::genome::body::{BodyGenome, MemoryMasks, Phenotype};
 use v3_core::mutation::reachability::ParentExecuted;
 use v3_core::mutation::MutationEngine;
 use v3_core::neighborhood::population::PopulationCensus;
@@ -36,7 +36,7 @@ use v3_core::simulation::{run_tick, seed_simulation, Simulation};
 
 /// A founder-colour body with kin tag 0.
 fn founder_body() -> BodyGenome {
-    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
 }
 
 /// A hand-placed founder: the V3Alpha1 genome in a founder body at
@@ -607,7 +607,7 @@ fn mutation_accounting_invariant_in_viability() {
     use v3_core::creature::founder::v3alpha1_founder_genome;
 
     let mut cfg = SimulationConfig::default().mutation;
-    // Rate 1.0 on three brain units and the five body units: exactly eight
+    // Rate 1.0 on three brain units and the seven body units: exactly ten
     // requested events per call. The genome carries its mutations from seed
     // to seed, so a draw on its own growing size would compound.
     cfg.per_unit_rate = 1.0;
@@ -618,7 +618,10 @@ fn mutation_accounting_invariant_in_viability() {
         let mut rng = SmallRng::seed_from_u64(seed);
         let summary = MutationEngine::apply_mutations_on_units(
             &mut genome,
-            v3_core::mutation::engine::ChromosomeUnits { brain: 3, body: 5 },
+            v3_core::mutation::engine::ChromosomeUnits {
+                brain: 3,
+                body: v3_core::genome::body::BodyGenome::UNITS,
+            },
             &cfg,
             &ranges,
             &[],
@@ -1111,7 +1114,7 @@ fn founder_only_trajectory_digest_is_pinned() {
             98,
             0,
             platform_digest(
-                "b5a5cd1f5016164f1fd179e231ff14fd44f81f049ec85a67b00681e5b93ed221",
+                "17c40a672ac588cc355a4086e22577689bf446aa24a6cae9222fa55410958c06",
                 "b5a5cd1f5016164f1fd179e231ff14fd44f81f049ec85a67b00681e5b93ed221"
             )
         )
@@ -1128,7 +1131,7 @@ fn founder_only_trajectory_without_gestation_is_pinned() {
             94,
             0,
             platform_digest(
-                "5a77e0e598a85c441e598b557efe7c0a3d857785185444ad2b091cda9e968bf9",
+                "b6bd48e4f87651df6826add2450cceb7633c7db21b7a8f05b823b90e6a43c6c8",
                 "a34d174bdaff45bfbb2fb6583d90ec2208899b2d3a4b730b8a571af2c47993d8"
             )
         )

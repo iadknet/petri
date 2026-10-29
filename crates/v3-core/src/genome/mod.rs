@@ -630,7 +630,7 @@ mod tests {
         );
         assert_eq!(genome.brain_units(), 0);
         assert_eq!(genome.genome_size(), BodyGenome::UNITS);
-        assert_eq!(BodyGenome::UNITS, 5);
+        assert_eq!(BodyGenome::UNITS, 7);
     }
 
     #[test]

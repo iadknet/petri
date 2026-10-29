@@ -274,10 +274,14 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// of the per-birth body draws (default 14525610195308079782 ->
 /// 1980607843120964359, rate 0.0 16460463457823769532 ->
 /// 5154707634105745401).
+/// Re-pinned by T29.F03 after two agreeing runs: the 87-unit founder's
+/// carrying units, the rate 0.485 / 87 and the two memory-mask genes' draws
+/// (default 1980607843120964359 -> 12029679054993786652, rate 0.0
+/// 5154707634105745401 -> 5949151922842180451).
 #[test]
 fn legacy_default_short_run_identity() {
-    assert_eq!(short_run_identity(None), 1980607843120964359);
-    assert_eq!(short_run_identity(Some(0.0)), 5154707634105745401);
+    assert_eq!(short_run_identity(None), 12029679054993786652);
+    assert_eq!(short_run_identity(Some(0.0)), 5949151922842180451);
 }
 
 /// The short-run identity hash at the default gestation rate or `rate`.

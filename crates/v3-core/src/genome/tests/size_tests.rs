@@ -1,7 +1,7 @@
 //! T25.F02 unit rule: `brain_units()` charges one unit per edge on both graph
 //! surfaces, nothing for a wired sink itself, and (T25.F03, T25.F10) one unit
 //! per edge-bundle record and nothing for its members, so a gene of either
-//! shape costs one unit; `genome_size()` adds the five body genes (T29.F02).
+//! shape costs one unit; `genome_size()` adds the seven body genes (T29.F02, T29.F03).
 use proptest::prelude::*;
 
 use crate::config::OrdinaryFoodTypeId;
@@ -190,6 +190,6 @@ proptest! {
             + bundles;
         let genome = graph_genome(def, refs, targets);
         prop_assert_eq!(genome.brain_units() as usize, expected);
-        prop_assert_eq!(genome.genome_size() as usize, expected + 5);
+        prop_assert_eq!(genome.genome_size() as usize, expected + 7);
     }
 }

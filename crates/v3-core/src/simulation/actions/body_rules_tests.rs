@@ -548,25 +548,27 @@ fn child_body(per_unit_rate: f64, seed: u64) -> (BodyGenome, u32) {
     (*child.genome().body(), child.lineage_id)
 }
 
-/// A birth's body supply (T29.F02 invariant 3): at rate 0.5 the five body
+/// A birth's body supply (T29.F02 invariant 3): at rate 0.5 the seven body
 /// units draw their events after the brain's, each on a uniformly drawn gene,
 /// and the child keeps its parent's lineage. Pinned on this seed: any change
-/// to a body draw, its order or its arithmetic moves the child.
+/// to a body draw, its order or its arithmetic moves the child. Re-pinned by
+/// T29.F03 (seven body units, each event's gene drawn over seven).
 #[test]
 fn a_mutated_birth_applies_the_body_supply() {
     let parent = parent_body();
     let (child, lineage) = child_body(0.5, 7);
     assert_eq!(lineage, 0);
     assert_ne!(child, parent);
-    let colour = Phenotype::new(
-        [255, 0, 92, 92, 138, 138],
-        0,
-        [false, true, true, true, true, true],
-    )
-    .expect("channel 0 is in range");
     assert_eq!(
         child,
-        BodyGenome::new(colour, 3_757_204_636, 220.680_02, 0.238_271_95, 0.2)
+        BodyGenome::new(
+            Phenotype::FOUNDER,
+            3_756_156_060,
+            200.0,
+            0.176_593_62,
+            0.225_791_02,
+            crate::genome::body::MemoryMasks::FOUNDER
+        )
     );
 }
 

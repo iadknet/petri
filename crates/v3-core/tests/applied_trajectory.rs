@@ -230,6 +230,12 @@
 //! d4a4194f... -> 79719383...; state-only e204e0f6... -> 004d2cf5...,
 //! 6438de4f... -> 61b4aaa4...; guard f13eb204... -> 88b1720b..., rate 0.0
 //! 9a01f495... -> b7f3a9a6...).
+//! Re-pinned by T29.F03 after two agreeing runs: the 87-unit founder's
+//! carrying units, the rate 0.485 / 87, the two memory-mask genes' draws and
+//! the masks in the genome JSON move all six digests (sampled 943668bb... ->
+//! 9b7fc6aa..., gestation rate 0.0 79719383... -> 864fdf89...; state-only
+//! 004d2cf5... -> a3f0b9d0..., 61b4aaa4... -> 289243c9...; guard 88b1720b...
+//! -> a93c0b62..., rate 0.0 b7f3a9a6... -> 389c16e6...).
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -241,19 +247,19 @@ use v3_core::simulation::{run_tick, seed_simulation};
 fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
     assert_eq!(
         sampled_trajectory_digest(None, true),
-        "943668bb514e0880a71877d1e66e1a2f61e49bf9ae6f71c107925f323c43b09a"
+        "9b7fc6aaec165f3f95afb9ac54ba39a62f7cb79f17df33836ea97e51d6c854b3"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), true),
-        "79719383c6026b77140db1f7c885e816826cd5aeffd781632152285c9613adb5"
+        "864fdf890b77dc8f50e6557fbbb8317b67df43844e6522d2b6282f7274f80d5c"
     );
     assert_eq!(
         sampled_trajectory_digest(None, false),
-        "004d2cf5e2d75752c95b91013b7bed8027929d8161431b9dad179a522a229541"
+        "a3f0b9d09c955cc9b1f23f158a5ab58a97328c77a9e93a32e26aba66eaaba4aa"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), false),
-        "61b4aaa4214b620e6991798c80537ad7aa3dc844554d51802c22576a9e941b89"
+        "289243c95036b205673b2c56c227f7527295e1419b86b2e02e5231cbe56fb114"
     );
 }
 
@@ -329,11 +335,11 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
         applied_guard_digest(None),
-        "88b1720bc46ce17a6b0ded1807bf1015b2d5c9690b48c3a3f1a31e4d7f6fabbf"
+        "a93c0b62bbbf97558025e7b487ea68c6b2734981ed1e72e21afe0493974c0098"
     );
     assert_eq!(
         applied_guard_digest(Some(0.0)),
-        "b7f3a9a6723a01aab1b316f177b24c35abe2306cca2377d8043d55fbddef928a"
+        "389c16e69eb5e412564fbb66f1d0a70a189495c2ba2181a60e2455da6aa78cc9"
     );
 }
 

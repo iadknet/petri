@@ -438,7 +438,14 @@ mod tests {
     /// kin tag 0 and the default capacity and shares.
     fn body(channels: [u8; 6]) -> BodyGenome {
         let colour = Phenotype::new(channels, 0, [true; 6]).expect("channel 0 is in range");
-        BodyGenome::new(colour, 0, 200.0, 0.2, 0.2)
+        BodyGenome::new(
+            colour,
+            0,
+            200.0,
+            0.2,
+            0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
+        )
     }
 
     fn minimal_genome() -> CreatureGenome {
@@ -715,16 +722,16 @@ mod tests {
     /// canonical founder is node 0 = 1 mesh node + 5 input references + 1 route
     /// target + 3 compute nodes + 4 compute edges + 6 sink edges = 20 and
     /// node 1 = 1 + 7 references + 10 compute nodes + 13 compute edges + 29
-    /// sink edges = 60: 80 brain units. With the five body genes (T29.F02) it
-    /// pays `85 * genome_carry_cost_per_unit` per tick. The replication and
+    /// sink edges = 60: 80 brain units. With the seven body genes (T29.F02,
+    /// T29.F03) it pays `87 * genome_carry_cost_per_unit` per tick. The replication and
     /// gestation anchor `FOUNDER_GENOME_SIZE_UNITS` is pinned to the same
     /// measurement, so the founder's multiplier is exactly 1.0. The
-    /// ForageFirst profiles carry one more 2-input compute node: 88. No
+    /// ForageFirst profiles carry one more 2-input compute node: 90. No
     /// founder carries an edge bundle, so the T25.F10 unit rule (a gene one
     /// unit, its members nothing) leaves every founder size and the anchor
     /// unchanged: remeasured, not recalibrated.
     #[test]
-    fn founder_is_eighty_five_units() {
+    fn founder_is_eighty_seven_units() {
         use crate::config::FounderProfile;
         use crate::creature::founder::{founder_genome, FOUNDER_GENOME_SIZE_UNITS};
 
@@ -740,7 +747,7 @@ mod tests {
         );
         assert!(no_bundle(&genome), "the founder carries no edge bundle");
         assert_eq!(genome.brain_units(), 80);
-        assert_eq!(genome.genome_size(), 85);
+        assert_eq!(genome.genome_size(), 87);
         assert_eq!(genome.genome_size(), FOUNDER_GENOME_SIZE_UNITS);
         for profile in [
             FounderProfile::ForageFirstSparse,
@@ -750,7 +757,7 @@ mod tests {
         ] {
             let genome = founder_genome(profile, crate::creature::founder::default_founder_body());
             assert!(no_bundle(&genome), "{profile:?}");
-            assert_eq!(genome.genome_size(), 88, "{profile:?}");
+            assert_eq!(genome.genome_size(), 90, "{profile:?}");
         }
     }
 
@@ -780,7 +787,14 @@ mod tests {
         use crate::config::SensorScale;
         let mut sm: SlotMap<CreatureId, ()> = SlotMap::with_key();
         let colour = *body([150, 0, 200, 200, 60, 60]).colour();
-        let body = BodyGenome::new(colour, 0xABCD, 50.0, 0.2, 0.2);
+        let body = BodyGenome::new(
+            colour,
+            0xABCD,
+            50.0,
+            0.2,
+            0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
+        );
         let mut state = crate::creature::birth::Zygote::founder(
             minimal_genome().with_body(body),
             0,

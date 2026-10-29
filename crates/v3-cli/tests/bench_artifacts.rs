@@ -209,13 +209,36 @@ fn value_digest(value: &serde_json::Value) -> String {
     format!("sha256:{}", artifacts::sha256(&canonical))
 }
 
-/// Undoes T29.F02 on the resolved goal recipes: restoring
+/// Undoes T29.F03 on the resolved goal recipes: restoring
+/// `mutation.per_unit_rate` `0.485 / 85` recovers the T29.F02 digests,
+/// whose values it returns.
+fn undo_t29_f03(configs: [v3_core::config::SimulationConfig; 3]) -> [Value; 3] {
+    let values = configs.map(|config| {
+        let mut value = serde_json::to_value(config).unwrap();
+        let mutation = value["mutation"].as_object_mut().unwrap();
+        assert_eq!(
+            mutation.insert("per_unit_rate".into(), json!(0.485 / 85.0)),
+            Some(json!(0.485 / 87.0))
+        );
+        value
+    });
+    assert_eq!(
+        values.each_ref().map(value_digest),
+        [
+            "sha256:bb8a5f0f04e12c6cca90d9184a7f23dae6a18f26c3ebc4110b9b4fa61f41d377",
+            "sha256:38b8cae6a9a527fa5c5fa48148b55cd880c3e9a4d01e470ac51aa7f711f89153",
+            "sha256:f8dd35e69e8387a382e5e380b1949dfc0e960b553cdeea72d72e0047222d072d",
+        ]
+    );
+    values
+}
+
+/// Undoes T29.F02 on the T29.F02 values: restoring
 /// `mutation.per_unit_rate` 0.0060625 (`0.485 / 80`) and the per-birth
 /// `chance` 0.1 of `mutation.capacity` and `mutation.share` recovers the
 /// T25.F11 digests, whose values it returns.
-fn undo_t29_f02(configs: [v3_core::config::SimulationConfig; 3]) -> [Value; 3] {
-    let values = configs.map(|config| {
-        let mut value = serde_json::to_value(config).unwrap();
+fn undo_t29_f02(values: [Value; 3]) -> [Value; 3] {
+    let values = values.map(|mut value| {
         let mutation = value["mutation"].as_object_mut().unwrap();
         assert_eq!(
             mutation.insert("per_unit_rate".into(), json!(0.006_062_5)),
@@ -418,7 +441,10 @@ fn undo_t25_f02(values: [Value; 3]) -> [Value; 3] {
 /// agreeing runs: the resolved `mutation.per_unit_rate` is `0.485 / 85` and
 /// `mutation.capacity` and `mutation.share` drop `chance` (b3fb34a7... ->
 /// bb8a5f0f..., 46e16952... -> 38b8cae6..., d04db7ab... -> f8dd35e6...);
-/// [`undo_t29_f02`] recovers them.
+/// [`undo_t29_f02`] recovers them. T29.F03 re-pinned all three after two
+/// agreeing runs: the resolved `mutation.per_unit_rate` is `0.485 / 87`
+/// (bb8a5f0f... -> b608cd43..., 38b8cae6... -> c5102b63..., f8dd35e6... ->
+/// b04e7b79...); [`undo_t29_f03`] recovers them.
 #[test]
 fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     let configs = GOAL_RECIPE_NAMES.map(resolve_checked_in_recipe);
@@ -434,14 +460,14 @@ fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     assert_eq!(
         actual,
         [
-            "sha256:bb8a5f0f04e12c6cca90d9184a7f23dae6a18f26c3ebc4110b9b4fa61f41d377",
-            "sha256:38b8cae6a9a527fa5c5fa48148b55cd880c3e9a4d01e470ac51aa7f711f89153",
-            "sha256:f8dd35e69e8387a382e5e380b1949dfc0e960b553cdeea72d72e0047222d072d",
+            "sha256:b608cd43f4d8e5689234545188b98038e2b9eebf1afae4b1869f62dfaaced80b",
+            "sha256:c5102b6317c1e34835dd2d2dda26767c3879a911d4bc64f24e2926ea95755da3",
+            "sha256:b04e7b79f2d079d6effddcbe3f88fd29098b058fa03eb8200f76b811b7d1d32d",
         ]
     );
 
     let input_values = undo_t25_f02(undo_t25_f08(undo_t26_f02(undo_t27_f03(undo_t25_f11(
-        undo_t29_f02(configs),
+        undo_t29_f02(undo_t29_f03(configs)),
     )))));
     assert_eq!(
         input_values.each_ref().map(value_digest),
@@ -1575,11 +1601,11 @@ fn world_mutation_effects_keeps_page_reads() {
     let founder = &kept["cohorts"][0];
     assert_eq!(founder["totals"], block["cohorts"][0]["totals"]);
     assert_eq!(founder["operators"], block["cohorts"][0]["operators"]);
-    // T29.F02: the founder is 85 units, 80 brain and 5 body (T25.F02: 80;
-    // 97 before it).
+    // T29.F03: the founder is 87 units, 80 brain and 7 body (T29.F02: 85;
+    // T25.F02: 80; 97 before it).
     assert_eq!(
         founder["parents"],
-        json!([{"depth_or_generation": 0, "genome_size": 85}])
+        json!([{"depth_or_generation": 0, "genome_size": 87}])
     );
     assert!(founder["coverage"].get("parents_evaluated").is_none());
     // An Undefined cohort stays its reason string.

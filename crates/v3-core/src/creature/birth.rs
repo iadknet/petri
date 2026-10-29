@@ -139,7 +139,8 @@ impl Zygote {
     }
 
     /// Conceive a child of `parent` under `config` (T29.F01 invariant 9):
-    /// clone the parent's genome, capture the payload, mutate both
+    /// clone the parent's genome, capture the payload (the parent's memory
+    /// filtered by its own provisioning mask, T29.F03), mutate both
     /// chromosomes under the config's body ranges (the parent's reachable
     /// nodes and dispatch record as its `ParentExecuted`), clamp the body's
     /// scalars to the same ranges, so a live patch of a bound reaches the
@@ -152,9 +153,15 @@ impl Zygote {
         rng: &mut impl Rng,
     ) -> (Self, MutationSummary) {
         let mut genome = parent.genome().clone();
+        // T29.F03: the parent passes the slots its own provisioning mask
+        // sets, read before this birth's mutation.
         let payload = BirthPayload::new(
             parent.graph_runtime().learned().capture(),
-            parent.shared_memory,
+            parent
+                .genome()
+                .body()
+                .memory_provisioning()
+                .filter(parent.shared_memory),
         );
         // T11.F17: the parent's own recent dispatches bias the offspring's
         // targets. Passed unresolved, so a zero-event birth derives nothing.
@@ -188,7 +195,9 @@ impl Zygote {
     }
 
     /// This zygote carrying `payload` instead of its own: a fixture's
-    /// seeded learners and memory. Seeding and delivery never call it.
+    /// seeded learners and memory, an already captured payload that still
+    /// passes through the child's uptake mask. Seeding and delivery never
+    /// call it.
     #[must_use]
     pub fn with_payload(self, payload: BirthPayload) -> Self {
         Self { payload, ..self }
@@ -203,7 +212,8 @@ impl Zygote {
     /// The one finalization (T29.F01 invariant 10): the payload's seeds
     /// carried across the birth's edits by its mapping, the derived state,
     /// the learned state and the runtime built through the one constructor,
-    /// the payload's memory taken, every per-life state zeroed, the heading
+    /// the payload's memory taken through the child's uptake mask (T29.F03),
+    /// every per-life state zeroed, the heading
     /// set and the given energy provisioned up to the body's capacity, the
     /// overflow returned.
     pub fn finalize(self, id: CreatureId, place: BirthPlace) -> Newborn {
@@ -214,14 +224,9 @@ impl Zygote {
             inheritance,
         } = self;
         let seeds = inheritance.apply(&payload.seeds);
-        let mut creature = CreatureState::new(
-            id,
-            genome,
-            place.position,
-            place.energy,
-            payload.shared_memory,
-            &seeds,
-        );
+        let memory = genome.body().memory_uptake().filter(payload.shared_memory);
+        let mut creature =
+            CreatureState::new(id, genome, place.position, place.energy, memory, &seeds);
         creature.lineage_id = provenance.lineage_id;
         creature.generation = provenance.generation;
         creature.birth_mutation_operators = provenance.birth_mutation_operators;

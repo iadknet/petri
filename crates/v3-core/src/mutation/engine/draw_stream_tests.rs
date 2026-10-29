@@ -48,6 +48,8 @@ fn the_default_draw_stream_is_pinned() {
     // T25.F12 commit 2 (the learning catalog, the target draw over edges and
     // slots, the bundle birth draws and the genome JSON key `learning`);
     // re-pinned by T29.F02 (the 0.485 / 85 rate, the body supply after the
-    // brain events and the body in the genome JSON).
-    assert_eq!(hash, 11_864_597_453_733_620_729, "the default draw stream");
+    // brain events and the body in the genome JSON); re-pinned by T29.F03 (the
+    // 0.485 / 87 rate, the two memory-mask genes and their draws, the masks in
+    // the genome JSON).
+    assert_eq!(hash, 7_718_928_622_008_345_552, "the default draw stream");
 }

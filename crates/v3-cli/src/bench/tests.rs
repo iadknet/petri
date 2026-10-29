@@ -174,7 +174,12 @@ fn the_real_run_path_reads_every_checkpoint_from_its_own_post_tick_state() {
     // own supply, and seed 48 goes extinct at tick 156; of 0..=2000 seeds
     // 167, 273, 398, 784, 831 and 1049 are the first to survive the horizon
     // with more than one creature, and 167, the lowest, ends with six.
-    const SEED: u64 = 167;
+    // Moved from 167 to 156 by T29.F03: the two memory-mask genes add two
+    // carried units and their draws, and seed 167 goes extinct at tick 144;
+    // of 0..=2000 seeds 156, 248, 334, 481, 507 and 750 are the first to
+    // survive the horizon with more than one creature, and 156, the lowest,
+    // ends with two.
+    const SEED: u64 = 156;
     const HORIZON: u64 = 250;
     let config = small_sweep_config(SEED, HORIZON);
 
@@ -243,8 +248,8 @@ fn the_real_run_path_carries_a_census_of_the_whole_key_universe_at_every_checkpo
     // 199 (see the post-tick-state test). T25.F11 commit 3: 199 -> 148 (see
     // the post-tick-state test). T25.F12 commit 2: 148 -> 48 (see the
     // post-tick-state test). T29.F02: 48 -> 167 (see the post-tick-state
-    // test).
-    const SEED: u64 = 167;
+    // test). T29.F03: 167 -> 156 (see the post-tick-state test).
+    const SEED: u64 = 156;
     const HORIZON: u64 = 250;
     let config = small_sweep_config(SEED, HORIZON);
 
@@ -399,8 +404,9 @@ fn the_real_run_path_carries_a_full_occupancy_grid_at_every_checkpoint() {
     // post-tick-state test). T27.F03 commit 3 moved it 14 -> 41 and commit 4
     // 41 -> 199 (see the post-tick-state test). T25.F11 commit 3 moved it
     // 199 -> 148, T25.F12 commit 2 148 -> 48 and T29.F02 48 -> 167 (see
-    // the post-tick-state test).
-    const SEED: u64 = 167;
+    // the post-tick-state test). T29.F03 moved it 167 -> 156 (see the
+    // post-tick-state test).
+    const SEED: u64 = 156;
     const HORIZON: u64 = 250;
     let config = small_sweep_config(SEED, HORIZON);
 

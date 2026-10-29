@@ -532,6 +532,7 @@ fn vm_eats_when_food_here() {
             200.0,
             0.2,
             0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
         )),
         0,
     )
@@ -629,6 +630,7 @@ fn vm_noop_when_no_food() {
             200.0,
             0.2,
             0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
         )),
         0,
     )

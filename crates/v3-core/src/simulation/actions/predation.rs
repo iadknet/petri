@@ -166,7 +166,14 @@ mod tests {
 
     /// A founder-phenotype body with the default identity.
     fn founder_body() -> BodyGenome {
-        BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+        BodyGenome::new(
+            Phenotype::FOUNDER,
+            0,
+            200.0,
+            0.2,
+            0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
+        )
     }
 
     /// Create a simulation with two creatures: attacker at `pos_a` and victim at `pos_v`.

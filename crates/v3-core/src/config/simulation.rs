@@ -974,12 +974,12 @@ pub struct MutationConfig {
     pub share: LogStepMutationConfig,
 }
 
-/// Per genome unit: `0.485 / 85`, so the 85-unit V3Alpha1 founder (80 brain
-/// units, T25.F02, and 5 body genes, T29.F02) requests 0.485 events per
+/// Per genome unit: `0.485 / 87`, so the 87-unit V3Alpha1 founder (80 brain
+/// units, T25.F02, and 7 body genes, T29.F02 and T29.F03) requests 0.485 events per
 /// birth, the supply of the 97-unit founder at 0.005; the founder pin test
 /// holds the two together.
 fn default_per_unit_rate() -> f64 {
-    0.485 / 85.0
+    0.485 / 87.0
 }
 
 fn default_executed_bias() -> f64 {
@@ -1577,9 +1577,9 @@ mod tests {
         }
     }
 
-    /// The default rate times the founder's genome size: `0.485 / 85 × 85 =
+    /// The default rate times the founder's genome size: `0.485 / 87 × 87 =
     /// 0.485` requested events per birth, the supply of the 97-unit founder at
-    /// rate 0.005 (T25.F02, T29.F02). The size itself is pinned by the
+    /// rate 0.005 (T25.F02, T29.F02, T29.F03). The size itself is pinned by the
     /// creature state test, not repeated here.
     #[test]
     fn default_per_unit_rate_keeps_the_founder_at_the_legacy_supply() {
@@ -1679,7 +1679,7 @@ mod tests {
         // Perception
         assert_eq!(cfg.runtime.perception.vision_radius, 5);
         // Mutation
-        assert!((cfg.mutation.per_unit_rate - 0.485 / 85.0).abs() < 1e-12);
+        assert!((cfg.mutation.per_unit_rate - 0.485 / 87.0).abs() < 1e-12);
         assert!((cfg.mutation.mesh_layer_probability - 0.2).abs() < 1e-9);
         // Complexity pressure
         assert_eq!(cfg.mutation.genome_size_cap, 1200);

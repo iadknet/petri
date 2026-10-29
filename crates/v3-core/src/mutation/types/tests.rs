@@ -321,7 +321,7 @@ fn the_graph_catalog_is_a_bijection_onto_its_engine_operators() {
         12
     );
     assert_eq!(InputRefOperator::ALL.len(), 5);
-    assert_eq!(MutationOperator::ALL.len(), 72);
+    assert_eq!(MutationOperator::ALL.len(), 74);
 
     let image: HashSet<MutationOperator> = GraphOperator::ALL
         .into_iter()
@@ -448,7 +448,7 @@ fn operator_keys_are_unique_and_domain_qualified() {
 /// Every operator's key in the flat order (T30.F10 invariant 2, T25.F12
 /// invariant 9's catalog): the nested catalog reproduces it verbatim.
 #[rustfmt::skip]
-const KEYS: [&str; 72] = [
+const KEYS: [&str; 74] = [
     "Topology.AddNode", "Topology.RemoveNode", "Topology.RetargetNodeTarget",
     "Topology.AddRouteTarget", "Topology.AddFeedbackRoute", "Topology.RemoveRouteTarget",
     "Topology.ChangeEntryNode", "Topology.SwapNodeBackend", "Topology.CopyNode",
@@ -474,6 +474,7 @@ const KEYS: [&str; 72] = [
     "InputRef.AddSensorLive", "InputRef.AddSensorSilent", "InputRef.Prune", "InputRef.Swap",
     "InputRef.RawFieldMutation",
     "Body.Colour", "Body.KinTag", "Body.Capacity", "Body.StealShare", "Body.GiveShare",
+    "Body.MemoryProvisioning", "Body.MemoryUptake",
 ];
 
 /// T30.F10 invariants 1-3: the nested catalog derives every operator fact

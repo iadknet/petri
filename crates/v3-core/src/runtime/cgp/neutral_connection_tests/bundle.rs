@@ -522,6 +522,7 @@ mod pair {
                 200.0,
                 0.2,
                 0.2,
+                crate::genome::body::MemoryMasks::FOUNDER,
             )),
             0,
         )

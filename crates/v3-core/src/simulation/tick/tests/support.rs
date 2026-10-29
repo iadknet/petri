@@ -15,7 +15,14 @@ use slotmap::SlotMap;
 
 /// A founder-phenotype body with the default identity.
 fn founder_body() -> BodyGenome {
-    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+    BodyGenome::new(
+        Phenotype::FOUNDER,
+        0,
+        200.0,
+        0.2,
+        0.2,
+        crate::genome::body::MemoryMasks::FOUNDER,
+    )
 }
 
 /// A cognition result committing `actions` with no compute charge.
@@ -77,8 +84,8 @@ pub(super) fn vm_raw_program_genome(program: Vec<VmInstruction>) -> CreatureGeno
     )
 }
 
-/// A one-node VM genome of exactly `units` genome units (`units >= 6`):
-/// the five body genes, the node and `units - 6` `Halt` instructions.
+/// A one-node VM genome of exactly `units` genome units (`units >= 8`):
+/// the seven body genes, the node and `units - 8` `Halt` instructions.
 pub(super) fn sized_genome(units: u32) -> CreatureGenome {
     let halts = units - 1 - crate::genome::body::BodyGenome::UNITS;
     let genome = vm_raw_program_genome(vec![VmInstruction::Halt; halts as usize]);

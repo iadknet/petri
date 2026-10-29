@@ -5,7 +5,7 @@ use crate::contracts::{
     splitmix64, DynamicIntrospectionKey, InputReference, NodeId, RouteTarget,
     StaticIntrospectionKey, WorldInputKey,
 };
-use crate::genome::body::{BodyGenome, Phenotype};
+use crate::genome::body::{BodyGenome, MemoryMasks, Phenotype};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 
 use super::cgp_founder::{
@@ -13,16 +13,17 @@ use super::cgp_founder::{
 };
 
 /// `genome_size()` of the canonical V3Alpha1 founder: 80 brain units (the
-/// T25.F02 unit rule) and the 5 body genes (T29.F02). The replication cost
+/// T25.F02 unit rule) and the 7 body genes (T29.F02, T29.F03). The replication cost
 /// (T03.F11) charges only the units above this anchor and gestation runs one
 /// tick at it, so the founder's charges are unchanged; `creature::state`
 /// tests pin the founder's measured size to this constant.
-pub const FOUNDER_GENOME_SIZE_UNITS: u32 = 85;
+pub const FOUNDER_GENOME_SIZE_UNITS: u32 = 87;
 
 /// The body of founder `founder_index` of a run seeded with `startup_seed`
 /// under `config` (T29.F02 invariant 7): the [`Phenotype::FOUNDER`] colour,
 /// the kin tag `splitmix64(startup_seed ^ founder_index) as u32`, the capacity
-/// `energy.capacity.founder` and both shares at `exchange.founder_share`.
+/// `energy.capacity.founder`, both shares at `exchange.founder_share` and
+/// [`MemoryMasks::FOUNDER`] (T29.F03).
 #[must_use]
 pub fn founder_body(
     founder_index: usize,
@@ -37,6 +38,7 @@ pub fn founder_body(
         config.energy.capacity.founder,
         share,
         share,
+        MemoryMasks::FOUNDER,
     )
 }
 

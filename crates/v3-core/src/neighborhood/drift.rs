@@ -813,7 +813,7 @@ mod tests {
 
     /// T11.F20: every walk birth and every checkpoint birth draws the per-unit
     /// rule on the instrument constant, whatever the walked genome's size. At
-    /// rate 1.0 each such birth requests exactly the founder's 80 brain and 5
+    /// rate 1.0 each such birth requests exactly the founder's 80 brain and 7
     /// body events, from a subject of another size and from the grown genomes
     /// the walk reaches; the metadata names the pinned draw.
     #[test]
@@ -823,7 +823,7 @@ mod tests {
         config.mutation.per_unit_rate = 1.0;
         let subject = crate::creature::founder::vm_decision_founder_genome();
         assert_ne!(subject.genome_size(), FOUNDER_GENOME_SIZE_UNITS);
-        assert_eq!(walk_units(), ChromosomeUnits { brain: 80, body: 5 });
+        assert_eq!(walk_units(), ChromosomeUnits { brain: 80, body: 7 });
         let battery = Battery::generate(2);
         let context = EvalContext::from_config(&config);
         let sizes = DriftSizes {
@@ -852,8 +852,8 @@ mod tests {
             supply_rule(&SimulationConfig::default().mutation),
             format!(
                 "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 \
-                 and body 5, at per_unit_rate {rate}: Binomial(80, {rate}) brain and \
-                 Binomial(5, {rate}) body events per walk and checkpoint birth"
+                 and body 7, at per_unit_rate {rate}: Binomial(80, {rate}) brain and \
+                 Binomial(7, {rate}) body events per walk and checkpoint birth"
             )
         );
     }

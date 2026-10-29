@@ -1,9 +1,11 @@
-//! The body chromosome (T29.F02): five genes, one genome unit each, owned
-//! here with their deterministic edits. The body policy in `mutation` samples
+//! The body chromosome (T29.F02, T29.F03): seven genes, one genome unit
+//! each, owned here with their deterministic edits. The body policy in `mutation` samples
 //! an edit and the range it applies under; the body rules in
 //! `creature::body` read the values and resolve the ranges from config.
 
 use std::fmt;
+
+use crate::contracts::SHARED_MEMORY_SLOTS;
 
 /// How many colour channels the colour gene carries.
 const CHANNELS: usize = 6;
@@ -18,17 +20,105 @@ pub enum BodyGene {
     Capacity,
     StealShare,
     GiveShare,
+    MemoryProvisioning,
+    MemoryUptake,
 }
 
 impl BodyGene {
     /// Every body gene, in chromosome order.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 7] = [
         Self::Colour,
         Self::KinTag,
         Self::Capacity,
         Self::StealShare,
         Self::GiveShare,
+        Self::MemoryProvisioning,
+        Self::MemoryUptake,
     ];
+}
+
+/// A per-slot mask over `shared_memory` (T29.F03): bit `i` is slot `i`.
+/// Every 16-bit value is valid; serialized as its integer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(transparent)]
+pub struct MemoryMask(u16);
+
+const _: () = assert!(
+    SHARED_MEMORY_SLOTS == MemoryMask::WIDTH as usize,
+    "a memory mask has one bit per shared-memory slot"
+);
+
+impl MemoryMask {
+    /// Every slot set.
+    pub const ALL: Self = Self(u16::MAX);
+
+    /// The mask's bits, one per shared-memory slot.
+    pub const WIDTH: u32 = u16::BITS;
+
+    /// The mask of these bits.
+    #[must_use]
+    pub const fn from_bits(bits: u16) -> Self {
+        Self(bits)
+    }
+
+    /// The mask's bits.
+    #[must_use]
+    pub const fn bits(self) -> u16 {
+        self.0
+    }
+
+    /// Whether slot `slot`'s bit is set.
+    ///
+    /// # Panics
+    ///
+    /// When `slot` is not in `0..16`.
+    #[must_use]
+    pub const fn is_set(self, slot: usize) -> bool {
+        assert!(slot < SHARED_MEMORY_SLOTS, "memory slot is not in 0..16");
+        self.0 >> slot & 1 == 1
+    }
+
+    /// This mask with bit `bit` flipped.
+    ///
+    /// # Panics
+    ///
+    /// When `bit` is not in `0..16`.
+    #[must_use]
+    pub const fn flipped(self, bit: u32) -> Self {
+        assert!(bit < Self::WIDTH, "memory-mask bit is not in 0..16");
+        Self(self.0 ^ 1 << bit)
+    }
+
+    /// `memory` filtered by this mask: a slot keeps its value where its bit
+    /// is set and is `0.0` elsewhere.
+    #[must_use]
+    pub fn filter(self, memory: [f32; SHARED_MEMORY_SLOTS]) -> [f32; SHARED_MEMORY_SLOTS] {
+        let mut filtered = memory;
+        for (slot, value) in filtered.iter_mut().enumerate() {
+            if !self.is_set(slot) {
+                *value = 0.0;
+            }
+        }
+        filtered
+    }
+}
+
+/// The two memory-inheritance genes (T29.F03): the parent's provisioning
+/// mask decides which slots it passes, the child's uptake mask which it
+/// takes; a slot passes when both bits are set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MemoryMasks {
+    pub provisioning: MemoryMask,
+    pub uptake: MemoryMask,
+}
+
+impl MemoryMasks {
+    /// The founder's masks: every bit of both set, so every slot passes.
+    pub const FOUNDER: Self = Self {
+        provisioning: MemoryMask::ALL,
+        uptake: MemoryMask::ALL,
+    };
 }
 
 /// The colour gene: six internal channels (HSL-mapped; rendered by
@@ -189,6 +279,10 @@ pub enum BodyEdit {
     StealShare(f32),
     /// A log-space step of the give share.
     GiveShare(f32),
+    /// Flip this bit, in `0..16`, of the provisioning mask.
+    MemoryProvisioning(u32),
+    /// Flip this bit, in `0..16`, of the uptake mask.
+    MemoryUptake(u32),
 }
 
 impl BodyEdit {
@@ -201,12 +295,14 @@ impl BodyEdit {
             Self::Capacity(_) => BodyGene::Capacity,
             Self::StealShare(_) => BodyGene::StealShare,
             Self::GiveShare(_) => BodyGene::GiveShare,
+            Self::MemoryProvisioning(_) => BodyGene::MemoryProvisioning,
+            Self::MemoryUptake(_) => BodyGene::MemoryUptake,
         }
     }
 }
 
-/// The body chromosome: colour, kin tag, capacity, steal share and give
-/// share, one genome unit each. No `Default`: a body's values come from
+/// The body chromosome: colour, kin tag, capacity, steal share, give share
+/// and the two memory masks, one genome unit each. No `Default`: a body's values come from
 /// config (founders) or a parent.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -216,6 +312,7 @@ pub struct BodyGenome {
     capacity: f32,
     steal_share: f32,
     give_share: f32,
+    memory_masks: MemoryMasks,
 }
 
 impl BodyGenome {
@@ -230,6 +327,7 @@ impl BodyGenome {
         capacity: f32,
         steal_share: f32,
         give_share: f32,
+        memory_masks: MemoryMasks,
     ) -> Self {
         Self {
             colour,
@@ -237,6 +335,7 @@ impl BodyGenome {
             capacity,
             steal_share,
             give_share,
+            memory_masks,
         }
     }
 
@@ -270,13 +369,32 @@ impl BodyGenome {
         self.give_share
     }
 
-    /// Apply `edit` deterministically: the colour step, the kin-tag bit flip,
-    /// or a scalar's `(value × e^δ).clamp(min, max)` over its range in
+    /// The two memory masks.
+    #[must_use]
+    pub const fn memory_masks(&self) -> MemoryMasks {
+        self.memory_masks
+    }
+
+    /// The provisioning mask: the slots this body passes to its children.
+    #[must_use]
+    pub const fn memory_provisioning(&self) -> MemoryMask {
+        self.memory_masks.provisioning
+    }
+
+    /// The uptake mask: the slots this body takes from its parent.
+    #[must_use]
+    pub const fn memory_uptake(&self) -> MemoryMask {
+        self.memory_masks.uptake
+    }
+
+    /// Apply `edit` deterministically: the colour step, the kin-tag or a
+    /// memory-mask bit flip, or a scalar's `(value × e^δ).clamp(min, max)` over its range in
     /// `ranges`, so every step lands in range.
     ///
     /// # Panics
     ///
-    /// When a kin-tag bit is not in `0..32`.
+    /// When a kin-tag bit is not in `0..32` or a memory-mask bit not in
+    /// `0..16`.
     pub fn apply(&mut self, edit: BodyEdit, ranges: &BodyRanges) {
         match edit {
             BodyEdit::Colour(draw) => self.colour = self.colour.mutated(&draw),
@@ -293,11 +411,18 @@ impl BodyGenome {
             BodyEdit::GiveShare(delta) => {
                 self.give_share = stepped(self.give_share, delta, ranges.share);
             }
+            BodyEdit::MemoryProvisioning(bit) => {
+                self.memory_masks.provisioning = self.memory_masks.provisioning.flipped(bit);
+            }
+            BodyEdit::MemoryUptake(bit) => {
+                self.memory_masks.uptake = self.memory_masks.uptake.flipped(bit);
+            }
         }
     }
 
     /// Clamp the three scalars into `ranges`: idempotent on an in-range
-    /// body, and how a changed bound reaches a body without a step.
+    /// body, and how a changed bound reaches a body without a step. The
+    /// masks have no range.
     pub fn clamp(&mut self, ranges: &BodyRanges) {
         let (min, max) = ranges.capacity;
         self.capacity = self.capacity.clamp(min, max);
@@ -330,6 +455,15 @@ impl BodyGenome {
     #[must_use]
     pub const fn with_give_share(self, give_share: f32) -> Self {
         Self { give_share, ..self }
+    }
+
+    /// This body with memory masks `memory_masks`.
+    #[must_use]
+    pub const fn with_memory_masks(self, memory_masks: MemoryMasks) -> Self {
+        Self {
+            memory_masks,
+            ..self
+        }
     }
 }
 

@@ -116,6 +116,7 @@ fn the_payloads_cast_the_readers_mean_energy_and_effective_lineages() {
 }
 
 /// Re-pinned by T29.F02: the 85-unit founder and the body's own supply move
-/// the living population.
-const LIVING_PIN: &str = "status.mean_energy=0x41fa87f6 health.mean_energy=0x41fa87f6 complexity=0x42752164/59/70 generation=0x3f242c86/1 genome_size=0x42aa9bd3 lineages=45/0x422854a4 world_inputs_read=0x40000000 population=92/92 vm_reads={}";
+/// the living population. Re-pinned by T29.F03: the 87-unit founder and the
+/// two memory-mask genes' draws move it again (population 92 -> 95).
+const LIVING_PIN: &str = "status.mean_energy=0x41eaf3eb health.mean_energy=0x41eaf3eb complexity=0x4274b73e/61/70 generation=0x3f1efd4e/1 genome_size=0x42ae2b1e lineages=45/0x4228aaac world_inputs_read=0x40000000 population=95/95 vm_reads={}";
 const EMPTY_PIN: &str = "status.mean_energy=0x0 health.mean_energy=0x0 complexity=0x0/0/0 generation=0x0/0 genome_size=0x0 lineages=0/0x0 world_inputs_read=0x0 population=0/0 vm_reads={}";

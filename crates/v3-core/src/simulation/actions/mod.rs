@@ -281,7 +281,14 @@ mod tests {
 
     /// A founder-phenotype body with the default identity.
     fn founder_body() -> BodyGenome {
-        BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+        BodyGenome::new(
+            Phenotype::FOUNDER,
+            0,
+            200.0,
+            0.2,
+            0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
+        )
     }
 
     fn small_config() -> SimulationConfig {
@@ -1030,6 +1037,14 @@ mod tests {
                     .values()
                     .find(|c| c.generation == parent_generation + 1)
                     .expect("child must exist when reproduction spawned");
+                // A colour step is one of the seven body genes' events: only
+                // a birth that drew it must change the colour.
+                let colour = crate::mutation::MutationOperator::Body(
+                    crate::genome::body::BodyGene::Colour.into(),
+                );
+                if !child.birth_mutation_operators.contains(&colour) {
+                    continue;
+                }
                 assert_ne!(
                     child.genome().body().colour().channels(),
                     parent_channels,
@@ -1047,7 +1062,7 @@ mod tests {
     }
 
     /// A birth whose brain events were all skipped still draws the body's
-    /// own supply (T29.F02 invariant 3): at rate 1.0 its five body events
+    /// own supply (T29.F02 invariant 3): at rate 1.0 its seven body events
     /// apply and the child's body is the parent's after them.
     #[test]
     fn a_birth_with_only_skipped_brain_events_still_applies_its_body_supply() {
@@ -1214,7 +1229,7 @@ mod tests {
             ReproductionActionResult::Conceived
         );
 
-        // Assert: the rejected events are counted, and only the five body
+        // Assert: the rejected events are counted, and only the seven body
         // events, which no gate reads, applied.
         let skipped = skipped_funnel_total(&sim);
         assert!(skipped > 0, "a rejected operator is a skipped funnel event");

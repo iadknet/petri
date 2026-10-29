@@ -62,7 +62,14 @@ mod tests {
 
     /// A body of capacity `capacity`.
     fn body(capacity: f32) -> BodyGenome {
-        BodyGenome::new(Phenotype::FOUNDER, 0, capacity, 0.2, 0.2)
+        BodyGenome::new(
+            Phenotype::FOUNDER,
+            0,
+            capacity,
+            0.2,
+            0.2,
+            crate::genome::body::MemoryMasks::FOUNDER,
+        )
     }
 
     /// A capacity config over the normalized ranges: `reference` in

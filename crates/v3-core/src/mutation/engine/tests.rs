@@ -1088,7 +1088,7 @@ fn per_unit_config(rate: f64) -> MutationConfig {
 }
 
 /// The default rule on the founder: 0.485 requested events per birth
-/// (0.485 / 85 per unit over 85 units), with a Binomial's spread.
+/// (0.485 / 87 per unit over 87 units), with a Binomial's spread.
 #[test]
 fn per_unit_supply_founder_mean_matches_rate_times_genome_size() {
     let config = MutationConfig::default();
