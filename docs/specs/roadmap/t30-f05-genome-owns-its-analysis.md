@@ -232,13 +232,14 @@ block is a defect, and a compute regression past the threshold goes to the
 spec owner, not to acceptance. No indicator can move; the goal profile is
 not run (Verification Plan).
 
-**Measured verdict.** Gate at `8ce64bbad`: `make bench PROFILE=gate
-FEATURE=t30-f05`, CLI exit 0, outer exit 0, `severe` false against the
-t29-f02 epoch. All nine work counters and the whole `deterministic` block
-equal the epoch (delta 0.000000%), as predeclared. The wall-clock reading
-(non-fatal) is far above the epoch on all phases including untouched
-food_growth, read as host load; see the readings. Raw hash and sizes are in
-the readings.
+**Measured verdict.** Quiet-host gate rerun at `f13c0a736` (feature code
+unchanged since `8ce64bbad`), replacing a first run invalidated by host
+contention: `make bench PROFILE=gate FEATURE=t30-f05`, CLI exit 0, outer exit
+0, `severe` false against the t29-f02 epoch, no re-pin. All nine work counters
+and the whole `deterministic` block equal the epoch (delta 0.000000%). Wall
+clock 0.002834 ms per creature-tick against 0.002698 (+5.03%, level ok). The
+predeclaration holds: no measurable cost. Raw hash, sizes and the superseded
+first reading are in the readings.
 
 - Summary: [gate](../../progress/features/t30-f05.json).
 - Full readings: [`docs/progress/readings/t30-f05.md`](../../progress/readings/t30-f05.md).
