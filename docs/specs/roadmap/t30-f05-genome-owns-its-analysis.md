@@ -210,7 +210,7 @@ threshold on the route and jump hot paths would show it wrong.
 - [ ] Invariant 8: `cargo test -p v3-core draw_stream` passes with the hash
       unchanged; `cargo test -p v3-core --test viability` and
       `--test reproducibility` pass; `make check` exits 0 with no newly
-      ignored test. Build pass: `cargo test -p v3-core` (lib 2,275 passed,
+      ignored test. `cargo test -p v3-core` (lib 2,275 passed,
       3 ignored as on main; viability 30, reproducibility 4, every
       integration target green, pin file unedited), `cargo fmt --all
       --check`, `cargo check --workspace --all-targets` and
