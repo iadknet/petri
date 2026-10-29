@@ -127,7 +127,7 @@ const MOCK_CONFIG: SimulationConfig = {
 		perception: { vision_radius: 5 },
 	},
 	mutation: {
-		per_unit_rate: 0.485 / 85,
+		per_unit_rate: 0.485 / 87,
 		mesh_layer_probability: 0.2,
 		large_copy_weight_percent: 25,
 		genome_size_cap: 1200,

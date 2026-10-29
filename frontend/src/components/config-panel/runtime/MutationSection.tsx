@@ -8,9 +8,11 @@ export const MUTATION_FIELDS: FieldDef[] = [
 		max: 0.1,
 		step: 0.0000625,
 		testId: "config-field-mutation-per-unit-rate",
-		defaultValue: 0.485 / 85,
+		// WORKAROUND(T29.F03): the panel reads the server's resolved default config
+		// (the core default rate and the founder's unit counts copied by hand).
+		defaultValue: 0.485 / 87,
 		tooltip:
-			"Chance that each genome unit requests one mutation event at birth, brain and body alike; the founder's 85 units (80 brain, 5 body) expect about 0.49 events. This field caps at 0.1; the runtime accepts up to 1.",
+			"Chance that each genome unit requests one mutation event at birth, brain and body alike; the founder's 87 units (80 brain, 7 body) expect about 0.49 events. This field caps at 0.1; the runtime accepts up to 1.",
 	},
 	{
 		path: "mutation.mesh_layer_probability",
