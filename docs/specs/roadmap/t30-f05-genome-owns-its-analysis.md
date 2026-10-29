@@ -215,7 +215,7 @@ threshold on the route and jump hot paths would show it wrong.
       `cargo check --workspace --all-targets` and `make rust-clippy` are
       clean.
 - [ ] Invariant 8, `make check`: exits 0 with no newly ignored test.
-- [ ] Gate profile: summary at `docs/progress/features/t30-f05.json`,
+- [x] Gate profile: summary at `docs/progress/features/t30-f05.json`,
       deterministic blocks equal to the epoch, raw hash and size in the
       readings, series entry added, no full report staged.
 - [ ] Slow tier: `Not run: Verification Plan`.
@@ -232,7 +232,13 @@ block is a defect, and a compute regression past the threshold goes to the
 spec owner, not to acceptance. No indicator can move; the goal profile is
 not run (Verification Plan).
 
-**Measured verdict.** Not yet measured.
+**Measured verdict.** Gate at `8ce64bbad`: `make bench PROFILE=gate
+FEATURE=t30-f05`, CLI exit 0, outer exit 0, `severe` false against the
+t29-f02 epoch. All nine work counters and the whole `deterministic` block
+equal the epoch (delta 0.000000%), as predeclared. The wall-clock reading
+(non-fatal) is far above the epoch on all phases including untouched
+food_growth, read as host load; see the readings. Raw hash and sizes are in
+the readings.
 
 - Summary: [gate](../../progress/features/t30-f05.json).
 - Full readings: [`docs/progress/readings/t30-f05.md`](../../progress/readings/t30-f05.md).
