@@ -260,7 +260,7 @@ proptest! {
         let mut g = genome(vec![node(0, &vec![1; biases.len()]), node(1, &[])]);
         for (target, bias) in g.nodes[0].targets.iter_mut().zip(biases) { target.gate_bias = bias; }
         let old = g.nodes[0].targets.clone();
-        let incumbent = old[routing::static_incumbent(&old).unwrap()];
+        let incumbent = old[crate::genome::routes::static_incumbent(&old).unwrap()];
         apply(&mut g, TopologyOperator::RemoveRouteTarget, seed).unwrap();
         prop_assert_eq!(g.nodes[0].targets.len(), old.len() - 1);
         prop_assert!(g.nodes[0].targets.contains(&incumbent));
@@ -748,16 +748,6 @@ proptest! {
 }
 
 proptest! {
-    #[test]
-    fn static_incumbent_uses_highest_bias_and_earliest_tie(bias in -1000f32..1000f32) {
-        let mut n = node(0, &[1, 2, 3]);
-        n.targets[0].gate_bias = bias - 1.0;
-        n.targets[1].gate_bias = bias;
-        n.targets[2].gate_bias = bias;
-        prop_assert_eq!(routing::static_incumbent(&n.targets), Some(1));
-        prop_assert_eq!(routing::static_incumbent(&[]), None);
-    }
-
     #[test]
     fn removal_rejects_reachable_self_or_missing_successor(seed in any::<u64>()) {
         for successor in [1, 99] {

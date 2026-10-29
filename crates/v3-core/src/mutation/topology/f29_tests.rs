@@ -6,9 +6,9 @@ use crate::creature::founder::v3alpha1_founder_genome;
 use crate::genome::analysis::mesh_cycle_nodes;
 use crate::mutation::reachability::TargetSets;
 use crate::neighborhood::Battery;
-use crate::runtime::routing::{resolve_gated_route, RouteGateMap};
+use crate::genome::routes::losing_bias;
 use rand::Rng;
-use routing::{feedback_destinations, losing_bias};
+use routing::feedback_destinations;
 
 fn ids(values: &[u32]) -> Vec<NodeId> {
     values.iter().copied().map(NodeId::new).collect()
@@ -163,43 +163,6 @@ proptest! {
         }
     }
 
-    #[test]
-    fn a_unit_range_gate_never_selects_the_branch_and_a_larger_one_can(
-        incumbent in prop_oneof![Just(0.1f32), -1.0e3f32..1.0e3f32],
-        gate_value in -1.0f32..=1.0f32,
-    ) {
-        let bias = losing_bias(incumbent);
-        prop_assert!(bias + 1.0 <= incumbent);
-        let targets = [
-            RouteTarget { target_id: NodeId::new(1), slot: 0, gate_bias: incumbent },
-            RouteTarget { target_id: NodeId::new(0), slot: 1, gate_bias: bias },
-        ];
-        let mut gates = RouteGateMap::default();
-        gates.scores[1] = gate_value;
-        prop_assert_eq!(resolve_gated_route(&targets, &gates).map(|(i, _)| i), Some(0));
-        gates.scores[1] = 2.0;
-        prop_assert_eq!(resolve_gated_route(&targets, &gates).map(|(i, _)| i), Some(1));
-    }
-}
-
-#[test]
-fn the_margin_steps_below_a_rounded_difference() {
-    // `0.1 - 1.0 + 1.0` rounds above `0.1` in f32, so the ulp step is needed.
-    let incumbent = std::hint::black_box(0.1f32);
-    assert!(incumbent - 1.0 + 1.0 > incumbent);
-    let bias = losing_bias(incumbent);
-    assert!(bias < incumbent - 1.0);
-    assert!(bias + 1.0 <= incumbent);
-    assert_eq!(losing_bias(0.0), -1.0);
-}
-
-#[test]
-fn the_margin_starts_one_unit_below_where_f32_spacing_reaches_two() {
-    // At 2^24 the spacing above is 2 and below is 1: `incumbent - 1.0` is
-    // exact, while a start at or above the incumbent rounds back onto it.
-    let incumbent = 16_777_216.0f32;
-    assert_eq!(losing_bias(incumbent), 16_777_215.0);
-    assert_eq!(losing_bias(-incumbent), -16_777_218.0);
 }
 
 #[test]

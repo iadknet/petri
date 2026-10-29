@@ -17,7 +17,7 @@ use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
 use crate::runtime::action_decode::decode_commit;
 use crate::runtime::cgp::execute_graph_node;
-use crate::runtime::routing::resolve_gated_route;
+use crate::genome::routes::resolve_gated_route;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::{MeshPassTrace, PassEndReason, TerminationReason};
 use crate::runtime::types::{ComputeCostReport, MeshOutput, MeshSideOutputs};
@@ -434,7 +434,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                 // resolved only when one is applied, so every mode records the
                 // same routes (T19.F06).
                 let route_result = if !result.energy_exhausted && !decided {
-                    resolve_gated_route(&node.targets, &result.route_gates)
+                    resolve_gated_route(&node.targets, &result.route_gates.scores)
                 } else {
                     None
                 };

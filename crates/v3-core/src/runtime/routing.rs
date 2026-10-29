@@ -1,4 +1,5 @@
-use crate::contracts::{NodeId, RouteTarget, MAX_GATE_SLOTS};
+use crate::contracts::MAX_GATE_SLOTS;
+use crate::genome::routes::gate_slot_score;
 
 /// Per-slot gate scores produced by node execution.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -16,160 +17,19 @@ impl Default for RouteGateMap {
 }
 
 impl RouteGateMap {
-    /// Get the runtime gate score for a slot, returning 0.0 for out-of-range slots.
+    /// The runtime gate score for a slot, 0.0 for out-of-range slots.
     #[inline]
     pub fn score_for_slot(&self, slot: u8) -> f32 {
-        let s = slot as usize;
-        if s < MAX_GATE_SLOTS {
-            self.scores[s]
-        } else {
-            0.0
-        }
+        gate_slot_score(&self.scores, slot)
     }
 }
 
 // Hot-path type size assertion — prevent accidental regressions.
 const _: () = assert!(std::mem::size_of::<RouteGateMap>() == 32);
 
-/// Resolve which target to route to based on gate scores.
-///
-/// effective(target) = gate_bias + runtime_gate[target.slot]
-/// Winner = argmax. Ties broken by position (first wins via strict `>`).
-/// Every existing target is eligible (T19.F02): a node may route to itself
-/// or to a node this tick already dispatched. Returns
-/// `(winning_index, winning_target_id)` or `None` if empty.
-#[inline]
-#[must_use]
-pub(crate) fn resolve_gated_route(
-    targets: &[RouteTarget],
-    gates: &RouteGateMap,
-) -> Option<(usize, NodeId)> {
-    let mut best = None;
-    let mut best_score = f32::NEG_INFINITY;
-    for (index, target) in targets.iter().enumerate() {
-        let effective = target.gate_bias + gates.score_for_slot(target.slot);
-        // Even all-NaN/-infinity candidates retain the earliest entry.
-        if best.is_none() {
-            best = Some((index, target.target_id));
-        }
-        if effective > best_score {
-            best_score = effective;
-            best = Some((index, target.target_id));
-        }
-    }
-    best
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contracts::{NodeId, RouteTarget};
-
-    #[test]
-    fn gated_route_empty_targets_returns_none() {
-        let gates = RouteGateMap::default();
-        assert_eq!(resolve_gated_route(&[], &gates), None);
-    }
-
-    #[test]
-    fn gated_route_single_target_skips_scoring() {
-        let targets = [RouteTarget {
-            target_id: NodeId::new(5),
-            slot: 0,
-            gate_bias: -99.0,
-        }];
-        let gates = RouteGateMap::default();
-        assert_eq!(
-            resolve_gated_route(&targets, &gates),
-            Some((0, NodeId::new(5)))
-        );
-    }
-
-    #[test]
-    fn gated_route_picks_highest_effective_score() {
-        let targets = [
-            RouteTarget {
-                target_id: NodeId::new(1),
-                slot: 0,
-                gate_bias: 0.0,
-            },
-            RouteTarget {
-                target_id: NodeId::new(2),
-                slot: 1,
-                gate_bias: 0.0,
-            },
-        ];
-        let mut gates = RouteGateMap::default();
-        gates.scores[1] = 1.0;
-        assert_eq!(
-            resolve_gated_route(&targets, &gates),
-            Some((1, NodeId::new(2)))
-        );
-    }
-
-    #[test]
-    fn gated_route_bias_plus_runtime() {
-        let targets = [
-            RouteTarget {
-                target_id: NodeId::new(1),
-                slot: 0,
-                gate_bias: 2.0,
-            },
-            RouteTarget {
-                target_id: NodeId::new(2),
-                slot: 1,
-                gate_bias: -1.0,
-            },
-        ];
-        let mut gates = RouteGateMap::default();
-        gates.scores[1] = 4.0; // effective: -1.0 + 4.0 = 3.0 > 2.0
-        assert_eq!(
-            resolve_gated_route(&targets, &gates),
-            Some((1, NodeId::new(2)))
-        );
-    }
-
-    #[test]
-    fn gated_route_first_target_wins_ties() {
-        let targets = [
-            RouteTarget {
-                target_id: NodeId::new(1),
-                slot: 0,
-                gate_bias: 0.0,
-            },
-            RouteTarget {
-                target_id: NodeId::new(2),
-                slot: 1,
-                gate_bias: 0.0,
-            },
-        ];
-        let gates = RouteGateMap::default();
-        assert_eq!(
-            resolve_gated_route(&targets, &gates),
-            Some((0, NodeId::new(1)))
-        );
-    }
-
-    #[test]
-    fn gated_route_out_of_range_slot_gets_zero_runtime() {
-        let targets = [
-            RouteTarget {
-                target_id: NodeId::new(1),
-                slot: 0,
-                gate_bias: 0.0,
-            },
-            RouteTarget {
-                target_id: NodeId::new(2),
-                slot: 200,
-                gate_bias: 1.0,
-            },
-        ];
-        let gates = RouteGateMap::default();
-        assert_eq!(
-            resolve_gated_route(&targets, &gates),
-            Some((1, NodeId::new(2)))
-        );
-    }
 
     #[test]
     fn route_gate_map_default_is_all_zeros() {

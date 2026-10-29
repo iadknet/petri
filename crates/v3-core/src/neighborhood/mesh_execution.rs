@@ -9,7 +9,7 @@ use crate::genome::{
     BackendDef, CreatureGenome,
 };
 use crate::runtime::mesh::{MeshObservation, ObservedMeshExecution};
-use crate::runtime::routing::{resolve_gated_route, RouteGateMap};
+use crate::genome::routes::static_incumbent;
 use crate::runtime::trace::domain::TerminationReason;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -168,8 +168,8 @@ pub(crate) fn static_successor_bypass(genome: &CreatureGenome, removed: NodeId) 
         .nodes
         .iter()
         .find(|node| node.node_id == removed)
-        .and_then(|node| resolve_gated_route(&node.targets, &RouteGateMap::default()))
-        .map_or(removed, |(_, id)| id);
+        .and_then(|node| static_incumbent(&node.targets).map(|index| node.targets[index].target_id))
+        .unwrap_or(removed);
     let mut bypass = genome.clone();
     bypass.nodes.retain(|node| node.node_id != removed);
     if bypass.entry_node_id == removed {

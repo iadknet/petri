@@ -748,10 +748,10 @@ fn splice_node_new_node_is_blank() {
         )],
         crate::creature::founder::default_founder_body(),
     );
-    genome.nodes.push(crate::mutation::topology::birth::detour(
+    genome.nodes.push(crate::genome::routes::detour_node(
         NodeId::new(1),
         NodeId::new(0),
-        &mut rng(0),
+        crate::mutation::topology::birth::detour_backend(&mut rng(0)),
     ));
     let config = MutationConfig::default();
     let mut r = rng(0);

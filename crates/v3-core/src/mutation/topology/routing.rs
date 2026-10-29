@@ -1,89 +1,40 @@
 use rand::Rng;
 
 use super::{birth, structural::next_node_id};
-use crate::contracts::{InputReference, NodeId, RouteTarget, SensorContext, MAX_GATE_SLOTS};
-use crate::genome::cgp::{GraphEdge, OutputSinkKind};
-use crate::genome::learning::{GraphMapping, InheritanceMapping};
+use crate::contracts::{NodeId, SensorContext};
+use crate::genome::learning::InheritanceMapping;
+use crate::genome::routes::{
+    free_gate_slot, lowest_unused_slot, static_incumbent, writes_gate, GateSource,
+};
 use crate::genome::CreatureGenome;
-use crate::genome::{BackendDef, NodeGenome, VmInstruction};
+use crate::genome::{BackendDef, NodeGenome};
 use crate::mutation::event::{MutationSkipReason, TargetReachability};
 use crate::mutation::graph::operators::{random_graph_source, NodeInputs};
 use crate::mutation::reachability::TargetSelector;
-use crate::genome::vm_edit::insert_new_instruction_with_reference_repair;
-use crate::runtime::routing::{resolve_gated_route, RouteGateMap};
 
-const _: () = assert!(MAX_GATE_SLOTS <= 8, "lowest_unused_slot uses u8 bitmask");
-
-/// Returns the lowest slot index not already occupied by any target in `targets`.
-/// Returns `None` when all `MAX_GATE_SLOTS` slots are in use.
-pub(super) fn lowest_unused_slot(targets: &[RouteTarget]) -> Option<u8> {
-    let used: u8 = targets
-        .iter()
-        .filter(|t| (t.slot as usize) < MAX_GATE_SLOTS)
-        .fold(0u8, |mask, t| mask | (1 << t.slot));
-    (0..MAX_GATE_SLOTS as u8).find(|&s| used & (1 << s) == 0)
-}
-
-pub(super) fn static_incumbent(targets: &[RouteTarget]) -> Option<usize> {
-    resolve_gated_route(targets, &RouteGateMap::default()).map(|(index, _)| index)
-}
-
-pub(super) fn writes_gate(backend: &BackendDef, slot: u8) -> bool {
-    match backend {
-        BackendDef::Vm(vm) => vm.program.iter().any(|instruction| matches!(instruction, VmInstruction::WriteRouteGate { slot: written, .. } if *written == slot)),
-        BackendDef::Graph(graph) => graph.output_sinks().iter().any(|sink| matches!(sink.kind, OutputSinkKind::RouterGate(written) if written == slot) && !sink.inputs.is_empty()),
-    }
-}
-
-/// The first slot neither used by `node`'s targets nor written by its
-/// backend, so an orphan write never feeds a new branch.
-pub(super) fn free_gate_slot(node: &NodeGenome) -> Option<u8> {
-    (0..MAX_GATE_SLOTS as u8).find(|&slot| {
-        !node.targets.iter().any(|t| t.slot == slot) && !writes_gate(node.backend_def(), slot)
-    })
-}
-
-/// Give `backend` its own write to `slot` (T11.F15's construction): VM
-/// `WriteRouteGate` from a uniform register before the first `Halt`, with
-/// reference repair; Graph one weight-1 edge from `random_graph_source` into
-/// the `RouterGate(slot)` sink.
-fn add_gate_write(
-    backend: &mut BackendDef,
-    input_refs: &[InputReference],
+/// Draw the source of a new gate write on `node`'s backend: a register
+/// uniform over the VM's registers, or [`random_graph_source`] on a Graph.
+/// A VM without registers skips before drawing.
+fn draw_gate_source(
+    node: &NodeGenome,
     context: &SensorContext,
-    slot: u8,
     rng: &mut impl Rng,
-) -> Result<GraphMapping, MutationSkipReason> {
-    match backend {
+) -> Result<GateSource, MutationSkipReason> {
+    match node.backend_def() {
         BackendDef::Vm(vm) => {
             if vm.register_count == 0 {
                 return Err(MutationSkipReason::NoApplicableTarget);
             }
-            let at = vm
-                .program
-                .iter()
-                .position(|i| matches!(i, VmInstruction::Halt))
-                .unwrap_or(vm.program.len());
-            let instruction = VmInstruction::WriteRouteGate {
-                slot,
-                src: rng.gen_range(0..vm.register_count),
-            };
-            insert_new_instruction_with_reference_repair(&mut vm.program, at, instruction)
-                .map(|()| GraphMapping::Identity)
-                .map_err(MutationSkipReason::from)
+            Ok(GateSource::Register(rng.gen_range(0..vm.register_count)))
         }
-        BackendDef::Graph(graph) => {
-            let sink = graph.sink_surface(OutputSinkKind::RouterGate(slot));
-            let source = random_graph_source(
-                graph.compute_nodes().len() as u16,
-                NodeInputs {
-                    refs: input_refs,
-                    context,
-                },
-                rng,
-            );
-            Ok(graph.push_edge(sink, GraphEdge::new(source, 1.0)))
-        }
+        BackendDef::Graph(graph) => Ok(GateSource::Graph(random_graph_source(
+            graph.compute_nodes().len() as u16,
+            NodeInputs {
+                refs: node.input_refs(),
+                context,
+            },
+            rng,
+        ))),
     }
 }
 
@@ -152,20 +103,11 @@ pub(super) fn apply_add_route_target(
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let slot = lowest_unused_slot(&genome.nodes[idx].targets)
-        .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let (input_refs, backend) = genome.nodes[idx].backend_edit();
-    let gate_write = add_gate_write(backend, input_refs, context, slot, rng)?;
-    let gate_write = InheritanceMapping::within(idx, genome.nodes.len(), gate_write);
-    let old = genome.nodes[idx].targets[0];
+    let gate = draw_gate_source(&genome.nodes[idx], context, rng)?;
     let new_id = next_node_id(genome);
-    genome.nodes[idx].targets.push(RouteTarget {
-        target_id: new_id,
-        slot,
-        gate_bias: old.gate_bias,
-    });
-    let detour = genome.append_node(birth::detour(new_id, old.target_id, rng));
-    Ok((reachability, detour.after(&gate_write)))
+    let detour_backend = birth::detour_backend(rng);
+    let inheritance = genome.add_route_branch(idx, new_id, gate, detour_backend)?;
+    Ok((reachability, inheritance))
 }
 
 /// The node ids a feedback branch from `source` may route to (T11.F29):
@@ -210,17 +152,6 @@ pub(super) fn feedback_destinations(
     destinations
 }
 
-/// A bias one unit below `incumbent`, stepped down one ulp at a time until a
-/// gate value of 1.0 on top of it cannot exceed `incumbent` in `f32`
-/// arithmetic (T11.F29). No clamp: biases are not range-validated.
-pub(super) fn losing_bias(incumbent: f32) -> f32 {
-    let mut bias = incumbent - 1.0;
-    while bias + 1.0 > incumbent {
-        bias = bias.next_down();
-    }
-    bias
-}
-
 /// The slot a feedback branch from node `idx` would use, or `None` when the
 /// node is ineligible: its static incumbent must name an existing node, carry
 /// a finite bias and have an unwritten slot; a free unwritten slot must exist
@@ -258,28 +189,12 @@ pub(super) fn apply_add_feedback_route(
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let slot =
-        feedback_slot(genome, executed, idx).ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let node = &genome.nodes[idx];
-    let incumbent = static_incumbent(&node.targets).expect("eligible source has an incumbent");
-    let gate_bias = losing_bias(node.targets[incumbent].gate_bias);
-    let node_count = genome.nodes.len();
-    let (input_refs, backend) = genome.nodes[idx].backend_edit();
-    let gate_write = add_gate_write(backend, input_refs, context, slot, rng)?;
-    // The destinations read only routing targets, which the gate write
-    // leaves alone.
+    feedback_slot(genome, executed, idx).ok_or(MutationSkipReason::NoApplicableTarget)?;
+    let gate = draw_gate_source(&genome.nodes[idx], context, rng)?;
     let candidates = feedback_destinations(genome, executed, idx);
-    let target_id = candidates[rng.gen_range(0..candidates.len())];
-    let node = &mut genome.nodes[idx];
-    node.targets.push(RouteTarget {
-        target_id,
-        slot,
-        gate_bias,
-    });
-    Ok((
-        reachability,
-        InheritanceMapping::within(idx, node_count, gate_write),
-    ))
+    let destination = candidates[rng.gen_range(0..candidates.len())];
+    let inheritance = genome.add_feedback_route(idx, destination, gate)?;
+    Ok((reachability, inheritance))
 }
 
 pub(super) fn apply_remove_route_target(
@@ -363,7 +278,7 @@ pub(super) fn apply_mutate_gate_bias(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contracts::NodeId;
+    use crate::contracts::{NodeId, RouteTarget, MAX_GATE_SLOTS};
     use crate::creature::founder::v3alpha1_founder_genome;
     use rand::rngs::SmallRng;
     use rand::SeedableRng;
@@ -401,52 +316,6 @@ mod tests {
             inner: rng(seed),
             calls: 0,
         }
-    }
-
-    // --- lowest_unused_slot tests ---
-
-    #[test]
-    fn lowest_unused_slot_finds_gap() {
-        let targets = vec![
-            RouteTarget {
-                target_id: NodeId::new(1),
-                slot: 0,
-                gate_bias: 0.0,
-            },
-            RouteTarget {
-                target_id: NodeId::new(2),
-                slot: 2,
-                gate_bias: 0.0,
-            },
-        ];
-        assert_eq!(lowest_unused_slot(&targets), Some(1));
-    }
-
-    #[test]
-    fn lowest_unused_slot_empty_returns_zero() {
-        assert_eq!(lowest_unused_slot(&[]), Some(0));
-    }
-
-    #[test]
-    fn lowest_unused_slot_all_used() {
-        let targets: Vec<RouteTarget> = (0..MAX_GATE_SLOTS as u8)
-            .map(|s| RouteTarget {
-                target_id: NodeId::new(s as u32),
-                slot: s,
-                gate_bias: 0.0,
-            })
-            .collect();
-        assert_eq!(lowest_unused_slot(&targets), None);
-    }
-
-    #[test]
-    fn lowest_unused_slot_first_slot_taken() {
-        let targets = vec![RouteTarget {
-            target_id: NodeId::new(1),
-            slot: 0,
-            gate_bias: 0.0,
-        }];
-        assert_eq!(lowest_unused_slot(&targets), Some(1));
     }
 
     // --- apply_add_route_target tests ---

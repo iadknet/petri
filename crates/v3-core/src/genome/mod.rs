@@ -8,6 +8,7 @@ pub mod learning;
 pub mod mesh_annotations;
 pub mod mesh_edit;
 mod node_edit;
+pub mod routes;
 pub mod sensor_analysis;
 pub mod validity;
 pub mod vm_edit;
@@ -373,6 +374,10 @@ mod size_tests;
 #[cfg(test)]
 #[path = "tests/node_edit_tests.rs"]
 mod node_edit_tests;
+
+#[cfg(test)]
+#[path = "tests/routes_tests.rs"]
+mod routes_tests;
 
 #[cfg(test)]
 #[path = "tests/validity_tests.rs"]

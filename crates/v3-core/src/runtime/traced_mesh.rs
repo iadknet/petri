@@ -6,6 +6,7 @@ use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{
     Direction, DynamicIntrospectionKey, InputReference, NodeId, SHARED_MEMORY_SLOTS,
 };
+use crate::genome::routes::effective_gate_score;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::runtime::cgp::execute_graph_node_traced;
 use crate::runtime::inputs::{resolve_input, ResolveCtx};
@@ -344,7 +345,7 @@ impl MeshExecutionMode for RecordingMeshExecution {
                         target_id: target.target_id,
                         gate_bias: target.gate_bias,
                         runtime_score,
-                        effective_score: target.gate_bias + runtime_score,
+                        effective_score: effective_gate_score(target, &result.route_gates.scores),
                     }
                 })
                 .collect();

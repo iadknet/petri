@@ -11,7 +11,7 @@ use crate::mutation::event::{MutationSkipReason, TargetReachability};
 use crate::mutation::reachability::TargetSelector;
 
 use super::birth;
-use super::routing::{free_gate_slot, lowest_unused_slot, static_incumbent, writes_gate};
+use crate::genome::routes::{free_gate_slot, lowest_unused_slot, static_incumbent, writes_gate};
 
 /// Find an unused identity even when the largest existing ID wraps.
 pub(super) fn next_node_id(genome: &CreatureGenome) -> NodeId {
@@ -269,9 +269,8 @@ pub(super) fn apply_splice_node(
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
     let targets = valid_targets(idx);
     let position = targets[rng.gen_range(0..targets.len())];
-    let successor = genome.nodes[idx].targets[position].target_id;
     let new_id = next_node_id(genome);
-    let inheritance = genome.append_node(birth::detour(new_id, successor, rng));
-    genome.nodes[idx].targets[position].target_id = new_id;
+    let detour_backend = birth::detour_backend(rng);
+    let inheritance = genome.splice_node(idx, position, new_id, detour_backend)?;
     Ok((reachability, inheritance))
 }

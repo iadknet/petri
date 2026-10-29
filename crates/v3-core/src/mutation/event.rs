@@ -5,6 +5,7 @@
 use crate::contracts::votes::VoteSink;
 use crate::genome::cgp::Wiring;
 use crate::genome::learning::InheritanceMapping;
+use crate::genome::routes::RouteEditError;
 use crate::genome::vm_edit::VmEditError;
 
 /// How far a learning edit reached (T25.F12 invariant 9): its one picked
@@ -135,6 +136,14 @@ pub enum MutationSkipReason {
 /// before the edits moved to the genome (T30.F05).
 impl From<VmEditError> for MutationSkipReason {
     fn from(_: VmEditError) -> Self {
+        Self::NoApplicableTarget
+    }
+}
+
+/// A route edit the genome refused: every variant is `NoApplicableTarget`,
+/// as [`From<VmEditError>`] (T30.F05).
+impl From<RouteEditError> for MutationSkipReason {
+    fn from(_: RouteEditError) -> Self {
         Self::NoApplicableTarget
     }
 }
