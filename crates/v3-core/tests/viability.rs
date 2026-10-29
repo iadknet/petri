@@ -1108,6 +1108,13 @@ fn founder_only_trajectory_digest_is_pinned() {
     // 24.04 container with gcc-x86-64-linux-gnu) run under emulated Ubuntu
     // 24.04 (glibc 2.39), which reproduced the three pins of the commit
     // before T29.F02. The default x86_64 digest now equals the macOS one.
+    // T29.F03 (memory masks: the 87-unit founder carries 2 more units; with
+    // mutation off no mask draw runs): default 98 -> 98 births (old digest
+    // b5a5cd1f...), rate 0.0 94 -> 94 (old digest 5a77e0e5...), carrying cost
+    // off unchanged. Measured on macOS aarch64; the GNU/Linux x86_64 pins (old
+    // b5a5cd1f..., a34d174b...) were re-measured at the same births the same
+    // way as T29.F02's, which reproduced the unchanged carrying-cost-off pin.
+    // The default x86_64 digest again differs from the macOS one.
     assert_eq!(
         founder_only_trajectory(None),
         (
@@ -1115,7 +1122,7 @@ fn founder_only_trajectory_digest_is_pinned() {
             0,
             platform_digest(
                 "17c40a672ac588cc355a4086e22577689bf446aa24a6cae9222fa55410958c06",
-                "b5a5cd1f5016164f1fd179e231ff14fd44f81f049ec85a67b00681e5b93ed221"
+                "547241945d3614b2c32999c2ae1bfc75aa51f2e3560e6977c490061b7759acd3"
             )
         )
     );
@@ -1132,7 +1139,7 @@ fn founder_only_trajectory_without_gestation_is_pinned() {
             0,
             platform_digest(
                 "b6bd48e4f87651df6826add2450cceb7633c7db21b7a8f05b823b90e6a43c6c8",
-                "a34d174bdaff45bfbb2fb6583d90ec2208899b2d3a4b730b8a571af2c47993d8"
+                "b53b1b9615b7924d7ea336432babc464f50c4bdcd26a09673add65d0f2522f96"
             )
         )
     );
