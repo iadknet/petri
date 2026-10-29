@@ -250,15 +250,22 @@ so the feature fixes a deficiency instead of working around it. Each
 and an Implementation Task the implementer's brief carries. An `accept`
 workaround gets a `Deferred:` note naming the roadmap row or the
 `docs/architecture.md` debt that pays it, and an Implementation Task to write
-its `WORKAROUND(TNN.FNN): <intended design>` comment at the site. Every row of
+its `WORKAROUND(<id>): <intended design>` comment at the site, where `<id>` is
+that payer, `TNN.FNN` or the debt's `G` id; `make roadmap-check` fails on a
+marker whose row is checked or whose debt is no longer listed. Every row of
 the audit table is a deficiency with a class; a row that is not a deficiency
 is deleted, never kept as an unmarked `accept` ("a convention", "the
 design"). When no row or debt pays an accepted workaround yet, its note reads
 `Deferred: unpaid accept, <site>; payer proposed to the user at closure`, the
 workflow's form for that case rather than a gap in the spec, and the spec owner
-proposes the row to the user at closure. A deficiency an earlier feature already
-accepted cannot be accepted again by a later feature that hits it: it becomes
-`in-feature` or a `prerequisite`. During implementation, a deficiency the audit
+proposes the row to the user at closure. Its marker names this feature until
+then; the closure re-keys it to the approved payer, or the feature fixes the
+deficiency, since a marker naming a checked row fails the check. A deficiency
+an earlier feature already accepted cannot be accepted again by a later
+feature that hits it: it becomes `in-feature` or a `prerequisite`. The audit
+therefore starts from the `WORKAROUND` markers in the modules the feature
+changes and the `unpaid accept` notes of their closed specs; a marker whose
+payer is another open row may stay, unextended. During implementation, a deficiency the audit
 missed is a requirement question for the spec owner, who classifies it the same
 way; the implementer never writes the workaround on its own. A `prerequisite` refactor or a `re-plan` finding is a
 blocker: the spec owner reports it, and the user decides. When the user approves

@@ -131,7 +131,7 @@ behavior.
   mutation supplies the sampled indices and direction, and all other sampling
   stays in mutation (G23). F05 also deletes the test-only samplers
   `VmOperator::random` and `TopologyOperator::random`
-  (`WORKAROUND(T25.F08)`, T25.F11's unpaid accept), so their distribution
+  (`WORKAROUND(T30.F05)`, accepted by T25.F08, T25.F11's unpaid accept), so their distribution
   tests draw through the engine's sampler over the enabled catalog (user,
   2026-10-27: "Add the VM/Topology test-only sampler cleanup to T30.F05's
   scope"). When the gate moves into the genome, it carries
@@ -392,7 +392,7 @@ behavior.
 - F17: placed 2026-10-29 at the user's direction at T29.F02's closure
   ("Unpaid workaround: `CreatureGenome.nodes` is still public under a
   T29.F01 workaround note that no roadmap row pays for. A future row should
-  make it private"). It pays the `WORKAROUND(T29.F01)` marker on
+  make it private"). It pays the `WORKAROUND(T30.F17)` marker (accepted by T29.F01) on
   `CreatureGenome.nodes` (`genome/mod.rs`), T29.F01's audit row A11: the
   inheritance mapping's node indices hold only while node count and order
   change through genome operations, yet the field is writable (G28). Since

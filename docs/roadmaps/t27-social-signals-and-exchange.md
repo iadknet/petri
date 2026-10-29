@@ -81,7 +81,17 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   16 facts, one gene by T25.F10). F02 waits for T25.F11, which makes the
   bundle the one wiring route (user, 2026-10-22). F02's goal-long run
   also carries T25.F10's deferred reading: group, materialized-member and
-  corrected-member counts beside genome size, compute and energy.
+  corrected-member counts beside genome size, compute and energy. It is the
+  carrier every closed spec's deferred long-run reading names, and F02's
+  spec lists each: T25.F11's bundle bloat, `sensor_read` beside
+  `sensor_wired` and the by-family pair read; T25.F12's selection of
+  learning policies, slots and `credits`; T27.F01's colour use; T27.F03's
+  giving, stealing and share distributions. T25.F05–F09 deferred theirs to
+  "the next goal-long carrier" and named none; they measured mechanisms
+  T25.F11 and T25.F12 rebuilt (recruitment, groups, detached members, plastic
+  edges, learned scales, decay `ρ`), so those questions are read on today's
+  bundles and learning through the T25.F11 and T25.F12 readings, not as
+  separate readings (user, 2026-10-29, from a process check-in).
 - F03 amount (user decisions, 2026-10-21): the user rejected the fixed
   `exchange.bite` of the first implementation (closed at d36f7be6, reverted
   at 58121149) as a global amount no creature shapes. This row supersedes the
