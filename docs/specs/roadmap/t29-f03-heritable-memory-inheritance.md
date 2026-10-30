@@ -1,6 +1,6 @@
 # T29.F03 — Heritable Memory Inheritance
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-10-29
 **Feature**: T29.F03
 **Track**: [T29 — Heredity](../../roadmaps/t29-heredity.md)
@@ -122,7 +122,7 @@ missing bit frequencies in the goal readings shows it wrong.
 - [x] Viability first: `cargo test -p v3-core --test viability` on macOS aarch64 and the GNU/Linux x86_64 cross-built binary, pins and transcript in the readings. Both 30 passed; births unchanged (98, 94), the two mutation-off digests re-pinned on each platform ([readings](../../progress/readings/t29-f03.md#viability-run-first-2026-10-29)).
 - [x] Focused tests (`genome::tests::body_tests`, `creature::birth::tests`, `mutation::engine::body_supply_tests`, `neighborhood::body_census`, `bench::body`): mask filter and flip; a bit outside `0..16` panics; founder 87 units and supply 0.485; the body-supply draw pin over seven genes; operator keys; genome serde with the masks; an all-on child inherits every slot; a cleared parent provisioning bit or a cleared child uptake bit leaves that slot at zero and every other slot passed; provisioning read from the parent's pre-mutation mask and uptake from the child's mutated mask; census frequencies against brute force.
 - [x] Build: `cargo test --workspace --no-fail-fast` at `bd0948aa5`: 3,134 passed, 0 failed, 23 ignored; frontend `npm test` there: 680 passed; `node scripts/architecture-check.mjs`: clean. At `3e00c12c9` (test-fixture imports only, v3-core): `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` clean; `cargo test -p v3-core --no-fail-fast`: 2,366 passed, 0 failed, 4 ignored.
-- [ ] `make check` and `make rust-test-slow`, on the tested commit.
+- [x] `make check` and `make rust-test-slow`, on the tested commit `7c0ad3143`: `make check` exit 0; `make rust-test-slow` exit 0, 6 passed, 0 failed.
 - [x] Gate and goal run once each (gate exit 0, `severe=false`; goal CLI exit 3, `severe=true`, see Performance and Goal Impact) (`make bench PROFILE=<p> FEATURE=t29-f03-heritable-memory-inheritance`); summaries at `docs/progress/features/t29-f03-heritable-memory-inheritance.json` and `-goal.json`; raw hashes, byte counts and times in the readings; series entries point to them; no full report staged.
 
 ## Performance and Goal Impact
@@ -177,9 +177,9 @@ User decision, 2026-10-29 (T29 track Notes "F03's goal severe", "Accept (Recomme
 
 ## Success Criteria
 
-- [ ] Two heritable 16-bit masks, one genome unit each, decide slot by slot which of the parent's memory slots a child starts with: a slot passes when the parent's provisioning bit and the child's uptake bit are both set.
-- [ ] The founder sets every bit of both and is 87 units; its supply is 0.485 events per birth; the replication and gestation anchors are 87.
-- [ ] The goal readings report both masks' bit frequencies; the declared profiles and slow tests ran and their readings are recorded; G6 is deleted from `docs/architecture.md`.
+- [x] Two heritable 16-bit masks, one genome unit each, decide slot by slot which of the parent's memory slots a child starts with: a slot passes when the parent's provisioning bit and the child's uptake bit are both set.
+- [x] The founder sets every bit of both and is 87 units; its supply is 0.485 events per birth; the replication and gestation anchors are 87.
+- [x] The goal readings report both masks' bit frequencies; the declared profiles and slow tests ran and their readings are recorded; G6 is deleted from `docs/architecture.md`.
 
 ## Notes for AI Agents
 
@@ -191,3 +191,4 @@ User decision, 2026-10-29 (T29 track Notes "F03's goal severe", "Accept (Recomme
 - Deferred: accept, the config panel's hand-kept defaults and founder size (`frontend/src/components/config-panel/runtime/MutationSection.tsx:11`, `EnergyLifecycleSection.tsx:50`, audit M2), paid by T30.F19 (user, 2026-10-29, T30 track Notes "F19").
 - Deferred: review step-back (design lens), expose core-resolved defaults and founder counts through server metadata and consume them in the panel; covered by the user's "Keep deferral" decision (track Notes), reported to the user at closure and paid by T30.F19.
 - Deferred: the masks' long-run bit frequencies are read by the next goal-long carrier, T27.F02 (its bench `body` block carries them).
+- Cost: `/usage` totals not collected in-session (a user command); implementer passes 3 (build, self-review, remediation) with advisor consults 2, 1, 2; spec-owner resumes after the Plan step 5; Codex spec challenge rounds 3, final verdict not-ready, closed by the user's plan-commit exception; final review findings: correctness 1 P1 (decision record, fixed) and 1 P2 (fixed), design 0 P1 and 1 step-back (deferred to T30.F19), code health 0 P1 and 1 P2 (fixed); T30.F19 track-design review 2 runs, first 2 P1 and 1 P2 (fixed), second clean.

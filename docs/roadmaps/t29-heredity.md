@@ -1,6 +1,6 @@
 # T29 — Heredity
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-10-29
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -15,9 +15,9 @@ user decisions and review:
 
 ## Track Success Criteria
 
-- [ ] One birth transaction builds every creature, founders and children, from a draft (genome, birth payload, provenance) and one finalization step; learned seeds travel in the payload keyed by learnable identity, never inside the genome type, and every structural edit returns the inheritance mapping finalization applies to them (keep, copy to a new identity naming its source, compose on detach, drop); energy provisioning and its cap run inside finalization; no trait draws its own randomness outside the mutation policies.
-- [ ] Colour, kin tag, capacity, steal share and give share are body genes in `CreatureGenome`, one genome unit each, mutated at the same per-unit rate as brain units with no gate on brain mutation; `lineage_id` is observation-only provenance; the founder is re-anchored and its supply per birth is unchanged.
-- [ ] Two heritable 16-bit masks decide, slot by slot, which of the parent's memory slots a child starts with: a slot passes when the parent's provisioning bit and the child's uptake bit are both set; the founder sets every bit of both, and the goal readings report both masks' bit frequencies.
+- [x] One birth transaction builds every creature, founders and children, from a draft (genome, birth payload, provenance) and one finalization step; learned seeds travel in the payload keyed by learnable identity, never inside the genome type, and every structural edit returns the inheritance mapping finalization applies to them (keep, copy to a new identity naming its source, compose on detach, drop); energy provisioning and its cap run inside finalization; no trait draws its own randomness outside the mutation policies.
+- [x] Colour, kin tag, capacity, steal share and give share are body genes in `CreatureGenome`, one genome unit each, mutated at the same per-unit rate as brain units with no gate on brain mutation; `lineage_id` is observation-only provenance; the founder is re-anchored and its supply per birth is unchanged.
+- [x] Two heritable 16-bit masks decide, slot by slot, which of the parent's memory slots a child starts with: a slot passes when the parent's provisioning bit and the child's uptake bit are both set; the founder sets every bit of both, and the goal readings report both masks' bit frequencies.
 
 ## Executable Features
 
@@ -25,7 +25,7 @@ user decisions and review:
   - Goal: An egg is a nucleus and its cytoplasm, assembled once: every creature, founder or child, is built by one birth transaction from its genome, a payload of what the parent passes on, and its provenance, with no behavior change.
 - [x] **T29.F02 — Body Genes** — Depends on: T29.F01
   - Goal: One genome encodes both the body plan and the nervous system: colour, kin markings, fat reserves and how much a creature gives or takes are genes that cost what any gene costs and mutate as often.
-- [ ] **T29.F03 — Heritable Memory Inheritance** — Depends on: T29.F02
+- [x] **T29.F03 — Heritable Memory Inheritance** — Depends on: T29.F02
   - Goal: Maternal effects whose strength is itself heritable: parents evolve which remembered values they pass and children which they take up, so a lineage evolves what a child starts with and what it learns afresh.
 
 ## Notes for AI Agents
