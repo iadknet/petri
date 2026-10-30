@@ -137,7 +137,7 @@ modulation of dopamine. Read at abstract level.
 | Per-channel census label | measurement | Prerequisite for every option below. |
 | Baseline per channel (reward minus running expected reward), common scale | tonic versus phasic dopamine, reward prediction error | Fixes the one-signed channels and the unlearning drift; §3.1. The baseline's time constant could be heritable per learner. |
 | Reward source = a compute node's output | dopaminergic neurons are neurons, driven by body-state signals | Subsumes drive reduction and surprise, not intake; no invented sensor; reads the node's latest committed output, and an outcome reaches it through `PreviousOutcome` one tick later at the earliest. |
-| Intake (energy eaten this tick) | taste reward | Real gap: eating is buried in `EnergyDelta` with metabolic burn, and no sensor exposes it (`EnergyConsumedThisTick` is energy spent during cognition, not food eaten). Not buildable through the node source today. |
+| Intake (energy eaten this tick) | taste reward | Real gap: eating is buried in `EnergyDelta` with metabolic burn, and no sensor exposes it (`EnergyConsumedThisTick` is energy spent during cognition, not food eaten). Not buildable through the node source today; T31.F03 adds it as a sensor. |
 | Energy received from another creature | allofeeding | Rare (T27 giving); little signal. |
 | Homeostatic drive reduction | hunger-gated reward | A fixed setpoint is a fixed amount; buildable through the node source instead. |
 | Novelty or surprise | acetylcholine, phasic dopamine | Needs a prediction Petri lacks; only through the node source. |
@@ -153,10 +153,10 @@ modulation of dopamine. Read at abstract level.
    rate, recorded in [T31](../roadmaps/t31-reward-learning.md)); decide
    separately whether the Hebbian trace term is centered. Re-read the share
    trend against §2.
-3. Intake channel: the energy eaten this tick as its own outcome channel,
-   which `PreviousOutcome` then exposes to the brain (added after the
-   [design review](../progress/readings/t31-design-review.md), user
-   decision).
+3. Intake sensor: the energy eaten last tick as an introspection sensor,
+   usable for any purpose and, through step 4, as a reward (added after the
+   [design review](../progress/readings/t31-design-review.md); first drafted
+   as an outcome channel, made a sensor at the user's direction).
 4. Brain-signal sources: a reward source addressed like an edge's source,
    first a declared input or a shared-memory slot, then a compute node, with mutation operators to pick and re-pick them (split
    into two T31 rows at the user's direction).

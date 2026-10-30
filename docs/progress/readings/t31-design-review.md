@@ -96,3 +96,27 @@ finding, C2, C3, C5 and C6 clear; no architecture edit needed.
 
 The reviewer flagged the `GraphSource` reuse as an assistant proposal with
 no user acceptance in the export; the track note labels it so.
+
+## Re-scope after commit
+
+After T31 was committed (`45e6c3b4f`), the user asked: "Since we have to add
+a reward modulator for energy eaten this tick, shouldn't we just turn that
+into a sensor and not bother with a special reward modulator for that". The
+user chose to replace F03's fifth outcome channel with an introspection
+sensor, energy eaten last tick, which any node can declare and F04 can make
+a reward. F03 no longer depends on F02; F04 depends on F02 and F03.
+
+## Round 5 and a focused review
+
+Round 5: the same track-design job over the re-scoped track, base
+`45e6c3b4f`. In parallel, at the user's request, an `adhoc-plan` review with
+the user's focus verbatim: "Are we inventing specialized machinery, when we
+should be using generic machinery". Both found C1, C2, C3, C5 and C6 clear
+and one shared C4 finding; the focused review found no remaining
+specialized intake machinery and that a compute node cannot replace the
+per-learner expectation without changing its timing and owner.
+
+| ID | Severity | Finding | Disposition |
+| --- | --- | --- | --- |
+| R5-F1 | P2 (C4) | F03 claimed the one-tick-late meal reward lands inside a 0.5 to 0.99 decay window; that is the enable draw, while `MutateTraceDecay` and `Learning::in_range` allow 0 to 1, and `begin_tick` decays the trace before the reward arrives | Adopted: the note states delayed meal credit depends on the retained trace, with no decay floor |
+| A1 | assistant, from the focus | Not raised by either review: a graph brain's `WriteSlot` sink already writes a neuron's value to shared memory, which F04 lets a reward read, so F05's node source duplicates a generic path | Put to the user, who chose "Keep F05"; F05's note records the memory route and that F05 is a kept shortcut |

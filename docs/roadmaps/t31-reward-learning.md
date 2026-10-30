@@ -7,8 +7,9 @@
 ## Goal
 
 A reward-modulated learner learns from outcomes measured against what it has
-come to expect, can learn from what it eats, and can listen to anything the
-creature senses or a reward its own brain computes, and an observer can see which rewards evolution keeps.
+come to expect and can listen to anything the creature senses, what it ate
+among it, or a reward its own brain computes, and an observer can see which
+rewards evolution keeps.
 Evidence, candidates and sources:
 [reward sources note](../strategy/reward-sources-research-2026-10-29.md);
 review: [T31 design review](../progress/readings/t31-design-review.md).
@@ -17,7 +18,7 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
 
 - [ ] The learning census reports reward-modulated learners, edge and scale learners both, per reward source and per surface (each outcome channel, then input and node sources as they land), so the share of each source can be read across a run.
 - [ ] Every outcome channel reaches the update law as its signal minus a running expectation whose tracking rate is heritable per learner, with the energy and damage channels on the creature's energy scale; no global time constant or fixed scale constant is added.
-- [ ] An intake outcome channel reports the energy a creature ate this tick, apart from its other energy flows; a learner can listen to it and the brain reads it through `PreviousOutcome`.
+- [ ] An introspection sensor reports the energy a creature ate last tick, apart from its other energy flows, on the creature's energy scale; any node can declare it like any other sensor.
 - [ ] A reward-modulated learner can take any input its backend declares (introspection, outcomes, votes, world sensors) or any shared-memory slot as its reward source, addressed and read as an edge reads its source, with a heritable per-learner switch deciding whether the signal passes through the expectation.
 - [ ] A reward-modulated learner can name a compute node as its reward source under the same switch; every compute-node edit keeps the reference on its node or drops it.
 
@@ -27,9 +28,9 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
   - Goal: An observer can read, per outcome channel and per surface, how many reward-modulated learners the population carries and whether each channel's share grows or shrinks over a run.
 - [ ] **T31.F02 — Reward Against Expectation** — Depends on: T31.F01, T30.F17, T30.F19
   - Goal: Phasic dopamine against a tonic baseline: a creature's synapses change when an outcome is better or worse than that synapse has come to expect, at a pace each lineage evolves, rather than on every raw gain or loss.
-- [ ] **T31.F03 — The Taste of a Meal** — Depends on: T31.F02
-  - Goal: Taste: what a creature eats is its own outcome, so a synapse can learn from the meal itself rather than from the meal net of everything else the body spent, and the brain senses the meal it just had.
-- [ ] **T31.F04 — Rewards From What the Creature Senses** — Depends on: T31.F03
+- [ ] **T31.F03 — The Taste of a Meal** — Depends on: T30.F17, T30.F19
+  - Goal: Taste and a full gut: a creature senses how much it just ate, apart from everything else its body spent, and can use that sense for anything, a vote, a memory or a reward.
+- [ ] **T31.F04 — Rewards From What the Creature Senses** — Depends on: T31.F02, T31.F03
   - Goal: Learned cues: a synapse can take anything the creature senses or remembers as its reward, so a full belly, the smell of food or a value the brain wrote to memory can come to reinforce what led to it.
 - [ ] **T31.F05 — Rewards From a Neuron** — Depends on: T31.F04
   - Goal: Modulatory neurons: a synapse can learn from a signal one of the creature's own neurons computes, so rewards such as relief from hunger or a surprise can evolve from what the creature senses.
@@ -44,9 +45,12 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
   term is its own row (F06), not part of F02; whether a brain-signal source
   passes the expectation is a heritable per-learner switch, not always raw or
   always baselined; the rows form a new track rather than reopening T25.
-  After the design review (user, 2026-10-29): intake gets its own outcome
-  channel row (F03), because no sensor separates eating from other energy
-  flows and no brain-computed reward could include a meal without it. The user then
+  After the design review (user, 2026-10-29): intake gets its own row
+  (F03), because no sensor separates eating from other energy flows and no
+  brain-computed reward could include a meal without it; drafted first as a
+  fifth outcome channel, it became an introspection sensor at the user's
+  direction ("just turn that into a sensor and not bother with a special
+  reward modulator"), so it serves any use and F04 makes it a reward. The user then
   asked whether creatures could evolve their own reward sources from memory
   and other introspection, and split the answer into two rows to keep
   scope small: F04 for input references, F05 for compute nodes.
@@ -73,13 +77,21 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
   its own birth value and whether it is inherited, distinct from weight
   seeding and from the trace, which resets to zero at birth and is never
   captured (`runtime/plasticity/learned.rs`).
-- F03 adds a fifth `OutcomeChannel`, the energy eaten this tick, recorded
-  in `OutcomeAccumulator` where eating commits. `EnergyConsumedThisTick` is
-  energy spent during cognition, not food eaten, and `EnergyDelta` nets
-  eating against every other flow. `PreviousOutcome` widens with the
-  channel catalog, so the brain senses the meal through the existing input.
-  Whether energy received from another creature counts as eaten is the
-  spec's call.
+- F03 adds a `StaticIntrospectionKey`, the energy eaten last tick, read on
+  `creature::body::energy_scale` like the other energy sensors. Eating
+  commits in the actions phase after cognition, so the sensor is a
+  tick-start snapshot of the previous tick, like `AgeTicks` and
+  `PreviousOutcome`; the outcome channels and `PreviousOutcome` are
+  unchanged. `EnergyConsumedThisTick` is energy spent during cognition, not
+  food eaten, and `EnergyDelta` nets eating against every other flow. Which
+  flows count as eaten (grazing and fruit; energy taken by predation or
+  received as a gift) is the spec's call. As a reward through F04 the meal
+  arrives one tick after it was eaten, so its credit to the activity that
+  found it depends on the trace the learner retains: trace decay is drawn
+  in 0.5 to 0.99 when modulation is enabled, but mutation and validation
+  allow 0 to 1, and at 0 only later activity is credited. That is a
+  tradeoff evolution sets; no decay floor is added. F03 is a new mechanism, so it waits on the debt
+  payers, but not on F02.
 - F04's reward source reuses `GraphSource`, the address an edge reads
   (`genome/cgp/edge.rs`): its `InputLeaf` (an input the learner's backend
   declares) and `SharedMemory` (a slot, this tick's or last tick's)
@@ -100,7 +112,12 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
   expectation switch. The spec settles whether Phase 2.5 reads the value
   live or as cognition left it. F04 extends F01's census with an
   input-and-memory source category.
-- F05 adds `GraphSource::ComputeNode` to the sources a reward may name. Phase 2.5 reads the node's latest successful committed output,
+- F05 adds `GraphSource::ComputeNode` to the sources a reward may name.
+  A neuron can already supply a reward without F05: a `WriteSlot` sink
+  writes its value to a shared-memory slot (`runtime/cgp/effects.rs`) that
+  an F04 reward source reads in the same tick. F05 is kept by user decision
+  (2026-10-29, multiple choice "Keep F05") as a one-hop shortcut that does
+  not compete for memory slots. Phase 2.5 reads the node's latest successful committed output,
   which may come from an earlier tick when visits are skipped or fail; the
   spec states the value before the node's first visit. `PreviousOutcome` is
   frozen at tick start, so a modulator built from it responds to an action's
@@ -122,10 +139,10 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
   is evidence, but a falling share alone does not show the trace needs
   centering (the null is unverified and genome purges confound it). The Covariance rule's fixed 0.5 centre is today's only
   centered option.
-- Other fixed outcome channels (energy received, drive reduction, novelty)
-  have no row: drive reduction and surprise are buildable through F04 and
-  F05 from existing sensors, and novelty needs a predictor Petri lacks. Revisit with
-  F01's per-channel data.
+- No new outcome channel is planned: intake is a sensor (F03), whose spec
+  decides whether energy received counts; drive reduction and surprise are
+  buildable through F04 and F05 from sensors, and novelty needs a predictor Petri lacks. Revisit with
+  F01's per-source data.
 - Literature beyond Frémaux & Gerstner (2016) was read at abstract level
   for the note; a spec owner relying on Soltoggio, Miconi or Keramati reads
   the full text first.

@@ -85,7 +85,8 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   from the [reward sources note](strategy/reward-sources-research-2026-10-29.md);
   the user chose the track, its design options and, after the
   [design review](progress/readings/t31-design-review.md), the intake row
-  and the split of brain-signal rewards into input (F04) and node (F05) rows.
+  (a sensor rather than an outcome channel) and the split of brain-signal
+  rewards into input (F04) and node (F05) rows.
   T31.F01 is measurement and depends on no debt payer, so it may start any
   time; F02 onward wait on T30.F17 and T30.F19 like every new mechanism.
   Ordering after T28.F02 is an assistant proposal.
