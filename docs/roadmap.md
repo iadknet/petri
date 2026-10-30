@@ -23,7 +23,7 @@ attributed to the feature whose closure moved it.
 - [x] **T26 — Body Traits** — [Roadmap](roadmaps/t26-body-traits.md) — Depends on: None
 - [ ] **T27 — Social Signals and Exchange** — [Roadmap](roadmaps/t27-social-signals-and-exchange.md) — Depends on: T26, T29, T30
 - [ ] **T28 — Niche Construction** — [Roadmap](roadmaps/t28-niche-construction.md) — Depends on: T26, T27, T29, T30
-- [x] **T29 — Heredity** — [Roadmap](roadmaps/t29-heredity.md) — Depends on: T25
+- [ ] **T29 — Heredity** — [Roadmap](roadmaps/t29-heredity.md) — Depends on: T25, T30
 - [ ] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
 - [ ] **T31 — Reward Learning** — [Roadmap](roadmaps/t31-reward-learning.md) — Depends on: T25, T30
 
@@ -79,7 +79,7 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
 
 - T31 (reward learning) was placed on 2026-10-29 at the user's direction
   from the [reward sources note](strategy/reward-sources-research-2026-10-29.md);
@@ -89,6 +89,14 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   T31.F01 is measurement and depends on no debt payer, so it may start any
   time; F02 onward wait on T30.F17 and T30.F19 like every new mechanism.
   Ordering after T28.F02 is an assistant proposal.
+
+- T29.F04 (body mutation rate) was added to the completed T29 track on
+  2026-10-29 at the user's direction, after colour stayed at the founder's
+  once T29.F02 put body genes on the brain's per-unit rate (user: "Yes,
+  let's create a row for body rate setting"); it revises F02's shared rate,
+  as T25.F10 revised T25.F02. It waits on T30.F17 and T30.F19 like every
+  new mechanism. Ordering before T27.F02, whose readings need colour and kin
+  tags that vary, is an assistant proposal.
 
 - T27.F02 was moved after T29.F03 and T30.F05 on 2026-10-27 at the user's
   direction: "Move T27.F02 after T29.F03 and T30.F05 so all architecture
