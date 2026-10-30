@@ -123,7 +123,7 @@ missing bit frequencies in the goal readings shows it wrong.
 - [x] Focused tests (`genome::tests::body_tests`, `creature::birth::tests`, `mutation::engine::body_supply_tests`, `neighborhood::body_census`, `bench::body`): mask filter and flip; a bit outside `0..16` panics; founder 87 units and supply 0.485; the body-supply draw pin over seven genes; operator keys; genome serde with the masks; an all-on child inherits every slot; a cleared parent provisioning bit or a cleared child uptake bit leaves that slot at zero and every other slot passed; provisioning read from the parent's pre-mutation mask and uptake from the child's mutated mask; census frequencies against brute force.
 - [x] Build: `cargo test --workspace --no-fail-fast` at `bd0948aa5`: 3,134 passed, 0 failed, 23 ignored; frontend `npm test` there: 680 passed; `node scripts/architecture-check.mjs`: clean. At `3e00c12c9` (test-fixture imports only, v3-core): `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` clean; `cargo test -p v3-core --no-fail-fast`: 2,366 passed, 0 failed, 4 ignored.
 - [ ] `make check` and `make rust-test-slow`, on the tested commit.
-- [ ] Gate and goal run once each (`make bench PROFILE=<p> FEATURE=t29-f03-heritable-memory-inheritance`); summaries at `docs/progress/features/t29-f03-heritable-memory-inheritance.json` and `-goal.json`; raw hashes, byte counts and times in the readings; series entries point to them; no full report staged.
+- [x] Gate and goal run once each (gate exit 0, `severe=false`; goal CLI exit 3, `severe=true`, see Performance and Goal Impact) (`make bench PROFILE=<p> FEATURE=t29-f03-heritable-memory-inheritance`); summaries at `docs/progress/features/t29-f03-heritable-memory-inheritance.json` and `-goal.json`; raw hashes, byte counts and times in the readings; series entries point to them; no full report staged.
 
 ## Performance and Goal Impact
 
@@ -151,7 +151,17 @@ epochs re-pin in the closing commit.
 | Mask bit frequencies at 2,000 ticks | every bit of both masks near 1: about 3.5 × 10⁻⁴ flips per bit per birth, so at least 0.9 in every world as a hypothesis; no direction between bits or masks | a missing reading; a bit below 0.9 is reported as a selection or sweep candidate, not a failure |
 | Memory-reading behavior (`decided_passes`, plasticity, neighborhood and drift readings) | may change through altered draws and through masked inheritance (a cleared bit zeroes a slot a brain may read); cleared bits are rare, so no direction is claimed | — |
 
-**Measured verdict.** Not yet measured.
+**Measured verdict.** Gate: `severe=false` against both references (CLI exit 0; wall per
+creature tick -2.28 % against the epoch). Goal: **`severe=true`** (CLI exit 3, make exit 2) from
+`vm_steps` +53.6 % and `pass_cap_hits` +56.6 % per creature-tick, driven by Confluence
+(vm_steps +229 %, decided_passes +388 %); the closure rule makes this block closure until
+remediation removes it or the user accepts it. All three worlds persist (no extinction tick);
+Canyon ended at 356 against the epoch's 1,624 (minimum 5, one surviving clade). Both mask genes
+have applied events in every world (Orchards 1,246 / 1,294, Canyon 229 / 226, Confluence 1,067 /
+998 provisioning / uptake); both bit-frequency readings are present in every goal world, every
+bit at or above 0.9 except Confluence (provisioning minimum 0.869, uptake minimum 0.676), reported
+as selection or sweep candidates. Details:
+[readings](../../progress/readings/t29-f03.md#benchmark-profiles-code-178a69625-2026-10-29).
 
 - Summaries: [gate](../../progress/features/t29-f03-heritable-memory-inheritance.json),
   [goal](../../progress/features/t29-f03-heritable-memory-inheritance-goal.json).

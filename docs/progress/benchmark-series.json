@@ -103,7 +103,8 @@
       "docs/progress/features/t25-f12.json",
       "docs/progress/features/t30-f12.json",
       "docs/progress/features/t29-f02-body-genes.json",
-      "docs/progress/features/t30-f05.json"
+      "docs/progress/features/t30-f05.json",
+      "docs/progress/features/t29-f03-heritable-memory-inheritance.json"
     ]
   },
   "goal": {
@@ -344,7 +345,8 @@
       "docs/progress/features/t27-f03-giving-energy-goal.json",
       "docs/progress/features/t25-f11-goal.json",
       "docs/progress/features/t25-f12-goal.json",
-      "docs/progress/features/t29-f02-body-genes-goal.json"
+      "docs/progress/features/t29-f02-body-genes-goal.json",
+      "docs/progress/features/t29-f03-heritable-memory-inheritance-goal.json"
     ]
   },
   "goal_worlds_long": {
