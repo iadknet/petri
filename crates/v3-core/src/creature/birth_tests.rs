@@ -254,13 +254,18 @@ fn provisioning_is_the_parents_premutation_mask_and_uptake_the_childs_mutated_ma
     parent.shared_memory = MEMORY;
     let mut config = SimulationConfig::default();
     config.mutation.per_unit_rate = 1.0;
-    let (mut provisioning_flipped, mut uptake_flipped) = (false, false);
+    // Whether a seed's child memory would differ had conception read the
+    // child's provisioning mask, or finalization the parent's uptake mask.
+    let (mut child_provisioning_differs, mut parent_uptake_differs) = (false, false);
     for seed in 0..64 {
         let (zygote, _) = Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
         let child_masks = zygote.genome().body().memory_masks();
-        provisioning_flipped |= child_masks.provisioning != masks.provisioning;
-        uptake_flipped |= child_masks.uptake != masks.uptake;
         let expected = child_masks.uptake.filter(masks.provisioning.filter(MEMORY));
+        child_provisioning_differs |= child_masks
+            .uptake
+            .filter(child_masks.provisioning.filter(MEMORY))
+            != expected;
+        parent_uptake_differs |= masks.uptake.filter(masks.provisioning.filter(MEMORY)) != expected;
         assert_eq!(
             creature_of(zygote, 30.0).creature.shared_memory,
             expected,
@@ -268,8 +273,8 @@ fn provisioning_is_the_parents_premutation_mask_and_uptake_the_childs_mutated_ma
         );
     }
     assert!(
-        provisioning_flipped && uptake_flipped,
-        "the seeds flip both masks"
+        child_provisioning_differs && parent_uptake_differs,
+        "the seeds include births on which the wrong mask would show"
     );
 }
 

@@ -70,8 +70,8 @@ genome gets two body genes, the mask type and their edits; mutation samples
 the gene and the bit and nothing else (rule 4); the creature's birth
 transaction applies the masks, provisioning at conception and uptake at
 finalization (it owns "inherited payload"); readers add the mask frequencies
-to the body census and the bench formats them. Pays G6, deleted at closure;
-no boundary changes, so the plan does not edit the file. Shared rule "which
+to the body census and the bench formats them. Pays G6, whose row is
+deleted from the file; no boundary changes. Shared rule "which
 memory a child starts with": owner `creature::birth`, applied today only by
 `Zygote::conceive` (`creature/birth.rs:155-158`, capture) and
 `Zygote::finalize` (`birth.rs:217-224`, the constructor's argument); no
