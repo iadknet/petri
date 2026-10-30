@@ -13,6 +13,7 @@
 - [Heredity architecture, 2026-10-22](strategy/heredity-architecture-2026-10-22.md) (body genes in the genome under one mutation law, a heritable memory mask, one zygote builder and a birth payload outside the genome)
 - [Bundle learning ownership, 2026-10-22](strategy/bundle-learning-ownership-2026-10-22.md) (T25.F12: learning as one type on edges and bundles; members credit the bundle, learn themselves, or both)
 - [Sensor wiring as orthogonal mutations, 2026-10-22](strategy/group-creation-unification-2026-10-22.md) (T25.F11: three composite routes built groups by three rule sets; bundles as the one concept, wiring the only difference, live or silent)
+- [Reward sources research, 2026-10-29](strategy/reward-sources-research-2026-10-29.md) (which rewards modulated learning should read: a per-source census, a reward baseline, an intake channel and rewards from the brain's own inputs, memory and neurons; companion to T31)
 - [Learned-weight decay research, 2026-10-19](strategy/weight-decay-research-2026-10-19.md) (passive forgetting for plastic edges: decay toward the birth value, a heritable per-edge retention, the literature and a probe on the production law)
 - [Brain evolvability audit, 2026-09-04](strategy/brain-evolvability-audit-2026-09-04.md) (companion to the T11 track)
 - [Mesh evolvability research, 2026-09-06](strategy/mesh-evolvability-research-2026-09-06.md) (companion to the T11 track; mesh-layer follow-up to the audit)

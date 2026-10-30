@@ -25,6 +25,7 @@ attributed to the feature whose closure moved it.
 - [ ] **T28 — Niche Construction** — [Roadmap](roadmaps/t28-niche-construction.md) — Depends on: T26, T27, T29, T30
 - [x] **T29 — Heredity** — [Roadmap](roadmaps/t29-heredity.md) — Depends on: T25
 - [ ] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
+- [ ] **T31 — Reward Learning** — [Roadmap](roadmaps/t31-reward-learning.md) — Depends on: T25, T30
 
 ## Final Success Criteria
 
@@ -78,7 +79,16 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T27.F02, T28.F01, T28.F02.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+
+- T31 (reward learning) was placed on 2026-10-29 at the user's direction
+  from the [reward sources note](strategy/reward-sources-research-2026-10-29.md);
+  the user chose the track, its design options and, after the
+  [design review](progress/readings/t31-design-review.md), the intake row
+  and the split of brain-signal rewards into input (F04) and node (F05) rows.
+  T31.F01 is measurement and depends on no debt payer, so it may start any
+  time; F02 onward wait on T30.F17 and T30.F19 like every new mechanism.
+  Ordering after T28.F02 is an assistant proposal.
 
 - T27.F02 was moved after T29.F03 and T30.F05 on 2026-10-27 at the user's
   direction: "Move T27.F02 after T29.F03 and T30.F05 so all architecture
