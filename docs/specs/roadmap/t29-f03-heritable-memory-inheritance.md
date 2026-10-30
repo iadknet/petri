@@ -80,7 +80,7 @@ instrument builds a child's memory (the battery runs on zeroed memory,
 `BodyGenome` (`genome/body.rs`), sampled by `mutation/body.rs` and applied at
 `mutation/engine/mod.rs:222-225`. Shared rule "founder size anchor":
 `FOUNDER_GENOME_SIZE_UNITS` (`creature/founder.rs:20`), now 87. Retained: the
-frontend's hand-kept defaults (M2, unpaid accept); G2, G12, G15, G23 and G28
+frontend's hand-kept defaults (M2, accept paid by T30.F19); G2, G12, G15, G23 and G28
 are untouched.
 
 ## Telemetry
@@ -111,7 +111,7 @@ missing bit frequencies in the goal readings shows it wrong.
 
 - [x] M1: `MemoryMask`, `MemoryMasks` and the two body genes with their edits; `BodyGenome::new` takes the masks; the one-gene replacements public and the two field-by-field rebuilds migrated to them first; every call site migrated (invariants 1, 2).
 - [x] Founder masks, `FOUNDER_GENOME_SIZE_UNITS = 87`, `0.485 / 87` and the frontend reset value, fixture and tooltips (invariant 5); run `cargo test -p v3-core --test viability` first.
-- [x] M2: update the copied values by hand (invariant 5) and write `WORKAROUND(T29.F03): the panel reads the server's resolved default config` at `MutationSection.tsx:11` and `EnergyLifecycleSection.tsx:51`.
+- [x] M2: update the copied values by hand (invariant 5) and write `WORKAROUND(T30.F19): the panel reads the server's resolved default config` at `MutationSection.tsx:11` and `EnergyLifecycleSection.tsx:50`.
 - [x] Mask draws and operators (invariant 3).
 - [x] Provisioning at conception, uptake at finalization (invariant 4).
 - [x] Mask frequencies in the body census and bench `body` block (invariant 6); lab `GENOME_FORMAT` 13 (invariant 7).
@@ -154,14 +154,22 @@ epochs re-pin in the closing commit.
 **Measured verdict.** Gate: `severe=false` against both references (CLI exit 0; wall per
 creature tick -2.28 % against the epoch). Goal: **`severe=true`** (CLI exit 3, make exit 2) from
 `vm_steps` +53.6 % and `pass_cap_hits` +56.6 % per creature-tick, driven by Confluence
-(vm_steps +229 %, decided_passes +388 %); the closure rule makes this block closure until
-remediation removes it or the user accepts it. All three worlds persist (no extinction tick);
+(vm_steps +229 %, decided_passes +388 %); accepted by the user with the justification below,
+the gate and goal epochs re-pinned in the closing commit. All three worlds persist (no extinction tick);
 Canyon ended at 356 against the epoch's 1,624 (minimum 5, one surviving clade). Both mask genes
 have applied events in every world (Orchards 1,246 / 1,294, Canyon 229 / 226, Confluence 1,067 /
 998 provisioning / uptake); both bit-frequency readings are present in every goal world, every
 bit at or above 0.9 except Confluence (provisioning minimum 0.869, uptake minimum 0.676), reported
 as selection or sweep candidates. Details:
 [readings](../../progress/readings/t29-f03.md#benchmark-profiles-code-178a69625-2026-10-29).
+
+Canyon's near-extinction is an observation, not a failure of the Verification Plan's extinction
+criterion: no world went extinct, and the epoch's own Canyon minimum was 17; Canyon ended at 356
+against 1,624 with one surviving founder clade against four.
+
+Spec owner's justification: "T29.F03's goal severe (`vm_steps` +53.6 %, `pass_cap_hits` +56.6 % per creature-tick against `t29-f02-body-genes-goal.json`) is a trajectory consequence of the feature's seed-level behavior change, not a compute cost. The mechanism adds two Bernoulli trials and two 16-slot filters per birth (gate wall -2.28 %, goal wall +1.21 %). The rise comes from Confluence (`vm_steps` +229 %, `decided_passes` +388 %), the one world where an uptake bit fell to 0.676, while goal-wide `decided_passes` fell 46.3 %. With one seed per world, the masked-inheritance and altered-draw causes are not separable, and both follow from the two-mask design the user chose. All three worlds persist, and both mask genes mutate in every world. Accepting it re-pins the gate and goal epochs to the T29.F03 summaries in the closing commit."
+
+User decision, 2026-10-29 (T29 track Notes "F03's goal severe", "Accept (Recommended)"): "Record the spec owner's justification and your acceptance. Re-pin the gate and goal epochs to the T29.F03 summaries in the closing commit (T29.F02 precedent)."
 
 - Summaries: [gate](../../progress/features/t29-f03-heritable-memory-inheritance.json),
   [goal](../../progress/features/t29-f03-heritable-memory-inheritance-goal.json).
@@ -179,6 +187,7 @@ as selection or sweep candidates. Details:
 - Decision: audit row M1 is an in-feature refactor of this feature ([readings](../../progress/readings/t29-f03.md)).
 - Decision: the config panel's hand-copied defaults stay deferred (user, 2026-10-29, track Notes, "Keep deferral": "Update the copies by hand in F03 with a WORKAROUND(T29.F03) marker. Record your choice as a Decision. The real fix stays unpaid and gets proposed as a row at closure. Smallest scope.").
 - Exception: the plan was committed without a `ready` challenge verdict; round 3's only upheld blocker, the record of the M2 decision, is settled by the user (track Notes "F03's plan commit", user, 2026-10-29, "Accept as resolved": "Treat the procedural blocker as settled by the track-Notes record. Commit the spec now without another round.").
-- Deferred: unpaid accept, the config panel's hand-kept defaults and founder size (`frontend/src/components/config-panel/runtime/MutationSection.tsx:11`, audit M2); payer proposed to the user at closure.
-- Deferred: review step-back (design lens), expose core-resolved defaults and founder counts through server metadata and consume them in the panel; covered by the user's "Keep deferral" decision (track Notes) and reported to the user at closure.
+- Exception: user, 2026-10-29, T29 track Notes "F03's goal severe", "Accept (Recommended)": the goal severe (`vm_steps`, `pass_cap_hits`, driven by Confluence) is accepted as a trajectory consequence of masked inheritance and altered draws; gate and goal epochs re-pinned to `t29-f03-heritable-memory-inheritance.json` and `t29-f03-heritable-memory-inheritance-goal.json` in the closing commit.
+- Deferred: accept, the config panel's hand-kept defaults and founder size (`frontend/src/components/config-panel/runtime/MutationSection.tsx:11`, `EnergyLifecycleSection.tsx:50`, audit M2), paid by T30.F19 (user, 2026-10-29, T30 track Notes "F19").
+- Deferred: review step-back (design lens), expose core-resolved defaults and founder counts through server metadata and consume them in the panel; covered by the user's "Keep deferral" decision (track Notes), reported to the user at closure and paid by T30.F19.
 - Deferred: the masks' long-run bit frequencies are read by the next goal-long carrier, T27.F02 (its bench `body` block carries them).

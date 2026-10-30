@@ -47,7 +47,7 @@ export const ENERGY_LIFECYCLE_FIELDS: FieldDef[] = [
 		max: 10,
 		step: 0.1,
 		defaultValue: 1.0,
-		// WORKAROUND(T29.F03): the panel reads the server's resolved default config
+		// WORKAROUND(T30.F19): the panel reads the server's resolved default config
 		// (founder size 87 copied by hand here and in the replication tooltip above).
 		tooltip:
 			"Gestation ticks per founder-sized genome (87 units); bigger genomes gestate longer, rounded up. The parent cannot act until the birth, and its death loses the child. 0 delivers at once",

@@ -126,6 +126,17 @@ user decisions and review:
   T29.F03 proceed?", multiple choice "Accept as resolved"): "Treat the
   procedural blocker as settled by the track-Notes record. Commit the spec
   now without another round."
+- F03's goal severe (user, 2026-10-29, answering "T29.F03's goal run is
+  severe: vm_steps +53.6% and pass_cap_hits +56.6% per creature-tick,
+  nearly all in Confluence. That is the one world where a cleared
+  memory-uptake bit swept (freq 0.676). Wall time is only +1.21% and gate
+  is -2.28%, and the mask code adds two coin flips and two 16-slot filters
+  per birth. All worlds persist, though Canyon ended at 356 vs the epoch's
+  1,624 (minimum 5, one founder clade left). Accept the severe and re-pin
+  the gate/goal epochs to T29.F03?", multiple choice "Accept
+  (Recommended)"): "Record the spec owner's justification and your
+  acceptance. Re-pin the gate and goal epochs to the T29.F03 summaries in
+  the closing commit (T29.F02 precedent)."
 - Open after T25.F11: whether every edit touching a node's sensor
   declarations goes through one node edit transaction (the note's L7).
 - Verification (assistant proposal): F01 gate, pins unchanged; F02

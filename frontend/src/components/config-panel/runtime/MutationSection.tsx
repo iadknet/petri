@@ -8,7 +8,7 @@ export const MUTATION_FIELDS: FieldDef[] = [
 		max: 0.1,
 		step: 0.0000625,
 		testId: "config-field-mutation-per-unit-rate",
-		// WORKAROUND(T29.F03): the panel reads the server's resolved default config
+		// WORKAROUND(T30.F19): the panel reads the server's resolved default config
 		// (the core default rate and the founder's unit counts copied by hand).
 		defaultValue: 0.485 / 87,
 		tooltip:

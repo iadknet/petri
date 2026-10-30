@@ -15,7 +15,7 @@ behavior.
 ## Track Success Criteria
 
 - [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
-- [ ] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or recomputes a genome rule.
+- [ ] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
 - [ ] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
 
 ## Executable Features
@@ -54,6 +54,8 @@ behavior.
   - Goal: Every world-input count that leaves core is keyed by its food type as well as its family, so two food types' counts never share a key or overwrite each other, with no simulation behavior change.
 - [ ] **T30.F17 — The Genome Owns Its Nodes** — Depends on: T30.F11
   - Goal: Offspring inherit, mutate and run exactly as before, with a genome's brain nodes changed only through the genome's own operations, so no reader, lab probe or test can add, remove, reorder or rewrite a node behind the inheritance mapping, with no behavior change.
+- [ ] **T30.F19 — The Config Panel Reads Core Defaults** — Depends on: None
+  - Goal: A person resetting a config field gets the simulation's own default, and the panel's founder-size text shows the core's founder unit counts, both read from a projection the server owns, so no default or anchor is copied by hand, with no behavior change.
 
 ## Notes for AI Agents
 
@@ -424,5 +426,20 @@ behavior.
   T30.F05 (user, 2026-10-27). F10 precedes T25.F12 as a dependency
   (assistant proposal the user accepted with the row); F11 and F12 follow
   F09 (assistant proposal).
+- F19 (user, 2026-10-29, answering "What should they point at?" for
+  T29.F03's `WORKAROUND(T29.F03)` markers on the config panel's copied
+  defaults, multiple choice "New roadmap row"): "Add a roadmap row for a
+  server-owned default-config projection the panel reads, and key the
+  markers to it. This needs a Codex track-design review on main before
+  closing." Pays G29: the server serves the resolved default config and
+  the founder's brain and body unit counts, with frontend types generated
+  from the server's; every config-panel `defaultValue` and founder-size
+  text reads them, as do the startup store's defaults
+  (`frontend/src/stores/startupConfig.ts`: `createFoodType`,
+  `defaultFoodShared`, `buildDefaultPreset`), and the `WORKAROUND(T30.F19)` markers at
+  `MutationSection.tsx:11` and `EnergyLifecycleSection.tsx:50` go. Origin:
+  T29.F03 audit row M2 and the design lens's step-back
+  ([readings](../progress/readings/t29-f03.md)).
 - Verification (assistant proposal): each row gate with pins unchanged; F01
-  adds the frontend's own tests and the type-parity test.
+  adds the frontend's own tests and the type-parity test; F19 declares
+  `none` (server and frontend only, no simulation trajectory).
