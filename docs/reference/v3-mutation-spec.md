@@ -667,11 +667,13 @@ added/removed/retyped — only their edges are evolvable.
 - `RawFieldMutation` (raw representable-field mutation for tolerant
   `UpstreamSlot(usize)` values)
 
-The body chromosome is the fifth domain, `Body` (T29.F02): one operator per
-gene, `Body.Colour`, `Body.KinTag`, `Body.Capacity`, `Body.StealShare` and
-`Body.GiveShare`, each complexity-neutral. A body event draws its gene
-uniformly over the five, then that gene's draws: the colour step
-(`v3-phenotype-spec.md` Section 5), a kin-tag bit in `0..32`, or a step
+The body chromosome is the fifth domain, `Body` (T29.F02, T29.F03): one
+operator per gene, `Body.Colour`, `Body.KinTag`, `Body.Capacity`,
+`Body.StealShare`, `Body.GiveShare`, `Body.MemoryProvisioning` and
+`Body.MemoryUptake`, each complexity-neutral. A body event draws its gene
+uniformly over the seven, then that gene's draws: the colour step
+(`v3-phenotype-spec.md` Section 5), a kin-tag bit in `0..32`, a memory-mask
+bit in `0..16` (flipped), or a step
 uniform in `[-log_step, log_step]` (`mutation.capacity.log_step` for the
 capacity, `mutation.share.log_step` for each share), applied as
 `(value × e^δ).clamp(min, max)` over the gene's range (the capacity in
@@ -769,13 +771,14 @@ Selection randomization rules (internal to `MutationEngine`):
   events, then `Binomial(5, rate)` body events (T29.F02). Every production
   birth and reading uses the parent's own units, so a genome pays its size in
   exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
-  requests one event per unit. The default `0.485 / 85` (T29.F02; T25.F02's
-  `0.485 / 80` before the body genes) keeps the 85-unit V3Alpha1 founder at
+  requests one event per unit. The default `0.485 / 87` (T29.F03; `0.485 / 85`
+  at T29.F02, T25.F02's `0.485 / 80` before the body genes) keeps the
+  87-unit V3Alpha1 founder at
   0.485 requested events per birth. Natural analog: per-base copy error. If
   both counts are zero, `MutationEngine` returns `MutationSummary {
   attempted_events: 0, applied_events: 0, skipped_events: 0, ... }`.
 - The drift walk draws the same rule on fixed unit counts: the canonical
-  V3Alpha1 founder's 80 brain and 5 body units (`drift::walk_units`),
+  V3Alpha1 founder's 80 brain and 7 body units (`drift::walk_units`),
   whatever the walked genome's size, so its exposure is an instrument
   constant (0.485 requested events per birth at the default rate). The
   one-event screen draws on one brain unit and no body unit.

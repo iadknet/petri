@@ -263,9 +263,9 @@ Request rules:
 - Mutation tuning lives at top-level `mutation.*` in the startup/config keyspace
   (not under `runtime.*`). `mutation.per_unit_rate` is the only mutation-count
   field: each birth requests `Binomial(genome_size(), per_unit_rate)` events,
-  drawn per chromosome (brain, then the five body genes, T29.F02), and the
-  drift walk draws the same rule on the canonical founder's 80 brain and 5
-  body units. The keys of the retired per-birth rules (T11.F20, and the
+  drawn per chromosome (brain, then the seven body genes, T29.F02,
+  T29.F03), and the drift walk draws the same rule on the canonical founder's
+  80 brain and 7 body units. The keys of the retired per-birth rules (T11.F20, and the
   `chance` of `mutation.capacity` and `mutation.share`, T29.F02) are unknown
   fields and are rejected.
 - `population.initial_creatures` and `population.founder_profile` are

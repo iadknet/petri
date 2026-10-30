@@ -109,19 +109,19 @@ missing bit frequencies in the goal readings shows it wrong.
 
 ## Implementation Tasks
 
-- [ ] M1: `MemoryMask`, `MemoryMasks` and the two body genes with their edits; `BodyGenome::new` takes the masks; the one-gene replacements public and the two field-by-field rebuilds migrated to them first; every call site migrated (invariants 1, 2).
-- [ ] Founder masks, `FOUNDER_GENOME_SIZE_UNITS = 87`, `0.485 / 87` and the frontend reset value, fixture and tooltips (invariant 5); run `cargo test -p v3-core --test viability` first.
-- [ ] M2: update the copied values by hand (invariant 5) and write `WORKAROUND(T29.F03): the panel reads the server's resolved default config` at `MutationSection.tsx:11` and `EnergyLifecycleSection.tsx:51`.
-- [ ] Mask draws and operators (invariant 3).
-- [ ] Provisioning at conception, uptake at finalization (invariant 4).
-- [ ] Mask frequencies in the body census and bench `body` block (invariant 6); lab `GENOME_FORMAT` 13 (invariant 7).
-- [ ] Reference specs updated; re-pins with their cause (invariant 8); G6 deleted from `docs/architecture.md`.
+- [x] M1: `MemoryMask`, `MemoryMasks` and the two body genes with their edits; `BodyGenome::new` takes the masks; the one-gene replacements public and the two field-by-field rebuilds migrated to them first; every call site migrated (invariants 1, 2).
+- [x] Founder masks, `FOUNDER_GENOME_SIZE_UNITS = 87`, `0.485 / 87` and the frontend reset value, fixture and tooltips (invariant 5); run `cargo test -p v3-core --test viability` first.
+- [x] M2: update the copied values by hand (invariant 5) and write `WORKAROUND(T29.F03): the panel reads the server's resolved default config` at `MutationSection.tsx:11` and `EnergyLifecycleSection.tsx:51`.
+- [x] Mask draws and operators (invariant 3).
+- [x] Provisioning at conception, uptake at finalization (invariant 4).
+- [x] Mask frequencies in the body census and bench `body` block (invariant 6); lab `GENOME_FORMAT` 13 (invariant 7).
+- [x] Reference specs updated; re-pins with their cause (invariant 8); G6 deleted from `docs/architecture.md`.
 
 ## Verification
 
-- [ ] Viability first: `cargo test -p v3-core --test viability` on macOS aarch64 and the GNU/Linux x86_64 cross-built binary, pins and transcript in the readings.
-- [ ] Focused tests: mask filter and flip; a bit outside `0..16` panics; founder 87 units and supply 0.485; the body-supply draw pin over seven genes; operator keys; genome serde with the masks; an all-on child inherits every slot; a cleared parent provisioning bit or a cleared child uptake bit leaves that slot at zero and every other slot passed; provisioning read from the parent's pre-mutation mask and uptake from the child's mutated mask; census frequencies against brute force.
-- [ ] Build: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy`, `node scripts/architecture-check.mjs`; `cargo test` for every crate; frontend `npm test`.
+- [x] Viability first: `cargo test -p v3-core --test viability` on macOS aarch64 and the GNU/Linux x86_64 cross-built binary, pins and transcript in the readings. Both 30 passed; births unchanged (98, 94), the two mutation-off digests re-pinned on each platform ([readings](../../progress/readings/t29-f03.md#viability-run-first-2026-10-29)).
+- [x] Focused tests (`genome::tests::body_tests`, `creature::birth::tests`, `mutation::engine::body_supply_tests`, `neighborhood::body_census`, `bench::body`): mask filter and flip; a bit outside `0..16` panics; founder 87 units and supply 0.485; the body-supply draw pin over seven genes; operator keys; genome serde with the masks; an all-on child inherits every slot; a cleared parent provisioning bit or a cleared child uptake bit leaves that slot at zero and every other slot passed; provisioning read from the parent's pre-mutation mask and uptake from the child's mutated mask; census frequencies against brute force.
+- [x] Build: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy`, `node scripts/architecture-check.mjs`: clean; `cargo test --workspace --no-fail-fast`: 3,134 passed, 0 failed, 23 ignored; frontend `npm test`: 680 passed.
 - [ ] `make check` and `make rust-test-slow`, on the tested commit.
 - [ ] Gate and goal run once each (`make bench PROFILE=<p> FEATURE=t29-f03-heritable-memory-inheritance`); summaries at `docs/progress/features/t29-f03-heritable-memory-inheritance.json` and `-goal.json`; raw hashes, byte counts and times in the readings; series entries point to them; no full report staged.
 

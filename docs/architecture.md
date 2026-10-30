@@ -160,5 +160,4 @@ field access through another type. Design notes:
 
 | Debt | Today | Paid by |
 | --- | --- | --- |
-| G6 | Every memory slot passes to the child (`creature::birth`) | T29.F03 |
 | G28 | `CreatureGenome.nodes` is a public vector (`genome`), so readers, the lab and tests add, remove, reorder or rewrite nodes outside the genome's operations, behind the inheritance mapping's positional node indices | T30.F17 |
