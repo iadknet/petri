@@ -7,7 +7,10 @@
 #   BENCH_WAIT_TIMEOUT   seconds to wait before giving up (3600; 0 checks once)
 #   BENCH_WAIT_BLOCKERS  which processes block: `all` (default) waits for
 #                        v3-server, v3-cli, v3-core, their v3_* test
-#                        binaries, and cargo-mutants; `mutants` waits only
+#                        binaries, any cargo test binary under a
+#                        target/<profile>/deps/ directory (other checkouts'
+#                        integration tests included), and cargo-mutants;
+#                        `mutants` waits only
 #                        for cargo-mutants
 set -eu
 
@@ -44,7 +47,9 @@ while :; do
       if (executable == "cargo-mutants" ||
           (!only_mutants &&
            (executable ~ /^v3-(server|cli|core)$/ ||
-            executable ~ /^v3_(server|cli|core)-[[:xdigit:]]+$/)))
+            executable ~ /^v3_(server|cli|core)-[[:xdigit:]]+$/ ||
+            ($0 ~ /\/target\/[^\/]+\/deps\// &&
+             executable ~ /^[[:alnum:]_]+-[[:xdigit:]]+$/))))
         printf "  PID %s: %s\n", pid, $0
     }
   ')

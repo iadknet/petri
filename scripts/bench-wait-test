@@ -57,6 +57,8 @@ for executable in /repo/target/debug/v3-server /another/target/release/v3-cli \
   /tmp/target/debug/deps/v3_core-a8330ce714f663f7 \
   /tmp/target/debug/deps/v3_cli-a8330ce714f663f7 \
   /tmp/target/debug/deps/v3_server-a8330ce714f663f7 \
+  /wt/t29-f03/target/debug/deps/bench-5da24909481398e3 \
+  /repo/target/release/deps/viability-0123456789abcdef \
   '/repo with spaces/target/debug/v3-server' /tools/cargo-mutants; do
   reset_fixture
   printf '123 S %s\n' "$executable" >"$test_root/processes"
@@ -75,6 +77,8 @@ cat >"$test_root/processes" <<'PROCESSES'
 125 Z /repo/target/debug/v3-server
 126 Ss /bin/sh
 127 S /bin/rg
+128 S /repo/target/debug/deps/notes
+129 S /repo/target/debug/bench-5da24909481398e3
 PROCESSES
 run_checker
 expect_run

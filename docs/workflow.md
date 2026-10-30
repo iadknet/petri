@@ -735,8 +735,9 @@ inside `make check` as an ordinary test.
 
 Use `make bench` for measured gate, goal, and sweep reports. Its
 `scripts/bench-wait` preflight waits for other `v3-server`, `v3-cli`, and
-`v3-core` executables, their `v3_*` unit-test binaries, and `cargo-mutants`
-anywhere on the host, including other checkouts. It prints blocking PIDs,
+`v3-core` executables, any cargo test binary under a `target/<profile>/deps/`
+directory, and `cargo-mutants` anywhere on the host, including other
+checkouts. It prints blocking PIDs,
 polls every five seconds, and fails without starting the benchmark after
 one hour (override with `BENCH_WAIT_TIMEOUT=<seconds>`; `0` checks once).
 Process-inspection failure also blocks the benchmark. It never stops another
