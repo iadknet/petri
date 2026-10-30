@@ -768,9 +768,9 @@ Selection randomization rules (internal to `MutationEngine`):
   request one event per success, so the count is
   `Binomial(units, per_unit_rate)` with no trigger, minimum, maximum, or
   continuation, drawn per chromosome: `Binomial(brain_units, rate)` brain
-  events, then `Binomial(5, rate)` body events (T29.F02). Every production
-  birth and reading uses the parent's own units, so a genome pays its size in
-  exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
+  events, then `Binomial(7, rate)` body events (T29.F03; five at T29.F02).
+  Every production birth and reading uses the parent's own units, so a genome
+  pays its size in exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
   requests one event per unit. The default `0.485 / 87` (T29.F03; `0.485 / 85`
   at T29.F02, T25.F02's `0.485 / 80` before the body genes) keeps the
   87-unit V3Alpha1 founder at
