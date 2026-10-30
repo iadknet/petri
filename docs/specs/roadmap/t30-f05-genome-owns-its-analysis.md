@@ -1,6 +1,6 @@
 # T30.F05 — Genome Owns Its Analysis
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-10-29
 **Feature**: T30.F05
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -195,7 +195,7 @@ threshold on the route and jump hot paths would show it wrong.
       the three distribution tests (invariant 7).
 - [x] 6. Delete G2, G12, G15 and G23 from `docs/architecture.md` section 5
       and their lines from `scripts/architecture-debts.txt`.
-- [ ] 7. `make check`; at close, the gate profile.
+- [x] 7. `make check`; at close, the gate profile.
 
 ## Verification
 
@@ -214,11 +214,11 @@ threshold on the route and jump hot paths would show it wrong.
       3 ignored as on main) pass; `cargo fmt --all --check`,
       `cargo check --workspace --all-targets` and `make rust-clippy` are
       clean.
-- [ ] Invariant 8, `make check`: exits 0 with no newly ignored test.
+- [x] Invariant 8, `make check`: exits 0 with no newly ignored test. Exit 0 at tested commit a981e04f0.
 - [x] Gate profile: summary at `docs/progress/features/t30-f05.json`,
       deterministic blocks equal to the epoch, raw hash and size in the
       readings, series entry added, no full report staged.
-- [ ] Slow tier: `Not run: Verification Plan`.
+- [x] Slow tier: `Not run: Verification Plan`.
 
 ## Performance and Goal Impact
 
@@ -246,13 +246,13 @@ first reading are in the readings.
 
 ## Success Criteria
 
-- [ ] Non-test `mutation` code imports nothing from `runtime`, the genome draws no
+- [x] Non-test `mutation` code imports nothing from `runtime`, the genome draws no
       randomness and holds the validity check, and the program and route
       edits mutation applied are genome operations in `genome/vm_edit.rs`
       and `genome/routes.rs`.
-- [ ] The test-only samplers are gone and their tests draw through the
+- [x] The test-only samplers are gone and their tests draw through the
       engine's sampler.
-- [ ] The draw-stream hash, `tests/reproducibility.rs` and the gate's
+- [x] The draw-stream hash, `tests/reproducibility.rs` and the gate's
       deterministic blocks are identical to main's; `make check` passes.
 
 ## Notes for AI Agents
@@ -271,3 +271,4 @@ first reading are in the readings.
   `WORKAROUND(T30.F11)` at `crates/v3-core/src/mutation/engine/mod.rs:61`
   (whole-genome clone diffed per event) are paid by T30.F17 and T30.F11;
   this feature neither adds nor widens them (code-health lens P3).
+- Cost: /usage totals not collected (user command); implementer 2 passes, advisor consults 2 and 2; spec owner resumed once after Plan (gate wall-clock ruling); Codex challenge 2 rounds, final verdict ready; reviewers lens1 0, lens2 0, lens3 1 P3 (adopted as a Deferred note); gate run twice, the first invalidated by host contention from a concurrent session's test binary. Run used Opus at effort high for the spec owner and advisor in place of Fable (user, 2026-10-29).
