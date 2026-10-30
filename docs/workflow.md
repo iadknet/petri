@@ -107,6 +107,25 @@ whose row is unchecked in its track roadmap and whose dependencies are all
 checked. Compute it every time: the order carries no closure state, and this
 file records no current answer.
 
+**Concurrent sessions.** Before launching, inspect `git worktree list` for
+existing Claude and Codex feature worktrees. An unchecked feature may already
+be in progress; do not assign it twice. If the next feature is already active,
+report that fact and identify the next dependency-ready, unclaimed feature
+for the user to select rather than silently changing the next-feature rule.
+Recheck the target at execution start. Keep Claude work in
+`.claude/worktrees/` and Codex work in `.worktrees/`, with their distinct
+branch names. Never edit, remove, or take over another session's worktree.
+Integration is sequential: if another session advances `main`, the later
+session follows the existing stop-and-report rule before any reconciliation.
+
+## Change the roadmap
+
+Every change to roadmap rows, inside or outside a feature run, goes through this section:
+adding, re-scoping or reordering a row, or changing a dependency or the priority order.
+Checking a closed feature's row is not such a change. A passing `make roadmap-check` or
+`make check-docs` does not replace the review below, and no such change is committed
+before it.
+
 **Plan a track or master change.** Before committing new, re-scoped or
 reordered rows in a track roadmap or `docs/roadmap.md`, or a change to a
 feature's dependencies or to the master's priority order, run
@@ -140,17 +159,6 @@ fixing a debt line also runs `scripts/codex-review arch-scenarios`. It walks
 every open roadmap row through the document and checks that each rule,
 prohibition, owner and debt is needed by current code or a planned row. Its
 findings are dispositioned in the same readings file as the design review.
-
-**Concurrent sessions.** Before launching, inspect `git worktree list` for
-existing Claude and Codex feature worktrees. An unchecked feature may already
-be in progress; do not assign it twice. If the next feature is already active,
-report that fact and identify the next dependency-ready, unclaimed feature
-for the user to select rather than silently changing the next-feature rule.
-Recheck the target at execution start. Keep Claude work in
-`.claude/worktrees/` and Codex work in `.worktrees/`, with their distinct
-branch names. Never edit, remove, or take over another session's worktree.
-Integration is sequential: if another session advances `main`, the later
-session follows the existing stop-and-report rule before any reconciliation.
 
 ## Goal command template
 
