@@ -120,6 +120,12 @@ user decisions and review:
   in F03 with a WORKAROUND(T29.F03) marker. Record your choice as a
   Decision. The real fix stays unpaid and gets proposed as a row at
   closure. Smallest scope."
+- F03's plan commit (user, 2026-10-29, answering "All three Codex spec
+  rounds are used. The last blocker was only that your 'Keep deferral'
+  decision wasn't quoted in the track roadmap, and it now is. How should
+  T29.F03 proceed?", multiple choice "Accept as resolved"): "Treat the
+  procedural blocker as settled by the track-Notes record. Commit the spec
+  now without another round."
 - Open after T25.F11: whether every edit touching a node's sensor
   declarations goes through one node edit transaction (the note's L7).
 - Verification (assistant proposal): F01 gate, pins unchanged; F02
