@@ -57,7 +57,7 @@ pub fn energy_scale(body: &BodyGenome, config: &EnergyCapacityConfig) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{MemoryMasks, Phenotype};
     use proptest::prelude::*;
 
     /// A body of capacity `capacity`.
@@ -68,7 +68,7 @@ mod tests {
             capacity,
             0.2,
             0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
+            MemoryMasks::FOUNDER,
         )
     }
 

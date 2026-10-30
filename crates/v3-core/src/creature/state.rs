@@ -429,7 +429,7 @@ const _: () = assert!(size_of::<[f32; SHARED_MEMORY_SLOTS]>() == 64);
 mod tests {
     use super::*;
     use crate::contracts::{DynamicIntrospectionKey, InputReference, NodeId, WorldInputKey};
-    use crate::genome::body::{BodyGenome, Phenotype};
+    use crate::genome::body::{BodyGenome, MemoryMasks, Phenotype};
     use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
     use proptest::prelude::*;
     use slotmap::SlotMap;
@@ -438,14 +438,7 @@ mod tests {
     /// kin tag 0 and the default capacity and shares.
     fn body(channels: [u8; 6]) -> BodyGenome {
         let colour = Phenotype::new(channels, 0, [true; 6]).expect("channel 0 is in range");
-        BodyGenome::new(
-            colour,
-            0,
-            200.0,
-            0.2,
-            0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
-        )
+        BodyGenome::new(colour, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
     }
 
     fn minimal_genome() -> CreatureGenome {
@@ -787,14 +780,7 @@ mod tests {
         use crate::config::SensorScale;
         let mut sm: SlotMap<CreatureId, ()> = SlotMap::with_key();
         let colour = *body([150, 0, 200, 200, 60, 60]).colour();
-        let body = BodyGenome::new(
-            colour,
-            0xABCD,
-            50.0,
-            0.2,
-            0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
-        );
+        let body = BodyGenome::new(colour, 0xABCD, 50.0, 0.2, 0.2, MemoryMasks::FOUNDER);
         let mut state = crate::creature::birth::Zygote::founder(
             minimal_genome().with_body(body),
             0,

@@ -13,7 +13,7 @@ use crate::config::{OrdinaryFoodTypeId, SimulationConfig};
 use crate::contracts::{ActionOutcome, CreatureId, Direction, Position, WorldAction};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::creature::state::CreatureState;
-use crate::genome::body::{BodyGenome, Phenotype};
+use crate::genome::body::{BodyGenome, MemoryMasks, Phenotype};
 use crate::kernel::WorldState;
 use crate::ledger::{DeathCause, EnergyFlows};
 use crate::simulation::simulation::Simulation;
@@ -567,7 +567,7 @@ fn a_mutated_birth_applies_the_body_supply() {
             200.0,
             0.176_593_62,
             0.225_791_02,
-            crate::genome::body::MemoryMasks::FOUNDER
+            MemoryMasks::FOUNDER
         )
     );
 }

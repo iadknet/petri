@@ -490,7 +490,7 @@ mod pair {
     use crate::creature::founder::v3alpha1_founder_genome;
     use crate::creature::state::CreatureState;
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{MemoryMasks, Phenotype};
     use crate::kernel::WorldState;
     use crate::sensors::perception::PerceptionConfig;
     use crate::sensors::reducers::assemble_perception;
@@ -522,7 +522,7 @@ mod pair {
                 200.0,
                 0.2,
                 0.2,
-                crate::genome::body::MemoryMasks::FOUNDER,
+                MemoryMasks::FOUNDER,
             )),
             0,
         )

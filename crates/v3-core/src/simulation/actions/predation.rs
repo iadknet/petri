@@ -157,7 +157,7 @@ mod tests {
     use crate::creature::founder::v3alpha1_founder_genome;
     use crate::creature::state::CreatureState;
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{MemoryMasks, Phenotype};
     use crate::kernel::WorldState;
     use crate::simulation::simulation::Simulation;
     use crate::simulation::tick::steal_now;
@@ -166,14 +166,7 @@ mod tests {
 
     /// A founder-phenotype body with the default identity.
     fn founder_body() -> BodyGenome {
-        BodyGenome::new(
-            Phenotype::FOUNDER,
-            0,
-            200.0,
-            0.2,
-            0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
-        )
+        BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
     }
 
     /// Create a simulation with two creatures: attacker at `pos_a` and victim at `pos_v`.

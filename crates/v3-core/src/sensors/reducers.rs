@@ -416,7 +416,7 @@ mod tests {
     use crate::config::WorldEdgeMode;
     use crate::creature::founder::v3alpha1_founder_genome;
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{MemoryMasks, Phenotype};
     use crate::sensors::visibility::{compute_visible_cells, get_visibility_table};
     use slotmap::SlotMap;
 
@@ -432,14 +432,7 @@ mod tests {
         phenotype: [u8; 6],
     ) -> BodyView {
         let colour = Phenotype::new(phenotype, 0, [true; 6]).expect("channel 0 is in range");
-        let body = BodyGenome::new(
-            colour,
-            kin_tag,
-            200.0,
-            0.2,
-            0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
-        );
+        let body = BodyGenome::new(colour, kin_tag, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER);
         crate::creature::birth::Zygote::founder(v3alpha1_founder_genome().with_body(body), 0)
             .born_at(id, pos, energy)
             .sensed_body(&EnergyCapacityConfig::default())

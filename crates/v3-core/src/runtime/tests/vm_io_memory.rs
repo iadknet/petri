@@ -4,7 +4,7 @@ use crate::contracts::votes::{
     ActionParamField, VoteSink, ACTION_PARAM_FIELD_COUNT, VOTE_SINK_COUNT,
 };
 use crate::genome::body::BodyGenome;
-use crate::genome::body::Phenotype;
+use crate::genome::body::{MemoryMasks, Phenotype};
 
 // ── AddVote and WriteActionParam (T19.F04) ─────────────────────────────────
 
@@ -532,7 +532,7 @@ fn vm_eats_when_food_here() {
             200.0,
             0.2,
             0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
+            MemoryMasks::FOUNDER,
         )),
         0,
     )
@@ -630,7 +630,7 @@ fn vm_noop_when_no_food() {
             200.0,
             0.2,
             0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
+            MemoryMasks::FOUNDER,
         )),
         0,
     )

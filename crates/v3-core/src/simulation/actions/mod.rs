@@ -271,7 +271,7 @@ mod tests {
         founder_genome, founder_reproduce_policy, v3alpha1_founder_genome,
     };
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{BodyGene, MemoryMasks, Phenotype};
     use crate::kernel::WorldState;
     use crate::simulation::seeding::seed_simulation;
     use crate::simulation::simulation::Simulation;
@@ -281,14 +281,7 @@ mod tests {
 
     /// A founder-phenotype body with the default identity.
     fn founder_body() -> BodyGenome {
-        BodyGenome::new(
-            Phenotype::FOUNDER,
-            0,
-            200.0,
-            0.2,
-            0.2,
-            crate::genome::body::MemoryMasks::FOUNDER,
-        )
+        BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
     }
 
     fn small_config() -> SimulationConfig {
@@ -1039,9 +1032,7 @@ mod tests {
                     .expect("child must exist when reproduction spawned");
                 // A colour step is one of the seven body genes' events: only
                 // a birth that drew it must change the colour.
-                let colour = crate::mutation::MutationOperator::Body(
-                    crate::genome::body::BodyGene::Colour.into(),
-                );
+                let colour = crate::mutation::MutationOperator::Body(BodyGene::Colour.into());
                 if !child.birth_mutation_operators.contains(&colour) {
                     continue;
                 }

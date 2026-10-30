@@ -3,7 +3,7 @@ use crate::contracts::{CreatureId, NodeId, Position, WorldAction};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::creature::state::CreatureState;
 use crate::genome::body::BodyGenome;
-use crate::genome::body::Phenotype;
+use crate::genome::body::{MemoryMasks, Phenotype};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
 use crate::kernel::WorldState;
 use crate::runtime::trace::domain::TerminationReason;
@@ -15,14 +15,7 @@ use slotmap::SlotMap;
 
 /// A founder-phenotype body with the default identity.
 fn founder_body() -> BodyGenome {
-    BodyGenome::new(
-        Phenotype::FOUNDER,
-        0,
-        200.0,
-        0.2,
-        0.2,
-        crate::genome::body::MemoryMasks::FOUNDER,
-    )
+    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
 }
 
 /// A cognition result committing `actions` with no compute charge.
