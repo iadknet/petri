@@ -89,6 +89,14 @@ the shares, and one bit flip for either memory mask. The `applied_events > 0`
 gate is deleted. Assistant proposal: per-part draws, so neither the brain's
 domain odds nor the body's rate depends on the other.
 
+Superseded for the body by T29.F04 (user, 2026-10-29: "Yes, let's create a
+row for body rate setting"): the body draws `Binomial(body units,
+body_rate)` at its own configured rate, so the sum is no longer
+`Binomial(genome_size, rate)`; it is the sum of the two chromosomes' draws.
+The founder anchor in "Consequences to accept" (0.485 events per birth over the whole founder)
+stays as F02/F03 history; whether it becomes a brain-only anchor is F04's
+spec decision.
+
 ### The builder
 
 One birth transaction coordinates every newborn; specialist components

@@ -19,7 +19,7 @@ user decisions and review:
 - [x] One birth transaction builds every creature, founders and children, from a draft (genome, birth payload, provenance) and one finalization step; learned seeds travel in the payload keyed by learnable identity, never inside the genome type, and every structural edit returns the inheritance mapping finalization applies to them (keep, copy to a new identity naming its source, compose on detach, drop); energy provisioning and its cap run inside finalization; no trait draws its own randomness outside the mutation policies.
 - [x] Colour, kin tag, capacity, steal share and give share are body genes in `CreatureGenome`, one genome unit each, mutated at the same per-unit rate as brain units with no gate on brain mutation; `lineage_id` is observation-only provenance; the founder is re-anchored and its supply per birth is unchanged (the shared rate was F02's outcome; F04 gives the body chromosome its own rate, user 2026-10-29).
 - [x] Two heritable 16-bit masks decide, slot by slot, which of the parent's memory slots a child starts with: a slot passes when the parent's provisioning bit and the child's uptake bit are both set; the founder sets every bit of both, and the goal readings report both masks' bit frequencies.
-- [ ] The body chromosome mutates at its own per-unit rate, one setting for every body gene, apart from the brain's; its default is chosen by a sweep on the goal worlds so capacity, both shares, colour and kin tag move from their founder values within a goal run, the colour step is retuned beside it, and the goal readings report body events by gene, capacity and share distributions, distinct colours, kin-tag diversity and both masks' bit frequencies.
+- [ ] The body chromosome mutates at its own per-unit rate, one setting for every body gene, apart from the brain's; its default is chosen by a sweep on the goal worlds so capacity, both shares, colour and kin tag move from their founder values within a goal run, every step size unchanged, and the goal readings report body events by gene, capacity and share distributions, distinct colours, the spread of rendered RGB colour against the T29.F03 goal reading, kin-tag diversity and both masks' bit frequencies.
 
 ## Executable Features
 
@@ -147,22 +147,32 @@ user decisions and review:
   (the "Body variation slows" consequence in the heredity note; its "later
   sweep" had no row). Asked whether retuning colour would also fix
   capacity: "I feel like we need a separate body gene mutation rate or
-  something?"; then, after the assistant showed that step sizes alone
-  cannot restore capacity (a step near the trait's whole log width of
-  about 1.4 makes each event a near-random reassignment): "Yes, let's create a row
-  for body rate setting". Supersedes F02's "mutate as often" for the body.
+  something?"; then, after the assistant argued that a step large enough to
+  make up for 18 times fewer events coarsens capacity's mutations (the
+  assistant's range figure, a log width of about 1.4, was wrong: capacity
+  spans `[capacity.min, lifecycle.max_energy]`, 50 to 800 by default, about
+  2.77, so the matching step is about ±1.06, up to ×2.9 per event): "Yes,
+  let's create a row for body rate setting". Supersedes F02's "mutate as
+  often" for the body.
   Scope: one config rate for every body gene, beside `per_unit_rate`, so
   supply stays `Binomial(units, rate)` per chromosome with the body's own
-  rate; a sweep chooses its default (about 0.1, today's capacity and share
-  frequency, is the starting point); the colour `channel_step` is retuned
-  beside it, since even 0.1 leaves colour and kin tag about four times
-  slower than before T29.F02; the spec decides whether the brain rate's
+  rate; a sweep chooses its default (about 0.1, the capacity and share
+  frequency before T29.F02, is a candidate starting point, not a measured
+  value; 0.1 still leaves colour and kin tag about four times slower than
+  before T29.F02, so the sweep may land higher); the sweep reads rendered
+  RGB spread, not only distinct gene arrays. Every step size stays as it is
+  (user, 2026-10-29, after the assistant's row had added a colour
+  `channel_step` retune: "I didn't think we were making any changes to the
+  discreet jump size. We were only talking about making body genome
+  mutation rate separate from brain mutation rate", then "Yes, drop the
+  color retune"). The spec decides whether the brain rate's
   founder anchor (0.485 events per birth over 87 units) becomes brain-only.
   The mask bits then flip about 18 times as often as T29.F03 measured; the
   spec reads them. Not heritable (assistant proposal: a rate-modifier gene
   tends to evolve toward lower rates and adds a gene for little gain).
   Depends on T30.F17 and T30.F19 like every new mechanism; T30.F19 also
   lets the config panel read the new default instead of copying it.
+  [Design review](../progress/readings/t29-f04-design-review.md).
   Verification (assistant proposal): viability first, gate + goal, reading
   the success criterion's body readings beside T29.F02's and T29.F03's.
 - Open after T25.F11: whether every edit touching a node's sensor
