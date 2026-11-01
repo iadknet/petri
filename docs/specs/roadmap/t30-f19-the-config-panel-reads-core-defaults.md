@@ -1,6 +1,6 @@
 # T30.F19 — The Config Panel Reads Core Defaults
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-01
 **Feature**: T30.F19
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -223,7 +223,7 @@ Commands and results are in the
 - [x] No copy remains: no `defaultValue` and no `WORKAROUND(T30.F19)` in
       `frontend/src`; the readings list no reset value change.
 - [x] No `crates/v3-core` file differs from `main`.
-- [ ] `make check` -> exit 0.
+- [x] `make check` -> exit 0 at tested commit 8c380ef24.
 - [x] Benchmark summaries: `Not run: Verification Plan`.
 
 ## Performance and Goal Impact
@@ -235,15 +235,26 @@ a run, and no indicator can move: the simulation code is unchanged.
 
 ## Success Criteria
 
-- [ ] Every config-panel reset sets the value the server's projection
+- [x] Every config-panel reset sets the value the server's projection
       gives for that field.
-- [ ] Every founder-size text shows the projection's counts.
-- [ ] No frontend production file holds a copied config default or a
+- [x] Every founder-size text shows the projection's counts.
+- [x] No frontend production file holds a copied config default or a
       founder count.
-- [ ] G29 is deleted from `docs/architecture.md`.
-- [ ] The simulation is unchanged.
+- [x] G29 is deleted from `docs/architecture.md`.
+- [x] The simulation is unchanged.
 
 ## Notes for AI Agents
 
 - Decision: audit rows A1–A9 in the readings are in-feature. A1–A3 are the
   row's own scope (G29). A4–A9 remove duplicates on the feature's path.
+- Decision: the final review's one finding, a code-health P3 (the
+  `hydrated` and `touched` store flags duplicated the nullable preset), was
+  fixed in 8c380ef24; the design lens's `architecture:` line is paid by
+  deleting G29.
+- Deferred: the startup store test "does not overwrite user edits after
+  touch" still names the removed `touched` flag; rename it when the store
+  is next touched.
+- Cost: `/usage` totals not collected (a user command); implementer passes
+  3 (advisor consults 2, 1, 1); spec-owner resumes after Plan 0; Codex
+  challenge rounds 3, final verdict `ready`; final review findings:
+  correctness 0, design 0, code health 1 P3.

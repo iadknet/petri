@@ -161,4 +161,3 @@ field access through another type. Design notes:
 | Debt | Today | Paid by |
 | --- | --- | --- |
 | G28 | `CreatureGenome.nodes` is a public vector (`genome`), so readers, the lab and tests add, remove, reorder or rewrite nodes outside the genome's operations, behind the inheritance mapping's positional node indices | T30.F17 |
-| G29 | The config panel copies core config defaults and the founder's unit counts by hand (`frontend/src/components/config-panel/runtime/*Section.tsx`: every field's `defaultValue`, the founder-size tooltips; `frontend/src/stores/startupConfig.ts`: `createFoodType`, `defaultFoodShared`, `buildDefaultPreset`); the server serves no default config to read them from | T30.F19 |

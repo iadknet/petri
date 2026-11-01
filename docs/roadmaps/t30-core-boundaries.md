@@ -54,7 +54,7 @@ behavior.
   - Goal: Every world-input count that leaves core is keyed by its food type as well as its family, so two food types' counts never share a key or overwrite each other, with no simulation behavior change.
 - [ ] **T30.F17 — The Genome Owns Its Nodes** — Depends on: T30.F11
   - Goal: Offspring inherit, mutate and run exactly as before, with a genome's brain nodes changed only through the genome's own operations, so no reader, lab probe or test can add, remove, reorder or rewrite a node behind the inheritance mapping, with no behavior change.
-- [ ] **T30.F19 — The Config Panel Reads Core Defaults** — Depends on: None
+- [x] **T30.F19 — The Config Panel Reads Core Defaults** — Depends on: None
   - Goal: A person resetting a config field gets the simulation's own default, and the panel's founder-size text shows the core's founder unit counts, both read from a projection the server owns, so no default or anchor is copied by hand, with no behavior change.
 
 ## Notes for AI Agents
