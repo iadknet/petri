@@ -276,14 +276,13 @@ impl PlasticityCensus {
         for &node_idx in reachable {
             for edge in learned.edges(node_idx) {
                 carries = true;
-                let learning = edge.learning;
                 let surface = match edge.occurrence.surface {
                     EdgeSurface::ComputeInput(_) => 0,
                     EdgeSurface::SinkInput(_) => 1,
                 };
-                self.edges_by_rule[learning.rule as usize] += 1;
-                self.edges_by_inheritance[usize::from(learning.lamarckian)] += 1;
-                if let Some(modulation) = learning.modulation {
+                self.edges_by_rule[edge.learning.rule as usize] += 1;
+                self.edges_by_inheritance[usize::from(edge.learning.lamarckian)] += 1;
+                if let Some(modulation) = edge.learning.modulation {
                     self.edges_by_reward_source[modulation.reward_source as usize][surface] += 1;
                 }
                 self.edges_by_source[edge.source.index()] += 1;
@@ -292,7 +291,8 @@ impl PlasticityCensus {
                     edge.birth,
                     edge.learning.weight_clamp,
                 );
-                let cell = &mut self.edges[usize::from(learning.modulation.is_some())][surface];
+                let cell =
+                    &mut self.edges[usize::from(edge.learning.modulation.is_some())][surface];
                 cell.edges += 1;
                 let Some(weight) = edge.learned else {
                     continue;

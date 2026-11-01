@@ -105,9 +105,10 @@ it wrong.
 
 ## Verification
 
-- [x] Census unit tests and proptest: `cargo test -p v3-core --lib neighborhood::plasticity_census` -> pass.
+- [x] Census unit tests and proptest: `cargo test -p v3-core --lib neighborhood::plasticity_census` -> 15 passed; `cargo test -p v3-core` -> pass.
 - [x] Telemetry families: `cargo test -p v3-telemetry` -> pass.
-- [x] Census pins: the eight re-pinned values minus the new keys equal their pre-F01 JSON, recorded in the [readings](../../progress/readings/t31-f01.md).
+- [x] Census pins: `cargo test -p v3-cli census_pins` -> 5 passed; the eight re-pinned values minus the new keys equal their pre-F01 JSON, recorded in the [readings](../../progress/readings/t31-f01.md).
+- [x] Build and style: `cargo check --workspace --all-targets`, `cargo fmt --all --check` -> clean.
 - [ ] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data.
 - [ ] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
 - [ ] Overhead: `scripts/telemetry-overhead` result in Performance.
