@@ -22,7 +22,7 @@ const EVAL_RS_SHA256 = "fde4089551ef272cec1ecbcdbff439dff308a7c9cdc5a0edda194719
 // source (`compose(own, scale, pattern)`, the ring and pair birth members)
 // the renderer's edgeGroups mirrors. When bundle.rs changes, review it, then
 // update this fingerprint.
-const BUNDLE_RS_SHA256 = "b71bbe437b358f50aae4f56d131c5b6d5e84f21b4363f57343eea72a298c5472";
+const BUNDLE_RS_SHA256 = "468405997f8899f6ec4d791d34c1ba60f6554c12e16d640b1e46ea240cad765a";
 
 type Rgb = [number, number, number];
 interface PetriViz {
