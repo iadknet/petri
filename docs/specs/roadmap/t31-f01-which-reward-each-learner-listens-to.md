@@ -109,9 +109,9 @@ it wrong.
 - [x] Telemetry families: `cargo test -p v3-telemetry` -> pass.
 - [x] Census pins: `cargo test -p v3-cli census_pins` -> 5 passed; the eight re-pinned values minus the new keys equal their pre-F01 JSON, recorded in the [readings](../../progress/readings/t31-f01.md).
 - [x] Build and style: `cargo check --workspace --all-targets`, `cargo fmt --all --check` -> clean.
-- [ ] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data.
+- [ ] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data. Ran twice (2026-11-01): exit 1 both times; panels 80 and 81 return data, and the only failing query is `petri-performance / Brain compute per creature-tick / A`, which F01 does not touch ([readings](../../progress/readings/t31-f01.md)).
 - [x] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
-- [ ] Overhead: `scripts/telemetry-overhead` result in Performance.
+- [ ] Overhead: `scripts/telemetry-overhead` result in Performance. Inconclusive at the 300 s cap on the run and its one rerun (2026-11-01).
 - [ ] `make check` -> exit 0.
 
 ## Performance and Goal Impact
@@ -146,7 +146,7 @@ against the epoch `t29-f03-heritable-memory-inheritance.json`; report
 work counter at 0.000000 %; the deterministic block differs from the epoch's
 only by `edges_by_reward_source` and `scales_by_reward_source` added to the
 three `plasticity_census` blocks; wall clock per creature tick 0.0025406 ms
-vs 0.0026365 ms (-3.64 %), inside the 25 % flag. Overhead check: pending.
+vs 0.0026365 ms (-3.64 %), inside the 25 % flag. Overhead check: `scripts/bench-wait scripts/telemetry-overhead` (default `run` workload, T=6908, production stack up for both sides), exit 0, verdict **inconclusive**, no pairs run, so no ratio, interval or self-timed cost per tick. First run: five-run spread 0.8278, repeated after 60 s idle at 0.0620 (n = 24), and 24 pairs at the slowest spread run's 10,341 ms did not fit the cap (114.0 s used; the 5-minute load average was about 21). The one permitted rerun (`TELEMETRY_USED_MS=114015`): spread 0.1926 (n = 32), and 32 pairs at 4,425 ms did not fit the cap left (133.7 s of 300 s used in total). Reported to the user as inconclusive; not extended.
 
 - Summary of the declared profile: [gate](../../progress/features/t31-f01.json).
 - Full readings: [`docs/progress/readings/t31-f01.md`](../../progress/readings/t31-f01.md).
