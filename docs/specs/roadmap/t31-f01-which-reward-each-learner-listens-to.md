@@ -1,6 +1,6 @@
 # T31.F01 — Which Reward Each Learner Listens To
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-01
 **Feature**: T31.F01
 **Track**: [T31 — Reward Learning](../../roadmaps/t31-reward-learning.md)
@@ -112,7 +112,7 @@ it wrong.
 - [x] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data; closed under the Exception in Notes. Exit 1 on the user-authorized rerun (2026-11-01) as on the two runs before it: panels 80 and 81 return data; the only failing query is `petri-performance / Brain compute per creature-tick / A`, which F01 does not touch, empty because the first snapshot lands after the workload's extinction ([readings](../../progress/readings/t31-f01.md)).
 - [x] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
 - [x] Overhead: `scripts/telemetry-overhead` result in Performance. Pass on the user-authorized fresh check (2026-11-01).
-- [ ] `make check` -> exit 0.
+- [x] `make check` -> exit 0 (tested commit 1eadfb23e).
 
 ## Performance and Goal Impact
 
@@ -153,12 +153,13 @@ vs 0.0026365 ms (-3.64 %), inside the 25 % flag. Overhead check, user-authorized
 
 ## Success Criteria
 
-- [ ] The census, the two telemetry families and every benchmark persistence sample report reward-modulated edge learners per outcome channel and surface and scale learners per outcome channel, and the partition (invariant 4) holds.
-- [ ] The two dashboard panels show, over a run, each channel's count and its share of the plastic learners.
-- [ ] No trajectory or existing output changes: the gate's deterministic blocks match the epoch's but for the new census lists, and every work counter is at 0%.
+- [x] The census, the two telemetry families and every benchmark persistence sample report reward-modulated edge learners per outcome channel and surface and scale learners per outcome channel, and the partition (invariant 4) holds.
+- [x] The two dashboard panels show, over a run, each channel's count and its share of the plastic learners.
+- [x] No trajectory or existing output changes: the gate's deterministic blocks match the epoch's but for the new census lists, and every work counter is at 0%.
 
 ## Notes for AI Agents
 
 - Decision: audit row R1 ([readings](../../progress/readings/t31-f01.md)) is in-feature.
 - Deferred: code-health review P3, `crates/v3-cli/src/bench/tracking/tests.rs` `REWARD_SOURCES` hand-mirrors `REWARD_SOURCE_KEYS` in a test fixture; advisory, not remediated. Correctness and design lenses raised no findings.
 - Exception: `scripts/telemetry-dashboards-check` exits 1 on all three runs, only on `petri-performance / Brain compute per creature-tick / A`, outside F01's diff; its `> 0`-guarded creature-tick rate is empty because the check's workload (overhead-world, seed 7) is extinct by tick ~800 and the first snapshot landed at tick 1,781. Panels 80 and 81 return data. User decision 2026-11-01: "Accept as exception, propose fix row"; the fix row is proposed at closure.
+- Cost: `/usage` totals not collected; implementer passes 4 (build, self-review, two telemetry verification passes; advisor consults 2, 1, 2, 2); spec-owner resumes after Plan 0; Codex challenge rounds 2, final verdict `ready`; final review findings: correctness 0, design 0, code health 1 P3.
