@@ -223,7 +223,8 @@ Commands and results are in the
 - [x] No copy remains: no `defaultValue` and no `WORKAROUND(T30.F19)` in
       `frontend/src`; the readings list no reset value change.
 - [x] No `crates/v3-core` file differs from `main`.
-- [x] `make check` -> exit 0 at tested commit 8c380ef24.
+- [x] `make check` -> exit 0 at tested commit e139b9875 (the feature
+      rebased onto T30.F11's closure without conflicts).
 - [x] Benchmark summaries: `Not run: Verification Plan`.
 
 ## Performance and Goal Impact
@@ -249,7 +250,7 @@ a run, and no indicator can move: the simulation code is unchanged.
   row's own scope (G29). A4–A9 remove duplicates on the feature's path.
 - Decision: the final review's one finding, a code-health P3 (the
   `hydrated` and `touched` store flags duplicated the nullable preset), was
-  fixed in 8c380ef24; the design lens's `architecture:` line is paid by
+  fixed in e139b9875; the design lens's `architecture:` line is paid by
   deleting G29.
 - Deferred: the startup store test "does not overwrite user edits after
   touch" still names the removed `touched` flag; rename it when the store
