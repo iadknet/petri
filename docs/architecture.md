@@ -3,7 +3,7 @@
 **State**: desired. This file describes where the system is going, not what
 the code does today. [Known debts](#5-known-debts) lists where the code
 differs and the row that pays each debt.
-**Last updated**: 2026-10-29
+**Last updated**: 2026-11-01
 
 ## Use this file
 
@@ -69,7 +69,7 @@ flowchart LR
 | `v3-cli` | commands, benchmarks, measurements | simulation rules |
 | `v3-server` | transport, sessions, query projections (the inspector's brain view among them) and its own wire types | simulation rules; core structs on the wire other than `Direction`, `Position`, the id types and the config schema |
 | `v3-lab` | capability assays ([lab contract](lab.md)) | being depended on; anything reaching production |
-| `frontend` | rendering and controls over the server API ([frontend rules](../frontend/AGENTS.md)) | copying a core type by hand or recomputing a simulation rule |
+| `frontend` | rendering and controls over the server API ([frontend rules](../frontend/AGENTS.md)) | copying a core type, a config default or a core constant by hand, or recomputing a simulation rule |
 
 The genome and runtime resolve what the inspector shows through their own
 read APIs; the server only selects, structures and serializes it, and the
