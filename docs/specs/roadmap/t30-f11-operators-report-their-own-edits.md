@@ -198,7 +198,7 @@ is a defect, and a compute regression past the threshold goes to the spec
 owner, not to acceptance. No indicator can move; the goal profile is not run
 (Verification Plan).
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** The gate passes against the current epoch at the standard thresholds: CLI and outer exit 0, `severe=false`, every deterministic block and all nine work counters identical (0.000000% delta, all `ok`), so no defect and no spec-owner escalation. Raw report 161484 bytes (sha256 `991a9f11...cad5`) under ignored `.bench-artifacts/t30-f11/`; details in the readings file.
 
 - Summary: [gate](../../progress/features/t30-f11.json).
 - Full readings: [`docs/progress/readings/t30-f11.md`](../../progress/readings/t30-f11.md).
