@@ -26,6 +26,7 @@ pub fn router(state: state::AppState) -> axum::Router {
         .route("/v3/simulation/snapshot", get(http::snapshot::get_snapshot))
         .route("/v3/simulation/config", get(http::status::get_config))
         .route("/v3/simulation/config", patch(http::status::patch_config))
+        .route("/v3/simulation/defaults", get(http::defaults::get_defaults))
         .route("/v3/simulation/paint", post(http::paint::paint))
         .route(
             "/v3/simulation/pattern/preview",

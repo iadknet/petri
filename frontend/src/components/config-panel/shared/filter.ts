@@ -1,4 +1,6 @@
 import { createContext, useContext } from "react";
+import type { FounderUnits } from "../../../types/generated/FounderUnits.ts";
+import { fieldTooltip, useConfigDefaults } from "./defaults.ts";
 import type { AnyFieldDef } from "./types.ts";
 
 export interface ConfigFilter {
@@ -39,19 +41,22 @@ export type FieldMatch = "name" | "help" | null;
 
 /**
  * Whether a field matches the search, and where: on its name (label or config
- * path) or only in its help text, which the row then shows inline.
+ * path) or only in its help text as rendered, which the row then shows inline.
  */
-export function matchField(field: AnyFieldDef, terms: string[]): FieldMatch {
+export function matchField(field: AnyFieldDef, terms: string[], founder: FounderUnits): FieldMatch {
 	if (terms.length === 0) return "name";
 	if (matchesTerms(terms, [field.label, pathWords(field.path)])) return "name";
-	if (matchesTerms(terms, [field.label, pathWords(field.path), field.tooltip])) return "help";
+	if (matchesTerms(terms, [field.label, pathWords(field.path), fieldTooltip(field, founder)])) {
+		return "help";
+	}
 	return null;
 }
 
-/** Row visibility under the active filter. */
+/** Row visibility under the active filter, and the row's rendered help text. */
 export function useRowFilter(field: AnyFieldDef, isDirty: boolean) {
 	const filter = useConfigFilter();
-	const match = matchField(field, filter.terms);
+	const { founder } = useConfigDefaults();
+	const match = matchField(field, filter.terms, founder);
 	const visible = match !== null && (!filter.changedOnly || isDirty);
-	return { visible, showHelp: match === "help" };
+	return { visible, showHelp: match === "help", tooltip: fieldTooltip(field, founder) };
 }

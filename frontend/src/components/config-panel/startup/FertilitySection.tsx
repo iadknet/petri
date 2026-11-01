@@ -10,6 +10,7 @@ import { NumberInput } from "../shared/NumberInput.tsx";
 import { RandomSeedButton } from "../shared/RandomSeedButton.tsx";
 import { ToggleRow } from "../shared/ToggleRow.tsx";
 import { Tooltip } from "../shared/Tooltip.tsx";
+import { useConfigDefaults } from "../shared/defaults.ts";
 import { getByPath } from "../shared/pathUtils.ts";
 import type { BooleanFieldDef, FieldDef, StartupSectionProps } from "../shared/types.ts";
 
@@ -17,7 +18,6 @@ export const FERTILITY_TOGGLE: BooleanFieldDef = {
 	path: "world.food.fertility.enabled",
 	label: "Enable Fertility Layer",
 	testId: "startup-field-fertility-enabled",
-	defaultValue: true,
 	tooltip: "When enabled, spatial fertility multipliers affect food growth rates across the world",
 };
 
@@ -29,7 +29,6 @@ export const FERTILITY_FIELDS: FieldDef[] = [
 		max: 5.0,
 		step: 0.1,
 		testId: "startup-field-fertility-min",
-		defaultValue: 0.0,
 		tooltip: "Minimum growth multiplier for barren zones",
 	},
 	{
@@ -39,7 +38,6 @@ export const FERTILITY_FIELDS: FieldDef[] = [
 		max: 5.0,
 		step: 0.1,
 		testId: "startup-field-fertility-max",
-		defaultValue: 2.0,
 		tooltip: "Maximum growth multiplier for fertile zones",
 	},
 ];
@@ -48,7 +46,6 @@ export const ANNEALING_TOGGLE: BooleanFieldDef = {
 	path: "world.food.annealing.enabled",
 	label: "Enable Warmup Annealing",
 	testId: "startup-field-annealing-enabled",
-	defaultValue: false,
 	tooltip:
 		"When enabled, fertility severity ramps gradually from friendly initial values to target values",
 };
@@ -61,7 +58,6 @@ export const ANNEALING_FIELDS: FieldDef[] = [
 		max: 1000000,
 		step: 100,
 		testId: "startup-field-annealing-ramp-ticks",
-		defaultValue: 5000,
 		sliderMax: 50000,
 		tooltip:
 			"Ticks over which fertility severity ramps from initial to target values; 0 skips the ramp",
@@ -73,7 +69,6 @@ export const ANNEALING_FIELDS: FieldDef[] = [
 		max: 5.0,
 		step: 0.1,
 		testId: "startup-field-annealing-initial-min",
-		defaultValue: 0.3,
 		tooltip: "Starting minimum fertility (friendlier for founders)",
 	},
 	{
@@ -83,7 +78,6 @@ export const ANNEALING_FIELDS: FieldDef[] = [
 		max: 5.0,
 		step: 0.1,
 		testId: "startup-field-annealing-initial-max",
-		defaultValue: 1.5,
 		tooltip: "Starting maximum fertility (less extreme early)",
 	},
 ];
@@ -133,7 +127,15 @@ const CHANNELS_TOOLTIPS = {
 const BLEND_TOOLTIP =
 	"Weighted Average mixes this layer into the others by weight. Max raises each cell to at least this layer's value without diluting the others; its weight is ignored.";
 
-function defaultAlgorithm(type: FertilityAlgorithmType): FertilityAlgorithm {
+/**
+ * A layer's algorithm after choosing `type`: Poisson Blobs starts from the
+ * served default layer's algorithm; the core gives the others no default, so
+ * they start from the panel's own values.
+ */
+function startingAlgorithm(
+	type: FertilityAlgorithmType,
+	defaultLayer: FertilityLayer,
+): FertilityAlgorithm {
 	switch (type) {
 		case "Uniform":
 			return { Uniform: { value: 0.0 } };
@@ -148,15 +150,7 @@ function defaultAlgorithm(type: FertilityAlgorithmType): FertilityAlgorithm {
 				},
 			};
 		case "PoissonBlobs":
-			return {
-				PoissonBlobs: {
-					blob_count: 900,
-					min_radius: 5.0,
-					max_radius: 15.0,
-					falloff: 0.5,
-					seed: null,
-				},
-			};
+			return structuredClone(defaultLayer.algorithm);
 		case "Channels":
 			return {
 				Channels: {
@@ -391,6 +385,7 @@ export function FertilitySection({
 	addFertilityLayer,
 	updateFertilityLayerTarget,
 }: FertilitySectionProps) {
+	const defaults = useConfigDefaults();
 	const fertilityEnabled = (getByPath(startupPreset, FERTILITY_TOGGLE.path) as boolean) ?? false;
 	const annealingEnabled = (getByPath(startupPreset, ANNEALING_TOGGLE.path) as boolean) ?? false;
 	const fertilityLayers = startupPreset.world.food.fertility.layers;
@@ -439,11 +434,7 @@ export function FertilitySection({
 							key={`startup-${field.path}`}
 							field={field}
 							id={`startup-${field.path.replaceAll(".", "-")}`}
-							value={
-								(getByPath(startupPreset, field.path) as number | undefined) ??
-								field.defaultValue ??
-								0
-							}
+							value={getByPath(startupPreset, field.path) as number}
 							disabled={false}
 							onChange={updateStartupPreset}
 							testId={field.testId}
@@ -531,7 +522,12 @@ export function FertilitySection({
 											data-testid={`${baseTestId}-algorithm`}
 											value={algorithmType(algorithm)}
 											onChange={(e) =>
-												setAlgorithm(defaultAlgorithm(e.target.value as FertilityAlgorithmType))
+												setAlgorithm(
+													startingAlgorithm(
+														e.target.value as FertilityAlgorithmType,
+														defaults.fertility_layer,
+													),
+												)
 											}
 											className="px-1.5 py-0.5 text-xs bg-slate-800 border border-slate-700 rounded text-slate-200"
 										>
@@ -553,7 +549,7 @@ export function FertilitySection({
 										<select
 											id={`${baseTestId}-blend-input`}
 											data-testid={`${baseTestId}-blend`}
-											value={layer.blend ?? "WeightedAverage"}
+											value={layer.blend ?? defaults.fertility_blend}
 											onChange={(e) =>
 												updateLayer(index, (currentLayer) =>
 													withBlend(currentLayer, e.target.value as FertilityBlend),
@@ -744,11 +740,7 @@ export function FertilitySection({
 								key={`startup-${field.path}`}
 								field={field}
 								id={`startup-${field.path.replaceAll(".", "-")}`}
-								value={
-									(getByPath(startupPreset, field.path) as number | undefined) ??
-									field.defaultValue ??
-									0
-								}
+								value={getByPath(startupPreset, field.path) as number}
 								disabled={false}
 								onChange={updateStartupPreset}
 								testId={field.testId}

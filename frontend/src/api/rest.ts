@@ -1,6 +1,7 @@
 import type { ApplyResponse } from "../types/generated/ApplyResponse.ts";
 import type { ConfigResponse } from "../types/generated/ConfigResponse.ts";
 import type { CreatureDetailResponse } from "../types/generated/CreatureDetailResponse.ts";
+import type { DefaultsResponse } from "../types/generated/DefaultsResponse.ts";
 import type { ErrorEnvelope } from "../types/generated/ErrorEnvelope.ts";
 import type { FieldError } from "../types/generated/FieldError.ts";
 import type { LifecycleResponse } from "../types/generated/LifecycleResponse.ts";
@@ -113,6 +114,11 @@ class ApiClient {
 
 	async getConfig(): Promise<ConfigResponse> {
 		return this.request("/v3/simulation/config");
+	}
+
+	/** The defaults the config panel resets to and the founder counts it names. */
+	async getDefaults(): Promise<DefaultsResponse> {
+		return this.request("/v3/simulation/defaults");
 	}
 
 	async patchConfig(patch: DeepPartial<SimulationConfig>): Promise<ConfigResponse> {

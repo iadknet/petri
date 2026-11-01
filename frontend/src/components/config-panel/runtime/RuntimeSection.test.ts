@@ -11,21 +11,19 @@ function fieldFor(path: string) {
 }
 
 describe("activity-ramped compute cost rows", () => {
-	it("exposes the step ramp allowance with the runtime default", () => {
+	it("exposes the step ramp allowance", () => {
 		expect(fieldFor("runtime.vm.step_ramp_allowance")).toMatchObject({
 			min: 0,
 			max: 10000,
 			step: 1,
-			defaultValue: 100,
 		});
 	});
 
-	it("exposes the step ramp cost with the runtime default", () => {
+	it("exposes the step ramp cost", () => {
 		expect(fieldFor("runtime.vm.step_ramp_cost")).toMatchObject({
 			min: 0,
 			max: 1,
 			step: 0.000001,
-			defaultValue: 0.000001,
 		});
 	});
 

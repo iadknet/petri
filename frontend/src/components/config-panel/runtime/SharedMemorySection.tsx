@@ -8,7 +8,6 @@ export const SHARED_MEMORY_FIELDS: FieldDef[] = [
 		max: 1,
 		step: 0.01,
 		testId: "config-field-shared-memory-decay-rate",
-		defaultValue: 0.0,
 		tooltip: "Rate at which shared memory values decay each tick (0 = no decay)",
 	},
 ];

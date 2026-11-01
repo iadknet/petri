@@ -11,7 +11,6 @@ export const ENERGY_STARTUP_FIELDS: FieldDef[] = [
 		max: 500,
 		step: 0.5,
 		testId: "startup-field-energy-initial-energy",
-		defaultValue: 20.0,
 		tooltip:
 			"Starting energy for each founder. While the world runs it is also the smallest litter a parent may conceive",
 	},

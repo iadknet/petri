@@ -1,5 +1,7 @@
+import type { FounderUnits } from "../../../types/generated/FounderUnits.ts";
 import type { SimulationConfig } from "../../../types/generated/SimulationConfig.ts";
 import { Category } from "../shared/Category.tsx";
+import { useConfigDefaults } from "../shared/defaults.ts";
 import { matchField, useConfigFilter } from "../shared/filter.ts";
 import { sameConfigNumber } from "../shared/numberFormat.ts";
 import { getByPath } from "../shared/pathUtils.ts";
@@ -26,31 +28,21 @@ export function visibleRuntimeFields(
 	changedOnly: boolean,
 	draft: SimulationConfig,
 	server: SimulationConfig,
+	founder: FounderUnits,
 ): AnyFieldDef[] {
 	return RUNTIME_PATCH_FIELDS.filter(
 		(field) =>
-			matchField(field, terms) !== null && (!changedOnly || isFieldDirty(field, draft, server)),
+			matchField(field, terms, founder) !== null &&
+			(!changedOnly || isFieldDirty(field, draft, server)),
 	);
 }
 
-interface RuntimeConfigPanelProps extends Omit<RuntimePanelProps, "localDraft" | "serverConfig"> {
-	localDraft: RuntimePanelProps["localDraft"] | null;
-	serverConfig: RuntimePanelProps["serverConfig"] | null;
-}
-
-export function RuntimeConfigPanel({ localDraft, serverConfig, ...rest }: RuntimeConfigPanelProps) {
+export function RuntimeConfigPanel({ localDraft, serverConfig, ...rest }: RuntimePanelProps) {
 	const filter = useConfigFilter();
-	if (!localDraft || !serverConfig) {
-		return (
-			<p className="px-3 py-6 text-center text-xs text-slate-400">
-				Runtime config unavailable. Restart to initialize the simulation.
-			</p>
-		);
-	}
-
+	const { founder } = useConfigDefaults();
 	const filtering = filter.terms.length > 0 || filter.changedOnly;
 	const visible = new Set(
-		visibleRuntimeFields(filter.terms, filter.changedOnly, localDraft, serverConfig),
+		visibleRuntimeFields(filter.terms, filter.changedOnly, localDraft, serverConfig, founder),
 	);
 
 	return (

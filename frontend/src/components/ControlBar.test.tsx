@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError, api } from "../api/rest.ts";
 import { useConfigStore } from "../stores/config.ts";
+import { useConfigDefaultsStore } from "../stores/configDefaults.ts";
 import { PanelLayoutProvider } from "../stores/layout.tsx";
 import { useSimulationStore } from "../stores/simulation.ts";
-import { useStartupConfigStore } from "../stores/startupConfig.ts";
+import { type StartupPreset, useStartupConfigStore } from "../stores/startupConfig.ts";
 import { useStatsHistoryStore } from "../stores/stats.ts";
+import { MOCK_DEFAULTS } from "../test/fixtures.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
 import { ControlBar } from "./ControlBar.tsx";
 
@@ -18,6 +20,7 @@ vi.mock("../api/rest.ts", async (importOriginal) => ({
 		step: vi.fn(),
 		patchConfig: vi.fn(),
 		getConfig: vi.fn(),
+		getDefaults: vi.fn(),
 	},
 }));
 
@@ -173,11 +176,17 @@ function deferred<T>() {
 	return { promise, resolve };
 }
 
+function setPreset(preset: StartupPreset) {
+	useStartupConfigStore.setState({ preset, touched: true });
+}
+
 describe("ControlBar", () => {
 	beforeEach(() => {
 		useSimulationStore.getState().reset();
 		useConfigStore.getState().reset();
 		useStartupConfigStore.getState().reset();
+		useStartupConfigStore.getState().hydrateFromServerConfig(MOCK_CONFIG);
+		useConfigDefaultsStore.getState().setDefaults(MOCK_DEFAULTS);
 		useStatsHistoryStore.getState().reset();
 		vi.clearAllMocks();
 		vi.restoreAllMocks();
@@ -277,7 +286,7 @@ describe("ControlBar", () => {
 	});
 
 	it("restart from idle calls startup with preset values and reloads config", async () => {
-		useStartupConfigStore.getState().setPreset({
+		setPreset({
 			seed: 424242,
 			population: { initial_creatures: 64, founder_profile: "v3_alpha1" },
 			world: {
@@ -410,7 +419,7 @@ describe("ControlBar", () => {
 
 	it("restart re-patches reproduce_attempt_cost and never the retired penalty", async () => {
 		useConfigStore.getState().setServerConfig(MOCK_CONFIG, "paused");
-		useStartupConfigStore.getState().setPreset({
+		setPreset({
 			seed: 123,
 			population: { initial_creatures: 64, founder_profile: "v3_alpha1" },
 			world: {
@@ -564,6 +573,18 @@ describe("ControlBar", () => {
 		});
 	});
 
+	it("keeps Restart unavailable while no startup preset is held", () => {
+		act(() => useStartupConfigStore.getState().reset());
+
+		render(
+			<PanelLayoutProvider>
+				<ControlBar />
+			</PanelLayoutProvider>,
+		);
+
+		expect(screen.getByTestId("control-restart")).toBeDisabled();
+	});
+
 	it("restart sends fertility startup settings when configured in preset", async () => {
 		useStartupConfigStore.getState().updatePreset("world.world_seed", 444);
 		useStartupConfigStore.getState().updatePreset("world.terrain", [
@@ -580,6 +601,7 @@ describe("ControlBar", () => {
 		useStartupConfigStore.getState().updatePreset("world.food.fertility.layers", [
 			{
 				weight: 0.75,
+				target: "AllFoods",
 				algorithm: {
 					Fbm: {
 						octaves: 4,
@@ -643,7 +665,7 @@ describe("ControlBar", () => {
 									name: "Primary Food",
 									color: "#22c55e",
 									initial_density: 1.0,
-									initial_coverage: 0.54,
+									initial_coverage: 0.4,
 								}),
 							]),
 							fertility: expect.objectContaining({

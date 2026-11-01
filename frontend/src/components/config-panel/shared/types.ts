@@ -1,8 +1,12 @@
 import type { StartupPreset } from "../../../stores/startupConfig.ts";
 import type { FertilityLayerTarget } from "../../../types/generated/FertilityLayerTarget.ts";
 import type { FoodTypeConfig } from "../../../types/generated/FoodTypeConfig.ts";
+import type { FounderUnits } from "../../../types/generated/FounderUnits.ts";
 import type { SimulationConfig } from "../../../types/generated/SimulationConfig.ts";
 import type { SimulationStatus } from "../../../types/generated/SimulationStatus.ts";
+
+/** Help text, or help text rendered from the canonical founder's served unit counts. */
+export type FieldTooltip = string | ((founder: FounderUnits) => string);
 
 export interface FieldDef {
 	path: string;
@@ -14,8 +18,7 @@ export interface FieldDef {
 	step: number;
 	testId?: string;
 	topologyField?: boolean;
-	defaultValue?: number;
-	tooltip?: string;
+	tooltip?: FieldTooltip;
 	/** Comfortable slider span when the hard bounds are far wider than useful values. */
 	sliderMin?: number;
 	sliderMax?: number;
@@ -28,8 +31,7 @@ export interface EnumFieldDef {
 	label: string;
 	options: readonly { value: string; label: string }[];
 	testId?: string;
-	defaultValue?: string;
-	tooltip?: string;
+	tooltip?: FieldTooltip;
 }
 
 export type AnyFieldDef = FieldDef | BooleanFieldDef | EnumFieldDef;
@@ -46,8 +48,7 @@ export interface BooleanFieldDef {
 	path: string;
 	label: string;
 	testId?: string;
-	defaultValue?: boolean;
-	tooltip?: string;
+	tooltip?: FieldTooltip;
 }
 
 export type StartupUpdater = (path: string, value: unknown) => void;
@@ -62,6 +63,10 @@ export interface StartupPanelProps {
 	addFertilityLayer: () => void;
 	updateFertilityLayerTarget: (index: number, target: FertilityLayerTarget) => void;
 	randomizeSeed: () => void;
+	/** The applied shared Eat reward a food type's energy override inherits. */
+	sharedEatReward: number;
+	/** The live shared maximum density, which caps a food type's initial density. */
+	maxFoodDensity: number;
 }
 
 export interface StartupSectionProps {

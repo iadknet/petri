@@ -171,7 +171,7 @@ readings would show it wrong:
 
 ## Implementation Tasks
 
-- [ ] Server: add the route and its wire types (invariants 1–2). Add both
+- [x] Server: add the route and its wire types (invariants 1–2). Add both
       types to `render_roots` and regenerate the TypeScript files
       (`PETRI_WRITE_TS_TYPES=1 cargo test -p v3-server generated_types`,
       then `npm run lint:fix`). In `crates/v3-server/tests/server.rs`, use
@@ -179,22 +179,22 @@ readings would show it wrong:
       is that baseline normalized. Test that the element defaults equal
       their `Default` impls and that `founder` equals the canonical
       founder's read APIs.
-- [ ] Frontend transport: add the API call and a store for the
+- [x] Frontend transport: add the API call and a store for the
       projection, with the fetches, the reconnect retry, the loading state
       and the preset guards of invariant 6.
-- [ ] A1: remove `defaultValue` from the field types and every section.
+- [x] A1: remove `defaultValue` from the field types and every section.
       `FieldRow`, `EnumRow` and `ToggleRow` read their default from the
       projection (invariant 3).
-- [ ] A2: render the three founder-size tooltips from `founder`, and
+- [x] A2: render the three founder-size tooltips from `founder`, and
       delete both `WORKAROUND(T30.F19)` markers (invariant 4).
-- [ ] A3, A5, A6, A7, A9: apply invariant 5 to `stores/startupConfig.ts`,
+- [x] A3, A5, A6, A7, A9: apply invariant 5 to `stores/startupConfig.ts`,
       `FoodTypeCard.tsx` and `FertilitySection.tsx`.
-- [ ] A4: delete the store's food normalization copy, and rewrite its tests
+- [x] A4: delete the store's food normalization copy, and rewrite its tests
       against the served config.
-- [ ] A8: `MOCK_CONFIG`'s comment calls it test data. Add a mock
+- [x] A8: `MOCK_CONFIG`'s comment calls it test data. Add a mock
       projection fixture whose values differ from `MOCK_CONFIG` and from
       the deleted literals.
-- [ ] Tests, using the mock projection:
+- [x] Tests, using the mock projection:
   - a live, restart and food-type card reset sets the projection's value;
   - the founder tooltips show its counts, and the search finds them;
   - an added food type or layer starts from its element default;
@@ -206,23 +206,27 @@ readings would show it wrong:
   (invariant 7); only the assertions on the store's own normalization go.
   Delete the tests that pin copied defaults (`EnergyCostsSection.test.ts`,
   `RuntimeSection.test.ts` default assertions, and `groups.test.ts:55-72`).
-- [ ] Readings: list every field whose reset value changed. Compare the
+- [x] Readings: list every field whose reset value changed. Compare the
       deleted literals with the projection the server test serves.
 
 ## Verification
 
-- [ ] Server: `cargo test -p v3-server` -> pass, including the projection
-      test and `generated_types`.
-- [ ] Frontend: `npm run lint`, `npm run test` and `npm run build` in
+- [x] Server: `cargo test -p v3-server` -> pass (59 lib, 110 `server`,
+      11 telemetry), including
+      `defaults_serve_the_normalized_baseline_element_defaults_and_founder_counts`
+      and `generated_types_match_the_wire_types`. `cargo check --workspace
+      --all-targets`, `cargo fmt --all --check` and `make rust-clippy` -> exit 0.
+- [x] Frontend: `npm run lint` (4 `noArrayIndexKey` warnings, none in
+      changed lines), `npm run test` (691 passed) and `npm run build` in
       `frontend/` -> pass.
-- [ ] No copy remains:
-  - `grep -rn "defaultValue" frontend/src` -> no field-definition default;
+- [x] No copy remains:
+  - `grep -rn "defaultValue" frontend/src` -> no match;
   - `grep -rn "WORKAROUND(T30.F19)" frontend/src` -> none;
   - the reset-change list is in the
-    [readings](../../progress/readings/t30-f19.md).
-- [ ] `git diff --stat main -- crates/v3-core` -> empty.
+    [readings](../../progress/readings/t30-f19.md): no reset value changes.
+- [x] `git diff --stat main -- crates/v3-core` -> empty.
 - [ ] `make check` -> exit 0.
-- [ ] Benchmark summaries: `Not run: Verification Plan`.
+- [x] Benchmark summaries: `Not run: Verification Plan`.
 
 ## Performance and Goal Impact
 

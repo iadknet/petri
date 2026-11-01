@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { ApiRequestError, type DeepPartial, api } from "../api/rest.ts";
 import { useConfigStore } from "../stores/config.ts";
+import { loadMissingConfigSources } from "../stores/configDefaults.ts";
 import { usePanelLayout } from "../stores/layout.tsx";
 import { useSimulationStore } from "../stores/simulation.ts";
 import { buildStartupRequest, useStartupConfigStore } from "../stores/startupConfig.ts";
@@ -109,6 +110,8 @@ export function ControlBar() {
 	const [restartError, setRestartError] = useState<string | null>(null);
 
 	const enabled = buttonEnabled(simState);
+	// Restart sends the startup preset, so it waits for one.
+	const hasPreset = useStartupConfigStore((s) => s.preset !== null);
 
 	const handleStart = useCallback(async () => {
 		try {
@@ -155,6 +158,7 @@ export function ControlBar() {
 			const prevConfig = useConfigStore.getState().serverConfig;
 
 			const startup = useStartupConfigStore.getState().preset;
+			if (!startup) return;
 			const res = await api.startup(buildStartupRequest(startup));
 
 			useSimulationStore.getState().setSimState(res.state);
@@ -182,6 +186,7 @@ export function ControlBar() {
 
 			const configRes = await api.getConfig();
 			useConfigStore.getState().commitServerConfig(configRes.config, configRes.state);
+			void loadMissingConfigSources();
 		} catch (e) {
 			setRestartError(describeRestartFailure(e));
 		} finally {
@@ -214,7 +219,7 @@ export function ControlBar() {
 				<SimButton
 					label={restarting ? "Restarting..." : "Restart"}
 					testId="control-restart"
-					disabled={!enabled.restart || restarting}
+					disabled={!enabled.restart || !hasPreset || restarting}
 					onClick={handleRestart}
 				/>
 				<SimButton

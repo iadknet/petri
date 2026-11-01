@@ -237,6 +237,43 @@ async fn configured_state_supplies_startup_defaults_and_request_overrides() {
     assert_eq!(handle.sim.config.population.initial_creatures, 3);
 }
 
+/// `GET /v3/simulation/defaults` serves the server's startup baseline
+/// normalized, the element defaults from their `Default` impls and the
+/// canonical founder's unit counts from its read APIs (T30.F19).
+#[tokio::test]
+async fn defaults_serve_the_normalized_baseline_element_defaults_and_founder_counts() {
+    use v3_core::config::{FertilityBlend, FertilityLayer, FoodTypeConfig};
+    use v3_core::creature::founder::v3alpha1_founder_genome;
+    use v3_core::genome::body::BodyGenome;
+
+    let mut baseline = test_config();
+    baseline.world.width = 72;
+    baseline.mutation.genome_size_cap = 777;
+    // Normalization refills an empty food catalog, so a raw copy would differ.
+    baseline.world.food.types.clear();
+    let mut expected_config = baseline.clone();
+    expected_config.normalize();
+    let state = AppState::from_config(baseline, 3);
+
+    let (status, body) = do_request(router(state), get_req("/v3/simulation/defaults")).await;
+
+    // The value as the wire carries it: f32 fields printed in their shortest
+    // form, as the response body is.
+    fn wire<T: serde::Serialize>(value: &T) -> serde_json::Value {
+        serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
+    }
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["config"], wire(&expected_config));
+    assert_eq!(body["config"]["world"]["width"], 72);
+    assert_eq!(body["food_type"], wire(&FoodTypeConfig::default()));
+    assert_eq!(body["fertility_layer"], wire(&FertilityLayer::default()));
+    assert_eq!(body["fertility_blend"], wire(&FertilityBlend::default()));
+    let founder = v3alpha1_founder_genome();
+    assert_eq!(body["founder"]["brain_units"], founder.brain_units());
+    assert_eq!(body["founder"]["body_units"], BodyGenome::UNITS);
+    assert_eq!(body["founder"]["genome_size"], founder.genome_size());
+}
+
 // ── 2. startup_unknown_field_returns_422 ───────────────────────────────────
 
 #[tokio::test]

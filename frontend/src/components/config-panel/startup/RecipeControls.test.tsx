@@ -2,13 +2,16 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api } from "../../../api/rest.ts";
 import { useConfigStore } from "../../../stores/config.ts";
+import { useConfigDefaultsStore } from "../../../stores/configDefaults.ts";
 import { useSimulationStore } from "../../../stores/simulation.ts";
 import { useStartupConfigStore } from "../../../stores/startupConfig.ts";
-import { MOCK_CONFIG } from "../../../test/fixtures.ts";
+import { heldPreset, hydrateStartupPreset } from "../../../test/configPanel.tsx";
+import { MOCK_CONFIG, MOCK_DEFAULTS } from "../../../test/fixtures.ts";
 import { RecipeControls } from "./RecipeControls.tsx";
 
 beforeEach(() => {
-	useStartupConfigStore.getState().reset();
+	hydrateStartupPreset();
+	useConfigDefaultsStore.getState().setDefaults(MOCK_DEFAULTS);
 	useStartupConfigStore.getState().updatePreset("seed", 42);
 	useSimulationStore.getState().setSimState("idle");
 	vi.spyOn(api, "loadRecipe").mockResolvedValue({
@@ -37,7 +40,7 @@ it("loads complete file with selected run seed and refreshes without runtime pat
 	await waitFor(() => expect(api.getConfig).toHaveBeenCalled());
 	expect(api.loadRecipe).toHaveBeenCalledWith('{"mutation":{"point_mutation_rate":0.2}}', 42);
 	expect(api.patchConfig).not.toHaveBeenCalled();
-	expect(useStartupConfigStore.getState().preset.seed).toBe(42);
+	expect(heldPreset().seed).toBe(42);
 	expect(useConfigStore.getState().serverConfig).toEqual(MOCK_CONFIG);
 	expect(screen.getByRole("status")).toHaveTextContent("Recipe loaded");
 });
@@ -95,4 +98,11 @@ it("surfaces file read and export network failures", async () => {
 	vi.spyOn(api, "getRecipe").mockRejectedValue(new Error("Network offline"));
 	fireEvent.click(screen.getByRole("button", { name: "Save Recipe" }));
 	await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Network offline"));
+});
+
+it("keeps recipe load unavailable while no startup preset is held", () => {
+	useStartupConfigStore.getState().reset();
+	render(<RecipeControls />);
+	expect(screen.getByRole("button", { name: "Load Recipe" })).toBeDisabled();
+	expect(screen.getByLabelText("Recipe file")).toBeDisabled();
 });

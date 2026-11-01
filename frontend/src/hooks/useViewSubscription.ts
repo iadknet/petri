@@ -3,6 +3,7 @@ import type { WsClientEvent, WsConnectionStatus } from "../api/protocol.ts";
 import { api } from "../api/rest.ts";
 import type { WsClient } from "../api/websocket.ts";
 import { wsClient } from "../api/websocket.ts";
+import { loadMissingConfigSources } from "../stores/configDefaults.ts";
 import { useSimulationStore } from "../stores/simulation.ts";
 import { useStatsHistoryStore } from "../stores/stats.ts";
 import type { ViewRequest } from "../stores/viewport.ts";
@@ -192,6 +193,7 @@ export function useViewSubscription(client: WsClient = wsClient): void {
 			setConnectionStatus(event.status);
 			if (event.status === "connected") {
 				void bootstrapSnapshot();
+				void loadMissingConfigSources();
 			}
 			return;
 		}
