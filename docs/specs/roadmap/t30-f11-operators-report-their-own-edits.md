@@ -1,6 +1,6 @@
 # T30.F11 — Operators Report Their Own Edits
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-01
 **Feature**: T30.F11
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -169,7 +169,7 @@ shows it wrong.
 - [x] Decision A6: `BirthMembership` takes the reported removal; the engine's debug count check (invariant 3).
 - [x] Decision A2: the ordered per-sink merge in `add_bundle` and `relocate_bundle_in` and the one-pass `take_members`; the widest-queue fixture builds through `add_bundle` and its `WORKAROUND(T30.F11)` goes (invariant 4).
 - [x] Decisions A3–A5: `BundleCreations`, `Wiring::index`/`Wiring::KEYS`, public `CreationForm` with `ALL`/`as_key`; event, summary, stats, telemetry and bench read them; `wiring_index`, `WIRING_KEYS`, `FORM_KEYS` go (invariants 5, 6).
-- [ ] At closure, the T30 F11 note drops the paid items and `scripts/roadmap-check.mjs` finds no `WORKAROUND(T30.F11)` marker.
+- [x] At closure, the T30 F11 note drops the paid items and `scripts/roadmap-check.mjs` finds no `WORKAROUND(T30.F11)` marker.
 
 ## Verification
 
@@ -181,8 +181,8 @@ Command results and test names are in the readings' [verification tables](../../
 - [x] Invariants 3 and 4: `removed_node` is set exactly on a topology removal, and the proptest `the_merge_and_partition_equal_one_member_at_a_time` equates the per-sink merge and one-pass partition with one-at-a-time insertion and removal.
 - [x] No `WORKAROUND(T30.F11)`, `tracked_before`, `WIRING_KEYS`, `FORM_KEYS` or `wiring_index` remains in `crates/`.
 - [x] The workspace builds for all targets, is formatted and is clippy-clean (`make rust-clippy`).
-- [ ] `make check` -> exit 0.
-- [ ] Gate: summary stored at `docs/progress/features/t30-f11.json`, local raw hash, byte count and verification time checked, series entry points to the summary, no new full report staged.
+- [x] `make check` -> exit 0 at tested commit 1632da887.
+- [x] Gate: summary stored at `docs/progress/features/t30-f11.json`, local raw hash, byte count and verification time checked, series entry points to the summary, no new full report staged.
 
 ## Performance and Goal Impact
 
@@ -205,11 +205,13 @@ owner, not to acceptance. No indicator can move; the goal profile is not run
 
 ## Success Criteria
 
-- [ ] No engine path clones or compares genomes or id lists to learn what an event changed; the event report carries it.
-- [ ] Building or relocating a bundle is one merge per sink, and no test writes `add_bundle`'s records by hand.
-- [ ] Bundle creations are one type from event to telemetry, and the genome owns the wiring keys.
-- [ ] Every pin, deterministic block and existing assertion is identical to main's.
+- [x] No engine path clones or compares genomes or id lists to learn what an event changed; the event report carries it.
+- [x] Building or relocating a bundle is one merge per sink, and no test writes `add_bundle`'s records by hand.
+- [x] Bundle creations are one type from event to telemetry, and the genome owns the wiring keys.
+- [x] Every pin, deterministic block and existing assertion is identical to main's.
 
 ## Notes for AI Agents
 
 - Decision: only `Topology.AddNode`, `Topology.SpliceNode` and `Graph.AddInternalGraphNode` report `added_node`, the census's coverage on main; widening the census to the copy operators is a counter-definition change for its own row.
+- Decision: the bundle.rs drift fingerprint in `frontend/src/components/inspector/petriVizDrift.test.ts` is re-pinned; the diff adds only `Wiring::KEYS` and `Wiring::index`, so the composition the renderer mirrors is unchanged.
+- Cost: `/usage` totals not collected (unattended run); implementer passes 3 (build, self-review, fingerprint remediation) with 3, 2 and 1 advisor consults; spec-owner resumes after Plan 0; Codex challenge rounds 3, final verdict `ready`; final review findings lens1 0, lens2 0, lens3 0.

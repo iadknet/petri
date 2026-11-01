@@ -1,7 +1,7 @@
 # T30 — Core Boundaries
 
 **Status**: In Progress
-**Last updated**: 2026-10-29
+**Last updated**: 2026-11-01
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -40,7 +40,7 @@ behavior.
   - Goal: The two capability experiments placed in `v3-core` before the T22 lab rule, recruitment paths (2026-09-12) and T20.F01's discovery and ecological-opportunity assay (2026-09-25), leave core together with their goal indicator, CLI commands and the recruitment half of the slow tier, and the lab's reachability assays answer their supply, discovery and retention questions, with no simulation behavior change.
 - [x] **T30.F10 — One Operator Catalog** — Depends on: None
   - Goal: Offspring mutate exactly as before, with each mutation operator defined once and selected and dispatched by one engine path for every domain, so adding an operator edits one catalog, with no behavior change.
-- [ ] **T30.F11 — Operators Report Their Own Edits** — Depends on: T30.F05
+- [x] **T30.F11 — Operators Report Their Own Edits** — Depends on: T30.F05
   - Goal: Offspring mutate exactly as before, with every Graph edit reporting what it changed and keeping its own container rules, so the engine never infers an edit by comparing genome copies, with no behavior change.
 - [x] **T30.F12 — The Sink Catalog Is Whole** — Depends on: T30.F09
   - Goal: Every Graph node carries the full vote and parameter sink catalog by validation, not by convention, so no edit or reader handles a partial catalog, with no behavior change.
@@ -259,24 +259,9 @@ behavior.
   generic selection and dispatch serves every domain with its draws in
   today's order. T25.F12 adds report fields to this path, so F10 is ordered
   before it.
-- F11: every Graph edit reports what it changed. The engine infers the node
-  an operator added by diffing whole genome clones (`tracked_before`,
-  `operator_requires_added_node_input_tracking`,
-  `collect_added_node_input_classes`, `collect_added_node_world_inputs_for_operator`
-  in `mutation/engine/mod.rs:198-575`) for TopologyAddNode,
-  TopologySpliceNode and GraphAddInternalGraphNode, on top of
-  `apply_gated`'s own snapshot; T25.F11 removed the same pattern for
-  bundles. Each operator returns the node it added. (T29.F01 paid the split
-  borrow, the self-detaching container retarget and the owner-complete
-  split this note listed.) Also in F11: `insert_member`'s per-member
-  position scan, which makes building a wide bundle quadratic, becomes
-  linear, so the widest-queue fixture in `container_tests.rs` builds
-  through `add_bundle` (its `WORKAROUND(T30.F11)` marker). The bundle
-  creations F11's reports carry become one `BundleCreations` type instead
-  of the positional `[[u64; 2]; 3]` summed by hand in
-  `simulation/actions/reproduction.rs` and `v3-telemetry` metrics, with the
-  wiring keys (`wiring_index`, `WIRING_KEYS`, today in `mutation/types`)
-  owned by the genome.
+- F11 (closed 2026-11-01): Graph edits report the node they add or remove,
+  bundle members merge in one pass per sink, and `BundleCreations` with the
+  genome-owned wiring keys replaces the positional count arrays.
 - F12: the sink catalog is validated. `with_output_sinks`
   (`genome/cgp/container.rs:534-541`) accepts any list and neither
   `validate_graph` nor parseability checks it, so `hosts`/`hosts_kind`, the
