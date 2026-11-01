@@ -548,33 +548,6 @@ pub struct MutationSummary {
     pub attribute_changes_by_broadcast: [u32; 2],
 }
 
-/// The input classes an added node declares, in class order;
-/// [`MutationAddedNodeInputClass::None`] alone when it declares nothing.
-fn classify_added_node_inputs(input_refs: &[InputReference]) -> Vec<MutationAddedNodeInputClass> {
-    let classes: BTreeSet<_> = input_refs
-        .iter()
-        .map(MutationAddedNodeInputClass::from)
-        .collect();
-    if classes.is_empty() {
-        vec![MutationAddedNodeInputClass::None]
-    } else {
-        classes.into_iter().collect()
-    }
-}
-
-/// The world inputs an added node declares, deduplicated in key order.
-fn added_node_world_inputs(input_refs: &[InputReference]) -> Vec<WorldInputKey> {
-    input_refs
-        .iter()
-        .filter_map(|input_ref| match input_ref {
-            InputReference::World(key) => Some(*key),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
 impl MutationSummary {
     /// Return a summary with all counts zero and an empty skip-reason map.
     pub fn zero() -> Self {
@@ -700,40 +673,38 @@ impl MutationSummary {
     }
 
     /// Record the node a committed event of `operator` added (its report's
-    /// `added_node`) from the node's declarations `input_refs`: its input
-    /// classes ([`MutationAddedNodeInputClass::None`] when it declares
-    /// nothing) and its deduplicated world inputs in key order, an empty list
-    /// still creating the operator's entry.
+    /// `added_node`) from the node's declarations `input_refs`: each distinct
+    /// input class once ([`MutationAddedNodeInputClass::None`] when it
+    /// declares nothing) and each distinct world input once, the operator's
+    /// world-input entry created even when it declares none.
     pub fn record_added_node(&mut self, operator: MutationOperator, input_refs: &[InputReference]) {
-        self.record_added_node_input_classes(operator, &classify_added_node_inputs(input_refs));
-        self.record_added_node_world_inputs(operator, &added_node_world_inputs(input_refs));
-    }
-
-    pub fn record_added_node_input_classes(
-        &mut self,
-        operator: MutationOperator,
-        classes: &[MutationAddedNodeInputClass],
-    ) {
-        let entry = self
+        let mut classes: BTreeSet<_> = input_refs
+            .iter()
+            .map(MutationAddedNodeInputClass::from)
+            .collect();
+        if classes.is_empty() {
+            classes.insert(MutationAddedNodeInputClass::None);
+        }
+        let by_class = self
             .added_node_input_classes_by_operator
             .entry(operator)
             .or_default();
         for class in classes {
-            *entry.entry(*class).or_insert(0) += 1;
+            *by_class.entry(class).or_insert(0) += 1;
         }
-    }
-
-    pub fn record_added_node_world_inputs(
-        &mut self,
-        operator: MutationOperator,
-        keys: &[WorldInputKey],
-    ) {
-        let entry = self
+        let world_inputs: BTreeSet<WorldInputKey> = input_refs
+            .iter()
+            .filter_map(|input_ref| match input_ref {
+                InputReference::World(key) => Some(*key),
+                _ => None,
+            })
+            .collect();
+        let by_key = self
             .added_node_world_inputs_by_operator
             .entry(operator)
             .or_default();
-        for key in keys {
-            *entry.entry(*key).or_insert(0) += 1;
+        for key in world_inputs {
+            *by_key.entry(key).or_insert(0) += 1;
         }
     }
 

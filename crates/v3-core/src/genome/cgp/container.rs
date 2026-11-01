@@ -7,7 +7,7 @@
 //! mapping ([`GraphMapping`], T29.F01) when it moves, copies, composes, drops
 //! or invalidates a learnable. The container draws no random numbers.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::ops::Deref;
 
@@ -1425,8 +1425,7 @@ impl CgpGraphBackendDef {
     /// existing members whose key is not greater. The result is that of
     /// inserting the members one at a time in batch order.
     fn insert_members(&mut self, members: Vec<(GraphEdge, Site, Origin)>, map: &mut OriginRows) {
-        let mut by_sink: std::collections::BTreeMap<usize, Vec<(GraphEdge, Origin)>> =
-            std::collections::BTreeMap::new();
+        let mut by_sink: BTreeMap<usize, Vec<(GraphEdge, Origin)>> = BTreeMap::new();
         for (edge, site, origin) in members {
             let (bundle, _) = Self::member_key(&edge).expect("a member");
             let sink = Self::site_sink(&self.bundles[bundle.index()].wiring, site)

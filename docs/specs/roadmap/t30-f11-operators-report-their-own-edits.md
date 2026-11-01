@@ -173,11 +173,14 @@ shows it wrong.
 
 ## Verification
 
-- [x] `cargo test -p v3-core --test viability` -> pass (30 passed).
-- [x] `cargo test -p v3-core` (draw-stream hash, reproducibility, membership and container tests), `cargo test -p v3-cli` (census pins), `cargo test -p v3-telemetry` (families) -> pass unchanged (lib suites 2,290, 163 and 82 passed; every integration target ok).
-- [x] Engine tests: an applied `AddNode` and `SpliceNode` each record class `None` and an empty world-input entry for their operator; the reworked two-Graph-node `AddInternalGraphNode` test records the grown node's classes -> pass. The proptest `the_merge_and_partition_equal_one_member_at_a_time` pins invariant 4 against one-at-a-time insertion and removal -> pass.
-- [x] `grep -rn 'WORKAROUND(T30.F11)\|tracked_before\|WIRING_KEYS\|FORM_KEYS\|wiring_index' crates/` -> no match.
-- [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> exit 0.
+Command results and test names are in the readings' [verification tables](../../progress/readings/t30-f11.md#verification-on-the-final-code-2026-11-01).
+
+- [x] The viability gate passes on the final code (30 tests).
+- [x] Mutation draws, genomes, censuses and run totals are unchanged: the draw-stream pin, reproducibility, membership and container tests (`v3-core`), the census pins with `BUNDLE_PINS` (`v3-cli`) and the telemetry families (`v3-telemetry`) pass with no pin edited.
+- [x] Invariant 2's census observable: an applied `AddNode` and `SpliceNode` each record class `None` and an empty world-input entry for their operator, and `AddInternalGraphNode` records the grown node's classes and world inputs.
+- [x] Invariants 3 and 4: `removed_node` is set exactly on a topology removal, and the proptest `the_merge_and_partition_equal_one_member_at_a_time` equates the per-sink merge and one-pass partition with one-at-a-time insertion and removal.
+- [x] No `WORKAROUND(T30.F11)`, `tracked_before`, `WIRING_KEYS`, `FORM_KEYS` or `wiring_index` remains in `crates/`.
+- [x] The workspace builds for all targets, is formatted and is clippy-clean (`make rust-clippy`).
 - [ ] `make check` -> exit 0.
 - [ ] Gate: summary stored at `docs/progress/features/t30-f11.json`, local raw hash, byte count and verification time checked, series entry points to the summary, no new full report staged.
 
