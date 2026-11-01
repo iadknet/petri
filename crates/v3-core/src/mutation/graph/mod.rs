@@ -346,7 +346,8 @@ impl GraphMutator {
 
     /// Dispatch `op` onto one already-selected node, with what the event
     /// reports: the class of the vote-sink edge an `AddGraphEdge` pushed
-    /// (T11.F30) and how far a learning edit reached (T25.F12 invariant 9).
+    /// (T11.F30), how far a learning edit reached (T25.F12 invariant 9) and,
+    /// for `AddInternalGraphNode`, the node that grew (T30.F11).
     pub(crate) fn apply_to_node(
         genome: &mut CreatureGenome,
         op: GraphOperator,
@@ -365,9 +366,19 @@ impl GraphMutator {
             GraphOperator::MutateGraphOperatorParam => {
                 unmapped(operators::mutate_operator_param(genome, node_idx, rng))
             }
-            GraphOperator::AddInternalGraphNode => {
-                edited(operators::add_internal_node(genome, node_idx, context, rng))
-            }
+            // The Graph node that gained the compute node is the node added.
+            GraphOperator::AddInternalGraphNode => edited(operators::add_internal_node(
+                genome, node_idx, context, rng,
+            ))
+            .map(|(report, graph)| {
+                (
+                    EventReport {
+                        added_node: Some(node_idx),
+                        ..report
+                    },
+                    graph,
+                )
+            }),
             GraphOperator::RemoveInternalGraphNode => {
                 unreported(operators::remove_internal_node(genome, node_idx, rng))
             }

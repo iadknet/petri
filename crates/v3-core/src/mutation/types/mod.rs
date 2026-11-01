@@ -1,17 +1,18 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
 use crate::config::{MutationConfig, ReachableBiasConfig};
 use crate::contracts::{InputReference, NodeId, WorldInputKey};
 use crate::mutation::body::BodyOperator;
+use crate::mutation::event::BundleCreations;
 use crate::mutation::graph::GraphOperator;
 use crate::mutation::input_ref::InputRefOperator;
 use crate::mutation::topology::TopologyOperator;
 use crate::mutation::vm::VmOperator;
 
 pub use crate::mutation::event::{
-    wiring_index, BirthEdgeClass, Broadcast, BundleEdits, ComplexityEffect, EventReport,
-    MutationSkipReason, TargetReachability, FORM_KEYS, WIRING_KEYS,
+    BirthEdgeClass, Broadcast, BundleEdits, ComplexityEffect, EventReport, MutationSkipReason,
+    TargetReachability,
 };
 
 /// Domain of a mutation event: the four brain domains and the body
@@ -539,13 +540,39 @@ pub struct MutationSummary {
     /// last member's removal or detach.
     pub bundles_removed: u32,
     /// Bundles committed creation events made (T25.F11), by operator, then
-    /// wiring (`plain`, `ring`, `pair`) and creation form (`uniform`,
-    /// `randomized`), so a wiring is attributed to the operator that built
-    /// it when one event builds several.
-    pub bundles_created_by_operator: HashMap<MutationOperator, [[u32; 2]; 3]>,
+    /// wiring and creation form, so a wiring is attributed to the operator
+    /// that built it when one event builds several.
+    pub bundles_created_by_operator: HashMap<MutationOperator, BundleCreations>,
     /// Committed learning edits (the fourteen learning operators) by how
     /// far they reached, indexed by [`Broadcast::index`] (T25.F12).
     pub attribute_changes_by_broadcast: [u32; 2],
+}
+
+/// The input classes an added node declares, in class order;
+/// [`MutationAddedNodeInputClass::None`] alone when it declares nothing.
+fn classify_added_node_inputs(input_refs: &[InputReference]) -> Vec<MutationAddedNodeInputClass> {
+    let classes: BTreeSet<_> = input_refs
+        .iter()
+        .map(MutationAddedNodeInputClass::from)
+        .collect();
+    if classes.is_empty() {
+        vec![MutationAddedNodeInputClass::None]
+    } else {
+        classes.into_iter().collect()
+    }
+}
+
+/// The world inputs an added node declares, deduplicated in key order.
+fn added_node_world_inputs(input_refs: &[InputReference]) -> Vec<WorldInputKey> {
+    input_refs
+        .iter()
+        .filter_map(|input_ref| match input_ref {
+            InputReference::World(key) => Some(*key),
+            _ => None,
+        })
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect()
 }
 
 impl MutationSummary {
@@ -581,16 +608,11 @@ impl MutationSummary {
     /// Record the creations, detaches and bundle removals of a committed
     /// event of `operator`.
     pub fn record_bundle_edits(&mut self, operator: MutationOperator, edits: BundleEdits) {
-        if edits.created != [[0; 2]; 3] {
-            let created = self
-                .bundles_created_by_operator
+        if !edits.created.is_empty() {
+            self.bundles_created_by_operator
                 .entry(operator)
-                .or_default();
-            for (row, add) in created.iter_mut().zip(edits.created) {
-                for (count, add) in row.iter_mut().zip(add) {
-                    *count += u32::from(add);
-                }
-            }
+                .or_default()
+                .merge(&edits.created);
         }
         self.graph_edges_detached += u32::from(edits.detached);
         self.bundles_removed += u32::from(edits.removed);
@@ -675,6 +697,16 @@ impl MutationSummary {
             funnel.applicable += 1;
         }
         funnel.skipped += 1;
+    }
+
+    /// Record the node a committed event of `operator` added (its report's
+    /// `added_node`) from the node's declarations `input_refs`: its input
+    /// classes ([`MutationAddedNodeInputClass::None`] when it declares
+    /// nothing) and its deduplicated world inputs in key order, an empty list
+    /// still creating the operator's entry.
+    pub fn record_added_node(&mut self, operator: MutationOperator, input_refs: &[InputReference]) {
+        self.record_added_node_input_classes(operator, &classify_added_node_inputs(input_refs));
+        self.record_added_node_world_inputs(operator, &added_node_world_inputs(input_refs));
     }
 
     pub fn record_added_node_input_classes(

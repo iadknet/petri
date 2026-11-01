@@ -4,6 +4,7 @@ use std::time::Duration;
 use crate::config::OrdinaryFoodTypeId;
 use crate::contracts::WorldInputKey;
 use crate::kernel::FoodGrowthSummary;
+use crate::mutation::event::BundleCreations;
 use crate::mutation::{
     BirthEdgeClass, MutationAddedNodeInputClass, MutationDomain, MutationOperator,
     MutationOperatorFunnel, MutationSkipReason,
@@ -346,9 +347,8 @@ pub struct SimStats {
     /// `Broadcast::index` (T25.F12).
     pub mutation_attribute_changes_total_by_broadcast: [u64; 2],
     /// Bundles committed creation events made (T25.F11), by operator, then
-    /// wiring (`plain`, `ring`, `pair`) and creation form (`uniform`,
-    /// `randomized`).
-    pub bundles_created_total: HashMap<MutationOperator, [[u64; 2]; 3]>,
+    /// wiring and creation form.
+    pub bundles_created_total: HashMap<MutationOperator, BundleCreations>,
     /// Lifecycle value aggregates keyed by mutation operator on carrier creatures.
     pub mutation_value_totals_by_operator: HashMap<MutationOperator, MutationValueTotals>,
     /// The same aggregates keyed by birth edge class (`drive_births`,
@@ -595,12 +595,10 @@ impl SimStats {
         self.graph_edges_detached_total += u64::from(summary.graph_edges_detached);
         self.bundles_removed_total += u64::from(summary.bundles_removed);
         for (&operator, created) in &summary.bundles_created_by_operator {
-            let total = self.bundles_created_total.entry(operator).or_default();
-            for (row, add) in total.iter_mut().zip(created) {
-                for (count, add) in row.iter_mut().zip(add) {
-                    *count += u64::from(*add);
-                }
-            }
+            self.bundles_created_total
+                .entry(operator)
+                .or_default()
+                .merge(created);
         }
         for (total, count) in self
             .mutation_attribute_changes_total_by_broadcast

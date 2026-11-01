@@ -16,8 +16,6 @@ use std::cmp::Ordering;
 use rand::Rng;
 
 use super::event::TargetReachability;
-use crate::contracts::NodeId;
-use crate::genome::NodeGenome;
 
 /// Where a birth's executed node set comes from.
 ///
@@ -176,29 +174,22 @@ impl<'a> BirthMembership<'a> {
         }
     }
 
-    /// Follow one mutation event from the node ids the child carried before
-    /// it to the nodes it carries after it.
+    /// Follow one committed mutation event by the node it removed, its
+    /// report's `removed_node`: an index into the child before the event.
     ///
     /// Relies on the within-event identity of every mesh-node-changing
-    /// operator: one event either removes a single node, keeping the others
-    /// in order, or appends nodes on ids the child did not carry. A discarded
-    /// or rejected attempt restores the genome, so it arrives here unchanged.
-    /// Appends need no handling: every member index is below the child's
-    /// length before the event.
-    pub fn observe_event(&mut self, before: &[NodeId], after: &[NodeGenome]) {
+    /// operator: one event either removes a single node (`RemoveNode`, which
+    /// reports it), keeping the others in order, or appends nodes on ids the
+    /// child did not carry. Appends need no handling: every member index is
+    /// below the child's length before the event, so `None` changes nothing.
+    pub fn observe_event(&mut self, removed: Option<usize>) {
         #[cfg(test)]
         if FROZEN_MEMBERSHIP.with(std::cell::Cell::get) {
             return;
         }
-        if after.len() >= before.len() {
+        let Some(removed) = removed else {
             return;
-        }
-        debug_assert_eq!(after.len() + 1, before.len(), "one event removes one node");
-        let removed = before
-            .iter()
-            .zip(after)
-            .position(|(id, node)| *id != node.node_id)
-            .unwrap_or(after.len());
+        };
         // Only parent indices name carried nodes; a set entry at or past
         // `parent_len` never had a node to follow.
         let carried = |set: &[usize]| -> Vec<usize> {
@@ -436,6 +427,7 @@ fn nth_difference(a: &[usize], b: &[usize], k: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::contracts::NodeId;
     use proptest::prelude::*;
     use rand::rngs::SmallRng;
     use rand::{Rng, SeedableRng};
@@ -578,19 +570,6 @@ mod tests {
         ]
     }
 
-    fn bare_node(node_id: NodeId) -> NodeGenome {
-        NodeGenome::new(
-            node_id,
-            Vec::new(),
-            crate::genome::BackendDef::Vm(crate::genome::VmBackendDef {
-                register_count: 1,
-                constants: Vec::new(),
-                program: vec![crate::genome::VmInstruction::Halt],
-            }),
-            Vec::new(),
-        )
-    }
-
     /// The next free id at or above the current maximum plus one, as
     /// `topology::structural::next_node_id` allocates it: removing the
     /// maximum id makes it free again.
@@ -612,7 +591,7 @@ mod tests {
         /// appends, and unchanged events, a current child index is a member
         /// exactly when its node was carried from a parent index in the set.
         /// The oracle tags each node with its provenance directly; the
-        /// membership sees only ids. Until the first removal the parent's
+        /// membership sees only the reported removal. Until the first removal the parent's
         /// slices are handed out as they are.
         #[test]
         fn birth_membership_follows_provenance_not_position(
@@ -634,22 +613,23 @@ mod tests {
                 .collect();
             let mut removed_any = false;
             for step in steps {
-                let before: Vec<NodeId> = nodes.iter().map(|(id, _)| *id).collect();
-                match step {
+                let removed = match step {
                     Step::Remove(at) if nodes.len() > 1 => {
-                        nodes.remove(at % nodes.len());
+                        let at = at % nodes.len();
+                        nodes.remove(at);
                         removed_any = true;
+                        Some(at)
                     }
                     Step::Append(count) => {
                         for _ in 0..count {
                             let id = next_free_id(&nodes);
                             nodes.push((id, None));
                         }
+                        None
                     }
-                    Step::Remove(_) | Step::Unchanged => {}
-                }
-                let after: Vec<NodeGenome> = nodes.iter().map(|(id, _)| bare_node(*id)).collect();
-                membership.observe_event(&before, &after);
+                    Step::Remove(_) | Step::Unchanged => None,
+                };
+                membership.observe_event(removed);
 
                 let sets = membership.sets();
                 if !removed_any {
@@ -677,13 +657,10 @@ mod tests {
         let reachable = vec![0, 2];
         let executed = vec![1, 2];
         let mut membership = BirthMembership::new(&reachable, &executed, 2);
-        let carried = [NodeId::new(4), NodeId::new(7)];
-        let created = NodeId::new(8);
-
-        let mut after: Vec<NodeGenome> = carried.iter().copied().map(bare_node).collect();
-        after.push(bare_node(created));
-        membership.observe_event(&carried, &after);
-        membership.observe_event(&[carried[0], carried[1], created], &after[1..]);
+        // An append onto the two carried nodes, then the removal of the
+        // first carried node.
+        membership.observe_event(None);
+        membership.observe_event(Some(0));
 
         let sets = membership.sets();
         assert!(sets.reachable.is_empty(), "reachable: {:?}", sets.reachable);

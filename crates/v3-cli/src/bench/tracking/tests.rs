@@ -94,9 +94,18 @@ fn grid_for(population: u64) -> OccupancyGrid {
 /// A `bundles` block keyed to `tick`: no bundles, one creation traceable
 /// to the tick (T25.F11).
 fn bundles_for(tick: u64) -> crate::bench::bundles::Bundles {
+    let mut creations = v3_core::mutation::event::BundleCreations::ZERO;
+    for _ in 0..tick {
+        creations.record(
+            v3_core::genome::cgp::Wiring::Plain {
+                sink: v3_core::contracts::votes::VoteSink::Eat,
+            },
+            v3_core::mutation::event::CreationForm::Uniform,
+        );
+    }
     let created = std::collections::HashMap::from([(
         v3_core::mutation::MutationOperator::Graph(GraphOperator::AddBundleLive),
-        [[tick, 0], [0, 0], [0, 0]],
+        creations,
     )]);
     crate::bench::bundles::Bundles::census(std::iter::empty(), &created)
 }

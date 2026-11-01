@@ -354,7 +354,8 @@ fn a_feedback_route_adds_a_losing_target_on_the_free_slot() {
 #[test]
 fn a_splice_routes_the_target_through_a_new_detour() {
     let mut genome = two_node_genome();
-    genome.splice_node(0, 0, NodeId::new(2), halt_vm()).unwrap();
+    let (detour, _) = genome.splice_node(0, 0, NodeId::new(2), halt_vm()).unwrap();
+    assert_eq!(detour, 2, "the detour is appended");
     assert_eq!(genome.nodes[0].targets[0].target_id, NodeId::new(2));
     assert_eq!(
         genome.nodes[2],
@@ -391,6 +392,7 @@ fn a_rejected_route_edit_writes_nothing() {
         }),
         (RouteEditError::TargetOutOfRange, |g| {
             g.splice_node(0, 1, NodeId::new(2), halt_vm())
+                .map(|(_, inheritance)| inheritance)
         }),
     ];
     for (expected, edit) in cases {

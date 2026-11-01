@@ -291,7 +291,7 @@ impl CreatureGenome {
     /// Splice a pass-through node into target `position` of node `idx`
     /// (T11.F15): a detour `new_id` on `detour_backend` routing to the old
     /// successor is appended, and the target is rewritten to name it.
-    /// Returns the append's mapping.
+    /// Returns the detour's index beside the append's mapping.
     ///
     /// # Errors
     ///
@@ -303,7 +303,7 @@ impl CreatureGenome {
         position: usize,
         new_id: NodeId,
         detour_backend: BackendDef,
-    ) -> Result<InheritanceMapping, RouteEditError> {
+    ) -> Result<(usize, InheritanceMapping), RouteEditError> {
         let node = self.nodes.get(idx).ok_or(RouteEditError::NodeOutOfRange)?;
         let successor = node
             .targets
@@ -315,6 +315,6 @@ impl CreatureGenome {
         }
         let inheritance = self.append_node(detour_node(new_id, successor, detour_backend));
         self.nodes[idx].targets[position].target_id = new_id;
-        Ok(inheritance)
+        Ok((self.nodes.len() - 1, inheritance))
     }
 }

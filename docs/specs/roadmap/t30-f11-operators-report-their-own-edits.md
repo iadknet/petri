@@ -164,19 +164,20 @@ shows it wrong.
 
 ## Implementation Tasks
 
-- [ ] Decision A1, A6: `EventReport.added_node` and `removed_node`; `splice_node` returns the detour's index; the three census operators and `RemoveNode` set them (invariant 1).
-- [ ] Decision A1: the engine records the added node through one summary method; `tracked_before`, the five diff and predicate functions and the engine's `WORKAROUND(T30.F11)` go (invariant 2).
-- [ ] Decision A6: `BirthMembership` takes the reported removal; the engine's debug count check (invariant 3).
-- [ ] Decision A2: the ordered per-sink merge in `add_bundle` and `relocate_bundle_in` and the one-pass `take_members`; the widest-queue fixture builds through `add_bundle` and its `WORKAROUND(T30.F11)` goes (invariant 4).
-- [ ] Decisions A3–A5: `BundleCreations`, `Wiring::index`/`Wiring::KEYS`, public `CreationForm` with `ALL`/`as_key`; event, summary, stats, telemetry and bench read them; `wiring_index`, `WIRING_KEYS`, `FORM_KEYS` go (invariants 5, 6).
+- [x] Decision A1, A6: `EventReport.added_node` and `removed_node`; `splice_node` returns the detour's index; the three census operators and `RemoveNode` set them (invariant 1).
+- [x] Decision A1: the engine records the added node through one summary method; `tracked_before`, the five diff and predicate functions and the engine's `WORKAROUND(T30.F11)` go (invariant 2).
+- [x] Decision A6: `BirthMembership` takes the reported removal; the engine's debug count check (invariant 3).
+- [x] Decision A2: the ordered per-sink merge in `add_bundle` and `relocate_bundle_in` and the one-pass `take_members`; the widest-queue fixture builds through `add_bundle` and its `WORKAROUND(T30.F11)` goes (invariant 4).
+- [x] Decisions A3–A5: `BundleCreations`, `Wiring::index`/`Wiring::KEYS`, public `CreationForm` with `ALL`/`as_key`; event, summary, stats, telemetry and bench read them; `wiring_index`, `WIRING_KEYS`, `FORM_KEYS` go (invariants 5, 6).
 - [ ] At closure, the T30 F11 note drops the paid items and `scripts/roadmap-check.mjs` finds no `WORKAROUND(T30.F11)` marker.
 
 ## Verification
 
-- [ ] `cargo test -p v3-core --test viability` -> pass.
-- [ ] `cargo test -p v3-core` (draw-stream hash, reproducibility, membership and container tests), `cargo test -p v3-cli` (census pins), `cargo test -p v3-telemetry` (families) -> pass unchanged.
-- [ ] Engine tests: an applied `AddNode` and `SpliceNode` each record class `None` and an empty world-input entry for their operator; the reworked two-Graph-node `AddInternalGraphNode` test records the grown node's classes -> pass.
-- [ ] `grep -rn 'WORKAROUND(T30.F11)\|tracked_before\|WIRING_KEYS\|FORM_KEYS\|wiring_index' crates/` -> no match.
+- [x] `cargo test -p v3-core --test viability` -> pass (30 passed).
+- [x] `cargo test -p v3-core` (draw-stream hash, reproducibility, membership and container tests), `cargo test -p v3-cli` (census pins), `cargo test -p v3-telemetry` (families) -> pass unchanged (lib suites 2,290, 163 and 82 passed; every integration target ok).
+- [x] Engine tests: an applied `AddNode` and `SpliceNode` each record class `None` and an empty world-input entry for their operator; the reworked two-Graph-node `AddInternalGraphNode` test records the grown node's classes -> pass. The proptest `the_merge_and_partition_equal_one_member_at_a_time` pins invariant 4 against one-at-a-time insertion and removal -> pass.
+- [x] `grep -rn 'WORKAROUND(T30.F11)\|tracked_before\|WIRING_KEYS\|FORM_KEYS\|wiring_index' crates/` -> no match.
+- [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> exit 0.
 - [ ] `make check` -> exit 0.
 - [ ] Gate: summary stored at `docs/progress/features/t30-f11.json`, local raw hash, byte count and verification time checked, series entry points to the summary, no new full report staged.
 

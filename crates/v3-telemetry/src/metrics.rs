@@ -24,8 +24,7 @@ use opentelemetry_proto::tonic::resource::v1::Resource;
 use v3_core::contracts::votes::DirectedVoteKind;
 use v3_core::contracts::ActionType;
 use v3_core::ledger::DeathCause;
-use v3_core::mutation::event::Broadcast;
-use v3_core::mutation::{FORM_KEYS, WIRING_KEYS};
+use v3_core::mutation::event::{Broadcast, BundleCreations};
 use v3_core::neighborhood::distributions::capacity_distribution;
 use v3_core::neighborhood::drives::DriveCensus;
 use v3_core::neighborhood::plasticity_census::{LearnedScales, PlasticityCensus};
@@ -787,32 +786,23 @@ fn mutations(f: &mut Families, s: &SimStats) {
 
     // T25.F11: bundles the four creation operators committed, by wiring and
     // creation form, summed over operators; all six series exported.
-    let mut created = [[0u64; 2]; 3];
+    let mut created = BundleCreations::ZERO;
     for by_operator in s.bundles_created_total.values() {
-        for (row, add) in created.iter_mut().zip(by_operator) {
-            for (count, add) in row.iter_mut().zip(add) {
-                *count += add;
-            }
-        }
+        created.merge(by_operator);
     }
     f.push(
         run_name("bundles_created"),
         Kind::Sum,
         "",
-        WIRING_KEYS
-            .iter()
-            .enumerate()
-            .flat_map(|(wiring, wiring_key)| {
-                FORM_KEYS.iter().enumerate().map(move |(form, form_key)| {
-                    (
-                        vec![
-                            ("petri.wiring", (*wiring_key).to_owned()),
-                            ("petri.form", (*form_key).to_owned()),
-                        ],
-                        created[wiring][form].into(),
-                    )
-                })
-            }),
+        created.iter().map(|(wiring, form, count)| {
+            (
+                vec![
+                    ("petri.wiring", wiring.to_owned()),
+                    ("petri.form", form.as_key().to_owned()),
+                ],
+                count.into(),
+            )
+        }),
     );
 
     // T25.F12: committed learning edits by their reach, both series always

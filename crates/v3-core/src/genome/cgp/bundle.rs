@@ -156,6 +156,21 @@ pub enum Wiring {
 }
 
 impl Wiring {
+    /// The report keys of the three wirings, by [`Self::index`].
+    pub const KEYS: [&'static str; 3] = ["plain", "ring", "pair"];
+
+    /// This wiring's position in [`Self::KEYS`]: `Plain` 0, `Ring` 1,
+    /// `DirectionPair` 2.
+    #[inline]
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Plain { .. } => 0,
+            Self::Ring { .. } => 1,
+            Self::DirectionPair { .. } => 2,
+        }
+    }
+
     /// The kind a geometric wiring votes for; `None` for `Plain`.
     #[inline]
     #[must_use]

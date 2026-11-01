@@ -13,7 +13,7 @@ use crate::creature::founder::v3alpha1_founder_genome;
 use crate::genome::cgp::{
     test_support::edit_sinks, validate_graph, BundleId, CgpGraphBackendDef, OutputSinkKind,
 };
-use crate::genome::{NodeGenome, VmBackendDef, VmInstruction};
+use crate::genome::{BackendDef, NodeGenome, VmBackendDef, VmInstruction};
 use crate::mutation::event::Broadcast;
 use crate::mutation::graph::GraphOperator;
 use crate::mutation::input_ref::InputRefOperator;

@@ -58,13 +58,89 @@ impl ComplexityEffect {
     }
 }
 
+/// How a creation operator draws its new bundle's member policies and
+/// `credits` (T25.F08, T25.F12): `Uniform` one policy and one coin for every
+/// member, `Randomized` a policy and a coin per member. Both draw the two
+/// slots first; neither draws the pattern or the scale.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CreationForm {
+    Uniform,
+    Randomized,
+}
+
+impl CreationForm {
+    /// Both forms, in index order.
+    pub const ALL: [Self; 2] = [Self::Uniform, Self::Randomized];
+
+    /// This form's position in [`Self::ALL`].
+    #[inline]
+    #[must_use]
+    pub const fn index(self) -> usize {
+        match self {
+            Self::Uniform => 0,
+            Self::Randomized => 1,
+        }
+    }
+
+    /// Stable string key used by telemetry and bench boundaries.
+    #[inline]
+    #[must_use]
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::Uniform => "uniform",
+            Self::Randomized => "randomized",
+        }
+    }
+}
+
+/// Bundles created (T25.F11), counted by wiring ([`Wiring::index`]) and
+/// creation form ([`CreationForm::index`]): one event's creations, an
+/// operator's in a summary, or the run's.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BundleCreations([[u64; 2]; 3]);
+
+impl BundleCreations {
+    /// No creation.
+    pub const ZERO: Self = Self([[0; 2]; 3]);
+
+    /// Count one bundle created with `wiring` in `form`.
+    pub const fn record(&mut self, wiring: Wiring, form: CreationForm) {
+        self.0[wiring.index()][form.index()] += 1;
+    }
+
+    /// Add every count of `other`.
+    pub fn merge(&mut self, other: &Self) {
+        for (row, add) in self.0.iter_mut().zip(other.0) {
+            for (count, add) in row.iter_mut().zip(add) {
+                *count += add;
+            }
+        }
+    }
+
+    /// Whether every count is zero.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        *self == Self::ZERO
+    }
+
+    /// Every count with its wiring key ([`Wiring::KEYS`]) and form, wiring
+    /// by wiring, each in form order.
+    pub fn iter(&self) -> impl Iterator<Item = (&'static str, CreationForm, u64)> + '_ {
+        Wiring::KEYS.iter().zip(&self.0).flat_map(|(&wiring, row)| {
+            CreationForm::ALL
+                .into_iter()
+                .map(move |form| (wiring, form, row[form.index()]))
+        })
+    }
+}
+
 /// What one committed event did to bundles (T25.F11), reported by the
 /// operator from the container's return values: the bundles it created by
-/// wiring (`plain`, `ring`, `pair`) and creation form (`uniform`,
-/// `randomized`), the members it detached and the records it removed.
+/// wiring and creation form, the members it detached and the records it
+/// removed.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct BundleEdits {
-    pub created: [[u8; 2]; 3],
+    pub created: BundleCreations,
     pub detached: u8,
     pub removed: u8,
 }
@@ -74,7 +150,7 @@ impl BundleEdits {
     #[must_use]
     pub const fn detach(removed: bool) -> Self {
         Self {
-            created: [[0; 2]; 3],
+            created: BundleCreations::ZERO,
             detached: 1,
             removed: removed as u8,
         }
@@ -84,7 +160,7 @@ impl BundleEdits {
     #[must_use]
     pub const fn removal(removed: bool) -> Self {
         Self {
-            created: [[0; 2]; 3],
+            created: BundleCreations::ZERO,
             detached: 0,
             removed: removed as u8,
         }
@@ -93,28 +169,10 @@ impl BundleEdits {
     /// One bundle created with `wiring` in `form` (a test expectation).
     #[cfg(test)]
     #[must_use]
-    pub(crate) fn creation(wiring: &Wiring, randomized: bool) -> Self {
+    pub(crate) fn creation(wiring: Wiring, form: CreationForm) -> Self {
         let mut edits = Self::default();
-        edits.created[wiring_index(wiring)][usize::from(randomized)] = 1;
+        edits.created.record(wiring, form);
         edits
-    }
-}
-
-/// The report keys of [`BundleEdits::created`]'s rows, by [`wiring_index`].
-pub const WIRING_KEYS: [&str; 3] = ["plain", "ring", "pair"];
-
-/// The report keys of [`BundleEdits::created`]'s columns: the creation
-/// form, uniform (one learning draw for the bundle) or randomized (one per
-/// member).
-pub const FORM_KEYS: [&str; 2] = ["uniform", "randomized"];
-
-/// A wiring's row in [`BundleEdits::created`]: `plain`, `ring`, `pair`.
-#[must_use]
-pub const fn wiring_index(wiring: &Wiring) -> usize {
-    match wiring {
-        Wiring::Plain { .. } => 0,
-        Wiring::Ring { .. } => 1,
-        Wiring::DirectionPair { .. } => 2,
     }
 }
 
@@ -199,8 +257,9 @@ impl BirthEdgeClass {
 
 /// What one committed event reports beside its reachability (T30.F10): the
 /// class of the vote-sink edge an `AddGraphEdge` or a creation pushed
-/// (T11.F30, T25.F11), how far a learning edit reached (T25.F12) and what
-/// the event did to bundles (T25.F11).
+/// (T11.F30, T25.F11), how far a learning edit reached (T25.F12), what
+/// the event did to bundles (T25.F11) and the node it added or removed
+/// (T30.F11).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct EventReport {
     /// The class of the vote-sink edge the event pushed.
@@ -210,6 +269,16 @@ pub struct EventReport {
     pub broadcast: Option<Broadcast>,
     /// What the event did to bundles, from the container's return values.
     pub bundle_edits: BundleEdits,
+    /// The node the event added, an index into the genome after it: the
+    /// detour of `Topology.AddNode` and `Topology.SpliceNode`, or the Graph
+    /// node that gained `Graph.AddInternalGraphNode`'s compute node. Only
+    /// these three operators set it, so the added-node census counts them
+    /// alone: the copy operators and `AddRouteTarget`'s detour leave it
+    /// `None`.
+    pub added_node: Option<usize>,
+    /// The node `Topology.RemoveNode` removed, an index into the genome
+    /// before the event; `None` for every other operator.
+    pub removed_node: Option<usize>,
     /// Where every learnable of the genome after the event inherits from
     /// (T29.F01 invariant 5).
     pub inheritance: InheritanceMapping,

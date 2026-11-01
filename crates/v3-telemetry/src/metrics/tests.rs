@@ -616,11 +616,13 @@ fn mutation_families(families: &mut Vec<Family>) {
         vec![
             (
                 "petri.wiring",
-                strings(v3_core::mutation::WIRING_KEYS, str::to_owned),
+                strings(v3_core::genome::cgp::Wiring::KEYS, str::to_owned),
             ),
             (
                 "petri.form",
-                strings(v3_core::mutation::FORM_KEYS, str::to_owned),
+                strings(v3_core::mutation::event::CreationForm::ALL, |form| {
+                    form.as_key().to_owned()
+                }),
             ),
         ],
     ));

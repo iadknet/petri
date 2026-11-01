@@ -174,11 +174,27 @@ impl TopologyMutator {
         _config: &MutationConfig,
         context: &SensorContext,
     ) -> Result<(TargetReachability, EventReport), MutationSkipReason> {
+        // An edit reporting only its mapping, and one keeping every learnable;
+        // AddNode, SpliceNode and RemoveNode report their node as well.
+        let mapped =
+            |result: Result<(TargetReachability, InheritanceMapping), MutationSkipReason>| {
+                result.map(|(reachability, inheritance)| {
+                    (
+                        reachability,
+                        EventReport {
+                            inheritance,
+                            ..EventReport::default()
+                        },
+                    )
+                })
+            };
         let kept = |result: Result<TargetReachability, MutationSkipReason>| {
-            result.map(|reachability| (reachability, InheritanceMapping::Identity))
+            mapped(result.map(|reachability| (reachability, InheritanceMapping::Identity)))
         };
-        let (reachability, inheritance) = match op {
-            TopologyOperator::AddNode => structural::apply_splice_node(genome, targets, rng),
+        match op {
+            TopologyOperator::AddNode | TopologyOperator::SpliceNode => {
+                structural::apply_splice_node(genome, targets, rng)
+            }
             TopologyOperator::ChangeEntryNode => kept(
                 structural::apply_change_entry_node(genome, rng)
                     .map(|()| TargetReachability::NotApplicable),
@@ -186,26 +202,25 @@ impl TopologyMutator {
             // Biased structural operators:
             TopologyOperator::RemoveNode => structural::apply_remove_node(genome, targets, rng),
             TopologyOperator::SwapNodeBackend => {
-                structural::apply_swap_node_backend(genome, targets, rng)
+                mapped(structural::apply_swap_node_backend(genome, targets, rng))
             }
-            TopologyOperator::CopyNode => structural::apply_copy_node(genome, targets, rng),
-            TopologyOperator::CopyMeshBackwardSlice => {
-                structural::apply_copy_mesh_backward_slice(genome, targets, rng)
-            }
-            TopologyOperator::CopyMeshForwardSlice => {
-                structural::apply_copy_mesh_forward_slice(genome, targets, rng)
-            }
-            TopologyOperator::SpliceNode => structural::apply_splice_node(genome, targets, rng),
+            TopologyOperator::CopyNode => mapped(structural::apply_copy_node(genome, targets, rng)),
+            TopologyOperator::CopyMeshBackwardSlice => mapped(
+                structural::apply_copy_mesh_backward_slice(genome, targets, rng),
+            ),
+            TopologyOperator::CopyMeshForwardSlice => mapped(
+                structural::apply_copy_mesh_forward_slice(genome, targets, rng),
+            ),
             // Biased routing operators:
             TopologyOperator::RetargetNodeTarget => {
                 kept(routing::apply_retarget_node_target(genome, targets, rng))
             }
-            TopologyOperator::AddRouteTarget => {
-                routing::apply_add_route_target(genome, targets, rng, context)
-            }
-            TopologyOperator::AddFeedbackRoute => {
-                routing::apply_add_feedback_route(genome, targets, rng, context)
-            }
+            TopologyOperator::AddRouteTarget => mapped(routing::apply_add_route_target(
+                genome, targets, rng, context,
+            )),
+            TopologyOperator::AddFeedbackRoute => mapped(routing::apply_add_feedback_route(
+                genome, targets, rng, context,
+            )),
             TopologyOperator::RemoveRouteTarget => {
                 kept(routing::apply_remove_route_target(genome, targets, rng))
             }
@@ -215,14 +230,7 @@ impl TopologyMutator {
             TopologyOperator::MutateGateBias => {
                 kept(routing::apply_mutate_gate_bias(genome, targets, rng))
             }
-        }?;
-        Ok((
-            reachability,
-            EventReport {
-                inheritance,
-                ..EventReport::default()
-            },
-        ))
+        }
     }
 }
 

@@ -7,7 +7,7 @@ use crate::contracts::votes::DirectedVoteKind;
 use crate::contracts::{FieldSet, InputReference, SensorDescriptor, WorldInputKey, MEMORY_BANK};
 use crate::genome::cgp::{plans, BundleId, BundleSource, CgpGraphBackendDef, Wiring};
 use crate::genome::{BackendDef, NodeGenome};
-use crate::mutation::event::BundleEdits;
+use crate::mutation::event::{BundleEdits, CreationForm};
 use crate::mutation::graph::bundle::{draw_birth_learning, draw_births, BirthLaw};
 use crate::mutation::graph::operators::{remove_edge, retarget_edge, test_inputs};
 
@@ -98,9 +98,19 @@ fn birth_learning_reports_each_creation_by_wiring_and_form() {
         let mut rng = SmallRng::seed_from_u64(seed);
         let edits = draw_birth_learning(def, &[id], &mut rng);
         let mut replay = SmallRng::seed_from_u64(seed);
-        let randomized = replay.gen_bool(0.5);
-        assert_eq!(edits, BundleEdits::creation(&wiring, randomized));
-        assert_eq!(edits.created[1].iter().sum::<u8>(), 1);
+        let form = if replay.gen_bool(0.5) {
+            CreationForm::Randomized
+        } else {
+            CreationForm::Uniform
+        };
+        assert_eq!(edits, BundleEdits::creation(wiring, form));
+        let ring: u64 = edits
+            .created
+            .iter()
+            .filter(|&(key, _, _)| key == "ring")
+            .map(|(_, _, count)| count)
+            .sum();
+        assert_eq!(ring, 1);
         assert_eq!(id, BundleId::new(0));
     }
 }

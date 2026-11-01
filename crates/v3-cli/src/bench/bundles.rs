@@ -11,8 +11,10 @@ use std::collections::BTreeMap;
 
 use super::retention::{retained_struct, CheckpointRetention};
 use serde::{Deserialize, Serialize};
+use v3_core::genome::cgp::Wiring;
 use v3_core::genome::CreatureGenome;
-use v3_core::mutation::types::{MutationOperator, FORM_KEYS, WIRING_KEYS};
+use v3_core::mutation::event::BundleCreations;
+use v3_core::mutation::types::MutationOperator;
 use v3_core::neighborhood::bundles::{BundleCensus, BundleTarget, POLICY_KEYS};
 use v3_core::runtime::plasticity::LearnedState;
 
@@ -97,10 +99,10 @@ impl Bundles {
     /// creations: the readers' bundle census, labelled.
     pub fn census<'a>(
         creatures: impl IntoIterator<Item = (&'a CreatureGenome, &'a [usize], Option<&'a LearnedState>)>,
-        created_total: &std::collections::HashMap<MutationOperator, [[u64; 2]; 3]>,
+        created_total: &std::collections::HashMap<MutationOperator, BundleCreations>,
     ) -> Self {
         let census = BundleCensus::observe(creatures);
-        let wirings = WIRING_KEYS
+        let wirings = Wiring::KEYS
             .iter()
             .zip(census.wirings)
             .map(|(key, total)| {
@@ -117,7 +119,7 @@ impl Bundles {
                 )
             })
             .collect();
-        let learning = WIRING_KEYS
+        let learning = Wiring::KEYS
             .iter()
             .zip(&census.wirings)
             .map(|(key, total)| {
@@ -144,7 +146,7 @@ impl Bundles {
                 (
                     (row.wiring, label.clone()),
                     BundleRow {
-                        wiring: WIRING_KEYS[row.wiring].to_string(),
+                        wiring: Wiring::KEYS[row.wiring].to_string(),
                         target: label,
                         count: row.count,
                         genomic_nonzero: row.genomic_nonzero,
@@ -155,19 +157,14 @@ impl Bundles {
             .collect();
         let created = created_total
             .iter()
-            .map(|(operator, by_wiring)| {
-                let by_wiring = WIRING_KEYS
-                    .iter()
-                    .zip(by_wiring)
-                    .map(|(wiring, by_form)| {
-                        let by_form = FORM_KEYS
-                            .iter()
-                            .zip(by_form)
-                            .map(|(form, count)| (form.to_string(), *count))
-                            .collect();
-                        (wiring.to_string(), by_form)
-                    })
-                    .collect();
+            .map(|(operator, creations)| {
+                let mut by_wiring: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+                for (wiring, form, count) in creations.iter() {
+                    by_wiring
+                        .entry(wiring.to_string())
+                        .or_default()
+                        .insert(form.as_key().to_string(), count);
+                }
                 (operator.as_key().to_string(), by_wiring)
             })
             .collect();
@@ -210,6 +207,7 @@ mod tests {
     use v3_core::creature::founder::v3alpha1_founder_genome;
     use v3_core::genome::cgp::{BundleBirth, BundleSource, Wiring};
     use v3_core::genome::BackendDef;
+    use v3_core::mutation::event::CreationForm;
     use v3_core::mutation::graph::GraphOperator;
 
     fn context() -> v3_core::contracts::SensorContext {
@@ -259,11 +257,23 @@ mod tests {
     fn the_block_counts_bundles_by_wiring_and_target() {
         let genome = carrier(0.5);
         let reachable: Vec<usize> = (0..genome.nodes.len()).collect();
-        let mut created = std::collections::HashMap::new();
-        created.insert(
-            MutationOperator::Graph(GraphOperator::AddBundleLive),
-            [[1, 0], [0, 2], [0, 0]],
+        let mut creations = BundleCreations::ZERO;
+        creations.record(
+            Wiring::Plain {
+                sink: v3_core::contracts::votes::VoteSink::Eat,
+            },
+            CreationForm::Uniform,
         );
+        let ring = Wiring::Ring {
+            kind: DirectedVoteKind::Move,
+            offset: 0,
+        };
+        creations.record(ring, CreationForm::Randomized);
+        creations.record(ring, CreationForm::Randomized);
+        let created = std::collections::HashMap::from([(
+            MutationOperator::Graph(GraphOperator::AddBundleLive),
+            creations,
+        )]);
         let block = Bundles::census([(&genome, reachable.as_slice(), None)], &created);
         assert_eq!(block.version, BUNDLES_VERSION);
         assert_eq!((block.creatures, block.carriers), (1, 1));

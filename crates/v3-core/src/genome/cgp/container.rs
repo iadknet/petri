@@ -1223,14 +1223,13 @@ impl CgpGraphBackendDef {
             record.scale = birth.scale;
             def.bundles.push(record);
             map.bundles.push(Origin::Fresh);
-            for (field, site) in birth.wiring.coordinates(&set) {
-                def.insert_member(
-                    Self::new_member(id, source, field),
-                    site,
-                    Origin::Fresh,
-                    map,
-                );
-            }
+            let members = birth
+                .wiring
+                .coordinates(&set)
+                .into_iter()
+                .map(|(field, site)| (Self::new_member(id, source, field), site, Origin::Fresh))
+                .collect();
+            def.insert_members(members, map);
             def.debug_assert_bundles();
             id
         }))
@@ -1299,7 +1298,7 @@ impl CgpGraphBackendDef {
         );
         let moved = self.take_members(bundle, map);
         self.bundles[bundle.index()].wiring = wiring;
-        for (edge, site, inherited) in moved {
+        let moved = moved.into_iter().map(|(edge, site, inherited)| {
             let site = match (wiring, site) {
                 (Wiring::Ring { offset, .. }, Site::Direction(_)) => {
                     let field = member_field(edge.source).expect("a member reads a field");
@@ -1312,8 +1311,9 @@ impl CgpGraphBackendDef {
                 }
                 (_, site) => site,
             };
-            self.insert_member(edge, site, inherited, map);
-        }
+            (edge, site, inherited)
+        });
+        self.insert_members(moved.collect(), map);
         self.debug_assert_bundles();
     }
 
@@ -1418,24 +1418,56 @@ impl CgpGraphBackendDef {
         Some((bundle, member_field(edge.source).unwrap_or(u16::MAX)))
     }
 
-    /// Insert member `edge` with its origin on the sink `site` names under
-    /// its bundle's wiring, in the I10 position.
-    fn insert_member(&mut self, edge: GraphEdge, site: Site, origin: Origin, map: &mut OriginRows) {
-        let key = Self::member_key(&edge);
-        let (bundle, _) = key.expect("a member");
-        let sink = Self::site_sink(&self.bundles[bundle.index()].wiring, site)
-            .expect("a member's site is one its bundle's wiring names");
-        let inputs = &mut self.output_sinks.0[sink].inputs.0;
-        let at = inputs
-            .iter()
-            .position(|other| other.membership().is_some() && Self::member_key(other) > key)
-            .unwrap_or(inputs.len());
-        inputs.insert(at, edge);
-        map.row_mut(EdgeSurface::SinkInput(sink)).insert(at, origin);
+    /// Insert `members`, each an edge with the site its bundle's wiring puts
+    /// it on and its origin, in the I10 position: grouped by sink, ordered by
+    /// [`Self::member_key`] (equal keys in batch order) and merged into the
+    /// sink's run in one pass over its edges and origin row, each after the
+    /// existing members whose key is not greater. The result is that of
+    /// inserting the members one at a time in batch order.
+    fn insert_members(&mut self, members: Vec<(GraphEdge, Site, Origin)>, map: &mut OriginRows) {
+        let mut by_sink: std::collections::BTreeMap<usize, Vec<(GraphEdge, Origin)>> =
+            std::collections::BTreeMap::new();
+        for (edge, site, origin) in members {
+            let (bundle, _) = Self::member_key(&edge).expect("a member");
+            let sink = Self::site_sink(&self.bundles[bundle.index()].wiring, site)
+                .expect("a member's site is one its bundle's wiring names");
+            by_sink.entry(sink).or_default().push((edge, origin));
+        }
+        for (sink, mut batch) in by_sink {
+            // Stable, so equal keys keep their batch order.
+            batch.sort_by_key(|(edge, _)| Self::member_key(edge));
+            let inputs = std::mem::take(&mut self.output_sinks.0[sink].inputs.0);
+            let row = std::mem::take(map.row_mut(EdgeSurface::SinkInput(sink)));
+            debug_assert_eq!(inputs.len(), row.len(), "one origin per sink edge");
+            let mut edges = Vec::with_capacity(inputs.len() + batch.len());
+            let mut origins = Vec::with_capacity(edges.capacity());
+            let mut batch = batch.into_iter().peekable();
+            for (edge, origin) in inputs.into_iter().zip(row) {
+                if edge.membership().is_some() {
+                    let key = Self::member_key(&edge);
+                    while let Some((new, new_origin)) =
+                        batch.next_if(|(new, _)| Self::member_key(new) < key)
+                    {
+                        edges.push(new);
+                        origins.push(new_origin);
+                    }
+                }
+                edges.push(edge);
+                origins.push(origin);
+            }
+            for (new, new_origin) in batch {
+                edges.push(new);
+                origins.push(new_origin);
+            }
+            self.output_sinks.0[sink].inputs.0 = edges;
+            *map.row_mut(EdgeSurface::SinkInput(sink)) = origins;
+        }
     }
 
     /// Remove every member of `bundle` from its sink, in canonical order,
-    /// each with its site and its origin.
+    /// each with its site and its origin: one pass per sink partitions its
+    /// edges and origin row, keeping the order of both the kept and the
+    /// taken.
     fn take_members(
         &mut self,
         bundle: BundleId,
@@ -1451,16 +1483,21 @@ impl CgpGraphBackendDef {
                 );
                 continue;
             };
-            let mut index = 0;
-            while index < sink.inputs.len() {
-                if sink.inputs[index].is_member_of(bundle) {
-                    let edge = sink.inputs.0.remove(index);
-                    let origin = map.sinks[sink_idx].remove(index);
+            let inputs = std::mem::take(&mut sink.inputs.0);
+            let row = std::mem::take(&mut map.sinks[sink_idx]);
+            debug_assert_eq!(inputs.len(), row.len(), "one origin per sink edge");
+            let mut kept = Vec::with_capacity(inputs.len());
+            let mut kept_origins = Vec::with_capacity(row.len());
+            for (edge, origin) in inputs.into_iter().zip(row) {
+                if edge.is_member_of(bundle) {
                     taken.push((edge, site, origin));
                 } else {
-                    index += 1;
+                    kept.push(edge);
+                    kept_origins.push(origin);
                 }
             }
+            sink.inputs.0 = kept;
+            map.sinks[sink_idx] = kept_origins;
         }
         taken
     }

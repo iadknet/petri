@@ -11,20 +11,10 @@ use crate::genome::cgp::{
     self, BundleBirth, BundleId, BundleSource, CgpGraphBackendDef, LearningSlot, Wiring,
 };
 use crate::genome::{BackendDef, Learning, MemberPolicy, NodeGenome};
-use crate::mutation::event::{wiring_index, BirthEdgeClass, BundleEdits, MutationSkipReason};
+use crate::mutation::event::{BirthEdgeClass, BundleEdits, CreationForm, MutationSkipReason};
 
 use super::hebbian::{draw_hebbian_config, draw_modulation, is_member, select_eligible, Target};
 use super::operators::perturb_weight;
-
-/// How a creation operator draws its new bundle's member policies and
-/// `credits` (T25.F08, T25.F12): `Uniform` one policy and one coin for every
-/// member, `Randomized` a policy and a coin per member. Both draw the two
-/// slots first; neither draws the pattern or the scale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CreationForm {
-    Uniform,
-    Randomized,
-}
 
 /// One learning mode `gen_range(0..3u8)` (0 static, 1 Hebbian, 2
 /// reward-modulated) and its config: a learning mode draws one config by
@@ -137,14 +127,13 @@ pub(crate) fn draw_birth_learning(
     let mut edits = BundleEdits::default();
     for &id in ids {
         let wiring = def.bundles()[id.index()].wiring();
-        let randomized = rng.gen_bool(0.5);
-        let form = if randomized {
+        let form = if rng.gen_bool(0.5) {
             CreationForm::Randomized
         } else {
             CreationForm::Uniform
         };
         draw_learning(def, id, form, rng);
-        edits.created[wiring_index(&wiring)][usize::from(randomized)] += 1;
+        edits.created.record(wiring, form);
     }
     edits
 }

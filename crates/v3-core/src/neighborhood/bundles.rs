@@ -16,19 +16,19 @@ use std::collections::BTreeMap;
 use crate::contracts::votes::{DirectedVoteKind, VoteSink};
 use crate::genome::cgp::{BundleId, Wiring};
 use crate::genome::{BackendDef, CreatureGenome, MemberPolicy};
-use crate::mutation::types::{wiring_index, WIRING_KEYS};
 use crate::neighborhood::PATH_WEIGHT_FLOOR;
 use crate::runtime::plasticity::LearnedState;
 
-/// The wirings, indexed by [`wiring_index`]: `Plain`, `Ring`,
+/// The wirings, indexed by [`Wiring::index`]: `Plain`, `Ring`,
 /// `DirectionPair`.
-pub const WIRING_COUNT: usize = WIRING_KEYS.len();
+pub const WIRING_COUNT: usize = Wiring::KEYS.len();
 
-/// [`wiring_index`] of a `Ring` wiring.
-pub const RING: usize = wiring_index(&Wiring::Ring {
+/// [`Wiring::index`] of a `Ring` wiring.
+pub const RING: usize = Wiring::Ring {
     kind: DirectedVoteKind::Move,
     offset: 0,
-});
+}
+.index();
 
 /// One wiring's totals.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -115,7 +115,7 @@ impl BundleTarget {
 /// One `(wiring, target)` row over reachable bundles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BundleRow {
-    /// [`wiring_index`] of the row's wiring.
+    /// [`Wiring::index`] of the row's wiring.
     pub wiring: usize,
     pub target: BundleTarget,
     pub count: u64,
@@ -145,7 +145,7 @@ fn off_zero(weight: f32) -> bool {
 /// One creature's bundles.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CreatureBundles {
-    /// Totals by [`wiring_index`].
+    /// Totals by [`Wiring::index`].
     pub wirings: [WiringCounts; WIRING_COUNT],
     /// Rows by `(wiring, target)`, in first-seen order.
     pub rows: Vec<BundleRow>,
@@ -167,7 +167,7 @@ impl CreatureBundles {
             };
             if !reachable.contains(&index) {
                 for bundle in def.bundles() {
-                    reading.wirings[wiring_index(&bundle.wiring())].unreachable += 1;
+                    reading.wirings[bundle.wiring().index()].unreachable += 1;
                 }
                 continue;
             }
@@ -181,7 +181,7 @@ impl CreatureBundles {
                 .unwrap_or_default();
             for (id, bundle) in def.indexed_bundles() {
                 let wiring = bundle.wiring();
-                let row = wiring_index(&wiring);
+                let row = wiring.index();
                 let members = def.members(id).count() as u64;
                 let own_nonzero = def
                     .members(id)
@@ -233,7 +233,7 @@ pub struct BundleCensus {
     /// Whether any creature's runtime was sampled: the learned counts are
     /// readings only then.
     pub learned_sampled: bool,
-    /// Totals by [`wiring_index`].
+    /// Totals by [`Wiring::index`].
     pub wirings: [WiringCounts; WIRING_COUNT],
     /// Rows by `(wiring, target)`, in first-seen order.
     pub rows: Vec<BundleRow>,

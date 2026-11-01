@@ -7,7 +7,7 @@ use crate::genome::analysis::{mesh_backward_slice, mesh_forward_slice};
 use crate::genome::learning::InheritanceMapping;
 use crate::genome::mesh_edit::Attachment;
 use crate::genome::{BackendDef, CreatureGenome};
-use crate::mutation::event::{MutationSkipReason, TargetReachability};
+use crate::mutation::event::{EventReport, MutationSkipReason, TargetReachability};
 use crate::mutation::reachability::TargetSelector;
 
 use super::birth;
@@ -44,11 +44,12 @@ fn bypass_successor(genome: &CreatureGenome, idx: usize) -> Option<NodeId> {
     (target != node.node_id && genome.nodes.iter().any(|n| n.node_id == target)).then_some(target)
 }
 
+/// Remove one node, reporting its index before the event.
 pub(super) fn apply_remove_node(
     genome: &mut CreatureGenome,
     targets: &mut TargetSelector<'_>,
     rng: &mut impl Rng,
-) -> Result<(TargetReachability, InheritanceMapping), MutationSkipReason> {
+) -> Result<(TargetReachability, EventReport), MutationSkipReason> {
     if genome.nodes.len() <= 1 {
         return Err(MutationSkipReason::NoApplicableTarget);
     }
@@ -73,7 +74,15 @@ pub(super) fn apply_remove_node(
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
     let successor = bypass_successor(genome, idx);
-    Ok((reachability, genome.remove_node(idx, successor)))
+    let inheritance = genome.remove_node(idx, successor);
+    Ok((
+        reachability,
+        EventReport {
+            removed_node: Some(idx),
+            inheritance,
+            ..EventReport::default()
+        },
+    ))
 }
 
 pub(super) fn apply_change_entry_node(
@@ -247,11 +256,12 @@ pub(super) fn apply_copy_mesh_forward_slice(
     Ok((reachability, inheritance))
 }
 
+/// Splice a detour into one target, reporting the detour as the node added.
 pub(super) fn apply_splice_node(
     genome: &mut CreatureGenome,
     targets: &mut TargetSelector<'_>,
     rng: &mut impl Rng,
-) -> Result<(TargetReachability, InheritanceMapping), MutationSkipReason> {
+) -> Result<(TargetReachability, EventReport), MutationSkipReason> {
     let valid_targets = |idx: usize| -> Vec<usize> {
         genome.nodes[idx]
             .targets
@@ -271,6 +281,13 @@ pub(super) fn apply_splice_node(
     let position = targets[rng.gen_range(0..targets.len())];
     let new_id = next_node_id(genome);
     let detour_backend = birth::detour_backend(rng);
-    let inheritance = genome.splice_node(idx, position, new_id, detour_backend)?;
-    Ok((reachability, inheritance))
+    let (detour, inheritance) = genome.splice_node(idx, position, new_id, detour_backend)?;
+    Ok((
+        reachability,
+        EventReport {
+            added_node: Some(detour),
+            inheritance,
+            ..EventReport::default()
+        },
+    ))
 }

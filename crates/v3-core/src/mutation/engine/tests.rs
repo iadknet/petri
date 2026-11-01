@@ -1,3 +1,5 @@
+use std::collections::{BTreeSet, HashMap};
+
 use super::*;
 use crate::config::SimulationConfig;
 use crate::contracts::{InputReference, NodeId, RouteTarget, WorldInputKey};
@@ -7,6 +9,7 @@ use crate::genome::cgp::{CgpGraphBackendDef, EdgeSurface, GraphEdge, GraphSource
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::mutation::graph::GraphOperator;
 use crate::mutation::input_ref::InputRefOperator;
+use crate::mutation::topology::TopologyOperator;
 use crate::mutation::vm::VmOperator;
 use crate::mutation::{
     MutationAddedNodeInputClass, MutationDomain, MutationEventOutcome, MutationOperator,
@@ -364,30 +367,107 @@ fn graph_add_internal_node_reads_inputs_of_the_graph_that_grew_not_the_first_gra
             Vec::new(),
         )
     };
-    let before = CreatureGenome::new(
+    let parent = CreatureGenome::new(
         NodeId::new(0),
         vec![graph_node(0, food), graph_node(1, barrier)],
         crate::creature::founder::default_founder_body(),
     );
-    let mut after = before.clone();
-    let BackendDef::Graph(grown) = after.nodes[1].backend_edit().1 else {
-        unreachable!("node 1 is a Graph node");
+    let compute_count = |genome: &CreatureGenome, idx: usize| match genome.nodes[idx].backend_def()
+    {
+        BackendDef::Graph(def) => def.compute_nodes().len(),
+        BackendDef::Vm(_) => unreachable!("both nodes are Graph nodes"),
     };
-    grown.append_compute_node(crate::genome::cgp::ComputeNode::new(
-        crate::genome::cgp::ComputeNodeKind::Add,
-        Vec::new(),
-    ));
     let operator = MutationOperator::Graph(GraphOperator::AddInternalGraphNode);
+    let mut config = SimulationConfig::default().mutation;
+    config.per_unit_rate = 1.0;
+    config.mesh_layer_probability = 0.0;
 
-    assert_eq!(
-        collect_added_node_input_classes(&before, &after, operator),
-        Some(vec![MutationAddedNodeInputClass::Barrier]),
-        "node 0 did not grow, so its food input is not the added node's"
+    for seed in 0u64..5_000 {
+        // Arrange
+        let mut genome = parent.clone();
+
+        // Act
+        let summary = apply_events(&mut genome, &config, &[], &mut rng(seed), 1);
+
+        // Assert, on the first event that grew the second Graph node
+        let grew_second = compute_count(&genome, 1) == compute_count(&parent, 1) + 1;
+        if summary.applied_by_operator.get(&operator) != Some(&1) || !grew_second {
+            continue;
+        }
+        assert_eq!(compute_count(&genome, 0), compute_count(&parent, 0));
+        assert_eq!(
+            summary.added_node_input_classes_by_operator[&operator],
+            HashMap::from([(MutationAddedNodeInputClass::Barrier, 1)]),
+            "node 0 did not grow, so its food input is not the added node's"
+        );
+        assert_eq!(
+            summary.added_node_world_inputs_by_operator[&operator],
+            HashMap::from([(WorldInputKey::NeighborBarrierRing, 1)])
+        );
+        return;
+    }
+    panic!("failed to observe Graph.AddInternalGraphNode on the second node within search budget");
+}
+
+/// The first applied single event of `operator` from `parent` within the
+/// seed budget, with the child it left.
+fn first_applied(
+    parent: &CreatureGenome,
+    config: &MutationConfig,
+    operator: MutationOperator,
+) -> (CreatureGenome, MutationSummary) {
+    (0u64..2_000)
+        .find_map(|seed| {
+            let mut genome = parent.clone();
+            let summary = apply_events(&mut genome, config, &[], &mut rng(seed), 1);
+            (summary.applied_by_operator.get(&operator) == Some(&1)).then_some((genome, summary))
+        })
+        .unwrap_or_else(|| panic!("failed to observe {operator:?} within search budget"))
+}
+
+/// A splice's blank detour declares nothing: its operator records class
+/// `None` and an empty world-input entry, for `AddNode` and `SpliceNode`.
+#[test]
+fn an_applied_splice_records_class_none_and_an_empty_world_input_entry() {
+    let parent = CreatureGenome::new(
+        NodeId::new(0),
+        vec![
+            NodeGenome::new(
+                NodeId::new(0),
+                vec![],
+                BackendDef::Graph(CgpGraphBackendDef::new_with_fixed_outputs()),
+                vec![RouteTarget {
+                    target_id: NodeId::new(1),
+                    slot: 0,
+                    gate_bias: 0.0,
+                }],
+            ),
+            NodeGenome::new(
+                NodeId::new(1),
+                vec![],
+                BackendDef::Graph(CgpGraphBackendDef::new_with_fixed_outputs()),
+                vec![],
+            ),
+        ],
+        crate::creature::founder::default_founder_body(),
     );
-    assert_eq!(
-        collect_added_node_world_inputs_for_operator(&before, &after, operator),
-        Some(vec![WorldInputKey::NeighborBarrierRing])
-    );
+    for operator in [TopologyOperator::AddNode, TopologyOperator::SpliceNode] {
+        let operator = MutationOperator::Topology(operator);
+        let (child, summary) = first_applied(&parent, &forced_topology_config(), operator);
+
+        assert_eq!(child.nodes.len(), parent.nodes.len() + 1);
+        assert_eq!(
+            summary.added_node_input_classes_by_operator,
+            HashMap::from([(
+                operator,
+                HashMap::from([(MutationAddedNodeInputClass::None, 1)])
+            )])
+        );
+        assert_eq!(
+            summary.added_node_world_inputs_by_operator,
+            HashMap::from([(operator, HashMap::new())])
+        );
+    }
 }
 
 #[test]

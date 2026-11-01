@@ -2740,11 +2740,8 @@ fn an_unresolvable_pair_has_no_coordinates() {
 /// per coordinate (quadratic at this width, about 2.15 billion comparisons).
 #[test]
 fn the_widest_queue_bundle_lists_every_coordinate_present() {
-    // WORKAROUND(T30.F11): ordered bulk construction through the owner
-    // operation (`add_bundle`), not a hand-written copy of its writes.
     // Arrange: one bundle over every queue field under the widest context,
-    // its members appended in I10 order (the record and edges `add_bundle`
-    // writes, without its per-member insertion search).
+    // built by `add_bundle`'s one ordered merge per sink.
     let refs = [InputReference::ActionQueue];
     let context = crate::contracts::SensorContext::WIDEST;
     let source = BundleSource::Sensor {
@@ -2756,15 +2753,15 @@ fn the_widest_queue_bundle_lists_every_coordinate_present() {
         .expect("the queue resolves");
     let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
     let wiring = *plans(&set).first().expect("an admissible plan");
-    let coordinates = wiring.coordinates(&set);
-    assert_eq!(coordinates.len(), 65_536);
-    let id = BundleId::new(0);
-    def.bundles.push(Bundle::new(source, wiring));
-    for &(field, site) in &coordinates {
-        let sink = CgpGraphBackendDef::site_sink(&wiring, site).expect("a sink of the wiring");
-        let member = CgpGraphBackendDef::new_member(id, source, field);
-        def.output_sinks.0[sink].inputs.0.push(member);
-    }
+    assert_eq!(wiring.coordinates(&set).len(), 65_536);
+    let birth = BundleBirth {
+        field_set: 0,
+        wiring,
+        scale: 0.0,
+    };
+    let (id, _) = def
+        .add_bundle(source, set, birth)
+        .expect("an admissible plan");
 
     // Act
     let births = def.birth_coordinates(id, &refs, &context);
@@ -2979,5 +2976,135 @@ fn any_other_sink_list_is_rejected_at_deserialization() {
             )),
             "{name}: {error}"
         );
+    }
+}
+
+/// One generated sink edge: a lone edge, or a member of `bundle` reading
+/// memory slot `field` (a compute-node source, keyed `u16::MAX`, when
+/// `field` is 16). Its weight tags it.
+fn generated_edge(bundle: Option<u16>, field: u8, tag: usize) -> GraphEdge {
+    let source = if field >= 16 {
+        GraphSource::ComputeNode(0)
+    } else {
+        GraphSource::SharedMemory {
+            slot: field,
+            previous: false,
+        }
+    };
+    GraphEdge {
+        source,
+        own_weight: tag as f32,
+        role: bundle.map_or(EdgeRole::Lone(None), |bundle| {
+            EdgeRole::Member(Membership {
+                bundle: BundleId::new(bundle),
+                policy: MemberPolicy::Static,
+                credits: false,
+            })
+        }),
+    }
+}
+
+/// A tagged origin, so the merge is seen to keep each origin beside its edge.
+fn generated_origin(sink: usize, tag: usize) -> Origin {
+    Origin::Copy(LearnableKey::Edge(EdgeOccurrence::new(
+        EdgeSurface::SinkInput(sink),
+        tag,
+    )))
+}
+
+/// The reference insertion: one member at the first member of greater key,
+/// shifting the edges and the origin row.
+fn insert_one(
+    def: &mut CgpGraphBackendDef,
+    map: &mut OriginRows,
+    sink: usize,
+    (edge, origin): (GraphEdge, Origin),
+) {
+    let key = CgpGraphBackendDef::member_key(&edge);
+    let inputs = &mut def.output_sinks.0[sink].inputs.0;
+    let at = inputs
+        .iter()
+        .position(|other| {
+            other.membership().is_some() && CgpGraphBackendDef::member_key(other) > key
+        })
+        .unwrap_or(inputs.len());
+    inputs.insert(at, edge);
+    map.sinks[sink].insert(at, origin);
+}
+
+proptest! {
+    /// The ordered merge equals inserting the batch one member at a time,
+    /// equal keys and compute-node sources included, and the one-pass
+    /// partition equals removing a bundle's members one at a time: the
+    /// edges, the origin rows and the taken list.
+    #[test]
+    fn the_merge_and_partition_equal_one_member_at_a_time(
+        lone in 0usize..4,
+        existing in prop::collection::vec((0u16..3, 0u8..17), 0..12),
+        batch in prop::collection::vec((0u16..3, 0u8..17), 0..12),
+        taken_bundle in 0u16..3,
+    ) {
+        // Arrange: lone edges, then an I10 run built one member at a time.
+        let wiring = Wiring::Plain { sink: VoteSink::Eat };
+        let sink = CgpGraphBackendDef::site_sink(&wiring, Site::Sink).expect("the Eat sink");
+        let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
+        for _ in 0..3 {
+            def.bundles.push(Bundle::new(BundleSource::Memory { previous: false }, wiring));
+        }
+        let mut map = OriginRows::identity(&def);
+        for tag in 0..lone {
+            def.output_sinks.0[sink].inputs.0.push(generated_edge(None, 0, tag));
+            map.sinks[sink].push(generated_origin(sink, tag));
+        }
+        for (i, &(bundle, field)) in existing.iter().enumerate() {
+            let tag = lone + i;
+            let member = (generated_edge(Some(bundle), field, tag), generated_origin(sink, tag));
+            insert_one(&mut def, &mut map, sink, member);
+        }
+        let first = lone + existing.len();
+        let members: Vec<_> = batch
+            .iter()
+            .enumerate()
+            .map(|(i, &(bundle, field))| {
+                (generated_edge(Some(bundle), field, first + i), generated_origin(sink, first + i))
+            })
+            .collect();
+        let (mut merged, mut merged_map) = (def.clone(), map.clone());
+
+        // Act
+        merged.insert_members(
+            members
+                .iter()
+                .cloned()
+                .map(|(edge, origin)| (edge, Site::Sink, origin))
+                .collect(),
+            &mut merged_map,
+        );
+        for member in members {
+            insert_one(&mut def, &mut map, sink, member);
+        }
+
+        // Assert
+        prop_assert_eq!(&merged.output_sinks.0[sink].inputs.0, &def.output_sinks.0[sink].inputs.0);
+        prop_assert_eq!(&merged_map.sinks, &map.sinks);
+
+        // Act: take one bundle's members both ways.
+        let bundle = BundleId::new(taken_bundle);
+        let taken = merged.take_members(bundle, &mut merged_map);
+        let mut expected = Vec::new();
+        let mut index = 0;
+        while index < def.output_sinks.0[sink].inputs.len() {
+            if def.output_sinks.0[sink].inputs[index].is_member_of(bundle) {
+                let edge = def.output_sinks.0[sink].inputs.0.remove(index);
+                expected.push((edge, Site::Sink, map.sinks[sink].remove(index)));
+            } else {
+                index += 1;
+            }
+        }
+
+        // Assert
+        prop_assert_eq!(taken, expected);
+        prop_assert_eq!(&merged.output_sinks.0[sink].inputs.0, &def.output_sinks.0[sink].inputs.0);
+        prop_assert_eq!(&merged_map.sinks, &map.sinks);
     }
 }

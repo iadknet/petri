@@ -13,7 +13,7 @@ use crate::config::SimulationConfig;
 use crate::contracts::{InputReference, RouteTarget, WorldInputKey};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::genome::analysis::mesh_reachable_nodes;
-use crate::genome::{NodeGenome, VmBackendDef, VmInstruction};
+use crate::genome::{BackendDef, NodeGenome, VmBackendDef, VmInstruction};
 use crate::mutation::topology::TopologyOperator;
 use crate::mutation::MutationEventRecord;
 
@@ -586,7 +586,7 @@ fn every_topology_event_removes_one_node_or_appends_fresh_ones() {
                 let mut genome = parent.clone();
                 let before: Vec<NodeId> = genome.nodes.iter().map(|node| node.node_id).collect();
                 let sets = crate::mutation::reachability::TargetSets::new(&reachable, &[]);
-                let _ = apply_event(
+                let result = apply_event(
                     &mut genome,
                     op.into(),
                     &mut sets.selector(0.5, 0.0),
@@ -597,17 +597,24 @@ fn every_topology_event_removes_one_node_or_appends_fresh_ones() {
                 let after: Vec<NodeId> = genome.nodes.iter().map(|node| node.node_id).collect();
                 let unique: BTreeSet<NodeId> = after.iter().copied().collect();
                 assert_eq!(unique.len(), after.len(), "{op:?}: duplicate ids {after:?}");
+                let removed = result.ok().and_then(|(_, report)| report.removed_node);
                 if after == before {
+                    assert_eq!(removed, None, "{op:?}: nothing removed");
                     continue;
                 }
                 changed.insert(MutationOperator::from(op));
+                // The report names the removed node: the ids before it, less
+                // that one, are the ids after it.
                 let one_removed = after.len() + 1 == before.len()
-                    && (0..before.len()).any(|gone| {
+                    && removed.is_some_and(|gone| {
                         before[..gone]
                             .iter()
                             .chain(&before[gone + 1..])
                             .eq(after.iter())
                     });
+                if after.len() >= before.len() {
+                    assert_eq!(removed, None, "{op:?}: an append reports no removal");
+                }
                 let appended_fresh = after.len() > before.len()
                     && after[..before.len()] == before[..]
                     && after[before.len()..].iter().all(|id| !before.contains(id));

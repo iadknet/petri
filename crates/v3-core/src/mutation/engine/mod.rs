@@ -1,5 +1,3 @@
-use std::collections::BTreeSet;
-
 use rand::Rng;
 
 use crate::config::MutationConfig;
@@ -7,17 +5,16 @@ use crate::contracts::{NodeId, SensorContext};
 use crate::genome::body::{BodyGenome, BodyRanges};
 use crate::genome::learning::InheritanceMapping;
 use crate::genome::validity::GenomeValidityError;
-use crate::genome::{BackendDef, CreatureGenome};
+use crate::genome::CreatureGenome;
 use crate::mutation::body::sample_body_edit;
-use crate::mutation::graph::{GraphMutator, GraphOperator};
+use crate::mutation::graph::GraphMutator;
 use crate::mutation::input_ref::InputRefMutator;
 use crate::mutation::pressure;
 use crate::mutation::reachability::{BirthMembership, ParentExecuted, TargetSelector, TargetSets};
-use crate::mutation::topology::{TopologyMutator, TopologyOperator};
+use crate::mutation::topology::TopologyMutator;
 use crate::mutation::types::{
-    BrainDomain, BrainOperator, EventReport, MutationAddedNodeInputClass, MutationDomain,
-    MutationEventOutcome, MutationEventRecord, MutationOperator, MutationSkipReason,
-    MutationSummary, TargetReachability,
+    BrainDomain, BrainOperator, EventReport, MutationDomain, MutationEventOutcome,
+    MutationEventRecord, MutationOperator, MutationSkipReason, MutationSummary, TargetReachability,
 };
 use crate::mutation::vm::VmMutator;
 
@@ -58,12 +55,9 @@ fn requested_event_count(config: &MutationConfig, units: u32, rng: &mut impl Rng
 /// domain accepted the attempt.
 struct SelectedEvent {
     operator: MutationOperator,
-    // WORKAROUND(T30.F11): operators return the node they added, not a
-    // whole-genome clone taken before the event (at each domain's draw) and
-    // diffed after it.
-    tracked_before: Option<CreatureGenome>,
     /// The reachability and what the event reported (vote-sink class, bundle
-    /// edits, broadcast), counted only when it commits (T25.F03).
+    /// edits, broadcast, the node it added or removed), counted only when it
+    /// commits (T25.F03).
     result: Result<(TargetReachability, EventReport), MutationSkipReason>,
     executed_hits: u32,
     /// The index this event's kept selector first returned, into the genome as
@@ -111,8 +105,6 @@ impl BirthDraw<'_> {
             let idx = select_weighted_index(&available, |(_, weight)| weight, rng);
             let (brain_operator, _) = available[idx];
             let operator = MutationOperator::from(brain_operator);
-            let tracked_before =
-                operator_requires_added_node_input_tracking(operator).then(|| genome.clone());
             let mut targets = sets.selector(bias, self.executed_bias);
             let result = apply_event(
                 genome,
@@ -132,7 +124,6 @@ impl BirthDraw<'_> {
             }
             return Some(SelectedEvent {
                 operator,
-                tracked_before,
                 result,
                 executed_hits: targets.executed_hits(),
                 first_pick: targets.first_pick(),
@@ -301,7 +292,6 @@ impl MutationEngine {
             );
             let Some(SelectedEvent {
                 operator,
-                tracked_before,
                 result,
                 executed_hits,
                 first_pick,
@@ -344,21 +334,17 @@ impl MutationEngine {
                     if let Some(class) = report.class {
                         summary.record_vote_edge_class(class);
                     }
-                    if let Some(before) = tracked_before.as_ref() {
-                        if let Some(classes) =
-                            collect_added_node_input_classes(before, genome, operator)
-                        {
-                            summary.record_added_node_input_classes(operator, &classes);
-                        }
-                        if let Some(keys) =
-                            collect_added_node_world_inputs_for_operator(before, genome, operator)
-                        {
-                            summary.record_added_node_world_inputs(operator, &keys);
-                        }
+                    if let Some(added) = report.added_node {
+                        summary.record_added_node(operator, genome.nodes[added].input_refs());
                     }
                     summary.record_reachability(reachability);
                     summary.record_executed_targets(executed_hits);
-                    membership.observe_event(&node_ids, &genome.nodes);
+                    debug_assert_eq!(
+                        report.removed_node.is_some(),
+                        genome.nodes.len() + 1 == node_ids.len(),
+                        "{operator:?}: the node count falls by one exactly when a removal is reported"
+                    );
+                    membership.observe_event(report.removed_node);
                     inheritance = report.inheritance.after(&inheritance);
                 }
                 // A skipped attempt restored the genome, so membership stands.
@@ -377,115 +363,6 @@ fn pressure_adjusted_bias(base_bias: f64, restricted: bool) -> f64 {
         -base_bias
     } else {
         base_bias
-    }
-}
-
-fn operator_requires_added_node_input_tracking(operator: MutationOperator) -> bool {
-    matches!(
-        operator,
-        MutationOperator::Topology(TopologyOperator::AddNode)
-            | MutationOperator::Topology(TopologyOperator::SpliceNode)
-            | MutationOperator::Graph(GraphOperator::AddInternalGraphNode)
-    )
-}
-
-fn classify_added_node_input_classes(
-    input_refs: &[crate::contracts::InputReference],
-) -> Vec<MutationAddedNodeInputClass> {
-    let classes: BTreeSet<_> = input_refs
-        .iter()
-        .map(MutationAddedNodeInputClass::from)
-        .collect();
-    if classes.is_empty() {
-        vec![MutationAddedNodeInputClass::None]
-    } else {
-        classes.into_iter().collect()
-    }
-}
-
-fn collect_added_node_world_inputs(
-    input_refs: &[crate::contracts::InputReference],
-) -> Vec<crate::contracts::WorldInputKey> {
-    input_refs
-        .iter()
-        .filter_map(|input_ref| match input_ref {
-            crate::contracts::InputReference::World(key) => Some(*key),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
-fn collect_added_node_input_classes(
-    before: &CreatureGenome,
-    after: &CreatureGenome,
-    operator: MutationOperator,
-) -> Option<Vec<MutationAddedNodeInputClass>> {
-    match operator {
-        MutationOperator::Topology(TopologyOperator::AddNode)
-        | MutationOperator::Topology(TopologyOperator::SpliceNode) => {
-            let before_ids: BTreeSet<_> = before.nodes.iter().map(|node| node.node_id).collect();
-            let newborn = after
-                .nodes
-                .iter()
-                .find(|node| !before_ids.contains(&node.node_id))?;
-            Some(classify_added_node_input_classes(newborn.input_refs()))
-        }
-        MutationOperator::Graph(GraphOperator::AddInternalGraphNode) => {
-            let target = before.nodes.iter().zip(after.nodes.iter()).find_map(
-                |(before_node, after_node)| match (
-                    before_node.backend_def(),
-                    after_node.backend_def(),
-                ) {
-                    (BackendDef::Graph(before_graph), BackendDef::Graph(after_graph))
-                        if after_graph.compute_nodes().len()
-                            == before_graph.compute_nodes().len() + 1 =>
-                    {
-                        Some(after_node)
-                    }
-                    _ => None,
-                },
-            )?;
-            Some(classify_added_node_input_classes(target.input_refs()))
-        }
-        _ => None,
-    }
-}
-
-fn collect_added_node_world_inputs_for_operator(
-    before: &CreatureGenome,
-    after: &CreatureGenome,
-    operator: MutationOperator,
-) -> Option<Vec<crate::contracts::WorldInputKey>> {
-    match operator {
-        MutationOperator::Topology(TopologyOperator::AddNode)
-        | MutationOperator::Topology(TopologyOperator::SpliceNode) => {
-            let before_ids: BTreeSet<_> = before.nodes.iter().map(|node| node.node_id).collect();
-            let newborn = after
-                .nodes
-                .iter()
-                .find(|node| !before_ids.contains(&node.node_id))?;
-            Some(collect_added_node_world_inputs(newborn.input_refs()))
-        }
-        MutationOperator::Graph(GraphOperator::AddInternalGraphNode) => {
-            let target = before.nodes.iter().zip(after.nodes.iter()).find_map(
-                |(before_node, after_node)| match (
-                    before_node.backend_def(),
-                    after_node.backend_def(),
-                ) {
-                    (BackendDef::Graph(before_graph), BackendDef::Graph(after_graph))
-                        if after_graph.compute_nodes().len()
-                            == before_graph.compute_nodes().len() + 1 =>
-                    {
-                        Some(after_node)
-                    }
-                    _ => None,
-                },
-            )?;
-            Some(collect_added_node_world_inputs(target.input_refs()))
-        }
-        _ => None,
     }
 }
 
