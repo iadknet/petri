@@ -1,7 +1,7 @@
 # T31 — Reward Learning
 
-**Status**: Planned
-**Last updated**: 2026-10-29
+**Status**: In Progress
+**Last updated**: 2026-11-01
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
