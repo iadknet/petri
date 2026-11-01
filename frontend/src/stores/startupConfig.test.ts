@@ -18,7 +18,7 @@ describe("StartupConfigStore", () => {
 		store.addFoodType(MOCK_DEFAULTS.food_type);
 		store.addFertilityLayer(MOCK_DEFAULTS.fertility_layer);
 		store.randomizeSeed();
-		expect(useStartupConfigStore.getState()).toMatchObject({ preset: null, touched: false });
+		expect(useStartupConfigStore.getState().preset).toBeNull();
 	});
 
 	it("hydrates once from server config", () => {
@@ -29,6 +29,14 @@ describe("StartupConfigStore", () => {
 		expect(preset.world.food).toEqual(MOCK_CONFIG.world.food);
 		expect(preset.world.food).not.toBe(MOCK_CONFIG.world.food);
 		expect(preset.energy.initial_energy).toBe(20);
+
+		const wider = { ...MOCK_CONFIG, world: { ...MOCK_CONFIG.world, width: 300 } };
+		useStartupConfigStore.getState().hydrateFromServerConfig(wider);
+		expect(heldPreset()).toBe(preset);
+
+		useStartupConfigStore.getState().reset();
+		useStartupConfigStore.getState().hydrateFromServerConfig(wider);
+		expect(heldPreset().world.width).toBe(300);
 	});
 
 	it("takes the served food config as it is", () => {

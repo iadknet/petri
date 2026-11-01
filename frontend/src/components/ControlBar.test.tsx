@@ -177,7 +177,7 @@ function deferred<T>() {
 }
 
 function setPreset(preset: StartupPreset) {
-	useStartupConfigStore.setState({ preset, touched: true });
+	useStartupConfigStore.setState({ preset });
 }
 
 describe("ControlBar", () => {

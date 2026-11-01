@@ -32,8 +32,6 @@ export interface StartupPreset {
 export interface StartupConfigState {
 	/** Absent until the live config hydrates it; `fromServerConfig` is its one constructor. */
 	preset: StartupPreset | null;
-	touched: boolean;
-	hydrated: boolean;
 
 	updatePreset: (path: string, value: unknown) => void;
 	/** Appends `template`, the projection's default food type, under the panel's label and colour. */
@@ -111,13 +109,11 @@ function editPreset(
 ): Partial<StartupConfigState> {
 	if (!state.preset) return {};
 	const preset = update(state.preset);
-	return preset ? { preset, touched: true } : {};
+	return preset ? { preset } : {};
 }
 
 export const useStartupConfigStore = create<StartupConfigState>()((set) => ({
 	preset: null,
-	touched: false,
-	hydrated: false,
 
 	updatePreset: (path, value) =>
 		set((s) =>
@@ -208,13 +204,10 @@ export const useStartupConfigStore = create<StartupConfigState>()((set) => ({
 
 	hydrateFromServerConfig: (config) =>
 		set((s) => {
-			if (s.hydrated || s.touched) {
+			if (s.preset !== null) {
 				return s;
 			}
-			return {
-				preset: fromServerConfig(config),
-				hydrated: true,
-			};
+			return { preset: fromServerConfig(config) };
 		}),
 
 	applyRecipeConfig: (config) =>
@@ -222,17 +215,10 @@ export const useStartupConfigStore = create<StartupConfigState>()((set) => ({
 			const preset = fromServerConfig(config);
 			return {
 				preset: s.preset ? { ...preset, seed: s.preset.seed } : preset,
-				hydrated: true,
-				touched: false,
 			};
 		}),
 
-	reset: () =>
-		set({
-			preset: null,
-			touched: false,
-			hydrated: false,
-		}),
+	reset: () => set({ preset: null }),
 }));
 
 /** Build the startup API request from the current preset */
