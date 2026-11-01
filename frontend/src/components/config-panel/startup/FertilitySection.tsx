@@ -204,10 +204,14 @@ function withSeed<T extends { seed?: number | null }>(params: T, seed: number | 
 	return (seed === undefined ? rest : { ...rest, seed }) as T;
 }
 
-/** A layer with `blend` set, or with the key dropped for the default. */
-function withBlend(layer: FertilityLayer, blend: FertilityBlend): FertilityLayer {
+/** A layer with `blend` set, or with the key dropped for the served default blend. */
+function withBlend(
+	layer: FertilityLayer,
+	blend: FertilityBlend,
+	defaultBlend: FertilityBlend,
+): FertilityLayer {
 	const { blend: _previous, ...rest } = layer;
-	return blend === "Max" ? { ...rest, blend } : rest;
+	return blend === defaultBlend ? rest : { ...rest, blend };
 }
 
 interface LayerFieldProps {
@@ -552,7 +556,11 @@ export function FertilitySection({
 											value={layer.blend ?? defaults.fertility_blend}
 											onChange={(e) =>
 												updateLayer(index, (currentLayer) =>
-													withBlend(currentLayer, e.target.value as FertilityBlend),
+													withBlend(
+														currentLayer,
+														e.target.value as FertilityBlend,
+														defaults.fertility_blend,
+													),
 												)
 											}
 											className="px-1.5 py-0.5 text-xs bg-slate-800 border border-slate-700 rounded text-slate-200"
