@@ -110,7 +110,7 @@ it wrong.
 - [x] Census pins: `cargo test -p v3-cli census_pins` -> 5 passed; the eight re-pinned values minus the new keys equal their pre-F01 JSON, recorded in the [readings](../../progress/readings/t31-f01.md).
 - [x] Build and style: `cargo check --workspace --all-targets`, `cargo fmt --all --check` -> clean.
 - [ ] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data.
-- [ ] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
+- [x] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
 - [ ] Overhead: `scripts/telemetry-overhead` result in Performance.
 - [ ] `make check` -> exit 0.
 
@@ -138,7 +138,15 @@ otherwise inconclusive, as is reaching the 300 s cap. Expected: pass. An
 inconclusive result is reported to the user, never rounded to a pass or
 extended.
 
-**Measured verdict.** Pending.
+**Measured verdict.** Gate: `make bench PROFILE=gate FEATURE=t31-f01`,
+CLI exit 0 (`v3-cli status`), outer `make` exit 0 (observed), `severe=false`
+against the epoch `t29-f03-heritable-memory-inheritance.json`; report
+`.bench-artifacts/t31-f01/gate.json` (167,780 bytes, ignored), summary
+[gate](../../progress/features/t31-f01.json) (39,720 bytes). Holds: every
+work counter at 0.000000 %; the deterministic block differs from the epoch's
+only by `edges_by_reward_source` and `scales_by_reward_source` added to the
+three `plasticity_census` blocks; wall clock per creature tick 0.0025406 ms
+vs 0.0026365 ms (-3.64 %), inside the 25 % flag. Overhead check: pending.
 
 - Summary of the declared profile: [gate](../../progress/features/t31-f01.json).
 - Full readings: [`docs/progress/readings/t31-f01.md`](../../progress/readings/t31-f01.md).
