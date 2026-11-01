@@ -1056,11 +1056,12 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
     plasticity_values(f, &census.plasticity);
 }
 
-/// The plasticity census families (T25.F06, T25.F07, T25.F09): at most two
-/// attributes per family; the edges by pathway and surface, by rule, by
-/// inheritance, by source and by retention, drift and at-clamp by surface,
-/// the learned scales, their drift and those at their bound by inheritance,
-/// and the learned scales by retention.
+/// The plasticity census families (T25.F06, T25.F07, T25.F09, T31.F01): at
+/// most two attributes per family; the edges by pathway and surface, by
+/// rule, by inheritance, by source and by retention, drift and at-clamp by
+/// surface, the learned scales, their drift and those at their bound by
+/// inheritance, the learned scales by retention, and the reward-modulated
+/// edges by outcome channel and surface and scales by outcome channel.
 fn plasticity_values(f: &mut Families, plasticity: &PlasticityCensus) {
     let sampled = Kind::Gauge { sampled: true };
     f.scalar(
@@ -1136,6 +1137,35 @@ fn plasticity_values(f: &mut Families, plasticity: &PlasticityCensus) {
                 cell.count.into(),
             )
         }),
+    );
+    f.push(
+        "petri.tick.plastic_edges_by_reward_source".to_owned(),
+        sampled,
+        "",
+        plasticity
+            .reward_source_cells()
+            .map(|(reward_source, surface, edges)| {
+                (
+                    vec![
+                        ("petri.plasticity_reward_source", reward_source.to_owned()),
+                        ("petri.surface", surface.to_owned()),
+                    ],
+                    edges.into(),
+                )
+            }),
+    );
+    f.push(
+        "petri.tick.learned_scales_by_reward_source".to_owned(),
+        sampled,
+        "",
+        plasticity
+            .reward_source_scales()
+            .map(|(reward_source, scales)| {
+                (
+                    vec![("petri.plasticity_reward_source", reward_source.to_owned())],
+                    scales.into(),
+                )
+            }),
     );
     let by_inheritance = |read: fn(&LearnedScales) -> Value| {
         plasticity.scale_cells().map(move |(inheritance, cell)| {

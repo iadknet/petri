@@ -23,7 +23,28 @@ pub enum HebbianRule {
 impl HebbianRule {
     /// Every rule, in declaration order.
     pub const ALL: [Self; 4] = [Self::Classic, Self::Oja, Self::AntiHebb, Self::Covariance];
+
+    /// The `petri.plasticity_rule` key.
+    #[must_use]
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Oja => "oja",
+            Self::AntiHebb => "anti_hebb",
+            Self::Covariance => "covariance",
+        }
+    }
 }
+
+// `ALL[i]` is the rule with discriminant `i`, so `rule as usize` is its
+// position in `ALL`.
+const _: () = {
+    let mut i = 0;
+    while i < HebbianRule::ALL.len() {
+        assert!(HebbianRule::ALL[i] as usize == i);
+        i += 1;
+    }
+};
 
 /// Reward modulation config for three-factor plasticity.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]

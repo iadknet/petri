@@ -873,6 +873,32 @@ fn tick_families(families: &mut Vec<Family>) {
             )],
         ));
     }
+    // T31.F01: reward-modulated learners by the outcome channel they
+    // listen to, edges also by surface.
+    let reward_source = || {
+        (
+            "petri.plasticity_reward_source",
+            strings(
+                [
+                    "energy_delta",
+                    "action_success",
+                    "damage_delta",
+                    "offspring_success",
+                ],
+                str::to_owned,
+            ),
+        )
+    };
+    families.push((
+        "petri.tick.plastic_edges_by_reward_source".to_owned(),
+        Gauge,
+        vec![reward_source(), surface()],
+    ));
+    families.push((
+        "petri.tick.learned_scales_by_reward_source".to_owned(),
+        Gauge,
+        vec![reward_source()],
+    ));
     for field in [
         "learned_scales",
         "learned_scale_drift",

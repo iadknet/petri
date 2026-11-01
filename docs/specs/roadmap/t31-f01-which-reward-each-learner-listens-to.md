@@ -98,16 +98,16 @@ it wrong.
 
 ## Implementation Tasks
 
-- [ ] R1 (invariant 6): delete `PlasticityKind`, `RULES` and `rule_key`; add `HebbianRule::as_key()`; the census reads `Learning` directly.
-- [ ] Add `OutcomeChannel::as_key()` and the census's `REWARD_SOURCE_KEYS`, `edges_by_reward_source`, `scales_by_reward_source` and their keyed iterators (invariants 1–5), with unit tests and the partition proptest in `neighborhood/plasticity_census_tests.rs`, and the new keys in `every_attribute_key_is_distinct`.
-- [ ] Export the two families, their expected-families rows and `always_names` entries, and add the two `petri-run.json` panels beside the plasticity group's.
-- [ ] Add the two `PlasticityCensusBlock` lists (invariant 7), re-pin the eight pins that hold the block (invariant 8), and add the rows to the `plasticity_census` paragraph of `docs/reference/v3-cli-contract-spec.md`.
+- [x] R1 (invariant 6): delete `PlasticityKind`, `RULES` and `rule_key`; add `HebbianRule::as_key()`; the census reads `Learning` directly.
+- [x] Add `OutcomeChannel::as_key()` and the census's `REWARD_SOURCE_KEYS`, `edges_by_reward_source`, `scales_by_reward_source` and their keyed iterators (invariants 1–5), with unit tests and the partition proptest in `neighborhood/plasticity_census_tests.rs`, and the new keys in `every_attribute_key_is_distinct`.
+- [x] Export the two families, their expected-families rows and `always_names` entries, and add the two `petri-run.json` panels beside the plasticity group's.
+- [x] Add the two `PlasticityCensusBlock` lists (invariant 7), re-pin the eight pins that hold the block (invariant 8), and add the rows to the `plasticity_census` paragraph of `docs/reference/v3-cli-contract-spec.md`.
 
 ## Verification
 
-- [ ] Census unit tests and proptest: `cargo test -p v3-core --lib neighborhood::plasticity_census` -> pass.
-- [ ] Telemetry families: `cargo test -p v3-telemetry` -> pass.
-- [ ] Census pins: the eight re-pinned values minus the new keys equal their pre-F01 JSON, recorded in the [readings](../../progress/readings/t31-f01.md).
+- [x] Census unit tests and proptest: `cargo test -p v3-core --lib neighborhood::plasticity_census` -> pass.
+- [x] Telemetry families: `cargo test -p v3-telemetry` -> pass.
+- [x] Census pins: the eight re-pinned values minus the new keys equal their pre-F01 JSON, recorded in the [readings](../../progress/readings/t31-f01.md).
 - [ ] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data.
 - [ ] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
 - [ ] Overhead: `scripts/telemetry-overhead` result in Performance.

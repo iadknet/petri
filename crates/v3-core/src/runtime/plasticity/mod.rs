@@ -2,15 +2,12 @@
 //!
 //! Submodules:
 //! - `rules`: the four Hebbian laws and the three-factor update
-//! - `kind`: the plastic-edge kind descriptor
 //! - `learned`: the learned state built at birth, the visit's learner and
 //!   the read-only view
 
-mod kind;
 mod learned;
 pub(crate) mod rules;
 
-pub use kind::{PlasticityKind, RULES};
 pub use learned::{LearnedEdge, LearnedScale, LearnedState};
 pub(crate) use learned::{Learner, LearningCounts};
 

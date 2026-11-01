@@ -151,7 +151,60 @@ fn plasticity_for(population: u64) -> PlasticityCensusBlock {
             .collect(),
         edges_by_retention: retention_rows(),
         scales_by_retention: retention_rows(),
+        edges_by_reward_source: REWARD_SOURCES
+            .iter()
+            .flat_map(|reward_source| {
+                ["compute", "sink"].map(|surface| RewardSourceEdgeRow {
+                    reward_source: (*reward_source).to_owned(),
+                    surface: surface.to_owned(),
+                    edges: 0,
+                })
+            })
+            .collect(),
+        scales_by_reward_source: REWARD_SOURCES
+            .iter()
+            .map(|reward_source| RewardSourceScaleRow {
+                reward_source: (*reward_source).to_owned(),
+                scales: 0,
+            })
+            .collect(),
     }
+}
+
+/// The `petri.plasticity_reward_source` keys (T31.F01).
+const REWARD_SOURCES: [&str; 4] = [
+    "energy_delta",
+    "action_success",
+    "damage_delta",
+    "offspring_success",
+];
+
+/// A census block stored before T31.F01 carries no reward-source rows and
+/// still reads, with both empty; a current block writes 8 edge rows (channel
+/// by surface) and 4 scale rows.
+#[test]
+fn a_census_block_without_reward_source_rows_still_reads() {
+    let block = plasticity_for(3);
+    let mut value = serde_json::to_value(&block).unwrap();
+    assert_eq!(value["edges_by_reward_source"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        value["edges_by_reward_source"][3],
+        serde_json::json!({"reward_source": "action_success", "surface": "sink", "edges": 0})
+    );
+    assert_eq!(
+        value["scales_by_reward_source"],
+        serde_json::json!([
+            {"reward_source": "energy_delta", "scales": 0},
+            {"reward_source": "action_success", "scales": 0},
+            {"reward_source": "damage_delta", "scales": 0},
+            {"reward_source": "offspring_success", "scales": 0},
+        ])
+    );
+    let object = value.as_object_mut().unwrap();
+    object.remove("edges_by_reward_source");
+    object.remove("scales_by_reward_source");
+    let stored: PlasticityCensusBlock = serde_json::from_value(value).unwrap();
+    assert!(stored.edges_by_reward_source.is_empty() && stored.scales_by_reward_source.is_empty());
 }
 
 /// The five retention rows at zero (T25.F09).

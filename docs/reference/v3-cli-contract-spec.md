@@ -195,7 +195,15 @@ Lamarckian edge's ancestral component no longer counts), and the block adds
 initialized, drift_sum, at_bound}` for the keys `none` (retention exactly
 1), `1e-3`, `1e-2`, `1e-1` and `1` (the bin's upper bound on `1 −
 retention`); drift and at-bound read initialized entries, and both lists
-are empty in a block stored before T25.F09.
+are empty in a block stored before T25.F09. Since T31.F01 the block adds
+`edges_by_reward_source` rows `{reward_source, surface, edges}` (8 rows:
+each outcome channel `energy_delta`, `action_success`, `damage_delta`,
+`offspring_success` by surface `compute`, `sink`) over the reachable
+reward-modulated edge learners, each surface's rows summing to its
+`reward_modulated` `edges` row, and `scales_by_reward_source` rows
+`{reward_source, scales}` (4 rows) over the reward-modulated scale
+learners; every row is present, and both lists are empty in a block stored
+before T31.F01.
 
 From T26.F02 every persistence checkpoint sample carries `capacity`, the
 living population's heritable energy capacity: `min`, `p10`, `median`,

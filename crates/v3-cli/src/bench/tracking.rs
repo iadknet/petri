@@ -927,11 +927,33 @@ pub struct LearnedScaleRow {
     pub at_bound: u64,
 }
 
-/// The plasticity census of one checkpoint (T25.F06, T25.F07, T25.F09):
-/// living creatures, carriers (a learner on a reachable node, T25.F12), the
-/// reachable edge learners by (pathway, surface), by rule, by inheritance,
-/// by source and by retention, and the learned scales by inheritance and by
-/// retention, every row always present.
+/// One (outcome channel, surface) cell of a checkpoint's reward-modulated
+/// edge learners (T31.F01).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewardSourceEdgeRow {
+    /// `energy_delta`, `action_success`, `damage_delta` or
+    /// `offspring_success`: the channel the learner listens to.
+    pub reward_source: String,
+    /// `compute` or `sink`.
+    pub surface: String,
+    pub edges: u64,
+}
+
+/// One outcome channel's reward-modulated scale learners at a checkpoint
+/// (T31.F01).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewardSourceScaleRow {
+    pub reward_source: String,
+    pub scales: u64,
+}
+
+/// The plasticity census of one checkpoint (T25.F06, T25.F07, T25.F09,
+/// T31.F01): living creatures, carriers (a learner on a reachable node,
+/// T25.F12), the reachable edge learners by (pathway, surface), by rule, by
+/// inheritance, by source and by retention, the learned scales by
+/// inheritance and by retention, and the reward-modulated edge learners by
+/// (outcome channel, surface) and scale learners by outcome channel, every
+/// row always present.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlasticityCensusBlock {
     pub creatures: u64,
@@ -952,6 +974,12 @@ pub struct PlasticityCensusBlock {
     /// Since T25.F09; empty in a report stored before it.
     #[serde(default)]
     pub scales_by_retention: Vec<RetentionRow>,
+    /// Since T31.F01; empty in a report stored before it.
+    #[serde(default)]
+    pub edges_by_reward_source: Vec<RewardSourceEdgeRow>,
+    /// Since T31.F01; empty in a report stored before it.
+    #[serde(default)]
+    pub scales_by_reward_source: Vec<RewardSourceScaleRow>,
 }
 
 impl PlasticityCensusBlock {
@@ -992,6 +1020,21 @@ impl PlasticityCensusBlock {
                 .collect(),
             edges_by_retention: RetentionRow::rows(census.edge_retention_cells()),
             scales_by_retention: RetentionRow::rows(census.scale_retention_cells()),
+            edges_by_reward_source: census
+                .reward_source_cells()
+                .map(|(reward_source, surface, edges)| RewardSourceEdgeRow {
+                    reward_source: reward_source.to_owned(),
+                    surface: surface.to_owned(),
+                    edges,
+                })
+                .collect(),
+            scales_by_reward_source: census
+                .reward_source_scales()
+                .map(|(reward_source, scales)| RewardSourceScaleRow {
+                    reward_source: reward_source.to_owned(),
+                    scales,
+                })
+                .collect(),
         }
     }
 }

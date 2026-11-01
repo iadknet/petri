@@ -37,4 +37,16 @@ impl OutcomeChannel {
         Self::DamageDelta,
         Self::OffspringSuccess,
     ];
+
+    /// The `petri.plasticity_reward_source` key: the one name of the
+    /// channel a reward-modulated learner listens to.
+    #[must_use]
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::EnergyDelta => "energy_delta",
+            Self::ActionSuccess => "action_success",
+            Self::DamageDelta => "damage_delta",
+            Self::OffspringSuccess => "offspring_success",
+        }
+    }
 }

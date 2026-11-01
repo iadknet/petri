@@ -3771,13 +3771,157 @@
       }
     },
     {
+      "id": 80,
+      "type": "timeseries",
+      "title": "Reward-modulated learners by outcome channel (sampled)",
+      "description": "Reward-modulated learners in the living population, by the outcome channel each one listens to. A reward-modulated learner's change follows the signal its channel reports each tick.\n\n- **energy_delta**: the creature's energy change over the tick.\n- **action_success**: the share of the tick's actions that succeeded.\n- **damage_delta**: the damage received over the tick, negated.\n- **offspring_success**: the offspring spawned over the tick.\n\nEdge learners are also split by where the edge points: **compute** (into a compute node) or **sink** (into an output sink). Scale learners (a bundle's shared scale) always feed a sink.\n\nPure Hebbian learners listen to no channel and are not counted here.\n\nSampled at each snapshot.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 222,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (petri_plasticity_reward_source, petri_surface) (petri_tick_plastic_edges_by_reward_source{petri_run_id=\"$run_id\"})",
+          "legendFormat": "{{petri_plasticity_reward_source}} {{petri_surface}} edges",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (petri_plasticity_reward_source) (petri_tick_learned_scales_by_reward_source{petri_run_id=\"$run_id\"})",
+          "legendFormat": "{{petri_plasticity_reward_source}} scales",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        }
+      ],
+      "interval": "1s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 81,
+      "type": "timeseries",
+      "title": "Reward-modulated share by outcome channel (sampled)",
+      "description": "Each outcome channel's share of the plastic learners.\n\n- **edges**: the channel's reward-modulated edges as a share of all plastic edges on that surface (compute or sink). A surface's four channel shares add up to its reward-modulated share; the rest is pure Hebbian.\n- **scales**: the channel's reward-modulated scale learners as a share of all learned scales.\n\nA channel's share rising over a run means its learners are spreading through the population.\n\nSampled at each snapshot.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 222,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (petri_plasticity_reward_source, petri_surface) (petri_tick_plastic_edges_by_reward_source{petri_run_id=\"$run_id\"}) / ignoring (petri_plasticity_reward_source) group_left () sum by (petri_surface) (petri_tick_plastic_edges{petri_run_id=\"$run_id\"})",
+          "legendFormat": "{{petri_plasticity_reward_source}} {{petri_surface}} edges",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (petri_plasticity_reward_source) (petri_tick_learned_scales_by_reward_source{petri_run_id=\"$run_id\"}) / ignoring (petri_plasticity_reward_source) group_left () sum (petri_tick_learned_scales{petri_run_id=\"$run_id\"})",
+          "legendFormat": "{{petri_plasticity_reward_source}} scales",
+          "range": true,
+          "instant": false,
+          "format": "time_series"
+        }
+      ],
+      "interval": "1s",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 1,
+            "fillOpacity": 0,
+            "showPoints": "auto",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      }
+    },
+    {
       "id": 71,
       "type": "row",
       "title": "Mutation",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 222,
+        "y": 230,
         "w": 24,
         "h": 1
       },
@@ -3794,7 +3938,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 223,
+        "y": 231,
         "w": 12,
         "h": 8
       },
@@ -3853,7 +3997,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 223,
+        "y": 231,
         "w": 12,
         "h": 8
       },
@@ -3917,7 +4061,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 231,
+        "y": 239,
         "w": 12,
         "h": 8
       },
@@ -3976,7 +4120,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 231,
+        "y": 239,
         "w": 12,
         "h": 8
       },
@@ -4035,7 +4179,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 239,
+        "y": 247,
         "w": 8,
         "h": 8
       },
@@ -4106,7 +4250,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 239,
+        "y": 247,
         "w": 8,
         "h": 8
       },
@@ -4167,7 +4311,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 239,
+        "y": 247,
         "w": 8,
         "h": 8
       },
@@ -4221,7 +4365,7 @@
       "title": "Against ticks",
       "gridPos": {
         "x": 0,
-        "y": 247,
+        "y": 255,
         "w": 24,
         "h": 1
       },
@@ -4238,7 +4382,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 248,
+        "y": 256,
         "w": 12,
         "h": 8
       },
@@ -4316,7 +4460,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 248,
+        "y": 256,
         "w": 12,
         "h": 8
       },
@@ -4394,7 +4538,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 256,
+        "y": 264,
         "w": 12,
         "h": 8
       },
@@ -4472,7 +4616,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 256,
+        "y": 264,
         "w": 12,
         "h": 8
       },
@@ -4550,7 +4694,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 264,
+        "y": 272,
         "w": 12,
         "h": 8
       },
@@ -4624,7 +4768,7 @@
       "title": "Tick traces",
       "gridPos": {
         "x": 0,
-        "y": 272,
+        "y": 280,
         "w": 24,
         "h": 1
       },
@@ -4642,7 +4786,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 273,
+        "y": 281,
         "w": 24,
         "h": 10
       },
@@ -4669,7 +4813,7 @@
       "title": "Creature windows",
       "gridPos": {
         "x": 0,
-        "y": 283,
+        "y": 291,
         "w": 24,
         "h": 1
       },
@@ -4687,7 +4831,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 284,
+        "y": 292,
         "w": 24,
         "h": 10
       },
@@ -4715,7 +4859,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 294,
+        "y": 302,
         "w": 24,
         "h": 1
       },
@@ -4732,7 +4876,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 295,
+        "y": 303,
         "w": 8,
         "h": 9
       },
@@ -4793,7 +4937,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 295,
+        "y": 303,
         "w": 8,
         "h": 9
       },
@@ -4854,7 +4998,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 295,
+        "y": 303,
         "w": 8,
         "h": 9
       },

@@ -882,7 +882,6 @@ fn the_runtime_names_no_policy_credits_or_slot() {
         include_str!("learned.rs"),
         include_str!("mod.rs"),
         include_str!("rules.rs"),
-        include_str!("kind.rs"),
     ] {
         let code = code_only(source);
         for name in [
