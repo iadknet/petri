@@ -152,3 +152,4 @@ extended.
 ## Notes for AI Agents
 
 - Decision: audit row R1 ([readings](../../progress/readings/t31-f01.md)) is in-feature.
+- Deferred: code-health review P3, `crates/v3-cli/src/bench/tracking/tests.rs` `REWARD_SOURCES` hand-mirrors `REWARD_SOURCE_KEYS` in a test fixture; advisory, not remediated. Correctness and design lenses raised no findings.
