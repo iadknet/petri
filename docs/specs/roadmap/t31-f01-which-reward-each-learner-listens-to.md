@@ -112,7 +112,7 @@ it wrong.
 - [x] Dashboards: `scripts/telemetry-dashboards-check` -> exit 0 with both new panels returning data; closed under the Exception in Notes. Exit 1 on the user-authorized rerun (2026-11-01) as on the two runs before it: panels 80 and 81 return data; the only failing query is `petri-performance / Brain compute per creature-tick / A`, which F01 does not touch, empty because the first snapshot lands after the workload's extinction ([readings](../../progress/readings/t31-f01.md)).
 - [x] Gate: summary stored at `docs/progress/features/t31-f01.json`, series entry pointing to it, no full report staged.
 - [x] Overhead: `scripts/telemetry-overhead` result in Performance. Pass on the user-authorized fresh check (2026-11-01).
-- [x] `make check` -> exit 0 (tested commit 1eadfb23e).
+- [x] `make check` -> exit 0 (tested commit 007033b1d, rebased onto main after T30.F11 and T30.F19 closed; the pre-rebase pass was 1eadfb23e).
 
 ## Performance and Goal Impact
 
