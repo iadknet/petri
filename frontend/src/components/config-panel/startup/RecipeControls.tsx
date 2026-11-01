@@ -61,8 +61,7 @@ export function RecipeControls() {
 		try {
 			const preset = useStartupConfigStore.getState().preset;
 			if (!preset) return;
-			const seed = preset.seed;
-			const response = await api.loadRecipe(await file.text(), seed);
+			const response = await api.loadRecipe(await file.text(), preset.seed);
 			restarted = true;
 			useSimulationStore.getState().setSimState(response.state);
 			useSimulationStore.getState().setTick(response.tick);

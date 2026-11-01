@@ -403,14 +403,14 @@ export function ConfigPanel() {
 			)}
 
 			<div ref={scroller} className="config-scroll min-h-0 flex-1 overflow-y-auto">
-				<div
-					role="tabpanel"
-					id="config-tabpanel-live"
-					aria-labelledby="config-tab-live"
-					hidden={scope !== "live"}
-				>
-					{sources ? (
-						<ConfigDefaultsContext value={sources.defaults}>
+				<ConfigDefaultsContext value={defaults}>
+					<div
+						role="tabpanel"
+						id="config-tabpanel-live"
+						aria-labelledby="config-tab-live"
+						hidden={scope !== "live"}
+					>
+						{sources ? (
 							<LiveScopeContext value={true}>
 								<ConfigFilterContext value={liveFilter}>
 									<RuntimeConfigPanel
@@ -422,19 +422,17 @@ export function ConfigPanel() {
 									/>
 								</ConfigFilterContext>
 							</LiveScopeContext>
-						</ConfigDefaultsContext>
-					) : (
-						<ConfigSourcesLoading failed={sourcesStatus === "failed"} />
-					)}
-				</div>
-				<div
-					role="tabpanel"
-					id="config-tabpanel-restart"
-					aria-labelledby="config-tab-restart"
-					hidden={scope !== "restart"}
-				>
-					{sources ? (
-						<ConfigDefaultsContext value={sources.defaults}>
+						) : (
+							<ConfigSourcesLoading failed={sourcesStatus === "failed"} />
+						)}
+					</div>
+					<div
+						role="tabpanel"
+						id="config-tabpanel-restart"
+						aria-labelledby="config-tab-restart"
+						hidden={scope !== "restart"}
+					>
+						{sources ? (
 							<ConfigFilterContext value={restartFilter}>
 								<StartupBaselineContext value={sources.serverConfig}>
 									<StartupConfigPanel
@@ -451,11 +449,11 @@ export function ConfigPanel() {
 									/>
 								</StartupBaselineContext>
 							</ConfigFilterContext>
-						</ConfigDefaultsContext>
-					) : (
-						<ConfigSourcesLoading failed={sourcesStatus === "failed"} />
-					)}
-				</div>
+						) : (
+							<ConfigSourcesLoading failed={sourcesStatus === "failed"} />
+						)}
+					</div>
+				</ConfigDefaultsContext>
 
 				{searching && currentMatches === 0 && (
 					<div className="flex flex-col items-center gap-2 px-6 py-8 text-center">

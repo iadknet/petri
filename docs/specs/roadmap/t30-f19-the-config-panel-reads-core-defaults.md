@@ -211,20 +211,18 @@ readings would show it wrong:
 
 ## Verification
 
-- [x] Server: `cargo test -p v3-server` -> pass (59 lib, 110 `server`,
-      11 telemetry), including
+Commands and results are in the
+[readings](../../progress/readings/t30-f19.md#verification-results).
+
+- [x] Server: `cargo test -p v3-server` passes, including
       `defaults_serve_the_normalized_baseline_element_defaults_and_founder_counts`
-      and `generated_types_match_the_wire_types`. `cargo check --workspace
-      --all-targets`, `cargo fmt --all --check` and `make rust-clippy` -> exit 0.
-- [x] Frontend: `npm run lint` (4 `noArrayIndexKey` warnings, none in
-      changed lines), `npm run test` (691 passed) and `npm run build` in
-      `frontend/` -> pass.
-- [x] No copy remains:
-  - `grep -rn "defaultValue" frontend/src` -> no match;
-  - `grep -rn "WORKAROUND(T30.F19)" frontend/src` -> none;
-  - the reset-change list is in the
-    [readings](../../progress/readings/t30-f19.md): no reset value changes.
-- [x] `git diff --stat main -- crates/v3-core` -> empty.
+      and `generated_types_match_the_wire_types`; `cargo check`, `cargo fmt`
+      and `make rust-clippy` exit 0.
+- [x] Frontend: `npm run lint`, `npx vitest run` and `npm run build` in
+      `frontend/` pass.
+- [x] No copy remains: no `defaultValue` and no `WORKAROUND(T30.F19)` in
+      `frontend/src`; the readings list no reset value change.
+- [x] No `crates/v3-core` file differs from `main`.
 - [ ] `make check` -> exit 0.
 - [x] Benchmark summaries: `Not run: Verification Plan`.
 
