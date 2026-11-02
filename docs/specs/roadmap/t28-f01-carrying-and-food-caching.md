@@ -165,12 +165,15 @@ carries its cause from invariant 13.
       `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
       `make rust-clippy`, frontend `tsc --noEmit`, `biome check` and
       `vitest run` (695) clean.
-- [x] `scripts/telemetry-dashboards-check` (one run, T 6908): the workload
-      keys `pick_up_actions_by_result` and `place_actions_by_result`, both
-      stored, so both stay in `keyed_names`. The run fails two checks
-      outside carrying: `petri_run_mutation_added_node_world_inputs_by_operator_total`
-      unkeyed, and the `> 0` rate panel "Brain compute per creature-tick"
-      empty.
+- [ ] `scripts/telemetry-dashboards-check` (seed 7, T 6908, three runs) ->
+      exit 1. The workload keys `pick_up_actions_by_result` and
+      `place_actions_by_result`, both stored, so both stay in `keyed_names`.
+      `petri_run_mutation_added_node_world_inputs_by_operator_total` is
+      unkeyed on two identical runs, a trajectory effect of the `0..34`
+      bucket draws (readings, ruling Q3), so it left `keyed_names` and the
+      map-families check passes on the third run (59 names). The `> 0` panel
+      "Brain compute per creature-tick" is empty on all three runs: the known
+      seed-7 flake (ruling Q3), with no script change.
 - [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
 - [ ] Gate: summary at `docs/progress/features/t28-f01.json`, raw under
       `.bench-artifacts/t28-f01/`, series entry, no full report staged.
