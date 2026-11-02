@@ -92,6 +92,9 @@ pub(crate) fn derive_cgp_annotations(
             OutputSinkKind::ActionVote(_) | OutputSinkKind::ActionParam(_) => {
                 write_classes.insert(MeshWriteClass::Action);
             }
+            OutputSinkKind::WriteSignal(_) => {
+                write_classes.insert(MeshWriteClass::Signal);
+            }
         }
     }
 

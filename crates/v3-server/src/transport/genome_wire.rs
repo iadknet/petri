@@ -294,6 +294,7 @@ pub enum OutputSinkKind {
     ClearSlot(u8),
     ActionVote(VoteSink),
     ActionParam(ActionParamField),
+    WriteSignal(u8),
 }
 
 impl From<core_cgp::OutputSinkKind> for OutputSinkKind {
@@ -306,6 +307,7 @@ impl From<core_cgp::OutputSinkKind> for OutputSinkKind {
             K::ClearSlot(slot) => Self::ClearSlot(slot),
             K::ActionVote(sink) => Self::ActionVote(sink.into()),
             K::ActionParam(field) => Self::ActionParam(field.into()),
+            K::WriteSignal(channel) => Self::WriteSignal(channel),
         }
     }
 }
@@ -420,6 +422,7 @@ pub enum MeshWriteClass {
     Action,
     Memory,
     Payload,
+    Signal,
 }
 
 impl From<core_mesh::MeshWriteClass> for MeshWriteClass {
@@ -430,6 +433,7 @@ impl From<core_mesh::MeshWriteClass> for MeshWriteClass {
             C::Action => Self::Action,
             C::Memory => Self::Memory,
             C::Payload => Self::Payload,
+            C::Signal => Self::Signal,
         }
     }
 }
@@ -576,6 +580,10 @@ pub enum VmInstruction {
         sink: u8,
         src: u8,
     },
+    WriteSignal {
+        channel: u8,
+        src: u8,
+    },
     WriteRouteGate {
         slot: u8,
         src: u8,
@@ -662,6 +670,7 @@ impl From<&CoreVmInstruction> for VmInstruction {
             }
             I::WriteActionParam { field_idx, src } => Self::WriteActionParam { field_idx, src },
             I::AddVote { sink, src } => Self::AddVote { sink, src },
+            I::WriteSignal { channel, src } => Self::WriteSignal { channel, src },
             I::WriteRouteGate { slot, src } => Self::WriteRouteGate { slot, src },
             I::ReadActionQueueLength { dst } => Self::ReadActionQueueLength { dst },
             I::ReadActionQueueType { index_src, dst } => {

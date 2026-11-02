@@ -61,9 +61,10 @@ pub enum BackendDef {
 `VmBackendDef` is defined in `v3-vm-isa-spec.md`.
 `GraphBackendDef` is defined in `v3-graph-backend-spec.md`. The graph backend
 uses a CGP-style layered model with implicit inputs, mutable compute nodes,
-and fixed structural outputs (the sinks). The fixed catalog holds 128 sinks: 24 `CustomOutput`, 8
-`RouterGate`, 16 `WriteSlot`, 16 `ClearSlot`, 57 `ActionVote` (six kind drives included, T11.F30, T27.F03, T28.F01), and 7
-`ActionParam`, one per decoded parameter field (T11.F27, T02.F08, T27.F03, T28.F01); the vote and parameter sinks are how a graph acts
+and fixed structural outputs (the sinks). The fixed catalog holds 136 sinks: 24 `CustomOutput`, 8
+`RouterGate`, 16 `WriteSlot`, 16 `ClearSlot`, 57 `ActionVote` (six kind drives included, T11.F30, T27.F03, T28.F01), 7
+`ActionParam`, one per decoded parameter field (T11.F27, T02.F08, T27.F03, T28.F01), and 8
+`WriteSignal`, one per held signal channel (T27.F02); the vote and parameter sinks are how a graph acts
 (`v3-mesh-execution-spec.md` Section 2) and are drawable by mutation.
 `genome_size` charges one unit per compute edge and per sink edge with no
 membership and nothing for a sink itself, so unwired sinks add nothing to it
@@ -88,8 +89,9 @@ scale, scale_learning?, member_default?}]` (T25.F03, T25.F11, T25.F12), `source`
 `{"Own": learning}` (T25.F12; every key always written, so a genome with
 `scope`, `inherit_scale` or a bundle `retention` fails to deserialize, with
 no conversion path); every `learning` carries `retention` in `[0, 1]`,
-always written (T25.F09); the lab's genome files are `genome_format` 11
-(T25.F12); the `cgp` genome types deny unknown fields, so a
+always written (T25.F09); the lab's genome files are `genome_format` 15
+(T27.F02: the `WriteSignal` sink and opcode; format 14, T28.F01's carry
+kinds, and earlier are refused); the `cgp` genome types deny unknown fields, so a
 genome from before T25.F03 (`weight`, `projections`) fails to deserialize,
 with no conversion path. A genome from before T25.F05 that names
 `NearbyCreatureCore`, `NearbyCreatureVitals` or `NearbyCreatureIdentity`

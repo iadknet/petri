@@ -51,6 +51,10 @@
 //! runs) re-pinned the 72 moved `REPORT_PINS` literals: `cases[0]`,
 //! `persistence[0]`, and the `deterministic` and `goal_indicators` blocks
 //! that aggregate them; restoring the recipe restores every one.
+//! T27.F02 (the 136-sink catalog, the 40-opcode draw, the 72-wide
+//! `NearbyCreature` family, the `sensor_census` `read` field, `bundles-v3`
+//! sources and the new `signals` block, `input-use-v7`) re-pinned every
+//! moved table and added the `signals` pins.
 //!
 //! Each pin hashes a sorted-key JSON rendering (`serde_json::Value`), so a
 //! mismatch names the block and prints its JSON for a diff against the
@@ -765,7 +769,7 @@ fn the_bundle_census_keeps_its_pre_move_value_on_any_reachable_set() {
 
 #[rustfmt::skip]
 const BUNDLE_PINS: &[(&str, &str)] = &[
-    ("all", "8b81054411d64c5564a17b7db560cf0a261c0f0b4f946b63ea181fb91098775d"),
-    ("graph_unreachable", "cf8c81210e4b9e3e4716b5bea7e2c15074d763d54609946b8d60db7a74367b19"),
-    ("none", "cf8c81210e4b9e3e4716b5bea7e2c15074d763d54609946b8d60db7a74367b19"),
+    ("all", "5e28990f600967bc9238eac17fa98e18653cc3756278ac3d30357a55f615aab3"),
+    ("graph_unreachable", "04100bd0151e1eeebb61d84b405983079c229d9276c105f476a689bb84c7e3a6"),
+    ("none", "04100bd0151e1eeebb61d84b405983079c229d9276c105f476a689bb84c7e3a6"),
 ];

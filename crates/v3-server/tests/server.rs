@@ -2273,6 +2273,13 @@ async fn get_creature_returns_full_detail() {
         16,
         "shared_memory must have 16 slots"
     );
+
+    // Held signals (T27.F02): eight values, zero at birth.
+    assert_eq!(
+        body["signals"],
+        serde_json::json!([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        "signals must hold eight zero values"
+    );
 }
 
 // ── 27. get_creature_invalid_id_returns_404 ──────────────────────────────────
@@ -2628,6 +2635,20 @@ async fn get_creature_exclude_omits_fields() {
         body.get("shared_memory").is_none(),
         "shared_memory should be omitted"
     );
+    assert!(
+        body.get("signals").is_some(),
+        "signals should still be present unless explicitly excluded"
+    );
+
+    // exclude=signals (T27.F02) omits the held signals only.
+    let uri_excl_signals = format!("/v3/simulation/creature/{creature_id}?exclude=signals");
+    let (status, signal_body) = do_request(a.clone(), get_req(&uri_excl_signals)).await;
+    assert_eq!(status, StatusCode::OK, "body: {signal_body}");
+    assert!(
+        signal_body.get("signals").is_none(),
+        "signals should be omitted"
+    );
+    assert!(signal_body.get("shared_memory").is_some());
     assert!(
         body.get("diagnostics").is_some(),
         "diagnostics should still be present unless explicitly excluded"
@@ -3417,7 +3438,7 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
     };
     let (status, body) = do_request(router(state), get_req(&uri)).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
-    assert_eq!(body["protocol_version"], "v3alpha21");
+    assert_eq!(body["protocol_version"], "v3alpha22");
     let graph = brain_graph(&body, node_id);
 
     let gene = &graph["bundles"][bundle];

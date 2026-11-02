@@ -114,6 +114,7 @@ const sample: ExecutionSamplePayload = {
 			termination_reason: "NoDecision",
 			debug_perception: null,
 			priority_bid: 0,
+			signal_writes: [null, null, null, null, null, null, null, null],
 			commit_counts: zeroKindCounts(),
 		},
 	],

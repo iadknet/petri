@@ -156,7 +156,12 @@ by earlier action outcomes), its turn is skipped and processing continues.
 All creatures resolve sensor inputs from the frozen post-Phase-0 world snapshot
 (before any creature actions this tick). Cognition executes for each creature and
 produces a `WorldAction`. Cognition only mutates each creature's private state
-(energy, memory, graph_state) — it does not modify world state.
+(energy, memory, graph_state) — it does not modify world state. After its own
+mesh run, in the plain, traced and budgeted modes alike, the creature applies
+the run's after-mesh state in one operation: its pending death cause, heading,
+the world keys the run read, and each held signal channel the run wrote
+(T27.F02); executors that re-run a mesh to observe it apply nothing. Signals
+written in tick `t` are first sensed by neighbours at `t + 1`.
 
 Phase 1 is parallel-safe: each creature's cognition is independent with no
 shared mutable state. The implementation uses Rayon `par_iter_mut` for

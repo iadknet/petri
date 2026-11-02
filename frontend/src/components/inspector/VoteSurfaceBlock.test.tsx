@@ -35,6 +35,7 @@ function makeTick(
 		final_actions: ["NoOp"],
 		termination_reason: "NoDecision",
 		priority_bid: 0,
+		signal_writes: [null, null, null, null, null, null, null, null],
 		commit_counts: commitCounts,
 	};
 }

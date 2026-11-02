@@ -1,8 +1,8 @@
-//! The per-sample `bundles` block (T25.F11, T25.F12, `bundles-v2`): the
-//! bundles the living population carries, by wiring (`plain`, `ring`,
+//! The per-sample `bundles` block (T25.F11, T25.F12, T27.F02, `bundles-v3`):
+//! the bundles the living population carries, by wiring (`plain`, `ring`,
 //! `pair`), with their genomic and learned scales off zero, their members
 //! and members with a nonzero own modifier, the bundles on unreachable
-//! nodes, their learning by wiring (the bundles with each slot, the members
+//! nodes, each wiring's bundles by source family, their learning by wiring (the bundles with each slot, the members
 //! by policy and the crediting members), rows by wiring and target (a
 //! geometric wiring's kind, a `Plain` wiring's sink), and the run's
 //! creations by operator, wiring and form.
@@ -19,7 +19,7 @@ use v3_core::neighborhood::bundles::{BundleCensus, BundleTarget, POLICY_KEYS};
 use v3_core::runtime::plasticity::LearnedState;
 
 /// The block's definition version.
-pub const BUNDLES_VERSION: &str = "bundles-v2";
+pub const BUNDLES_VERSION: &str = "bundles-v3";
 
 /// One wiring's totals over the reachable bundles.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,6 +37,20 @@ pub struct WiringTotals {
     pub own_nonzero: u64,
     /// Bundles of this wiring on unreachable nodes.
     pub unreachable: u64,
+    /// The reachable bundles by source family key (T27.F02): `memory` or
+    /// the input family a sensor source reads (`NearbyCreature`,
+    /// `AreaFoodSummary:0`, a ring).
+    pub sources: BTreeMap<String, SourceTotals>,
+}
+
+/// One wiring's reachable bundles from one source family (T27.F02).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceTotals {
+    pub bundles: u64,
+    /// Bundles with `|scale| > 1e-3`.
+    pub genomic_nonzero: u64,
+    /// Members present.
+    pub members: u64,
 }
 
 /// One wiring's learning over the reachable bundles (T25.F12).
@@ -105,7 +119,8 @@ impl Bundles {
         let wirings = Wiring::KEYS
             .iter()
             .zip(census.wirings)
-            .map(|(key, total)| {
+            .zip(&census.sources)
+            .map(|((key, total), sources)| {
                 (
                     key.to_string(),
                     WiringTotals {
@@ -115,6 +130,19 @@ impl Bundles {
                         members: total.members,
                         own_nonzero: total.own_nonzero,
                         unreachable: total.unreachable,
+                        sources: sources
+                            .iter()
+                            .map(|(family, counts)| {
+                                (
+                                    family.clone(),
+                                    SourceTotals {
+                                        bundles: counts.bundles,
+                                        genomic_nonzero: counts.genomic_nonzero,
+                                        members: counts.members,
+                                    },
+                                )
+                            })
+                            .collect(),
                     },
                 )
             })

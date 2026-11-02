@@ -51,7 +51,7 @@ Compound inputs in v3alpha1:
 - `World(AreaFoodSummary { type_idx })` — 7 sub-values
 - `World(AreaBarrierSummary)` — 7 sub-values
 - `World(AreaOccupancySummary)` — 7 sub-values
-- `World(NearbyCreature)` — 40 sub-values
+- `World(NearbyCreature)` — 72 sub-values
 - `ActionVotes`, `PreviousPassVotes` — 57 sub-values (Section 3.6)
 - `CommitCounts` — 7 sub-values (Section 3.6)
 - `PreviousOutcome` — 4 sub-values (Section 3.7)
@@ -346,11 +346,12 @@ is computed for a single configured ordinary-food type.
 
 ### 5.4 `NearbyCreature`
 
-4 ranked slots × 10 fields = `40` (T25.F05: one family where
+4 ranked slots × 18 fields = `72` (T25.F05: one family where
 `NearbyCreatureCore`, `NearbyCreatureVitals` and `NearbyCreatureIdentity`
-stood; T27.F01: the two identity comparisons replaced by the seen colour).
-Slot `k` field `f` is channel `10k + f` (`nearby_idx::SLOTS`,
-`nearby_idx::FIELDS_PER_SLOT`); `nearby_idx::FIELDS` names each field.
+stood; T27.F01: the two identity comparisons replaced by the seen colour;
+T27.F02: the seen creature's eight held signals). Slot `k` field `f` is
+channel `18k + f` (`nearby_idx::SLOTS`, `nearby_idx::FIELDS_PER_SLOT`);
+`nearby_idx::FIELDS` names each field.
 
 Per-slot order:
 - 0 `present`
@@ -363,6 +364,10 @@ Per-slot order:
 - 7 `red`
 - 8 `green`
 - 9 `blue`
+- 10–17 `signal0`..`signal7`
+
+A slot's `DirectionPair` facts are every field but `rel_x` and `rel_y`, in
+layout order: 16 facts (T27.F02).
 
 Ranking order:
 1. ascending Euclidean distance
@@ -453,6 +458,17 @@ Area-summary denominator rule:
 
 No field compares lineage or hidden colour genes; `lineage_id` is
 observation-only telemetry.
+
+### 6.6 Nearby Creature Signals (`NearbyCreature` fields 10–17)
+
+- `signal{c}` = the seen creature's held `signals[c]` (`BodyView.signals`),
+  verbatim: no normalization or clamp (T27.F02)
+- a creature holds a channel's value from the tick its mesh output commits a
+  write to it until it rewrites it; values are zero at every birth, never
+  decay and are never inherited
+- sensor assembly at tick `t` reads the values held after tick `t − 1`'s
+  cognition, so a neighbour first reads a write at `t + 1`
+- an empty slot reads all zeros
 
 Missing/absent conventions:
 - out-of-range compound `sub_idx` returns `0.0`

@@ -25,7 +25,7 @@ use body::BodyGenome;
 /// The number of [`VmInstruction`] opcodes, the catalog the mutation sampler
 /// draws uniformly over; a test pins it against the variants the serde
 /// round-trip strategy enumerates.
-pub const VM_OPCODE_COUNT: usize = 39;
+pub const VM_OPCODE_COUNT: usize = 40;
 
 /// A single VM instruction: [`VM_OPCODE_COUNT`] opcodes per v3-vm-isa-spec.md.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -100,6 +100,11 @@ pub enum VmInstruction {
     /// costs. The dispatch commits its vote at every exit but energy
     /// exhaustion; the pass end reads the summed votes (T19.F04).
     AddVote { sink: u8, src: u8 },
+    /// Write `sanitize_f32(regs[src])` to held signal channel
+    /// `channel % SIGNAL_CHANNEL_COUNT` (T27.F02), staged in the dispatch's
+    /// own copy and committed with its memory copy: at every exit but energy
+    /// exhaustion.
+    WriteSignal { channel: u8, src: u8 },
     /// Write a route gate score for a specific target slot.
     WriteRouteGate { slot: u8, src: u8 },
 
@@ -623,6 +628,7 @@ mod tests {
             },
             VmInstruction::ClearSlot { slot_idx: 2 },
             VmInstruction::AddVote { sink: 0, src: 1 },
+            VmInstruction::WriteSignal { channel: 3, src: 1 },
         ];
         assert_eq!(
             instructions.len(),
@@ -705,6 +711,7 @@ mod tests {
             binary(|slot_idx, src| WriteInternalPayload { slot_idx, src }),
             binary(|field_idx, src| WriteActionParam { field_idx, src }),
             binary(|sink, src| AddVote { sink, src }),
+            binary(|channel, src| WriteSignal { channel, src }),
             binary(|slot, src| WriteRouteGate { slot, src }),
             unary(|dst| ReadActionQueueLength { dst }),
             binary(|index_src, dst| ReadActionQueueType { index_src, dst }),

@@ -6,8 +6,8 @@ use rand::seq::SliceRandom;
 use rand::{RngCore, SeedableRng};
 use rayon::prelude::*;
 
-use crate::contracts::OUTCOME_CHANNEL_COUNT;
 use crate::contracts::{CreatureId, PerceptionRequirements, WorldAction, SHARED_MEMORY_SLOTS};
+use crate::contracts::{OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::creature::state::CreatureState;
 use crate::runtime::mesh::execute_creature_mesh;
 use crate::runtime::trace::domain::{
@@ -541,6 +541,7 @@ fn run_cognition(
                         termination_reason: output.termination_reason,
                         priority_bid: output.priority_bid,
                         commit_counts: output.commit_counts,
+                        signal_writes: output.signal_writes,
                     },
                     #[cfg(feature = "telemetry-seams")]
                     outcome: Some(TickOutcome {
@@ -618,6 +619,7 @@ struct TickComputeStats {
     pass_cap_hits: u64,
     passes: u64,
     decided_passes: u64,
+    signal_writes: [u64; SIGNAL_CHANNEL_COUNT],
 }
 
 impl Default for TickComputeStats {
@@ -643,6 +645,7 @@ impl Default for TickComputeStats {
             pass_cap_hits: 0,
             passes: 0,
             decided_passes: 0,
+            signal_writes: [0; SIGNAL_CHANNEL_COUNT],
         }
     }
 }
@@ -685,6 +688,10 @@ impl TickComputeStats {
         self.decided_passes += u64::from(work.decided_passes);
         if output.termination_reason == TerminationReason::EnergyExhausted {
             self.energy_exhausted_dispatches += 1;
+        }
+        // Each written channel is one applied write: the creature took it.
+        for (count, written) in self.signal_writes.iter_mut().zip(output.signal_writes) {
+            *count += u64::from(written.is_some());
         }
 
         self.priority_bid_sum += output.priority_bid;
@@ -730,6 +737,13 @@ impl TickComputeStats {
         stats.pass_cap_hits_total += self.pass_cap_hits;
         stats.passes_total += self.passes;
         stats.decided_passes_total += self.decided_passes;
+        for (total, count) in stats
+            .signal_writes_by_channel
+            .iter_mut()
+            .zip(self.signal_writes)
+        {
+            *total += count;
+        }
         stats.actions_applied_total += u64::from(stats.last_tick_actions.total());
     }
 }

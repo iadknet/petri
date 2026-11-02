@@ -215,6 +215,21 @@ samples stored before T26.F02. The case `energy_flows` block adds the
 signed `capacity_upkeep` and `offspring_capacity_overflow`, absent before
 T26.F02.
 
+From T27.F02 every persistence checkpoint sample carries `signals`
+(`signals-v1`): `version`, `creatures`, and per held signal channel a
+`channels` row `{channel, writers, nonzero, mean, variance, writes}` —
+the living creatures whose genome writes the channel on a reachable node
+(a wired `WriteSignal(c)` sink or a `WriteSignal` whose `channel % 8` is
+`c`), those holding `|value| > 1e-3`, the held values' mean and variance,
+and the run's applied writes so far; every channel is present, zero use
+included. It is `null` at extinction and absent in samples stored before
+T27.F02. Each `sensor_census.world_inputs` row adds `read`, the living
+creatures whose most recent mesh run resolved the key (the
+`petri.tick.sensor_read` definition), and each `bundles` wiring
+(`bundles-v3`) adds `sources`, its reachable bundles by source family
+(`memory` or the input family a sensor source reads) with `bundles`,
+`genomic_nonzero` and `members`.
+
 Beside `goal_indicators.memory_sensitivity`, optional `structural_companions`
 carries `per_seed` rows with `seed`, `final_creature_count`,
 `reads_shared_memory`, `writes_shared_memory`, `has_stateful_compute_node`, and

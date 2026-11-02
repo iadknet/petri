@@ -24,6 +24,8 @@ export interface CreatureStats {
 	complexity: number;
 	genomeSize: number;
 	phenotype: CreaturePhenotypeResponse;
+	/** The held signal values by channel (T27.F02); `null` when excluded. */
+	signals: number[] | null;
 }
 
 export interface CreatureSelectionState {
@@ -82,6 +84,7 @@ interface CreatureInspectorState {
 		brainContext: BrainContext;
 		learning?: NodeLearning[];
 		sharedMemory?: number[];
+		signals?: number[];
 		actionLog?: ActionLogEntry[];
 		diagnostics?: CreatureDiagnosticsResponse;
 		incremental?: boolean;
@@ -157,6 +160,7 @@ export const useCreatureInspectorStore = create<CreatureInspectorState>()((set, 
 			complexity: detail.complexity,
 			genomeSize: detail.genomeSize,
 			phenotype: detail.phenotype,
+			signals: detail.signals ?? null,
 		};
 
 		// Polls exclude the brain; a fetch that carries one carries it under

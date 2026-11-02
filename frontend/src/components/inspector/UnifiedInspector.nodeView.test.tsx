@@ -106,6 +106,7 @@ const sample: ExecutionSamplePayload = {
 			final_actions: [],
 			termination_reason: "NoDecision",
 			priority_bid: 0,
+			signal_writes: [null, null, null, null, null, null, null, null],
 			commit_counts: zeroKindCounts(),
 		},
 	],
@@ -139,6 +140,7 @@ describe("UnifiedInspector node view", () => {
 					complexity: 2,
 					genomeSize: 2,
 					position: { x: 0, y: 0 },
+					signals: null,
 					phenotype: {
 						channels: [0, 0, 0, 0, 0, 0],
 						active_channel: 0,

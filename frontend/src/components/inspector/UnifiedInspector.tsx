@@ -6,6 +6,7 @@ import type { BrainView } from "../../types/generated/BrainView.ts";
 import type { CreatureDiagnosticsResponse } from "../../types/generated/CreatureDiagnosticsResponse.ts";
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
 import type { NodeLearning } from "../../types/generated/NodeLearning.ts";
+import { HeldSignals } from "./HeldSignals.tsx";
 import { InspectorDiagnosticsCards } from "./InspectorDiagnosticsCards.tsx";
 import { InspectorEmptyState } from "./InspectorEmptyState.tsx";
 import { NodeInspector } from "./NodeInspector.tsx";
@@ -38,6 +39,7 @@ interface UnifiedInspectorProps {
 		genomeSize: number;
 		position: { x: number; y: number };
 		phenotype: CreaturePhenotypeResponse;
+		signals: number[] | null;
 	};
 	onClose: () => void;
 }
@@ -206,6 +208,8 @@ export function UnifiedInspector({
 					isDead={isDead}
 					onClose={onClose}
 				/>
+
+				<HeldSignals signals={stats.signals} />
 
 				{/* Canvas area (full width) + node inspector */}
 				<div className="flex flex-1 min-h-0 flex-col overflow-hidden">

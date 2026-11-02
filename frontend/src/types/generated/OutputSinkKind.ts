@@ -11,4 +11,5 @@ export type OutputSinkKind =
 	| { WriteSlot: number }
 	| { ClearSlot: number }
 	| { ActionVote: VoteSink }
-	| { ActionParam: ActionParamField };
+	| { ActionParam: ActionParamField }
+	| { WriteSignal: number };

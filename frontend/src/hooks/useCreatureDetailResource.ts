@@ -65,6 +65,7 @@ export function useCreatureDetailResource() {
 					brainContext: detail.brain_context,
 					learning: detail.learning,
 					sharedMemory: detail.shared_memory,
+					signals: detail.signals,
 					actionLog: detail.action_log,
 					diagnostics: detail.diagnostics,
 					incremental: incremental && hasFullFetchRef.current,

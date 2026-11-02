@@ -5,6 +5,16 @@
 /// `UpstreamSlot` reads one of and `UpstreamBus` reads all of.
 pub const OUTPUT_SLOT_COUNT: usize = 24;
 
+/// The held signal channels a creature writes and each neighbour reads
+/// (T27.F02): `WriteSignal` sinks and opcodes write channel
+/// `c < SIGNAL_CHANNEL_COUNT`, and each `NearbyCreature` slot carries the
+/// seen creature's held values.
+pub const SIGNAL_CHANNEL_COUNT: usize = 8;
+
+/// One tick's committed signal writes, per channel: `None` where nothing
+/// wrote it, else the latest committed value.
+pub type SignalWrites = [Option<f32>; SIGNAL_CHANNEL_COUNT];
+
 /// Outcome channel for reward-modulated learning.
 ///
 /// Describes **what happened** (not what should matter). Evolution discovers

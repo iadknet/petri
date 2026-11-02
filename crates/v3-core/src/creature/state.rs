@@ -1,11 +1,11 @@
 use std::mem::size_of;
 
 use crate::config::{EnergyCapacityConfig, RuntimeConfig};
-use crate::contracts::OUTCOME_CHANNEL_COUNT;
 use crate::contracts::{
     CreatureId, Direction, OrdinaryFoodTypeId, PerceptionRequirements, Position, WorldInputKey,
     SHARED_MEMORY_SLOTS,
 };
+use crate::contracts::{OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::creature::action_log::{ActionType, ACTION_TYPE_COUNT};
 use crate::creature::body::energy_scale;
 use crate::creature::carry::CarriedSlots;
@@ -120,6 +120,10 @@ pub struct CreatureState {
     /// The carry slots (T28.F01): world-facing state, empty at every
     /// birth, never inherited, never in the genome.
     pub carried: CarriedSlots,
+    /// The held signal values (T27.F02): zero at every birth, rewritten
+    /// only by this creature's own committed `WriteSignal` writes, never
+    /// decayed or inherited; neighbours read them through [`BodyView`].
+    signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 impl CreatureState {
@@ -137,7 +141,14 @@ impl CreatureState {
             kin_tag: self.genome.body().kin_tag(),
             previous_outcome: self.previous_outcome,
             carried_codes: self.carried.codes(),
+            signals: self.signals,
         }
+    }
+
+    /// The held signal values, by channel (T27.F02).
+    #[must_use]
+    pub fn signals(&self) -> [f32; SIGNAL_CHANNEL_COUNT] {
+        self.signals
     }
 
     /// Count one Phase 2 action attempt in both the lifetime total and its
@@ -237,6 +248,7 @@ impl CreatureState {
             pending_birth: None,
             heading: Direction::N,
             carried: CarriedSlots::default(),
+            signals: [0.0; SIGNAL_CHANNEL_COUNT],
         }
     }
 
@@ -342,12 +354,17 @@ impl CreatureState {
 
     /// The after-mesh state a creature takes from its own run on `sensors`,
     /// the same in every execution mode: the pending death cause, the
-    /// heading and the world keys the run read. Executors that re-run a mesh
-    /// to observe it apply nothing.
+    /// heading, the world keys the run read and each signal channel the run
+    /// wrote. Executors that re-run a mesh to observe it apply nothing.
     fn apply_mesh_output(&mut self, sensors: &SensorSnapshot, output: &MeshOutput) {
         self.pending_death_cause = output.energy_observation.pending_cause;
         self.heading = output.heading;
         self.last_mesh_world_reads = sensors.world_reads.set();
+        for (held, written) in self.signals.iter_mut().zip(output.signal_writes) {
+            if let Some(value) = written {
+                *held = value;
+            }
+        }
     }
 
     /// [`Self::think`] with trace recording ([`execute_creature_mesh_traced`]).
@@ -832,6 +849,7 @@ mod tests {
                     kin_tag: 0xABCD,
                     previous_outcome: [1.0, 0.0, -2.0, 1.0],
                     carried_codes: [0.0; 4],
+                    signals: [0.0; SIGNAL_CHANNEL_COUNT],
                 },
                 "{scale:?}"
             );

@@ -44,7 +44,9 @@ fn draw_stream_hash(config: &MutationConfig) -> u64 {
 /// The draw stream with both chromosomes at `0.485 / 87`, the T29.F03
 /// configuration.
 /// Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
-/// field draws `0..7`) and commit 3 (bucket draws `0..34`).
+/// field draws `0..7`) and commit 3 (bucket draws `0..34`), and by T27.F02
+/// (the 136-sink catalog, the 40-opcode draw and the 72-wide
+/// `NearbyCreature` family).
 const T29_F03_DRAW_STREAM: u64 = 14_570_328_609_615_089_860;
 
 #[test]
@@ -59,7 +61,8 @@ fn the_default_draw_stream_is_pinned() {
     // sweep's pick; at the brain's rate the stream is `T29_F03_DRAW_STREAM`).
     // Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
     // field draws `0..7`); re-pinned by T28.F01 commit 3 (bucket draws
-    // `0..34`).
+    // `0..34`); re-pinned by T27.F02 (the 136-sink catalog, the 40-opcode
+    // draw and the 72-wide `NearbyCreature` family).
     assert_eq!(
         draw_stream_hash(&MutationConfig::default()),
         18_332_362_344_120_935_861,

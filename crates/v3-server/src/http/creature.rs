@@ -113,6 +113,11 @@ pub(crate) struct CreatureDetailResponse<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     shared_memory: Option<&'a [f32]>,
+    /// The held signal values by channel (T27.F02); excluded by the
+    /// `signals` token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    signals: Option<[f32; v3_core::contracts::SIGNAL_CHANNEL_COUNT]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     action_log: Option<Vec<WireActionLogEntry>>,
@@ -436,6 +441,7 @@ pub async fn get_creature(
             learning_view(creature.genome(), creature.graph_runtime().learned())
         },
         shared_memory: (!exclude.contains("shared_memory")).then(|| &creature.shared_memory[..]),
+        signals: (!exclude.contains("signals")).then(|| creature.signals()),
         action_log: (!exclude.contains("action_log")).then(|| {
             action_log_entries
                 .into_iter()

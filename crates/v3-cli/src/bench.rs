@@ -22,6 +22,7 @@ mod retention;
 pub mod ring_rules;
 mod run;
 mod schema;
+pub mod signals;
 #[cfg(test)]
 mod tests;
 mod tracking;

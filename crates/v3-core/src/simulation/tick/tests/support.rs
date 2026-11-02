@@ -28,6 +28,7 @@ pub(super) fn decision(actions: Vec<WorldAction>) -> MeshOutput {
         energy_observation: Default::default(),
         termination_reason: TerminationReason::NoDecision,
         heading: crate::contracts::Direction::N,
+        signal_writes: Default::default(),
         commit_counts: Default::default(),
     }
 }

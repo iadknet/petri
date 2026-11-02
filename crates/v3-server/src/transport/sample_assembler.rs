@@ -66,6 +66,7 @@ fn assemble_tick(tick: core_trace::TickTrace) -> TickTracePayload {
         },
         priority_bid: tick.priority_bid,
         commit_counts: tick.commit_counts,
+        signal_writes: tick.signal_writes,
     }
 }
 
@@ -272,6 +273,7 @@ mod tests {
                 termination_reason: core_trace::TerminationReason::NoDecision,
                 priority_bid: 0.0,
                 commit_counts: [0; VOTE_KIND_COUNT],
+                signal_writes: [None; v3_core::contracts::SIGNAL_CHANNEL_COUNT],
             }],
         };
 
@@ -386,6 +388,7 @@ mod tests {
                 priority_bid: 0.0,
                 commit_counts: [1, 0, 0, 0, 0, 0, 0],
                 heading: v3_core::contracts::Direction::SE,
+                signal_writes: [Some(0.5), None, None, None, None, None, None, None],
             }],
         };
 

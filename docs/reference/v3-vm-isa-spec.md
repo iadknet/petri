@@ -28,10 +28,11 @@ contract are defined in `v3-mutation-spec.md`.
 
 ## 2. Instruction Set
 
-The VM defines **39 opcodes** (T19.F04). The `#` column is the index of the
-fresh-instruction draw (`mutation/vm/operators.rs`), which covers all 39;
+The VM defines **40 opcodes** (T19.F04, T27.F02), counted by
+`genome::VM_OPCODE_COUNT`. The `#` column is the index of the
+fresh-instruction draw (`mutation/vm/operators.rs`), which covers all 40;
 `AddVote` draws its sink uniformly over the 57-sink catalog, the six kind
-drives (T11.F30, T28.F01) included.
+drives (T11.F30, T28.F01) included, and `WriteSignal` its channel over `0..8`.
 
 ### Arithmetic and Data Movement
 
@@ -116,6 +117,12 @@ drives (T11.F30, T28.F01) included.
 | # | Opcode | Operands | Semantics |
 |---|---|---|---|
 | 38 | `AddVote` | sink, src | `contribution[sink] += regs[src]` on the dispatch-local vote vector (`sink` in `0..57`, the `VoteSink` catalog order; an invalid sink writes nothing and still costs). The dispatch's contribution replaces this node's earlier one in the pass at every exit but energy exhaustion; the pass end reads the summed votes (`v3-mesh-execution-spec.md` Section 2). |
+
+### Held Signal
+
+| # | Opcode | Operands | Semantics |
+|---|---|---|---|
+| 39 | `WriteSignal` | channel, src | stage `sanitize(regs[src])` for held signal channel `channel % 8` in the dispatch's copy of the tick's signal writes; committed with the memory copy at every exit but energy exhaustion, discarded on exhaustion (T27.F02). The creature holds the latest committed write per channel after the mesh; neighbours read it from the next tick (`v3-sensor-spec.md` Section 6.6). |
 
 Removed from active V3 mesh ISA:
 - `ReadSensorCell`, `ReadSensorCreature`, `ReadSensorSummary`
@@ -306,6 +313,7 @@ Defined numeric rules:
 | StoreSlot | 0.14 |
 | LoadSlotImm | 0.10 |
 | StoreSlotImm | 0.12 |
+| WriteSignal | 0.12 |
 | LoadSlotPrev | 0.10 |
 | ClearSlot | 0.12 |
 
@@ -341,6 +349,8 @@ Canonical owner for `runtime.vm.opcode_cost_multiplier`,
 VM node evaluation maintains:
 - internal payload buffer (12 slots)
 - a dispatch-local vote contribution (57 entries, `VoteSink` order)
+- a dispatch-local copy of the tick's signal writes (eight channels, each
+  unwritten or a value), committed with the shared-memory copy
 - eight route gate scores
 
 and writes the tick's parameter surface (`action_params`, one entry per

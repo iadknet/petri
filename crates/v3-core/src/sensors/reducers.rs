@@ -398,6 +398,9 @@ fn fill_nearby_banks(
         // Identity and colour
         fields[nearby_idx::KIN_AFFINITY] = compute_kin_affinity(observer.kin_tag, target.kin_tag);
         fields[nearby_idx::RED..=nearby_idx::BLUE].copy_from_slice(&target.colour);
+
+        // Held signals, verbatim (T27.F02).
+        fields[nearby_idx::SIGNAL_0..=nearby_idx::SIGNAL_7].copy_from_slice(&target.signals);
     }
 
     nearby
@@ -851,11 +854,12 @@ mod tests {
         snap.nearby[k * width..(k + 1) * width].to_vec()
     }
 
-    /// The layout pin (T27.F01 invariants 1 and 2): slot `k` at channels
-    /// `10k..10k+10`, fields 0–6 at their T25.F05 values (the identity
-    /// comparisons retired), fields 7–9 the seen creature's RGB over 255.
-    /// The two creatures' colours differ in every channel, so a swapped
-    /// colour field cannot pass.
+    /// The layout pin (T27.F01 invariants 1 and 2, T27.F02 invariant 8):
+    /// slot `k` at channels `18k..18k+18`, fields 0–6 at their T25.F05
+    /// values (the identity comparisons retired), fields 7–9 the seen
+    /// creature's RGB over 255, fields 10–17 its held signals verbatim. The
+    /// two creatures' colours differ in every channel, so a swapped colour
+    /// field cannot pass.
     #[test]
     fn merged_nearby_creature_equals_core_vitals_identity_per_slot() {
         let mut world = make_world(20, 20);
@@ -873,6 +877,7 @@ mod tests {
             make_creature(id, near, 30.0, near_kin_tag, [0, 0, 92, 92, 138, 138])
         });
         creatures[near_id].age = 25;
+        creatures[near_id].signals = [0.5, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1500.0];
         world.place_creature(near, near_id);
         // Slot 1: two west and one south, every kin bit apart, under age;
         // RGB (13, 89, 174).
@@ -906,6 +911,14 @@ mod tests {
                 204.0 / 255.0,
                 61.0 / 255.0,
                 61.0 / 255.0,
+                0.5,
+                -2.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1500.0,
             ],
             vec![
                 1.0,
@@ -918,13 +931,21 @@ mod tests {
                 13.0 / 255.0,
                 89.0 / 255.0,
                 174.0 / 255.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
             ],
-            vec![0.0; 10],
-            vec![0.0; 10],
+            vec![0.0; 18],
+            vec![0.0; 18],
         ];
         for (k, want) in want.iter().enumerate() {
             let got = merged_slot(&snap, k);
-            assert_eq!(got.len(), 10);
+            assert_eq!(got.len(), 18);
             for (field, (got, want)) in got.iter().zip(want).enumerate() {
                 assert!(
                     (got - want).abs() < 1e-6,

@@ -64,6 +64,11 @@ export type CreatureDetailResponse = {
 	 */
 	learning?: Array<NodeLearning>;
 	shared_memory?: Array<number>;
+	/**
+	 * The held signal values by channel (T27.F02); excluded by the
+	 * `signals` token.
+	 */
+	signals?: [number, number, number, number, number, number, number, number];
 	action_log?: Array<ActionLogEntry>;
 	diagnostics?: CreatureDiagnosticsResponse;
 };

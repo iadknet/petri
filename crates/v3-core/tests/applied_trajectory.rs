@@ -256,6 +256,9 @@
 //! JSON, move (4962ec65... -> 6422d9a5..., gestation rate 0.0 6ce53442... ->
 //! 9cfdd3bb...); serializing the old field shape reproduces both, and the
 //! four state-only and guard digests hold.
+//! Re-pinned by T27.F02 after two agreeing runs: the 136-sink catalog, the
+//! 40-opcode draw and the 72-wide `NearbyCreature` family move the digests
+//! recorded below.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;

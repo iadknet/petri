@@ -288,7 +288,9 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// 9752098956592506858 -> 4866556463895528940). Re-pinned by T28.F01
 /// commit 3 after two agreeing runs: bucket draws `0..34` (default
 /// 4818174951894943070 -> 7156259606678203821, rate 0.0
-/// 4866556463895528940 -> 13743449967703672344).
+/// 4866556463895528940 -> 13743449967703672344). Re-pinned by T27.F02 after
+/// two agreeing runs: the 136-sink catalog, the 40-opcode draw and the
+/// 72-wide `NearbyCreature` family move both identities.
 #[test]
 fn legacy_default_short_run_identity() {
     assert_eq!(short_run_identity(None), 7156259606678203821);

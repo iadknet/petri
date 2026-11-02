@@ -5,7 +5,7 @@ export type PerceptionDebugSnapshotPayload = {
 	area_barrier: [number, number, number, number, number, number, number];
 	area_occupancy: [number, number, number, number, number, number, number];
 	/**
-	 * The `NearbyCreature` family, 4 slots × 10 fields (T27.F01).
+	 * The `NearbyCreature` family, 4 slots × 18 fields (T27.F01, T27.F02).
 	 */
 	nearby: Array<number>;
 };

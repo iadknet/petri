@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
 
-use crate::contracts::NodeId;
+use crate::contracts::{NodeId, SIGNAL_CHANNEL_COUNT};
 
 use super::cgp_analysis;
 use super::{BackendDef, CreatureGenome, VmInstruction};
@@ -65,7 +65,8 @@ pub fn vm_register_write(instr: &VmInstruction) -> Option<u8> {
         | VmInstruction::SetPriorityBid { .. }
         | VmInstruction::StoreSlot { .. }
         | VmInstruction::StoreSlotImm { .. }
-        | VmInstruction::ClearSlot { .. } => None,
+        | VmInstruction::ClearSlot { .. }
+        | VmInstruction::WriteSignal { .. } => None,
     }
 }
 
@@ -118,7 +119,8 @@ pub fn vm_register_read_mask(instr: &VmInstruction) -> u32 {
         | VmInstruction::AddVote { src, .. }
         | VmInstruction::WriteRouteGate { src, .. }
         | VmInstruction::SetPriorityBid { src }
-        | VmInstruction::StoreSlotImm { src, .. } => vm_reg_bit(*src),
+        | VmInstruction::StoreSlotImm { src, .. }
+        | VmInstruction::WriteSignal { src, .. } => vm_reg_bit(*src),
         VmInstruction::LoadSlot { slot_reg, .. } => vm_reg_bit(*slot_reg),
         VmInstruction::StoreSlot { slot_reg, src } => vm_reg_bit(*slot_reg) | vm_reg_bit(*src),
         VmInstruction::ReadActionQueueType { index_src, .. } => vm_reg_bit(*index_src),
@@ -137,7 +139,8 @@ pub fn vm_is_output_instruction(instr: &VmInstruction) -> bool {
         | VmInstruction::SetPriorityBid { .. }
         | VmInstruction::StoreSlot { .. }
         | VmInstruction::StoreSlotImm { .. }
-        | VmInstruction::ClearSlot { .. } => true,
+        | VmInstruction::ClearSlot { .. }
+        | VmInstruction::WriteSignal { .. } => true,
         VmInstruction::Noop
         | VmInstruction::LoadConst { .. }
         | VmInstruction::Move { .. }
@@ -534,6 +537,52 @@ pub fn functional_complexity(genome: &CreatureGenome) -> u32 {
     }
 
     score
+}
+
+// ── Signal writers (T27.F02) ────────────────────────────────────────────────
+
+/// The signal channels one node writes, by channel: a wired `WriteSignal(c)`
+/// sink of a Graph node, or a `WriteSignal` of a VM program whose
+/// `channel % SIGNAL_CHANNEL_COUNT` is `c`.
+#[must_use]
+pub fn node_signal_channels(node: &super::NodeGenome) -> [bool; SIGNAL_CHANNEL_COUNT] {
+    let mut written = [false; SIGNAL_CHANNEL_COUNT];
+    match node.backend_def() {
+        BackendDef::Vm(vm) => {
+            for instruction in &vm.program {
+                if let VmInstruction::WriteSignal { channel, .. } = instruction {
+                    written[usize::from(*channel) % SIGNAL_CHANNEL_COUNT] = true;
+                }
+            }
+        }
+        BackendDef::Graph(def) => {
+            for sink in def.output_sinks() {
+                if let super::cgp::OutputSinkKind::WriteSignal(channel) = sink.kind {
+                    written[usize::from(channel)] |= !sink.inputs.is_empty();
+                }
+            }
+        }
+    }
+    written
+}
+
+/// The signal channels `genome` writes on its `reachable` node indices:
+/// each reachable node's [`node_signal_channels`], merged.
+#[must_use]
+pub fn signal_channels_written(
+    genome: &CreatureGenome,
+    reachable: &[usize],
+) -> [bool; SIGNAL_CHANNEL_COUNT] {
+    let mut written = [false; SIGNAL_CHANNEL_COUNT];
+    for &index in reachable {
+        for (any, node) in written
+            .iter_mut()
+            .zip(node_signal_channels(&genome.nodes()[index]))
+        {
+            *any |= node;
+        }
+    }
+    written
 }
 
 #[cfg(test)]

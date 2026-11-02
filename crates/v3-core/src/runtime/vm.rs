@@ -1,7 +1,9 @@
 use crate::config::RuntimeConfig;
 use crate::contracts::votes::{VoteSink, VoteVector, VOTE_SINK_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{InputReference, MAX_GATE_SLOTS, SHARED_MEMORY_SLOTS};
+use crate::contracts::{
+    InputReference, SignalWrites, MAX_GATE_SLOTS, SHARED_MEMORY_SLOTS, SIGNAL_CHANNEL_COUNT,
+};
 use crate::genome::analysis::vm_jump_target;
 use crate::genome::{VmBackendDef, VmInstruction};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
@@ -162,6 +164,9 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
 
     // Working copy of shared memory slots (64 bytes — unconditional copy).
     let mut slot_copy: [f32; SHARED_MEMORY_SLOTS] = *shared_memory;
+    // Working copy of the tick's signal writes (T27.F02), committed with the
+    // memory copy.
+    let mut signal_copy: SignalWrites = side_outputs.surfaces.signals;
 
     // What this dispatch owes so far (T03.F10). Held in `f64` and settled once
     // on the way out: summed into `f32` energy step by step, every charge below
@@ -169,14 +174,16 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
     // would round away.
     let mut debt: f64 = 0.0;
 
-    /// Commit the working slot copy back to the creature's shared memory, and
-    /// stage this dispatch's vote contribution (T19.F03). Every exit of the
+    /// Commit the working slot copy back to the creature's shared memory and
+    /// the signal copy to the tick's signal writes (T27.F02), and stage this
+    /// dispatch's vote contribution (T19.F03). Every exit of the
     /// opcode loop but energy exhaustion passes through here, which is exactly
     /// the boundary at which a dispatch commits. The two pre-loop returns
     /// (no registers, empty program) execute nothing and stage nothing.
     macro_rules! commit_slots {
         () => {
             *shared_memory = slot_copy;
+            side_outputs.surfaces.signals = signal_copy;
             side_outputs.stage_vote_contribution(&vote_contribution);
         };
     }
@@ -503,6 +510,11 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                 regs[nr(*dst, reg_count)] = sanitize_f32(slot_copy[idx]);
             }
 
+            VmInstruction::WriteSignal { channel, src } => {
+                signal_copy[usize::from(*channel) % SIGNAL_CHANNEL_COUNT] =
+                    Some(sanitize_f32(regs[nr(*src, reg_count)]));
+            }
+
             VmInstruction::StoreSlotImm { slot_idx, src } => {
                 let idx = (*slot_idx as usize) % 16;
                 let old_value = slot_copy[idx];
@@ -628,6 +640,7 @@ pub(crate) fn opcode_base_cost(instr: &crate::genome::VmInstruction) -> f32 {
         VmInstruction::StoreSlot { .. } => 0.14,
         VmInstruction::LoadSlotImm { .. } => 0.10,
         VmInstruction::StoreSlotImm { .. } => 0.12,
+        VmInstruction::WriteSignal { .. } => 0.12,
         VmInstruction::LoadSlotPrev { .. } => 0.10,
         VmInstruction::ClearSlot { .. } => 0.12,
     }

@@ -69,6 +69,7 @@ const OPCODE_LABELS: Readonly<Record<VmOpcode, string>> = {
 	WriteInternalPayload: "bus",
 	WriteActionParam: "param",
 	AddVote: "vote",
+	WriteSignal: "signal",
 	SetPriorityBid: "priority",
 	ReadActionQueueLength: "queue",
 	ReadActionQueueType: "queue",
@@ -154,6 +155,8 @@ function describeOperands(
 		}
 		case "WriteActionParam":
 			return actionParamDescription(f(p, "field_idx"));
+		case "WriteSignal":
+			return "Writes this held signal channel (channel mod 8); neighbours read it from the next tick until it is rewritten.";
 		case "WriteRouteGate":
 			return "Score for this route slot. The next mesh node is the target with the highest bias + score.";
 		case "WriteInternalPayload":
@@ -266,6 +269,8 @@ function formatOperands(
 			return `vote[${voteSinkLabel(f(p, "sink"))}] += ${reg(f(p, "src"))}`;
 		case "WriteActionParam":
 			return `${actionParamTargetLabel(f(p, "field_idx"))} ← ${reg(f(p, "src"))}`;
+		case "WriteSignal":
+			return `signal[${f(p, "channel") % 8}] ← ${reg(f(p, "src"))}`;
 		case "SetPriorityBid":
 			return `priority ← ${reg(f(p, "src"))}`;
 		case "ReadActionQueueLength":

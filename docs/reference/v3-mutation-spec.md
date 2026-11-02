@@ -176,8 +176,10 @@ Topology connection semantics (T11.F15, T11.F18):
 ### VM domain
 
 - `VmInstructionMutation` (insert/delete/replace opcode, mutate operands);
-  the fresh-instruction draw is uniform over all 39 opcodes (T19.F04), which
-  include `AddVote { sink in 0..57, src }` (the sink drawn uniformly over the
+  the fresh-instruction draw is uniform over all 40 opcodes (T19.F04,
+  T27.F02), which include `WriteSignal { channel in 0..8, src }` (its
+  operands nudged as `StoreSlotImm`'s; the memory-slot operators do not
+  treat it as a slot instruction), `AddVote { sink in 0..57, src }` (the sink drawn uniformly over the
   vote catalog, the six kind drives included, T11.F30, T28.F01), `WriteActionParam { field_idx, src }`, whose `field_idx` is
   one uniform draw over `ActionParamField::ALL` (`0..7`, T11.F27, T02.F08, T27.F03, T28.F01), and
   `ReadActionQueueParam`, whose `param_slot` is drawn from `0..2`, the queue
@@ -422,8 +424,8 @@ added/removed/retyped — only their edges are evolvable.
   fewer events for the same targets (the intended supply-and-target law).
 - `AddGraphEdge` (both edge-bearing surfaces, `pick_random_surface` one
   uniform draw over one surface per compute node and one per sink in vector
-  order: all 128 sinks, the 57 vote sinks and the seven parameter sinks
-  included (T11.F27, T11.F30, T02.F08, T28.F01);
+  order: all 136 sinks, the 57 vote sinks, the seven parameter sinks and the
+  eight signal sinks included (T11.F27, T11.F30, T02.F08, T28.F01, T27.F02);
   source sampled by
   `random_graph_source`, which draws a compound `InputLeaf` source's
   `sub_idx` uniformly across the reference's full width via
@@ -619,7 +621,8 @@ added/removed/retyped — only their edges are evolvable.
   the birth policy (Graph domain, "Bundle operators") for every field set
   of the sensor, live or silent by the operator, then one `add_sensor`
   transaction declares the sensor and builds one bundle per set: a sensor
-  arrives whole, `NearbyCreature` as four pair bundles, an area summary as
+  arrives whole, `NearbyCreature` as four pair bundles (each 12 direction
+  members and 16 fact members, T27.F02), an area summary as
   two, every other sensor as one; `Δgenome_size` 1 + bundles made (1 on a
   VM node). A set with no admissible plan skips the event before its draws,
   and a declaration index past `u16` or a full bundle table skips it after

@@ -1,4 +1,4 @@
-//! Input-use funnel (T20.F01, `input-use-v6`): per cohort parent, how far
+//! Input-use funnel (T20.F01, `input-use-v7`): per cohort parent, how far
 //! each input family and channel gets from declaration to connection,
 //! executed read, causal action effect and one-step retention, over
 //! T11.F26's cohorts, contexts and proposals.
@@ -44,13 +44,16 @@ pub(in crate::neighborhood) use consumers::ablated;
 use consumers::{declarations, fixed_channel, Inventory, Target};
 use reads::{ReadEvent, ReadRecording};
 
-/// `input-use-v6` since T28.F01: the four carry slot families
+/// `input-use-v7` since T27.F02: `NearbyCreature` is 72 wide, so slot `k`
+/// field `f` is channel `18k + f` and every earlier slot channel past slot 0
+/// is remapped. (`v6`, T28.F01: the four carry slot families
 /// (`CarriedSlot0` to `CarriedSlot3`) join the readings, and `CommitCounts`
-/// is 7 wide, `ActionVotes` / `PreviousPassVotes` 57. (`v5`, T25.F11: the beyond-draw-width `*` marker is gone;
-/// every `ActionQueue` channel below the configured width is drawn and a
-/// read past it is `OutOfWidth`, and `UpstreamBus` is a family; `v4`,
+/// is 7 wide, `ActionVotes` / `PreviousPassVotes` 57; `v5`, T25.F11: the
+/// beyond-draw-width `*` marker is gone; every `ActionQueue` channel below
+/// the configured width is drawn and a read past it is `OutOfWidth`, and
+/// `UpstreamBus` is a family; `v4`,
 /// T27.F03: `CommitCounts` 5 wide, `ActionVotes` / `PreviousPassVotes` 39.)
-pub const VERSION: &str = "input-use-v6";
+pub const VERSION: &str = "input-use-v7";
 /// Children read for retention per parent with a causal channel.
 pub const RETENTION_CHILDREN: u32 = 10;
 
@@ -507,7 +510,7 @@ fn observe_cohort(
     fold_cohort(cohort, parents_requested, &uses, wanted)
 }
 
-/// One world's complete `input-use-v6` reading.
+/// One world's complete `input-use-v7` reading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub founder: CohortUse,

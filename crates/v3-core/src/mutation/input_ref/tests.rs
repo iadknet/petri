@@ -964,7 +964,7 @@ fn add_sensor_to_graph_node_leaves_existing_edges_untouched() {
             .collect()
     };
     let before_def = graph_def(&base.nodes()[1]).clone();
-    assert_eq!(before_def.output_sinks().len(), 128, "a full sink catalog");
+    assert_eq!(before_def.output_sinks().len(), 136, "a full sink catalog");
     for op in ADD_SENSOR {
         for seed in 0u64..32 {
             let mut genome = base.clone();

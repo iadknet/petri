@@ -2,7 +2,7 @@ use rand::Rng;
 
 use crate::config::MutationConfig;
 use crate::contracts::votes::{ACTION_PARAM_FIELD_COUNT, VOTE_SINK_COUNT};
-use crate::contracts::MAX_GATE_SLOTS;
+use crate::contracts::{MAX_GATE_SLOTS, SIGNAL_CHANNEL_COUNT};
 use crate::genome::analysis::{
     vm_backward_slice, vm_forward_slice, vm_is_output_instruction, vm_is_terminal_instruction,
     vm_register_write,
@@ -260,6 +260,11 @@ pub(crate) fn random_vm_instruction(
             sink: rng.gen_range(0..VOTE_SINK_COUNT as u8),
             src: rng.gen_range(0..rc),
         },
+        // A held signal (T27.F02): every channel is drawable.
+        39 => VmInstruction::WriteSignal {
+            channel: rng.gen_range(0..SIGNAL_CHANNEL_COUNT as u8),
+            src: rng.gen_range(0..rc),
+        },
         _ => unreachable!("the draw is below the opcode count"),
     }
 }
@@ -407,7 +412,11 @@ pub(crate) fn mutate_one_instruction_field(
             nudge_one_u8(&mut [dst, slot_idx], rng);
             true
         }
-        VmInstruction::StoreSlotImm { slot_idx, src } => {
+        VmInstruction::StoreSlotImm { slot_idx, src }
+        | VmInstruction::WriteSignal {
+            channel: slot_idx,
+            src,
+        } => {
             nudge_one_u8(&mut [slot_idx, src], rng);
             true
         }

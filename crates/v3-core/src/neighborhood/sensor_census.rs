@@ -69,6 +69,24 @@ pub fn sensor_use_census<'a>(
         .collect()
 }
 
+/// The sensor-use census of `sim`'s living population over its world's
+/// catalog: each creature's declared and wired keys and its most recent mesh
+/// reads. The one definition the `petri.tick.sensor_*` gauges and the bench
+/// sensor census read.
+#[must_use]
+pub fn sensor_use_of(sim: &Simulation) -> Vec<SensorUseRow> {
+    sensor_use_census(
+        &world_input_catalog(sim),
+        sim.creatures.values().map(|creature| {
+            [
+                creature.declared_world_inputs(),
+                creature.wired_world_inputs(),
+                &creature.last_mesh_world_reads,
+            ]
+        }),
+    )
+}
+
 /// The structural sensor census of one population (T14.F08, T19.F05): per
 /// world input key of the run's universe and per decision-state input, the
 /// creatures holding a live reference to it, and the three stateful-reach

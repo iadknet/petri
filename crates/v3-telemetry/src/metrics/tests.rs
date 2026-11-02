@@ -452,6 +452,16 @@ fn run_families(families: &mut Vec<Family>) {
         families.push((format!("petri.run.{field}"), MonotonicSum, vec![]));
     }
     families.push((
+        "petri.run.signal_writes".to_owned(),
+        MonotonicSum,
+        vec![(
+            "petri.signal_channel",
+            (0..v3_core::contracts::SIGNAL_CHANNEL_COUNT)
+                .map(|c| c.to_string())
+                .collect(),
+        )],
+    ));
+    families.push((
         "petri.run.deaths_by_cause".to_owned(),
         MonotonicSum,
         vec![(

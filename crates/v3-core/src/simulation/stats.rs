@@ -4,6 +4,7 @@ use std::time::Duration;
 use crate::config::OrdinaryFoodTypeId;
 use crate::contracts::{
     ActionOutcome, ActionType, WorldInputKey, ACTION_TYPE_COUNT, CARRY_SLOT_COUNT,
+    SIGNAL_CHANNEL_COUNT,
 };
 use crate::kernel::FoodGrowthSummary;
 use crate::mutation::event::BundleCreations;
@@ -462,6 +463,9 @@ pub struct SimStats {
     pub passes_total: u64,
     /// Passes that ended `Decided`, summed in queue order (T19.F04).
     pub decided_passes_total: u64,
+    /// Applied signal writes by channel (T27.F02): each channel a creature's
+    /// mesh run wrote counts once per creature-tick.
+    pub signal_writes_by_channel: [u64; SIGNAL_CHANNEL_COUNT],
     /// Every action the action phase executed (move, eat, noop, reproduce, steal).
     pub actions_applied_total: u64,
 

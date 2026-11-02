@@ -1,7 +1,9 @@
 use crate::contracts::votes::{
     VoteVector, ACTION_PARAM_FIELD_COUNT, VOTE_KIND_COUNT, VOTE_SINK_COUNT,
 };
-use crate::contracts::{ActionQueue, WorldAction, OUTPUT_SLOT_COUNT};
+use crate::contracts::{
+    ActionQueue, SignalWrites, WorldAction, OUTPUT_SLOT_COUNT, SIGNAL_CHANNEL_COUNT,
+};
 use crate::runtime::action_decode::ActionParams;
 use crate::runtime::routing::RouteGateMap;
 use crate::runtime::trace::domain::TerminationReason;
@@ -67,12 +69,18 @@ pub struct WriteSurfaces {
     /// a wired `ActionParam(field)` sink or a `WriteActionParam` overwrites
     /// its field. Read at every commit.
     pub action_params: ActionParams,
+    /// The tick's committed signal writes (T27.F02): a wired
+    /// `WriteSignal(c)` sink in a visit that reaches its effects, or a
+    /// `WriteSignal` in a dispatch that commits, sets channel `c`; a channel
+    /// nothing wrote stays `None`.
+    pub signals: SignalWrites,
 }
 
 impl Default for WriteSurfaces {
     fn default() -> Self {
         Self {
             action_params: [0.0; ACTION_PARAM_FIELD_COUNT],
+            signals: [None; SIGNAL_CHANNEL_COUNT],
         }
     }
 }
@@ -236,6 +244,9 @@ pub struct MeshOutput {
     /// The heading after the tick (T11.F30): the direction of the tick's last
     /// committed `Move`, else the heading it started with.
     pub heading: crate::contracts::Direction,
+    /// The tick's committed signal writes per channel (T27.F02), `None`
+    /// where nothing wrote; the creature holds each written value.
+    pub signal_writes: SignalWrites,
 }
 
 /// Sanitize an f32 value per v3-vm-isa-spec.md Section 5:

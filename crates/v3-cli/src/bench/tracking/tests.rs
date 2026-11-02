@@ -60,6 +60,7 @@ fn census_for(population: u64) -> SensorCensus {
             .map(|key| WorldInputCensusRow {
                 key: key.as_key(),
                 creatures: if key == food_here { population } else { 0 },
+                read: if key == food_here { population } else { 0 },
             })
             .collect(),
         decision_inputs: DecisionInputKey::ALL
@@ -260,6 +261,7 @@ fn empty_blocks() -> SampleBlocks {
         body: None,
         barrier_cells: Some(0),
         construction_counts: Some(ConstructionCounts::default()),
+        signals: None,
     }
 }
 
@@ -275,6 +277,24 @@ fn body_block() -> crate::bench::body::BodyBlock {
         kin_hamming_across_clades: Some(six(16.0)),
         memory_provisioning_bit_frequency: std::array::from_fn(|_| six(1.0)),
         memory_uptake_bit_frequency: std::array::from_fn(|_| six(1.0)),
+    }
+}
+
+/// A signals block of one writer on channel 0 holding 0.5.
+fn signals_block() -> crate::bench::signals::SignalsBlock {
+    crate::bench::signals::SignalsBlock {
+        version: "signals-v1".to_owned(),
+        creatures: 2,
+        channels: (0u8..8)
+            .map(|channel| crate::bench::signals::SignalChannelRow {
+                channel,
+                writers: u64::from(channel == 0),
+                nonzero: u64::from(channel == 0),
+                mean: six(if channel == 0 { 0.25 } else { 0.0 }),
+                variance: six(if channel == 0 { 0.0625 } else { 0.0 }),
+                writes: if channel == 0 { 7 } else { 0 },
+            })
+            .collect(),
     }
 }
 
@@ -325,6 +345,7 @@ fn blocks_for(tick: u64, population: u64, energy: f64) -> SampleBlocks {
         body: Some(body_block()),
         barrier_cells: None,
         construction_counts: None,
+        signals: Some(signals_block()),
     }
 }
 
@@ -654,6 +675,7 @@ proptest! {
                 body: (population > 0).then(body_block),
                 barrier_cells: None,
                 construction_counts: None,
+                signals: (population > 0).then(signals_block),
             },
             tracking: WorldTracking::default(),
         };
@@ -682,6 +704,7 @@ proptest! {
             "capacity",
             "shares",
             "body",
+            "signals",
         ] {
             object.remove(key);
         }
@@ -706,6 +729,7 @@ proptest! {
                 body: None,
                 barrier_cells: None,
                 construction_counts: None,
+                signals: None,
             }
         );
     }
@@ -1522,6 +1546,7 @@ fn living_blocks() -> SampleBlocks {
             barrier_dug: 2,
             barrier_built: 1,
         }),
+        signals: Some(signals_block()),
     }
 }
 

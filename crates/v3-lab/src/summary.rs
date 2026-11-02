@@ -16,9 +16,10 @@ pub const SUMMARY_KIND: &str = "petri-lab-summary";
 pub const SUMMARY_VERSION: u32 = 4;
 /// The oldest summary version `report` still renders.
 pub const SUMMARY_VERSION_MIN: u32 = 2;
-/// Genome-file format: 14 since T28.F01 (the `PickUp` and `Place` kinds move
-/// the drive, `Terminate` and `Decide` sink indices and add `PickUpSlot` and
-/// `PlaceSlot`); 13 since T29.F03 (the body carries its two memory
+/// Genome-file format: 15 since T27.F02 (the `WriteSignal` sink and opcode,
+/// sink catalog 136, and `NearbyCreature` 72 wide); 14 since T28.F01 (the
+/// `PickUp` and `Place` kinds move the drive, `Terminate` and `Decide` sink
+/// indices and add `PickUpSlot` and `PlaceSlot`); 13 since T29.F03 (the body carries its two memory
 /// masks, `memory_masks`); 12 since T29.F02 (the genome carries its body
 /// chromosome, `body`); 10 since T27.F03 commit 4 (the `GiveEnergy` kind
 /// moves the drive, `Terminate` and `Decide` sink indices and adds
@@ -35,7 +36,7 @@ pub const SUMMARY_VERSION_MIN: u32 = 2;
 /// the three creature families); 2 since T25.F03
 /// (`own_weight`, edge membership and bundles replace `weight` and ring
 /// projections).
-pub const GENOME_FORMAT: u32 = 14;
+pub const GENOME_FORMAT: u32 = 15;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {

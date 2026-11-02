@@ -1,6 +1,6 @@
 # V3 Server API and Protocol Spec
 
-Reference specification for canonical v3alpha21 server HTTP/WebSocket contracts,
+Reference specification for canonical v3alpha22 server HTTP/WebSocket contracts,
 lifecycle transitions, and error semantics.
 
 Status: Active
@@ -21,7 +21,7 @@ Related references:
 ## 1. Purpose and Scope
 
 This document defines:
-- v3alpha21 protocol-version posture;
+- v3alpha22 protocol-version posture;
 - canonical HTTP endpoint contracts for simulation lifecycle, status/frame, and
   config read/patch surfaces;
 - canonical WebSocket event envelope and payload mapping;
@@ -50,13 +50,16 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha21"`.
-- Breaking payload changes require protocol-version bump. `v3alpha21`
-  (T28.F02) replaces the action log's `food_type` with `material`
-  (`{kind: "food", food_type}`, `{kind: "barrier"}` or `null`), adds the
-  `{kind: "barrier"}` carry slot and adds the `world_barriers` WebSocket
+- Canonical value: `"v3alpha22"`.
+- Breaking payload changes require protocol-version bump. `v3alpha22`
+  (T27.F02) adds the `WriteSignal` sink and opcode, the `signal` write
+  class, the creature detail's `signals`, each tick's `signal_writes`, and
+  widens the `debug_perception` `nearby` array to 72. `v3alpha21`
+  (T28.F02) replaced the action log's `food_type` with `material`
+  (`{kind: "food", food_type}`, `{kind: "barrier"}` or `null`), added the
+  `{kind: "barrier"}` carry slot and added the `world_barriers` WebSocket
   event for a barrier-only static change. `v3alpha20`
-  (T28.F01) adds the `PickUp` and `Place` kinds (`{"Directed":["PickUp",d]}`
+  (T28.F01) added the `PickUp` and `Place` kinds (`{"Directed":["PickUp",d]}`
   and `{"Directed":["Place",d]}` sinks, the `PickUpSlot` and `PlaceSlot`
   parameter fields, `WorldAction::PickUp { direction, slot }` and
   `WorldAction::Place { direction, slot }`, action types `PickUp` and
@@ -161,7 +164,7 @@ Base path: `/v3`.
 
 ### 4.1 `POST /v3/simulation/startup`
 
-Request (conceptual v3alpha21 shape):
+Request (conceptual v3alpha22 shape):
 
 ```json
 {
@@ -302,7 +305,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "idle",
   "tick": 0,
   "config_digest": "sha256:<hex>",
@@ -323,7 +326,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "running",
   "tick": 123
 }
@@ -338,7 +341,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "paused",
   "tick": 123
 }
@@ -367,7 +370,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "paused",
   "tick": 124,
   "steps_applied": 1
@@ -380,7 +383,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "running",
   "tick": 124,
   "population": 48,
@@ -434,7 +437,7 @@ Response (full sparse frame):
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "running",
   "tick": 124,
   "width": 1600,
@@ -483,7 +486,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "paused",
   "config": {
     "population": {
@@ -629,7 +632,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "state": "paused",
   "config": { "...": "effective config" }
 }
@@ -660,7 +663,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "status": "recording",
   "ticks_requested": 5,
   "include_perception_debug": false
@@ -673,7 +676,7 @@ Recording response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "status": "recording",
   "ticks_completed": 2,
   "ticks_remaining": 3
@@ -684,7 +687,7 @@ Complete response:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "status": "complete",
   "sample": {
     "creature_id": 7,
@@ -719,7 +722,7 @@ Execution-sampler rules:
   `debug_perception` is `null`
 - when the request asked for perception debugging, `debug_perception` contains
   the extended-perception snapshot for that tick: `area_food`, `area_barrier`
-  and `area_occupancy` (7 each) and `nearby` (40, the `NearbyCreature`
+  and `area_occupancy` (7 each) and `nearby` (72, the `NearbyCreature`
   layout of sensor spec Section 5.4)
 - sampler route payload is `route { kind, raw_value, resolved_target_index }`
 - VM trace route scalar field is `final_route_value`
@@ -741,6 +744,8 @@ Execution-sampler rules:
 - each tick carries `termination_reason` (`NoDecision`, `TerminateVoted`,
   `ActionCapReached`, `EnergyExhausted`) and `commit_counts`, the final
   per-kind bars (commits of each kind this tick)
+- each tick carries `signal_writes`, eight entries by channel: the tick's
+  committed signal write, `null` where nothing wrote (T27.F02)
 - each hop carries `pass_index` beside the tick-wide `hop_index`, and
   `vote_contribution`, the 57 floats that hop committed; zeros when the
   dispatch ended exhausted and committed nothing
@@ -777,14 +782,14 @@ Query parameters (all optional):
   `entry.tick > since_tick` are returned. Omit for the full log.
 - `exclude` (string) — comma-separated field names to omit from the response.
   Valid values: `brain`, `learning`, `action_log`, `shared_memory`,
-  `diagnostics`. Excluded fields are absent from the JSON (not set to null).
+  `signals`, `diagnostics`. Excluded fields are absent from the JSON (not set to null).
   Unknown names are silently ignored.
 
 Response (full, no query parameters):
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "id": 7,
   "position": { "x": 10, "y": 22 },
   "energy": 41.0,
@@ -804,6 +809,7 @@ Response (full, no query parameters):
   "latest_tick": 84,
   "brain": { "entry_node_id": 0, "nodes": ["..."] },
   "shared_memory": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+  "signals": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
   "action_log": [
     {
       "tick": 84,
@@ -824,7 +830,7 @@ Field definitions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `protocol_version` | string | Always `"v3alpha21"`. |
+| `protocol_version` | string | Always `"v3alpha22"`. |
 | `id` | u64 | Creature FFI ID. |
 | `position` | `{x, y}` | Current grid position. |
 | `energy` | f32 | Current energy level. |
@@ -840,6 +846,7 @@ Field definitions:
 | `brain` | object | The brain as the simulation applies it (T30.F01; omitted when `exclude` contains `brain`): `entry_node_id` and per node its `annotation` (reachability, read and write classes, liveness), flat `input_refs`, `backend` and route `targets`. A Graph backend lists `compute_nodes` and `output_sinks`, each `{kind, edges}`; an edge carries `source`, `own`, `genomic` (the composed weight), `applied` (the weight in force) and, for a member, `member: {bundle, policy, credits, site?, field?, pattern, scale}` (`policy` `inherit`, `static` or `own`, T25.F12) and, for an edge learner, `learner: {rule, learning_rate, weight_clamp, lamarckian, modulation?, retention, source, initialized, learned?, trace?}` (the learner's effective learning, one wire `Learning`, and `source` `lone`, `own` or `member_default`); its `bundles` list `{source, wiring, scale, scale_learning?, member_default?, learned_scale?, coordinates: [{field, site, member?}]}`, each slot a wire `Learning` and each coordinate's `member` the `{surface, container, edge}` location of the member sitting there (omitted for a hole, T30.F14). The wire `Scope` and `LearnerScope` are gone (`PROTOCOL_VERSION` `v3alpha18`, T25.F12). A VM backend carries `register_count`, `constants` and `program`. Every number is read from a genome or runtime read API. |
 | `learning` | array | Per Graph node with a dynamic edge: `{node_id, edges: [{surface: "compute" \| "sink", container, edge, applied, learned?, trace?, initialized?}], scales: [{group, learned?, initialized}]}`, every learner and passive member in canonical edge order, a learner adding `initialized` and, once initialized, `learned` and `trace`. Built by one merge-walk; computed on every request; omitted when no node carries a dynamic edge or `exclude` contains `learning`. |
 | `shared_memory` | `f32[]` | 16-slot creature shared memory (omitted when `exclude` contains `shared_memory`). |
+| `signals` | `f32[]` | The eight held signal values by channel (T27.F02; omitted when `exclude` contains `signals`). |
 | `action_log` | array | Action log entries (omitted when `exclude` contains `action_log`). |
 
 `ActionLogEntry` field definitions:
@@ -881,7 +888,7 @@ Event envelope:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "event": "status",
   "tick": 124,
   "payload": {}
@@ -998,7 +1005,7 @@ Envelope/payload consistency rules:
 Emission frequency:
 - Events are emitted once per completed tick while the simulation is `running`.
 - Implementations may throttle emission (for example emit every Nth tick) for
-  performance, but must document the throttle policy. The default v3alpha21
+  performance, but must document the throttle policy. The default v3alpha22
   behavior is per-tick emission.
 
 Ordering rules:
@@ -1015,7 +1022,7 @@ All non-2xx HTTP responses use:
 
 ```json
 {
-  "protocol_version": "v3alpha21",
+  "protocol_version": "v3alpha22",
   "error": {
     "code": "validation_rejected",
     "message": "startup request failed validation",
@@ -1041,7 +1048,7 @@ Required error codes:
 
 ---
 
-## 7. Out-of-Scope API Surfaces (v3alpha21)
+## 7. Out-of-Scope API Surfaces (v3alpha22)
 
 Not part of this version:
 - `GET /v3/simulation/snapshot`
@@ -1063,7 +1070,7 @@ Snapshot import/export contracts require a follow-up spec.
 - Required observability semantics: `v3-evolution-observability-spec.md`
 - Local runner NDJSON output contract: `v3-cli-contract-spec.md`
 
-This file remains canonical for v3alpha21 server transport/API semantics.
+This file remains canonical for v3alpha22 server transport/API semantics.
 
 ---
 

@@ -48,6 +48,9 @@ pub struct TickTrace {
     /// Final per-kind bars: commits of each kind this tick, in `VoteKind`
     /// index order.
     pub commit_counts: [u32; VOTE_KIND_COUNT],
+    /// The tick's committed signal writes per channel (T27.F02), `null`
+    /// where nothing wrote.
+    pub signal_writes: crate::contracts::SignalWrites,
 }
 
 /// Why a tick's pass loop ended (T19.F04).
@@ -136,13 +139,13 @@ pub struct PerceptionDebugSnapshot {
     pub area_food: [f32; 7],
     pub area_barrier: [f32; 7],
     pub area_occupancy: [f32; 7],
-    /// The `NearbyCreature` family, 4 slots × 10 fields (T27.F01).
+    /// The `NearbyCreature` family, 4 slots × 18 fields (T27.F01, T27.F02).
     #[serde(serialize_with = "serialize_array")]
     pub nearby: [f32; crate::contracts::nearby_idx::WIDTH],
 }
 
 /// Serialize an array of any length as a sequence: serde derives arrays only
-/// up to 32 elements, and `NearbyCreature` is 40 wide.
+/// up to 32 elements, and `NearbyCreature` is 72 wide.
 ///
 /// # Errors
 ///

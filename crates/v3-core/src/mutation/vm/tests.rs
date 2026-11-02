@@ -604,14 +604,15 @@ proptest! {
     /// `gen_range(0..3)` picks from `ActionParamField::ALL` (T11.F25's single
     /// `usize` draw), then draws `src`, leaving the RNG where that sequence
     /// leaves it. Opcode 29 draws `param_slot` from `0..2` between its two
-    /// register operands.
+    /// register operands. Opcode 39 (`WriteSignal`, T27.F02) draws its
+    /// channel, then its register.
     #[test]
-    fn opcode_25_and_29_draws_match_their_pinned_rng_use(seed in any::<u64>()) {
+    fn opcode_25_29_and_39_draws_match_their_pinned_rng_use(seed in any::<u64>()) {
         let mut r = rng(seed);
         for _ in 0..64 {
             let mut replay = r.clone();
             let instruction = random_vm_instruction(&mut r, 4, 4, 4);
-            match replay.gen_range(0u8..39) {
+            match replay.gen_range(0..VM_OPCODE_COUNT as u8) {
                 25 => {
                     let field = ActionParamField::ALL[replay.gen_range(0..ActionParamField::ALL.len())];
                     let src = replay.gen_range(0..4u8);
@@ -629,6 +630,14 @@ proptest! {
                         &instruction,
                         &VmInstruction::ReadActionQueueParam { index_src, param_slot, dst }
                     );
+                    prop_assert_eq!(r.clone().gen::<u64>(), replay.gen::<u64>());
+                }
+                // T27.F02: opcode 39 draws its channel over the eight
+                // channels, then `src`.
+                39 => {
+                    let channel = replay.gen_range(0..8u8);
+                    let src = replay.gen_range(0..4u8);
+                    prop_assert_eq!(&instruction, &VmInstruction::WriteSignal { channel, src });
                     prop_assert_eq!(r.clone().gen::<u64>(), replay.gen::<u64>());
                 }
                 _ => {}
@@ -2366,6 +2375,7 @@ fn operand_bearing_instructions() -> Vec<VmInstruction> {
             slot_idx: 4,
             src: 8,
         },
+        VmInstruction::WriteSignal { channel: 4, src: 8 },
         VmInstruction::LoadSlotPrev {
             dst: 4,
             slot_idx: 8,
@@ -2455,7 +2465,11 @@ fn encoded_fields(instruction: &VmInstruction) -> Vec<i64> {
         | VmInstruction::LoadSlotPrev { dst, slot_idx } => {
             vec![i64::from(*dst), i64::from(*slot_idx)]
         }
-        VmInstruction::StoreSlotImm { slot_idx, src } => {
+        VmInstruction::StoreSlotImm { slot_idx, src }
+        | VmInstruction::WriteSignal {
+            channel: slot_idx,
+            src,
+        } => {
             vec![i64::from(*slot_idx), i64::from(*src)]
         }
     }
@@ -2854,6 +2868,10 @@ fn register_bearing_instructions(raw: u8) -> Vec<VmInstruction> {
             slot_idx: 0,
             src: raw,
         },
+        VmInstruction::WriteSignal {
+            channel: 0,
+            src: raw,
+        },
         VmInstruction::LoadSlotPrev {
             dst: raw,
             slot_idx: 0,
@@ -2903,7 +2921,8 @@ fn register_fields(instruction: &VmInstruction) -> Vec<u8> {
         | VmInstruction::WriteActionParam { src, .. }
         | VmInstruction::AddVote { src, .. }
         | VmInstruction::WriteRouteGate { src, .. }
-        | VmInstruction::StoreSlotImm { src, .. } => vec![*src],
+        | VmInstruction::StoreSlotImm { src, .. }
+        | VmInstruction::WriteSignal { src, .. } => vec![*src],
         VmInstruction::ReadActionQueueParam { index_src, dst, .. } => vec![*index_src, *dst],
         VmInstruction::StoreSlot { slot_reg, src } => vec![*slot_reg, *src],
     }

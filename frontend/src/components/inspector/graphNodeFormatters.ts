@@ -215,6 +215,13 @@ export function describeOutputSink(kind: OutputSinkKind): Described & { subtitle
 			description: ACTION_PARAM_DESCRIPTIONS[kind.ActionParam],
 		};
 	}
+	if ("WriteSignal" in kind) {
+		return {
+			label: `Signal[${kind.WriteSignal}]`,
+			subtitle: "held signal",
+			description: `Writes held signal channel ${kind.WriteSignal}. The creature holds the value until it rewrites it; neighbours read it as NearestK.signal${kind.WriteSignal} from the next tick.`,
+		};
+	}
 	// Every sink kind is described above: an undescribed one fails to compile.
 	const undescribed: never = kind;
 	return undescribed;

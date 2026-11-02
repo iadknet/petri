@@ -155,6 +155,12 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
                 surfaces.action_params[field.index()] = value;
                 value
             }
+            // A held signal (T27.F02): the latest committed write wins, and
+            // the creature holds it after the mesh.
+            OutputSinkKind::WriteSignal(channel) => {
+                surfaces.signals[usize::from(channel)] = Some(value);
+                value
+            }
         };
 
         tracer.on_sink(true, buf, value, applied_value);

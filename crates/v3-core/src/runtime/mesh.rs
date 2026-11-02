@@ -549,6 +549,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
         energy_observation: side_outputs.energy_observation,
         termination_reason,
         heading,
+        signal_writes: side_outputs.surfaces.signals,
     };
     mode.finish(output)
 }
@@ -2296,6 +2297,78 @@ mod tests {
                 .world_inputs
                 .contains(&key));
             assert!(reads_after_run(&genome).contains(key));
+        }
+    }
+
+    proptest::proptest! {
+        /// T27.F02 invariant 6: the plain and traced runs of one genome
+        /// return equal signal writes, from a VM node's `WriteSignal` and the
+        /// graph node it routes to, whose wired `WriteSignal` sink writes
+        /// the memory the VM stored; whatever the channels collide on, the later write
+        /// wins in both modes.
+        #[test]
+        fn plain_and_traced_runs_return_equal_signal_writes(
+            vm_channel in proptest::prelude::any::<u8>(),
+            value in -4.0f32..4.0,
+            sink_channel in 0u8..8,
+            weight in -4.0f32..4.0,
+            energy in 0.0f32..2.0,
+        ) {
+            use crate::genome::cgp::{CgpGraphBackendDef, GraphEdge, GraphSource, OutputSinkKind};
+            let (entry, next) = (NodeId::new(0), NodeId::new(1));
+            let writer = NodeGenome::new(
+                entry,
+                vec![],
+                BackendDef::Vm(VmBackendDef {
+                    register_count: 1,
+                    constants: vec![value],
+                    program: vec![
+                        VmInstruction::LoadConst { dst: 0, const_idx: 0 },
+                        VmInstruction::WriteSignal { channel: vm_channel, src: 0 },
+                        VmInstruction::StoreSlotImm { slot_idx: 0, src: 0 },
+                        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
+                        VmInstruction::Halt,
+                    ],
+                }),
+                wrap_targets(vec![next]),
+            );
+            let mut graph = CgpGraphBackendDef::new_with_fixed_outputs();
+            let sink = graph.sink_surface(OutputSinkKind::WriteSignal(sink_channel));
+            graph.push_edge(sink, GraphEdge::new(
+                    GraphSource::SharedMemory { slot: 0, previous: false },
+                    weight,
+                ));
+            let sinker = NodeGenome::new(next, vec![], BackendDef::Graph(graph), vec![]);
+            let genome = CreatureGenome::new(
+                entry,
+                vec![writer, sinker],
+                crate::creature::founder::default_founder_body(),
+            );
+            let config = RuntimeConfig::default();
+            let state = || {
+                GraphRuntimeState::for_genome(&genome, &crate::genome::learning::Seeds::default())
+            };
+            let plain = execute_creature_mesh(
+                &genome,
+                &empty_sensor_snapshot(),
+                &mut { energy },
+                &mut [0.0; 16],
+                &[0.0; 16],
+                &mut state(),
+                &config,
+                Direction::N,
+            );
+            let (traced, _, _) = crate::runtime::traced_mesh::execute_creature_mesh_traced(
+                &genome,
+                &empty_sensor_snapshot(),
+                &mut { energy },
+                &mut [0.0; 16],
+                &[0.0; 16],
+                &mut state(),
+                &config,
+                Direction::N,
+            );
+            proptest::prop_assert_eq!(plain.signal_writes, traced.signal_writes);
         }
     }
 }

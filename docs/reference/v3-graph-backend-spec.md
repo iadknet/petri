@@ -183,12 +183,13 @@ pub enum OutputSinkKind {
     ClearSlot(u8),           // 16 slots, indices 0-15: shared memory clear
     ActionVote(VoteSink),    // 57 vote sinks
     ActionParam(ActionParamField), // 7 decoded parameter fields
+    WriteSignal(u8),         // 8 held signal channels, indices 0-7 (T27.F02)
 }
 ```
 
 The full sink catalog is fixed at genome construction: 24 CustomOutput + 8
-RouterGate + 16 WriteSlot + 16 ClearSlot + 57 ActionVote + 7 ActionParam = 128
-sinks. Mutations can only modify edges TO sinks, not add/remove/change sink
+RouterGate + 16 WriteSlot + 16 ClearSlot + 57 ActionVote + 7 ActionParam + 8
+WriteSignal = 136 sinks. Mutations can only modify edges TO sinks, not add/remove/change sink
 kinds.
 
 `VoteSink` is the fixed vote catalog: `Eat`, `Directed(K, d)`, `Drive(K)`,
@@ -469,6 +470,10 @@ Iterate `output_sinks`. For each sink with non-empty `inputs`:
     the act of having edges and firing is what clears).
   - `ActionVote(sink)`: `contribution[sink.index()] = value`.
   - `ActionParam(field)`: `action_params[field.index()] = value`.
+  - `WriteSignal(c)`: the tick's signal write for channel `c` becomes
+    `value`, the latest committed write winning; the creature holds it
+    after the mesh (T27.F02). Its edges learn like a `WriteSlot` sink's,
+    and a wired one anchors liveness and adds the `signal` write class.
 
 Sinks with empty `inputs` are inert — no write occurs. A visit that reaches
 its effects stages its vote contribution; an exhausted visit stages nothing.
@@ -779,6 +784,7 @@ from imposing a constant complexity tax.
 - 16 `ClearSlot(0..15)` sinks (48..64)
 - 57 `ActionVote` sinks in `VoteSink` index order (64..121)
 - 7 `ActionParam` sinks in `ActionParamField::ALL` order (121..128)
+- 8 `WriteSignal(0..7)` sinks in channel order (128..136, T27.F02)
 
 All sinks start with empty edge Vecs (inert until evolution wires them).
 

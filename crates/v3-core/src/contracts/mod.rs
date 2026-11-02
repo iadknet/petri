@@ -14,7 +14,9 @@ pub mod votes;
 
 pub use action_queue::ActionQueue;
 pub use actions::{ActionOutcome, ActionResult, ActionType, WorldAction, ACTION_TYPE_COUNT};
-pub use brain_io::{OutcomeChannel, OUTCOME_CHANNEL_COUNT, OUTPUT_SLOT_COUNT};
+pub use brain_io::{
+    OutcomeChannel, SignalWrites, OUTCOME_CHANNEL_COUNT, OUTPUT_SLOT_COUNT, SIGNAL_CHANNEL_COUNT,
+};
 pub use direction::{compass_x, compass_y, Direction};
 pub use food_type_id::OrdinaryFoodTypeId;
 pub use hash::splitmix64;

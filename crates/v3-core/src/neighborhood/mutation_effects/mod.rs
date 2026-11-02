@@ -40,9 +40,13 @@ pub use contexts::Group;
 use contexts::{recorded_contexts, Extension};
 use records::{run_panel_executions, PanelExecution, TracedBattery};
 
-pub const VERSION: &str = "mutation-effects-v5";
-/// `neighborhood-coverage-v5` since T28.F01: 57 vote-sink rows.
-pub const COVERAGE_VERSION: &str = "neighborhood-coverage-v5";
+/// `mutation-effects-v6` since T27.F02: the 136-sink catalog, the 40-opcode
+/// draw and the 72-wide `NearbyCreature` family move every proposal.
+pub const VERSION: &str = "mutation-effects-v6";
+/// `neighborhood-coverage-v6` since T27.F02: `NearbyCreature` contexts carry
+/// the eight signal fields per slot. (`v5`, T28.F01: 57 vote-sink rows;
+/// `v4`, T27.F03: 39 vote-sink rows.)
+pub const COVERAGE_VERSION: &str = "neighborhood-coverage-v6";
 /// Proposal seed: `PROPOSAL_SEED_BASE + COHORT_SEED_MULTIPLIER * cohort +
 /// PARENT_SEED_MULTIPLIER * (parent_index + 1) + proposal_index`, where
 /// `parent_index` is the parent's zero-based ordinal within its cohort, not

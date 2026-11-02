@@ -116,21 +116,29 @@ are readings, zero included, and cannot.
 
 ## Implementation Tasks
 
-- [ ] Commit 1, refactors R1–R6 (Notes), every pin unchanged.
-- [ ] Channel count, held state, write surface and `MeshOutput` (invariants 1–3).
-- [ ] `WriteSignal` sinks and opcode with staging, cost and draws (4, 5, 7).
-- [ ] After-mesh application and traced/plain parity (6).
-- [ ] `NearbyCreature` signal fields, `BodyView`, pairs, contexts (8–11).
-- [ ] Transport, versions and frontend (12, 13).
-- [ ] Writer analysis, signals census, counter, metric family, goal `signals` block, sensor census `read`, bundle sources (14, 15, Telemetry).
-- [ ] Reference specs; predeclared re-pins (16).
+- [x] Commit 1, refactors R1–R6 (Notes), every pin unchanged (`8ea3b8609`).
+- [x] Channel count, held state, write surface and `MeshOutput` (invariants 1–3).
+- [x] `WriteSignal` sinks and opcode with staging, cost and draws (4, 5, 7).
+- [x] After-mesh application and traced/plain parity (6).
+- [x] `NearbyCreature` signal fields, `BodyView`, pairs, contexts (8–11).
+- [x] Transport, versions and frontend (12, 13).
+- [x] Writer analysis, signals census, counter, metric family, goal `signals` block, sensor census `read`, bundle sources (14, 15, Telemetry).
+- [ ] Reference specs; predeclared re-pins (16). Reference specs, test pins, fixtures and census pins are re-pinned; the benchmark-series epochs and the `counter_definition_changes` entries wait for the gate run and the closing commit.
 
 ## Verification
 
 - [ ] Focused tests: the write-to-read fixture (a writer's channel read by a neighbour's slot at `t + 1` and held after; an unwritten channel stays 0; an exhausted VM dispatch's and an unaffordable visit's writes do not land); traced/plain parity of `signal_writes`; layout, catalog-map, opcode-count and fixture pins; the counter's family test -> `make check`.
-- [ ] Viability first: `cargo test -p v3-core --test viability` -> founder-only runs unchanged.
+- [x] Viability first: `cargo test -p v3-core --test viability` -> founder-only runs unchanged (30 passed, before and after commit 2).
 - [ ] Slow tier: `make rust-test-slow` -> pass.
 - [ ] Gate, goal and goal-long: summaries at `docs/progress/features/t27-f02-held-signals.json`, `-goal.json`, `-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged.
+
+Build commands (commit 2): `cargo check --workspace --all-targets` clean;
+`cargo fmt --all --check` clean; `make rust-clippy` clean; `cargo test
+--workspace --no-fail-fast` and `cargo test -p v3-core --features
+telemetry-seams --lib` pass but for `gate_profile_has_no_severe_regression_against_series_references`
+(`v3-cli` `tests/bench.rs`: `decided_passes` against the T29.F03 series
+epoch), which the gate run re-epochs; frontend `tsc -b`, `biome check src`
+and `vitest run` (694 tests) pass.
 
 ## Performance and Goal Impact
 

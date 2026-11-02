@@ -2,7 +2,7 @@
 use v3_core::config::SimulationConfig;
 pub use v3_core::config::{config_digest, deep_merge, sort_json_keys_recursive};
 
-pub const PROTOCOL_VERSION: &str = "v3alpha21";
+pub const PROTOCOL_VERSION: &str = "v3alpha22";
 
 /// Request body for the `POST /v3/simulation/step` endpoint.
 #[derive(serde::Deserialize, Default)]
@@ -60,10 +60,11 @@ mod tests {
     /// `graph_weights` with `brain` and `learning`, makes a sampler hop's
     /// `input_refs` flat records and types every response: breaking payload
     /// changes. T29.F02 deletes the `chance` of the config's capacity and
-    /// share mutation: the config schema on the wire changes.
+    /// share mutation: the config schema on the wire changes. T27.F02 adds
+    /// held signals to the wire and widens `debug_perception` `nearby` to 72.
     #[test]
-    fn protocol_version_is_v3alpha21() {
-        assert_eq!(PROTOCOL_VERSION, "v3alpha21");
+    fn protocol_version_is_v3alpha22() {
+        assert_eq!(PROTOCOL_VERSION, "v3alpha22");
     }
 
     #[test]

@@ -20,7 +20,7 @@ use v3_core::neighborhood::occupancy::{
     occupancy_grid, region_reading, RegionReading, OCCUPANCY_CELLS_PER_AXIS,
 };
 use v3_core::neighborhood::population::PopulationCensus;
-use v3_core::neighborhood::sensor_census::ReferenceCensus;
+use v3_core::neighborhood::sensor_census::{sensor_use_of, ReferenceCensus};
 use v3_core::simulation::stats::KindTotals;
 use v3_core::simulation::Simulation;
 
@@ -993,6 +993,11 @@ retained_struct! {
         /// in reports stored before T28.F02.
         #[serde(default)]
         pub construction_counts: Option<ConstructionCounts> => Retention::Kept,
+        /// The living population's held signals and their writers
+        /// (T27.F02, `signals-v1`). `null` at extinction and absent in
+        /// reports stored before T27.F02.
+        #[serde(default)]
+        pub signals: Option<super::signals::SignalsBlock> => Retention::Kept,
     }
 }
 
@@ -1024,6 +1029,7 @@ impl SampleBlocks {
             body: super::body::BodyBlock::observe(sim),
             barrier_cells: Some(sim.world.barrier_count()),
             construction_counts: Some(ConstructionCounts::observe(sim)),
+            signals: super::signals::SignalsBlock::observe(sim),
         }
     }
 }
@@ -1266,6 +1272,12 @@ pub struct WorldInputCensusRow {
     /// Living creatures holding at least one live reference to this key. A
     /// creature counts once however many instructions or edges reference it.
     pub creatures: u64,
+    /// Living creatures whose most recent mesh run resolved the key: the
+    /// `read` count of `neighborhood::sensor_census`, the definition
+    /// `petri.tick.sensor_read` exports (T27.F02). Absent in reports stored
+    /// before T27.F02.
+    #[serde(default)]
+    pub read: u64,
 }
 
 /// One decision-state input's row in a checkpoint census (T19.F05).
@@ -1304,6 +1316,10 @@ impl SensorCensus {
     /// reads genomes and cached reachability and executes no brain.
     pub(super) fn observe(sim: &v3_core::simulation::Simulation) -> Self {
         let census = ReferenceCensus::of(sim);
+        let read: BTreeMap<_, _> = sensor_use_of(sim)
+            .into_iter()
+            .map(|row| (row.key, row.read))
+            .collect();
         Self {
             world_inputs: census
                 .world_inputs
@@ -1311,6 +1327,7 @@ impl SensorCensus {
                 .map(|(key, creatures)| WorldInputCensusRow {
                     key: key.as_key(),
                     creatures,
+                    read: read[&key],
                 })
                 .collect(),
             decision_inputs: DecisionInputKey::ALL

@@ -828,7 +828,7 @@ fn a_nearby_creature_sensor_wires_four_pair_bundles() {
     for (k, record) in def.bundles().iter().enumerate() {
         assert!(matches!(record.wiring(), Wiring::DirectionPair { .. }));
         let members = def.members(id(k)).count();
-        assert_eq!(members, 12 + 8, "twelve compass members and eight facts");
+        assert_eq!(members, 12 + 16, "twelve compass members and sixteen facts");
     }
     assert!(validate_graph(&node).is_ok());
 }

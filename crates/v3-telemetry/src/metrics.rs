@@ -22,14 +22,14 @@ use opentelemetry_proto::tonic::metrics::v1::{
 };
 use opentelemetry_proto::tonic::resource::v1::Resource;
 use v3_core::contracts::votes::DirectedVoteKind;
-use v3_core::contracts::ActionType;
+use v3_core::contracts::{ActionType, SIGNAL_CHANNEL_COUNT};
 use v3_core::ledger::{BarrierFlow, DeathCause, MaterialFlow};
 use v3_core::mutation::event::{Broadcast, BundleCreations};
 use v3_core::neighborhood::distributions::capacity_distribution;
 use v3_core::neighborhood::drives::DriveCensus;
 use v3_core::neighborhood::plasticity_census::{LearnedScales, PlasticityCensus};
 use v3_core::neighborhood::population::PopulationCensus;
-use v3_core::neighborhood::sensor_census::{sensor_use_census, world_input_catalog, SensorUseRow};
+use v3_core::neighborhood::sensor_census::{sensor_use_of, SensorUseRow};
 use v3_core::simulation::birth_age::{BirthOrder, BIRTH_PARENT_AGE_BOUNDS};
 use v3_core::simulation::reproductive_success::{CognitiveClass, ReproductiveSuccessTotals};
 use v3_core::simulation::stats::MutationValueTotals;
@@ -160,17 +160,7 @@ impl Census {
     pub fn of(sim: &Simulation) -> Self {
         let census = PopulationCensus::of(sim);
         let population = census.population();
-        let catalog = world_input_catalog(sim);
-        let sensors = sensor_use_census(
-            &catalog,
-            sim.creatures.values().map(|c| {
-                [
-                    c.declared_world_inputs(),
-                    c.wired_world_inputs(),
-                    &c.last_mesh_world_reads,
-                ]
-            }),
-        );
+        let sensors = sensor_use_of(sim);
         let mut food_carried_by_type = census.food_carried_by_type();
         let type_count = sim.world.food().food_type_count();
         if food_carried_by_type.len() < type_count {
@@ -583,6 +573,17 @@ fn counters(f: &mut Families, s: &SimStats) {
         "petri.run.deaths".to_owned(),
         Kind::Sum,
         s.mortality.deaths_total,
+    );
+    f.push(
+        "petri.run.signal_writes".to_owned(),
+        Kind::Sum,
+        "",
+        (0..SIGNAL_CHANNEL_COUNT).map(|channel| {
+            (
+                vec![("petri.signal_channel", channel.to_string())],
+                Value::Int(s.signal_writes_by_channel[channel]),
+            )
+        }),
     );
     f.push(
         "petri.run.deaths_by_cause".to_owned(),

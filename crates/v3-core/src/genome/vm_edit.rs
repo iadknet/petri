@@ -90,7 +90,8 @@ pub fn for_each_register_ref(instruction: &mut VmInstruction, callback: &mut imp
         | VmInstruction::AddVote { src, .. }
         | VmInstruction::WriteRouteGate { src, .. }
         | VmInstruction::SetPriorityBid { src }
-        | VmInstruction::StoreSlotImm { src, .. } => callback(src),
+        | VmInstruction::StoreSlotImm { src, .. }
+        | VmInstruction::WriteSignal { src, .. } => callback(src),
         VmInstruction::ClearSlot { .. } => {}
         VmInstruction::ReadActionQueueType { index_src, dst }
         | VmInstruction::ReadActionQueueParam { index_src, dst, .. } => {

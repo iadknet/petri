@@ -21,7 +21,7 @@ use crate::runtime::cgp::traced::execute_graph_node_traced;
 use crate::runtime::mesh::execute_creature_mesh;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::TerminationReason;
-use crate::runtime::types::{MeshOutput, MeshSideOutputs, NodeResult};
+use crate::runtime::types::{MeshOutput, MeshSideOutputs, NodeResult, WriteSurfaces};
 use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
 use crate::sensors::static_inputs::StaticInputs;
 use crate::sensors::typed_food::TypedFoodLocalSnapshot;
@@ -209,6 +209,22 @@ fn input_leaf_writes_and_clears_shared_memory_slots() {
     assert_eq!(visited.memory[4], LEAF_VALUE);
     assert_eq!(visited.memory[5], 0.0);
     assert_eq!(visited.side.work_counters.shared_memory_writes_changed, 2);
+}
+
+/// T27.F02: a wired `WriteSignal(c)` sink in a visit that reaches its
+/// effects writes its sanitized weighted sum to channel `c`; an unwired
+/// signal sink writes nothing.
+#[test]
+fn a_wired_signal_sink_writes_its_channel_and_an_unwired_one_nothing() {
+    let mut def = blank();
+    wire(&mut def, OutputSinkKind::WriteSignal(3), leaf(-0.5));
+
+    let visited = visit_with(&def, [0.0; 16], 100.0, [0.0; OUTPUT_SLOT_COUNT]);
+
+    let mut expected = [None; crate::contracts::SIGNAL_CHANNEL_COUNT];
+    expected[3] = Some(-0.5 * LEAF_VALUE);
+    assert_eq!(visited.side.surfaces.signals, expected);
+    assert_eq!(visited.energy, 100.0 - BASE_COST);
 }
 
 #[test]
@@ -532,11 +548,12 @@ fn wired_def(surface: u8, source: u8, slot: u8, weight: f32) -> CgpGraphBackendD
             ),
             edge,
         ),
-        _ => wire(
+        6 => wire(
             &mut def,
             OutputSinkKind::ActionVote(VoteSink::Terminate),
             edge,
         ),
+        _ => wire(&mut def, OutputSinkKind::WriteSignal(slot % 8), edge),
     }
     def
 }
@@ -546,7 +563,7 @@ proptest! {
     /// changes nothing a visit produces or charges.
     #[test]
     fn wired_zero_compute_visit_matches_the_same_def_with_a_dummy_node(
-        surface in 0..7u8, source in 0..3u8, slot in 0..24u8,
+        surface in 0..8u8, source in 0..3u8, slot in 0..24u8,
         weight in -4.0f32..4.0, memory_value in -4.0f32..4.0,
         energy in 0.1f32..4.0,
     ) {
@@ -569,7 +586,7 @@ proptest! {
             plain.side.commit_vote_contribution(0),
             dummied.side.commit_vote_contribution(0)
         );
-        prop_assert_eq!(plain.side.surfaces.action_params, dummied.side.surfaces.action_params);
+        prop_assert_eq!(plain.side.surfaces, dummied.side.surfaces);
         prop_assert_eq!(plain.side.work_counters, dummied.side.work_counters);
         prop_assert_eq!(
             plain.side.energy_observation.graph_compute,
@@ -593,13 +610,13 @@ proptest! {
         prop_assert_eq!(visited.energy, energy);
         prop_assert_eq!(visited.side.work_counters.graph_relax_iters, 0);
         prop_assert_eq!(visited.side.energy_observation.graph_compute, 0.0);
-        prop_assert_eq!(visited.side.surfaces.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        prop_assert_eq!(visited.side.surfaces, WriteSurfaces::default());
     }
 
     /// Exhaustion: energy at most the entry charge exhausts before any effect.
     #[test]
     fn unaffordable_wired_zero_compute_visit_exhausts_without_effects(
-        surface in 0..7u8, source in 0..3u8, slot in 0..24u8,
+        surface in 0..8u8, source in 0..3u8, slot in 0..24u8,
         weight in -4.0f32..4.0, energy in -1.0f32..BASE_COST,
     ) {
         let def = wired_def(surface, source, slot, weight);
@@ -611,7 +628,7 @@ proptest! {
         prop_assert!(visited.result.energy_exhausted);
         prop_assert_eq!(visited.memory, memory_in);
         prop_assert_eq!(visited.side.commit_vote_contribution(0), [0.0; crate::contracts::votes::VOTE_SINK_COUNT]);
-        prop_assert_eq!(visited.side.surfaces.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        prop_assert_eq!(visited.side.surfaces, WriteSurfaces::default());
         prop_assert_eq!(visited.energy, energy - BASE_COST);
         prop_assert_eq!(visited.side.work_counters.graph_relax_iters, 1);
         prop_assert_eq!(

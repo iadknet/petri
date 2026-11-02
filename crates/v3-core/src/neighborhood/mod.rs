@@ -43,6 +43,7 @@ pub mod recruitment;
 pub mod ring_rules;
 pub mod sample;
 pub mod sensor_census;
+pub mod signals;
 pub mod steering;
 
 pub use battery::{Battery, Signature};

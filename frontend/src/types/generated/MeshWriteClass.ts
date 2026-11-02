@@ -3,4 +3,4 @@
 /**
  * A class of output a node writes.
  */
-export type MeshWriteClass = "route" | "action" | "memory" | "payload";
+export type MeshWriteClass = "route" | "action" | "memory" | "payload" | "signal";

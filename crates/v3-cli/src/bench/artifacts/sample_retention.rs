@@ -153,6 +153,7 @@ mod tests {
                 "body",
                 "barrier_cells",
                 "construction_counts",
+                "signals",
             ])
         );
         assert_eq!(
@@ -178,6 +179,7 @@ mod tests {
                 "body",
                 "barrier_cells",
                 "construction_counts",
+                "signals",
             ])
         );
         assert_eq!(

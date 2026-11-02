@@ -2,7 +2,7 @@ use slotmap::SecondaryMap;
 
 use crate::config::EnergyConfig;
 use crate::contracts::{CreatureId, Direction, Position, StaticIntrospectionKey, CARRY_SLOT_COUNT};
-use crate::contracts::{OutcomeChannel, OUTCOME_CHANNEL_COUNT};
+use crate::contracts::{OutcomeChannel, OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::kernel::WorldState;
 
 /// What sensors read of one body: the creature record builds it
@@ -23,6 +23,8 @@ pub struct BodyView {
     /// Each carry slot's code (`creature::carry::CarriedSlots::codes`,
     /// T28.F01): 0 empty, 1 food.
     pub carried_codes: [f32; CARRY_SLOT_COUNT],
+    /// The held signal values, by channel (T27.F02).
+    pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 /// One tick's body views of every living creature, which the scheduler
@@ -192,6 +194,7 @@ mod tests {
             kin_tag: 0,
             previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
             carried_codes: [0.0; 4],
+            signals: [0.0; SIGNAL_CHANNEL_COUNT],
         }
     }
 

@@ -167,7 +167,7 @@ mod tests {
         assert_eq!(snap.area_food, [0.0; 7]);
         assert_eq!(snap.area_barrier, [0.0; 7]);
         assert_eq!(snap.area_occupancy, [0.0; 7]);
-        assert_eq!(snap.nearby, [0.0; 40]);
+        assert_eq!(snap.nearby, [0.0; 72]);
     }
 
     #[test]
