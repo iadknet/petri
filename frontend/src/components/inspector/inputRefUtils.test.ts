@@ -79,6 +79,9 @@ describe("formatInputRef", () => {
 	it("formats UpstreamSlot variant", () => {
 		const ref: InputRef = { family: "upstream", key: "UpstreamSlot", slot: 3 };
 		expect(formatInputRef(ref)).toBe("Bus[3]");
+		expect(describeWholeInputRef(ref).description).toBe(
+			"Bus slot 3: the value the previous mesh node wrote there (0 at tick start).",
+		);
 	});
 
 	it("labels the UpstreamBus whole and each field by its slot", () => {

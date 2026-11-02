@@ -111,10 +111,10 @@ compute regression from the derived bucket table would show it wrong.
 
 ## Verification
 
-- [x] Focused tests pass: after the self-review pass, viability first, then
-      `cargo test` for `v3-core`, `v3-server`, `v3-lab` and `v3-cli`; the
-      frontend, untouched by that pass, `npm run test`, `build` and `lint`
-      (no errors) at build commit `8e044b77e`. Counts in the [readings](../../progress/readings/t30-f20.md#build-verification).
+- [x] Focused tests pass: viability first, then `cargo test` for `v3-core`,
+      `v3-server`, `v3-lab` and `v3-cli`, and the frontend's `npm run test`,
+      `build` and `lint` (no errors); after the final-review remediation,
+      `v3-core`, `v3-lab`, `npm run test` and `lint` again. Counts in the [readings](../../progress/readings/t30-f20.md#build-verification).
 - [x] `cargo fmt --all --check`, `make rust-clippy` and
       `cargo check --workspace --all-targets` clean.
 - [x] Pins unchanged: `git diff b8849ad32 -- crates/v3-cli/src/bench/census_pins.rs`
@@ -154,3 +154,5 @@ is not run (Verification Plan).
 
 - Decision: in-feature refactors A1–A8 of the [audit](../../progress/readings/t30-f20.md) are this feature's scope; each maps to an Implementation Task above.
 - Decision: draw weights stay in `mutation` with default 1, so a new input draws at weight 1 unless its row-owning feature changes the rule (rule 4: mutation samples; contracts names).
+- Decision: `Family::Input` wraps `InputFamily`, whose fields are private, so only `Family::key`, `Family::food` and `Family::of` build an input family and a food-typed key always carries its food type (final review P1, architecture §1.1); a `compile_fail,E0451` doctest pins the privacy, and the derived order and labels are unchanged.
+- Decision: `INPUT_LABELS.UpstreamSlot.description` is the one bus-slot text; `busSlot` composes `Bus slot <n>: <description>` from it, so the rendered tooltip is unchanged (final review P3, the entry was never read).

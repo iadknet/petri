@@ -187,9 +187,10 @@ const INPUT_LABELS: Record<InputKey, InputDescription> = {
 		description: "Mesh nodes run so far this tick, this one included (a raw count).",
 	},
 	PreviousOutcome: { label: "PrevOutcome", description: "How the last tick went." },
+	// `busSlot` prefixes this description with the slot it names.
 	UpstreamSlot: {
 		label: "Bus",
-		description: "One bus slot: the value the previous mesh node wrote there (0 at tick start).",
+		description: "the value the previous mesh node wrote there (0 at tick start).",
 	},
 	UpstreamBus: {
 		label: "Bus",
@@ -229,10 +230,8 @@ export function describeWholeInputRef(ref: InputRef): InputDescription {
 
 /** One bus slot, read whole by `UpstreamSlot` or as a field of `UpstreamBus`. */
 function busSlot(slot: number): InputDescription {
-	return {
-		label: `${INPUT_LABELS.UpstreamSlot.label}[${slot}]`,
-		description: `Bus slot ${slot}: the value the previous mesh node wrote there (0 at tick start).`,
-	};
+	const { label, description } = INPUT_LABELS.UpstreamSlot;
+	return { label: `${label}[${slot}]`, description: `${label} slot ${slot}: ${description}` };
 }
 
 export function formatInputRef(ref: InputRef): string {

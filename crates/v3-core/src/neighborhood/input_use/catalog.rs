@@ -14,15 +14,27 @@ use crate::contracts::{
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Family {
     /// An input family: channel = sub-value, or slot for `UpstreamSlot`.
-    Input {
-        key: InputKey,
-        /// The food type of a food-typed key; `None` for every other key.
-        food_type: Option<u16>,
-    },
+    Input(InputFamily),
     /// Shared memory, current tick (channel = slot); no declaration or causal stage.
     SharedMemory,
     /// Shared memory, previous tick (channel = slot); no declaration or causal stage.
     SharedMemoryPrevious,
+}
+
+/// The payload of [`Family::Input`]: a key and, for a food-typed key only,
+/// its food type. The fields are private so only [`Family::key`],
+/// [`Family::food`] and [`Family::of`] build one, and a food-typed key
+/// always carries its food type:
+///
+/// ```compile_fail,E0451
+/// use v3_core::contracts::InputKey;
+/// use v3_core::neighborhood::input_use::catalog::{Family, InputFamily};
+/// let _ = Family::Input(InputFamily { key: InputKey::FoodHere, food_type: None });
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct InputFamily {
+    key: InputKey,
+    food_type: Option<u16>,
 }
 
 impl Family {
@@ -34,10 +46,10 @@ impl Family {
     #[must_use]
     pub const fn key(key: InputKey) -> Self {
         assert!(!matches!(key.shape(), InputShape::FoodTyped));
-        Self::Input {
+        Self::Input(InputFamily {
             key,
             food_type: None,
-        }
+        })
     }
 
     /// The family of a food-typed key at `food_type`.
@@ -48,26 +60,26 @@ impl Family {
     #[must_use]
     pub const fn food(key: InputKey, food_type: u16) -> Self {
         assert!(matches!(key.shape(), InputShape::FoodTyped));
-        Self::Input {
+        Self::Input(InputFamily {
             key,
             food_type: Some(food_type),
-        }
+        })
     }
 
     /// The family of a reference.
     #[must_use]
     pub fn of(reference: &InputReference) -> Self {
-        Self::Input {
+        Self::Input(InputFamily {
             key: InputKey::of(reference),
             food_type: reference.food_type_idx().map(OrdinaryFoodTypeId::get),
-        }
+        })
     }
 
     /// The vocabulary key of an input family; `None` for a shared-memory bank.
     #[must_use]
     pub const fn input_key(self) -> Option<InputKey> {
         match self {
-            Self::Input { key, .. } => Some(key),
+            Self::Input(InputFamily { key, .. }) => Some(key),
             Self::SharedMemory | Self::SharedMemoryPrevious => None,
         }
     }
@@ -83,7 +95,7 @@ impl Family {
     #[must_use]
     pub const fn world_key(self) -> Option<WorldInputKey> {
         match self {
-            Self::Input { key, food_type } => {
+            Self::Input(InputFamily { key, food_type }) => {
                 let type_idx = match food_type {
                     Some(type_idx) => type_idx,
                     None => 0,
@@ -100,14 +112,14 @@ impl Family {
     #[must_use]
     pub fn label(self) -> String {
         match self {
-            Self::Input {
+            Self::Input(InputFamily {
                 key,
                 food_type: Some(food_type),
-            } => format!("{}:{food_type}", key.name()),
-            Self::Input {
+            }) => format!("{}:{food_type}", key.name()),
+            Self::Input(InputFamily {
                 key,
                 food_type: None,
-            } => key.name().to_owned(),
+            }) => key.name().to_owned(),
             Self::SharedMemory => "SharedMemory".to_owned(),
             Self::SharedMemoryPrevious => "SharedMemoryPrevious".to_owned(),
         }
@@ -221,6 +233,19 @@ mod tests {
             proptest::prop_assert_eq!(family.world_key(), Some(key));
             proptest::prop_assert_eq!(family.label(), key.as_key());
         }
+    }
+
+    /// A food-typed reference's family is the food constructor's at its
+    /// type, and any other reference's is the key constructor's.
+    #[test]
+    fn reference_families_match_the_owner_constructors() {
+        let here = InputReference::World(WorldInputKey::food_here(OrdinaryFoodTypeId::new(0)));
+        assert_eq!(Family::of(&here), Family::food(InputKey::FoodHere, 0));
+        assert_eq!(Family::of(&here).label(), "FoodHere:0");
+        assert_eq!(
+            Family::of(&InputReference::UpstreamSlot(2)),
+            Family::key(InputKey::UpstreamSlot)
+        );
     }
 
     #[test]
