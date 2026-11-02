@@ -148,23 +148,29 @@ carries its cause from invariant 13.
 
 - [x] `cargo test -p v3-core --test viability` -> pass (30 tests), run first
       after each of the three commits, before the gate.
-- [ ] Focused tests: `cargo test -p v3-core carry` (slots, transactions,
-      removal, reconfigure, conservation, load, decode, sensor reads),
-      `cargo test -p v3-core paint` (helpers), `cargo test -p v3-cli bench`
-      (pins, `carrying` block), `cargo test -p v3-server` (wire, generated
-      types), `cargo test -p v3-telemetry` (families) -> pass; names and
-      counts recorded in the readings file. Build pass at commit 3:
-      `carry` 50 + 1 pass, `paint` 12 pass, `cargo test -p v3-core` (and
-      `--features telemetry-seams window_seam`), `-p v3-server`,
-      `-p v3-telemetry`, `-p v3-lab` pass; `-p v3-cli` passes but
-      `tests/bench.rs` `gate_profile_has_no_severe_regression_against_series_references`,
-      which fails `vm_steps` severe against the T29.F04 series entry
-      (0.089602 vs 0.030125 per creature-tick, +197%; every other counter
-      not severe; commit 2 passed it, commit 3's bucket shift moved it)
-      pending the gate's ruling. `cargo check --workspace --all-targets`,
-      `cargo fmt --all --check`, `make rust-clippy`, frontend `tsc --noEmit`,
-      `biome check` and `vitest run` (695) clean. Readings-file names and
-      counts not yet recorded.
+- [x] Focused tests: `cargo test -p v3-core carry` (slots, transactions,
+      removal, reconfigure, conservation, load, decode, sensor reads) 50 + 1,
+      `cargo test -p v3-core paint` (helpers) 12, `cargo test -p v3-cli bench`
+      (pins, `carrying` block) 155, `cargo test -p v3-server` (wire, generated
+      types) 184, `cargo test -p v3-telemetry` (families) 82 -> pass; names
+      and counts in the readings file.
+- [ ] Crate suites: `cargo test -p v3-core` (and `--features telemetry-seams
+      window_seam`, 22), `-p v3-lab` (214) pass; `cargo test -p v3-cli
+      --no-fail-fast` passes except `tests/bench.rs`
+      `gate_profile_has_no_severe_regression_against_series_references`:
+      `vm_steps` severe against the T29.F04 series entry (0.089602 vs
+      0.030125 per creature-tick, +197 %; every other counter not severe),
+      attributed to the widened draw range (readings, `vm_steps`
+      attribution) and pending the user's acceptance at the gate.
+      `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
+      `make rust-clippy`, frontend `tsc --noEmit`, `biome check` and
+      `vitest run` (695) clean.
+- [x] `scripts/telemetry-dashboards-check` (one run, T 6908): the workload
+      keys `pick_up_actions_by_result` and `place_actions_by_result`, both
+      stored, so both stay in `keyed_names`. The run fails two checks
+      outside carrying: `petri_run_mutation_added_node_world_inputs_by_operator_total`
+      unkeyed, and the `> 0` rate panel "Brain compute per creature-tick"
+      empty.
 - [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
 - [ ] Gate: summary at `docs/progress/features/t28-f01.json`, raw under
       `.bench-artifacts/t28-f01/`, series entry, no full report staged.
