@@ -35,7 +35,7 @@ This document does not define:
 
 Canonical creature identity state (T29.F02) is split by role:
 
-- `kin_tag: u32` is a body gene, one of the five genes of the body chromosome
+- `kin_tag: u32` is a body gene, one of the seven genes of the body chromosome
   (`BodyGenome`, `crates/v3-core/src/genome/body.rs`) that `CreatureGenome`
   carries; it costs one genome unit like any gene.
 - `lineage_id: u32` is provenance: `Provenance::lineage_id`

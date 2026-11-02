@@ -141,7 +141,7 @@ supply shows it wrong.
 ## Implementation Tasks
 
 - [x] B1, B2 and invariants 1–6 and 8 with the default equal to `per_unit_rate`'s value; the invariant-3 test passes and no trajectory pin moves (only config digests and schema-derived fixtures).
-- [ ] Task 1 follow-ups (requirement answers, 2026-11-01): the optional `Fidelity` body rate with `summary-v2-wall.json` restored to its committed bytes (invariant 4); the seven-gene reference sentences (invariant 8).
+- [x] Task 1 follow-ups (requirement answers, 2026-11-01): the optional `Fidelity` body rate with `summary-v2-wall.json` restored to its committed bytes (invariant 4); the seven-gene reference sentences (invariant 8).
 - [ ] Sweep (benchmark specialist) and its readings table; record the pick.
 - [ ] Set the default to the pick (invariant 7); viability first (`cargo test -p v3-core --test viability`), then the invariant-9 re-pins; the founder-mean supply test (`per_unit_supply_founder_mean_matches_rate_times_genome_size`, `mutation/engine/tests.rs`) expects `80 × per_unit_rate + 7 × body_per_unit_rate`, each chromosome at its own rate.
 - [ ] Declared profiles and slow tests (benchmark specialist).

@@ -39,7 +39,7 @@ This document does not define:
 ## 2. Phenotype State Model
 
 Per-creature phenotype state is the colour gene, the `Phenotype` record
-(`crates/v3-core/src/genome/body.rs`): one of the five genes of the body
+(`crates/v3-core/src/genome/body.rs`): one of the seven genes of the body
 chromosome (`BodyGenome`) that `CreatureGenome` carries (T29.F02). Its fields
 are private behind read accessors, and an active channel outside `0..6` is
 rejected at construction (`Phenotype::new`) and when a genome decodes:

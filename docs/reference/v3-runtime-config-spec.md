@@ -111,8 +111,9 @@ Type posture:
 | `mutation.capacity.log_step` | `f32` | `0.25` | Half-width of the capacity mutation's uniform log-space step. Must be finite and in `[0.0, ln(energy.lifecycle.max_energy / energy.capacity.min)]` (one step spans at most the range), normalized after both bounds; other values fall back to `min(0.25, that bound)`. |
 | `mutation.share.log_step` | `f32` | `0.25` | Half-width of a share mutation's uniform log-space step. Must be finite and in `[0.0, ln(1 / exchange.share_min)]` (the share range's log width, 4.6 at the default; 0 at `share_min` = 1, where both shares stay at 1), normalized after `exchange.share_min`; other values fall back to `min(0.25, that bound)`. |
 
-The capacity (T26.F02), the two exchange shares (T27.F03), the colour and the
-kin tag are the five genes of the body chromosome (T29.F02), mutated by the
+The capacity (T26.F02), the two exchange shares (T27.F03), the colour, the
+kin tag and the two memory masks (provisioning and uptake, T29.F03) are the
+seven genes of the body chromosome (T29.F02), mutated by the
 body's own per-unit supply (`v3-mutation-spec.md`, body chromosome): each
 `Body.Capacity` event draws `δ` uniformly in `[-capacity.log_step,
 capacity.log_step]` and sets the capacity to `value × e^δ` clamped to

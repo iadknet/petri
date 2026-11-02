@@ -936,7 +936,7 @@ pub fn fidelity(reference: &Arm, totals: &Totals) -> Fidelity {
     let mutation = &reference.setup.config.mutation;
     Fidelity {
         per_unit_rate: mutation.per_unit_rate,
-        body_per_unit_rate: mutation.body_per_unit_rate,
+        body_per_unit_rate: Some(mutation.body_per_unit_rate),
         executed_bias: mutation.executed_bias,
         executed_window_ticks: mutation.executed_window_ticks,
         identical_offspring_fraction: totals.reference_events.identical_offspring_fraction(),
