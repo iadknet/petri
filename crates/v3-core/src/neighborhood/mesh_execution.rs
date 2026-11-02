@@ -617,8 +617,9 @@ mod tests {
             node(1, &[2, 3, 4], false),
             node(2, &[], true),
         ]);
-        g.node_mut(1).unwrap().targets_mut()[1].gate_bias = 2.0;
-        g.node_mut(1).unwrap().targets_mut()[2].gate_bias = 2.0;
+        let mut voter = g.node_mut(1).unwrap();
+        voter.targets_mut()[1].gate_bias = 2.0;
+        voter.targets_mut()[2].gate_bias = 2.0;
         let before = g.clone();
         let removed = static_successor_bypass(&g, NodeId::new(1));
         assert_eq!(removed.nodes().len(), 2);

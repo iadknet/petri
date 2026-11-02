@@ -16,7 +16,7 @@ use crate::genome::cgp::{
 };
 use crate::genome::learning::{GraphMapping, LearnableKey, NodeSeeds};
 use crate::genome::{
-    BackendDef, CreatureGenome, HebbianRule, Learning, MemberPolicy, NodeGenome,
+    BackendDef, CreatureGenome, HebbianRule, Learning, MemberPolicy, NodeGenome, NodeMut,
     RewardModulationConfig, VmBackendDef,
 };
 use crate::mutation::event::{ComplexityEffect, MutationSkipReason};
@@ -64,22 +64,6 @@ fn refs() -> Vec<InputReference> {
 
 fn graph_node(refs: Vec<InputReference>, def: CgpGraphBackendDef) -> NodeGenome {
     NodeGenome::new(NodeId::new(0), refs, BackendDef::Graph(def), vec![])
-}
-
-/// Run `edit` on `node` as the one node of a genome built around it,
-/// through the genome's node handle, and keep the edited node.
-fn on_lone_node<R>(
-    node: &mut NodeGenome,
-    edit: impl FnOnce(&mut crate::genome::NodeMut<'_>) -> R,
-) -> R {
-    let mut genome = crate::genome::CreatureGenome::new(
-        node.node_id,
-        vec![node.clone()],
-        crate::creature::founder::default_founder_body(),
-    );
-    let result = edit(&mut genome.node_mut(0).expect("the lone node"));
-    *node = genome.nodes()[0].clone();
-    result
 }
 
 fn graph(node: &NodeGenome) -> &CgpGraphBackendDef {
@@ -831,15 +815,13 @@ fn unit_operators_pick_uniformly_over_every_wiring() {
 fn a_nearby_creature_sensor_wires_four_pair_bundles() {
     let mut node = graph_node(vec![], CgpGraphBackendDef::new_with_fixed_outputs());
     let context = crate::config::test_sensor_context(1);
-    on_lone_node(&mut node, |node| {
-        bundle::add_sensor_by_law(
-            node,
-            nearby(),
-            bundle::BirthLaw::Silent,
-            &context,
-            &mut SmallRng::seed_from_u64(1),
-        )
-    })
+    bundle::add_sensor_by_law(
+        &mut NodeMut::detached(&mut node),
+        nearby(),
+        bundle::BirthLaw::Silent,
+        &context,
+        &mut SmallRng::seed_from_u64(1),
+    )
     .unwrap();
     let def = graph(&node);
     assert_eq!(def.bundles().len(), 4);
@@ -888,7 +870,7 @@ proptest::proptest! {
         let (original, learner, parent) = detach_fixture();
         let mut node = original.clone();
         let mut rng = SmallRng::seed_from_u64(seed);
-        let (_, map) = on_lone_node(&mut node, |node| bundle::detach_member(node, &mut rng)).unwrap();
+        let (_, map) = bundle::detach_member(&mut NodeMut::detached(&mut node), &mut rng).unwrap();
         let mut expected = SmallRng::seed_from_u64(seed);
         let def = graph(&original);
         let members: Vec<_> = def.members(id(0)).collect();
@@ -958,7 +940,7 @@ fn applicability_follows_members_for_detach() {
     let mut rng = SmallRng::seed_from_u64(5);
     let mut replay = rng.clone();
     assert_eq!(
-        on_lone_node(&mut node, |node| bundle::detach_member(node, &mut rng)),
+        bundle::detach_member(&mut NodeMut::detached(&mut node), &mut rng),
         Err(MutationSkipReason::NoApplicableTarget)
     );
     assert_eq!(node, before);

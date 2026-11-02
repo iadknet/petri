@@ -410,6 +410,13 @@ pub struct NodeMut<'a> {
 }
 
 impl<'a> NodeMut<'a> {
+    /// A handle on `node` outside any genome (tests only), for the node
+    /// operations that take a handle.
+    #[cfg(test)]
+    pub(crate) fn detached(node: &'a mut NodeGenome) -> Self {
+        Self { node }
+    }
+
     /// [`NodeGenome::backend_edit`] on the node.
     #[inline]
     pub fn backend_edit(&mut self) -> (&[InputReference], &mut BackendDef) {

@@ -182,9 +182,10 @@ wrong.
 - [x] `grep -rn 'WORKAROUND(T30.F17)' crates` -> no match.
 - [ ] Gate: summary at `docs/progress/features/t30-f17.json`, raw hash and
       byte count in the readings file, no full report staged.
-- [x] Build pass: `cargo check --workspace --all-targets`,
+- [x] Build and self-review: `cargo check --workspace --all-targets`,
       `cargo fmt --all --check`, `make rust-clippy`, `cargo test -p v3-core`
-      and `cargo test -p v3-cli -p v3-server -p v3-lab -p v3-telemetry` ->
+      (viability first) and
+      `cargo test -p v3-cli -p v3-server -p v3-lab -p v3-telemetry` ->
       exit 0.
 
 ## Performance and Goal Impact
