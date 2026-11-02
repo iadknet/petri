@@ -1,7 +1,7 @@
 # T28 — Niche Construction
 
 **Status**: Planned
-**Last updated**: 2026-10-29
+**Last updated**: 2026-11-02
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -10,7 +10,8 @@ Creatures carry food and barriers in four slots, set them down elsewhere and
 pay to haul them, so the world they leave behind is partly one they built.
 Design, options and user decisions:
 [interaction features design note](../strategy/interaction-features-design-2026-10-20.md);
-review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md).
+reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md),
+[T28 design review](../progress/readings/t28-design-review.md) (against `docs/architecture.md`).
 
 ## Track Success Criteria
 
@@ -30,8 +31,7 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
 - Simulation mechanics owns pick-up, placement, digging, building and death
   drops as transactions: the material move is atomic and settles once, its
   stock, transfer and sink records stay apart from energy, and the
-  attempt's effort is charged either way. The master order puts `T30.F02`
-  and `T30.F06` first, as a preference.
+  attempt's effort is charged either way.
 - User decisions (2026-10-20): four slots with a slot-index parameter per
   action (`PickUpSlot`, `PlaceSlot`, rounded to 0..3) and per-slot self
   inputs reading 0 empty, 1 food, 2 barrier; directions use the drive plus
@@ -43,10 +43,12 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   paint tool's rules except that a creature's placement rejects an occupied
   cell rather than evicting. Creature-moved barriers reach clients through
   the existing projection publication, which already compares the barrier
-  mask (`crates/v3-server/src/query/projection.rs`); F01 adds a
-  creature-edit → publication → client-update fixture and no second
-  revision counter (review finding 3). F01 extends T27.F01's input-bucket
-  table with its slot inputs.
+  mask (`crates/v3-server/src/query/projection.rs`), with no second
+  revision counter (review finding 3). F02, the first row whose creatures
+  move barriers, adds the creature-edit → publication → client-update
+  fixture (T28 design review 2026-11-02, F1); F01 verifies the extracted
+  helpers on their own. F01 extends T27.F01's input-bucket table with its
+  slot inputs.
 - Carried food cannot be eaten from a slot. It is placed on the ground and
   eaten there (user ruling, 2026-10-20, review round 5 finding 6).
 - F01 owns the live food contract; the archived T06.F01 contract covers
@@ -63,7 +65,12 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
     the mechanics' action cost law (T30.F06 moves move-effort composition
     there from T26.F01's `CreatureState::move_effort`; archived start 0.05
     per slot);
-  - inspection, frontend types and trace surfaces for slots.
+  - inspection, frontend types and trace surfaces for slots;
+  - carried food when a runtime config patch lowers a type's `max_density`
+    (which already clamps ground stock): the spec keeps it, rejects the
+    patch, or records the reduction in a named bucket, through the food
+    owner's existing reconfiguration route (T28 design review 2026-11-02,
+    F3).
   Open for the spec: placed food against grazing and fertility state.
 - F02 owns food displaced or destroyed by a built barrier (growth zeroes
   food on barrier cells) and barrier death drops per the archived T06.F01
