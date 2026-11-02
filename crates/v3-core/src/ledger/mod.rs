@@ -3,20 +3,26 @@
 
 use crate::contracts::{ActionType, OrdinaryFoodTypeId, ACTION_TYPE_COUNT};
 
-/// One row per cause: the variant and its report key. The enum, `ALL` and
-/// `as_key` are all generated from this list, so a new cause is one row.
-macro_rules! death_causes {
-    ($($(#[$doc:meta])* $variant:ident => $key:literal,)+) => {
-        /// The sink that first exhausted a creature since its last positive recovery.
-        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-        pub enum DeathCause {
+/// A fieldless enum generated from one table of `Variant => "key"` rows: the
+/// enum, `ALL` and `as_key` all come from the same list, so a new row is one
+/// line and `ALL` cannot omit a variant.
+macro_rules! keyed_enum {
+    (
+        $(#[$meta:meta])*
+        pub enum $name:ident {
+            $($(#[$doc:meta])* $variant:ident => $key:literal,)+
+        }
+    ) => {
+        $(#[$meta])*
+        pub enum $name {
             $($(#[$doc])* $variant,)+
         }
 
-        impl DeathCause {
-            /// Every cause in declaration order, so `ALL[cause as usize] == cause`.
+        impl $name {
+            /// Every variant in declaration order, so `ALL[v as usize] == v`.
             pub const ALL: [Self; [$(Self::$variant),+].len()] = [$(Self::$variant),+];
 
+            /// Stable report key.
             #[must_use]
             pub const fn as_key(self) -> &'static str {
                 match self {
@@ -27,31 +33,35 @@ macro_rules! death_causes {
     };
 }
 
-death_causes! {
-    LifecycleDecay => "lifecycle_decay",
-    GenomeCarrying => "genome_carrying",
-    /// The Phase 0 capacity upkeep of a body above the reference (T26.F02).
-    CapacityUpkeep => "capacity_upkeep",
-    VmCompute => "vm_compute",
-    GraphCompute => "graph_compute",
-    MeshRamp => "mesh_ramp",
-    PriorityBid => "priority_bid",
-    ActionNoop => "action_noop",
-    ActionEat => "action_eat",
-    ActionMove => "action_move",
-    ActionReproduce => "action_reproduce",
-    ActionStealEnergy => "action_steal_energy",
-    ActionGiveEnergy => "action_give_energy",
-    /// The handling effort of a pick-up (T28.F01).
-    ActionPickUp => "action_pick_up",
-    /// The handling effort of a place (T28.F01).
-    ActionPlace => "action_place",
-    ParentalTransfer => "parental_transfer",
-    Predation => "predation",
-    /// A giver exhausted by its own gift (T27.F03).
-    Gift => "gift",
-    ExternalRemoval => "external_removal",
-    Unattributed => "unattributed",
+keyed_enum! {
+    /// The sink that first exhausted a creature since its last positive recovery.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum DeathCause {
+        LifecycleDecay => "lifecycle_decay",
+        GenomeCarrying => "genome_carrying",
+        /// The Phase 0 capacity upkeep of a body above the reference (T26.F02).
+        CapacityUpkeep => "capacity_upkeep",
+        VmCompute => "vm_compute",
+        GraphCompute => "graph_compute",
+        MeshRamp => "mesh_ramp",
+        PriorityBid => "priority_bid",
+        ActionNoop => "action_noop",
+        ActionEat => "action_eat",
+        ActionMove => "action_move",
+        ActionReproduce => "action_reproduce",
+        ActionStealEnergy => "action_steal_energy",
+        ActionGiveEnergy => "action_give_energy",
+        /// The handling effort of a pick-up (T28.F01).
+        ActionPickUp => "action_pick_up",
+        /// The handling effort of a place (T28.F01).
+        ActionPlace => "action_place",
+        ParentalTransfer => "parental_transfer",
+        Predation => "predation",
+        /// A giver exhausted by its own gift (T27.F03).
+        Gift => "gift",
+        ExternalRemoval => "external_removal",
+        Unattributed => "unattributed",
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -231,46 +241,23 @@ impl EnergyFlows {
     }
 }
 
-/// One row of the material ledger (T28.F01): a stock transfer or sink of
-/// carried food, in density units.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum MaterialFlow {
-    /// Food a pick-up took off a cell into a slot.
-    FoodPickedUp,
-    /// Food a placement set down from a slot onto a cell.
-    FoodPlaced,
-    /// Carried food a death dropped onto the creature's cell.
-    FoodDeathDropped,
-    /// Carried food a death could not drop: the cell was full or a barrier.
-    FoodDeathDropOverflow,
-    /// Carried food an administrative removal discarded.
-    FoodRemovalDiscarded,
-    /// Carried food of a type a catalog reconfiguration retired.
-    FoodReconfigureDiscarded,
-}
-
-impl MaterialFlow {
-    /// Every row, in report order.
-    pub const ALL: [Self; 6] = [
-        Self::FoodPickedUp,
-        Self::FoodPlaced,
-        Self::FoodDeathDropped,
-        Self::FoodDeathDropOverflow,
-        Self::FoodRemovalDiscarded,
-        Self::FoodReconfigureDiscarded,
-    ];
-
-    /// Stable report key.
-    #[must_use]
-    pub const fn as_key(self) -> &'static str {
-        match self {
-            Self::FoodPickedUp => "food_picked_up",
-            Self::FoodPlaced => "food_placed",
-            Self::FoodDeathDropped => "food_death_dropped",
-            Self::FoodDeathDropOverflow => "food_death_drop_overflow",
-            Self::FoodRemovalDiscarded => "food_removal_discarded",
-            Self::FoodReconfigureDiscarded => "food_reconfigure_discarded",
-        }
+keyed_enum! {
+    /// One row of the material ledger (T28.F01): a stock transfer or sink of
+    /// carried food, in density units. `ALL` is report order.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum MaterialFlow {
+        /// Food a pick-up took off a cell into a slot.
+        FoodPickedUp => "food_picked_up",
+        /// Food a placement set down from a slot onto a cell.
+        FoodPlaced => "food_placed",
+        /// Carried food a death dropped onto the creature's cell.
+        FoodDeathDropped => "food_death_dropped",
+        /// Carried food a death could not drop: the cell was full or a barrier.
+        FoodDeathDropOverflow => "food_death_drop_overflow",
+        /// Carried food an administrative removal discarded.
+        FoodRemovalDiscarded => "food_removal_discarded",
+        /// Carried food of a type a catalog reconfiguration retired.
+        FoodReconfigureDiscarded => "food_reconfigure_discarded",
     }
 }
 
@@ -319,16 +306,6 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn material_flow_keys_are_unique() {
-        let keys: std::collections::HashSet<_> =
-            MaterialFlow::ALL.iter().map(|row| row.as_key()).collect();
-        assert_eq!(keys.len(), MaterialFlow::ALL.len());
-        for (index, row) in MaterialFlow::ALL.into_iter().enumerate() {
-            assert_eq!(row as usize, index, "{row:?} indexes its ledger row");
-        }
-    }
-
-    #[test]
     fn material_rows_grow_to_the_type_count_and_never_shrink() {
         let mut flows = MaterialFlows::default();
         flows.book(MaterialFlow::FoodPlaced, OrdinaryFoodTypeId::new(2), 0.5);
@@ -347,11 +324,11 @@ mod tests {
         /// booked into it.
         #[test]
         fn material_booking_is_grow_only_and_sums_the_booked_amounts(
-            bookings in prop::collection::vec((0usize..6, 0u16..8, 0.0_f32..10.0), 0..64),
+            bookings in prop::collection::vec((0usize..MaterialFlow::ALL.len(), 0u16..8, 0.0_f32..10.0), 0..64),
         ) {
             let mut flows = MaterialFlows::default();
-            let mut totals = [0.0_f64; 6];
-            let mut lengths = [0_usize; 6];
+            let mut totals = [0.0_f64; MaterialFlow::ALL.len()];
+            let mut lengths = [0_usize; MaterialFlow::ALL.len()];
             for &(row, type_raw, amount) in &bookings {
                 let before = flows.row(MaterialFlow::ALL[row]).len();
                 flows.book(MaterialFlow::ALL[row], OrdinaryFoodTypeId::new(type_raw), amount);
@@ -376,6 +353,16 @@ mod tests {
             let key = cause.as_key();
             prop_assert!(!key.is_empty() && key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
             prop_assert_eq!(DeathCause::ALL.iter().filter(|other| other.as_key() == key).count(), 1);
+        }
+
+        #[test]
+        fn every_material_flow_sits_at_its_discriminant_with_a_unique_key(index in 0usize..MaterialFlow::ALL.len()) {
+            // `MaterialFlows` indexes by discriminant and reports by key.
+            let flow = MaterialFlow::ALL[index];
+            prop_assert_eq!(flow as usize, index);
+            let key = flow.as_key();
+            prop_assert!(!key.is_empty() && key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
+            prop_assert_eq!(MaterialFlow::ALL.iter().filter(|other| other.as_key() == key).count(), 1);
         }
 
         #[test]
