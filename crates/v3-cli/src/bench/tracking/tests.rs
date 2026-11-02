@@ -266,6 +266,8 @@ fn body_block() -> crate::bench::body::BodyBlock {
     crate::bench::body::BodyBlock {
         distinct_colours: 1,
         founder_colour_fraction: six(1.0),
+        rgb_spread: six(0.0),
+        rgb_distance_from_founder: six(0.0),
         distinct_kin_tags: 3,
         kin_hamming_within_clade: None,
         kin_hamming_across_clades: Some(six(16.0)),

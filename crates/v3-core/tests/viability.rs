@@ -252,7 +252,7 @@ fn canonical_founder_consumes_primary_food_and_reproduces() {
     let mut cfg = viability_config();
     cfg.population.initial_creatures = 20;
     cfg.world.food.growth_rate = 0.0;
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     let mut sim = seed_simulation(cfg, 2026);
     let primary_before = sim
         .world
@@ -290,7 +290,7 @@ fn canonical_founder_consumes_primary_food_and_reproduces() {
 #[test]
 fn founders_only_run_has_no_energy_rejected_reproduce_attempts() {
     let mut cfg = viability_config();
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     let mut sim = seed_simulation(cfg, 2026);
 
     for _ in 0..2_000 {
@@ -578,6 +578,7 @@ fn mutation_offspring_diverge_from_parent_over_time() {
     // About 0.2 colour events per founder birth (0.2 per unit on the five
     // body genes, one in five a colour step).
     cfg.mutation.per_unit_rate = 0.2;
+    cfg.mutation.body_per_unit_rate = 0.2;
 
     let mut sim = seed_simulation(cfg, 42);
     let mut ever_diverged = false;
@@ -611,6 +612,7 @@ fn mutation_accounting_invariant_in_viability() {
     // requested events per call. The genome carries its mutations from seed
     // to seed, so a draw on its own growing size would compound.
     cfg.per_unit_rate = 1.0;
+    cfg.body_per_unit_rate = 1.0;
     let ranges = v3_core::creature::body::body_ranges(&SimulationConfig::default());
 
     let mut genome = v3alpha1_founder_genome();
@@ -649,6 +651,7 @@ fn mutation_reachability_telemetry_accumulates() {
     let mut cfg = SimulationConfig::default().mutation;
     // About five requested events per founder birth (0.05 per unit).
     cfg.per_unit_rate = 0.05;
+    cfg.body_per_unit_rate = 0.05;
     cfg.reachable_bias.topology = 0.7;
     cfg.reachable_bias.vm = 0.7;
     cfg.reachable_bias.graph = 0.7;
@@ -698,7 +701,7 @@ fn mutation_reachability_telemetry_accumulates() {
     );
 }
 
-/// When per_unit_rate=0.0, child must inherit parent phenotype unchanged.
+/// With mutation supply off, child must inherit parent phenotype unchanged.
 #[test]
 fn phenotype_inherits_unchanged_when_no_genome_mutation() {
     use slotmap::SlotMap;
@@ -708,7 +711,7 @@ fn phenotype_inherits_unchanged_when_no_genome_mutation() {
     let mut cfg = SimulationConfig::default();
     cfg.world.width = 10;
     cfg.world.height = 10;
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     cfg.energy.lifecycle.max_energy = 120.0;
     cfg.energy.costs.reproduce_cost = 1.0;
     cfg.runtime.graph_node_base_cost = 0.1;
@@ -729,13 +732,13 @@ fn phenotype_inherits_unchanged_when_no_genome_mutation() {
         assert_eq!(
             child.genome().body(),
             &founder_body(),
-            "child body must be identical to parent when per_unit_rate=0.0"
+            "child body must be identical to parent with mutation supply off"
         );
     }
     // If no child was produced this tick, the test is vacuously satisfied (no mutation check needed).
 }
 
-/// When per_unit_rate=0.0, child must inherit parent lineage and kin tag
+/// With mutation supply off, child must inherit parent lineage and kin tag
 /// unchanged.
 #[test]
 fn identity_inherits_unchanged_when_no_genome_mutation() {
@@ -747,7 +750,7 @@ fn identity_inherits_unchanged_when_no_genome_mutation() {
     let mut cfg = SimulationConfig::default();
     cfg.world.width = 10;
     cfg.world.height = 10;
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     cfg.energy.lifecycle.max_energy = 120.0;
     cfg.energy.costs.reproduce_cost = 1.0;
     cfg.runtime.graph_node_base_cost = 0.1;
@@ -781,7 +784,7 @@ fn identity_inherits_unchanged_when_no_genome_mutation() {
         assert_eq!(
             child.genome().body().kin_tag(),
             parent_body.kin_tag(),
-            "child kin_tag must be unchanged when per_unit_rate=0.0"
+            "child kin_tag must be unchanged with mutation supply off"
         );
     }
 }
@@ -792,6 +795,7 @@ fn viability_still_passes_with_real_mutations() {
     let mut cfg = viability_config();
     // About two requested events per founder birth (0.02 per unit).
     cfg.mutation.per_unit_rate = 0.02;
+    cfg.mutation.body_per_unit_rate = 0.02;
 
     let mut sim = seed_simulation(cfg, 42);
     let metrics = run_ticks_with_metrics(&mut sim, BIRTH_HORIZON_TICKS);
@@ -816,6 +820,7 @@ fn viability_still_passes_with_real_mutations() {
 fn viability_still_passes_with_per_unit_mutations() {
     let mut cfg = viability_config();
     cfg.mutation.per_unit_rate = 0.05;
+    cfg.mutation.body_per_unit_rate = 0.05;
 
     let mut sim = seed_simulation(cfg, 42);
     let metrics = run_ticks_with_metrics(&mut sim, BIRTH_HORIZON_TICKS);
@@ -992,6 +997,7 @@ fn mutation_skip_reason_tracking_accumulates_correctly() {
     cfg.population.initial_creatures = 10;
     // About three requested events per founder birth (0.03 per unit).
     cfg.mutation.per_unit_rate = 0.03;
+    cfg.mutation.body_per_unit_rate = 0.03;
     cfg.world.food.types[0].initial_coverage = 0.8;
     cfg.world.food.types[0].initial_density = 1.0;
     cfg.world.food.growth_rate = 0.5;
@@ -1192,7 +1198,7 @@ fn founder_only_trajectory_with(
     use slotmap::Key;
 
     let mut cfg = viability_config();
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     if let Some(rate) = gestation_rate {
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = rate;
     }

@@ -30,7 +30,7 @@ fn gestating_sim(rate: f32) -> (Simulation, CreatureId) {
     config.energy.costs.reproduce_attempt_cost = 0.0;
     config.energy.lifecycle.min_reproduce_age = 0;
     config.energy.lifecycle.min_reproduce_energy = 0.0;
-    config.mutation.per_unit_rate = 0.0;
+    config.mutation.disable_supply();
     sim.action_logs
         .insert(id, ActionLog::new(sim.config.action_log.capacity));
     (sim, id)

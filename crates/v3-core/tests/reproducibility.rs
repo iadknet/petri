@@ -47,6 +47,7 @@ fn reproducibility_config() -> SimulationConfig {
     cfg.world.food.types[0].initial_density = 1.0;
     // About six requested events per founder-sized birth (0.06 per unit).
     cfg.mutation.per_unit_rate = 0.06;
+    cfg.mutation.body_per_unit_rate = 0.06;
     cfg.mutation.mesh_layer_probability = 0.5;
     cfg
 }

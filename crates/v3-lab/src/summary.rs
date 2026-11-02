@@ -345,6 +345,7 @@ impl Events {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fidelity {
     pub per_unit_rate: f64,
+    pub body_per_unit_rate: f64,
     pub executed_bias: f64,
     pub executed_window_ticks: u64,
     #[serde(flatten)]
@@ -541,8 +542,9 @@ pub fn render_report(summary: &Summary) -> String {
     if let Some(fidelity) = &summary.fidelity {
         let _ = writeln!(
             out,
-            "\nFidelity (reference): per_unit_rate {}, executed_bias {}, window {} ticks; events requested {}, applied {}, skipped {}; identical offspring {}; elite carry-overs {}; phenotype mutation {}, learned-weight capture {}, lifetime learning {}.",
+            "\nFidelity (reference): per_unit_rate {}, body_per_unit_rate {}, executed_bias {}, window {} ticks; events requested {}, applied {}, skipped {}; identical offspring {}; elite carry-overs {}; phenotype mutation {}, learned-weight capture {}, lifetime learning {}.",
             fidelity.per_unit_rate,
+            fidelity.body_per_unit_rate,
             fidelity.executed_bias,
             fidelity.executed_window_ticks,
             fidelity.events.requested,

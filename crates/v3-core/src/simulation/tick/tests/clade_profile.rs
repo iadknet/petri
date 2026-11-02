@@ -155,7 +155,7 @@ fn a_child_starts_at_zero_while_its_parent_keeps_its_counters() {
     use crate::simulation::actions::ReproductionActionResult;
     use crate::simulation::tick::reproduce_now;
     let (mut sim, parent) = make_sim_with_one_creature(1000.0);
-    sim.config.mutation.per_unit_rate = 0.0;
+    sim.config.mutation.disable_supply();
     sim.creatures[parent].age = sim.config.energy.lifecycle.min_reproduce_age;
     let pos = sim.creatures[parent].position;
     sim.world

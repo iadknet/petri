@@ -255,6 +255,7 @@ fn expected_keys(food_types: usize) -> [BTreeSet<String>; 7] {
         "energy.lifecycle.gestation_ticks_per_founder_genome",
         "population.max_creatures",
         "mutation.per_unit_rate",
+        "mutation.body_per_unit_rate",
         "mutation.genome_size_cap",
         "mutation.genome_size_pressure_enabled",
         "mutation.mesh_layer_probability",

@@ -416,7 +416,7 @@ added/removed/retyped — only their edges are evolvable.
   unit rule a member costs nothing, so a detach adds one unit beside the
   operator's own delta, less the record's when its last member goes (a sole
   member's detach adds nothing); removing a member is 0, or −1 with the
-  record. Supply stays `Binomial(genome_size(), per_unit_rate)` while every
+  record. Supply stays one trial per unit at its chromosome's rate while every
   edge-targeting operator still picks among all materialized edges, members
   included: a genome of intact `n`-member genes draws about `n + 1` times
   fewer events for the same targets (the intended supply-and-target law).
@@ -703,9 +703,10 @@ apply_mutations(genome, mutation_config, parent_reachable_nodes,
 Call semantics:
 - `MutationEngine` is called unconditionally for every offspring. Internally,
   it draws the requested event count from the one supply rule, per
-  chromosome: one Bernoulli trial per unit at `per_unit_rate` (T11.F19,
-  T11.F20), first on the parent's `brain_units()`, then on the body's five
-  units (T29.F02). The brain's events run the loop below; the body's events
+  chromosome: one Bernoulli trial per unit at that chromosome's rate
+  (T11.F19, T11.F20, T29.F04), first on the parent's `brain_units()` at
+  `per_unit_rate`, then on the body's genes at `body_per_unit_rate`
+  (T29.F02). The brain's events run the loop below; the body's events
   follow them. Every entry takes the body's ranges, resolved from config by
   `creature::body::body_ranges`. Callers never skip the `MutationEngine`
   call.
@@ -764,11 +765,11 @@ for each selected event:
 
 Selection randomization rules (internal to `MutationEngine`):
 - Supply (T11.F19, T11.F20), the only mutation-count rule: read the unit
-  count once, draw one Bernoulli trial at `per_unit_rate` per unit, and
-  request one event per success, so the count is
-  `Binomial(units, per_unit_rate)` with no trigger, minimum, maximum, or
-  continuation, drawn per chromosome: `Binomial(brain_units, rate)` brain
-  events, then `Binomial(7, rate)` body events (T29.F03; five at T29.F02).
+  count once, draw one Bernoulli trial per unit at its chromosome's rate, and
+  request one event per success, so each chromosome's count is
+  `Binomial(units, rate)` with no trigger, minimum, maximum, or
+  continuation: brain units at `per_unit_rate`, then body genes at
+  `body_per_unit_rate` (T29.F04; [`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical) holds the values).
   Every production birth and reading uses the parent's own units, so a genome
   pays its size in exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
   requests one event per unit. The default `0.485 / 87` (T29.F03; `0.485 / 85`

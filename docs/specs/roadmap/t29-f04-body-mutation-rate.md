@@ -140,14 +140,14 @@ supply shows it wrong.
 
 ## Implementation Tasks
 
-- [ ] B1, B2 and invariants 1–6 and 8 with the default equal to `per_unit_rate`'s value; the invariant-3 test passes and no trajectory pin moves (only config digests and schema-derived fixtures).
+- [x] B1, B2 and invariants 1–6 and 8 with the default equal to `per_unit_rate`'s value; the invariant-3 test passes and no trajectory pin moves (only config digests and schema-derived fixtures).
 - [ ] Sweep (benchmark specialist) and its readings table; record the pick.
 - [ ] Set the default to the pick (invariant 7); viability first (`cargo test -p v3-core --test viability`), then the invariant-9 re-pins.
 - [ ] Declared profiles and slow tests (benchmark specialist).
 
 ## Verification
 
-- [ ] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay, trace attributes, frontend field and tooltips -> commands and results in the readings file.
+- [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay, trace attributes, frontend field and tooltips -> commands and results in the readings file.
 - [ ] Sweep: per-arm table and local summary hashes in the readings file.
 - [ ] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
 - [ ] `make rust-test-slow` -> result in the readings file.

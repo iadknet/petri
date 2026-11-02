@@ -1,6 +1,9 @@
-//! The body census (T29.F02 invariant 12, T29.F03 invariant 6): how the
-//! living population's colour, kin-tag and memory-mask genes have spread,
-//! read from the genome's body chromosome and each creature's lineage. The kin-tag distances are mean
+//! The body census (T29.F02 invariant 12, T29.F03 invariant 6, T29.F04
+//! invariant 6): how the living population's colour, kin-tag and memory-mask
+//! genes have spread, read from the genome's body chromosome and each
+//! creature's lineage. The colour distances are on the rendered RGB
+//! ([`channels_to_rgb`], what perception and the server show), since many
+//! channel arrays render alike. The kin-tag distances are mean
 //! Hamming distances over unordered pairs of distinct living creatures,
 //! computed exactly from per-bit counts; a pair's `KIN_AFFINITY` is
 //! `1 − h/32`.
@@ -8,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::contracts::SHARED_MEMORY_SLOTS;
+use crate::creature::colour::channels_to_rgb;
 use crate::genome::body::{MemoryMask, MemoryMasks, Phenotype};
 use crate::simulation::Simulation;
 
@@ -18,6 +22,12 @@ pub struct BodyCensus {
     pub distinct_colours: u64,
     /// Share of creatures whose colour channels are the founder's.
     pub founder_colour_fraction: f64,
+    /// Root-mean-square Euclidean distance of the rendered colours from
+    /// their mean, in RGB units (0–255 per channel).
+    pub rgb_spread: f64,
+    /// Mean Euclidean distance of the rendered colours from the founder's,
+    /// in RGB units.
+    pub rgb_distance_from_founder: f64,
     /// Distinct kin tags.
     pub distinct_kin_tags: u64,
     /// Mean kin-tag Hamming distance over pairs of equal `lineage_id`,
@@ -41,6 +51,37 @@ pub struct BodyRecord {
     pub channels: [u8; 6],
     pub kin_tag: u32,
     pub memory_masks: MemoryMasks,
+}
+
+/// Running sums of a population's rendered colours: exact integer moments
+/// for the spread, and the summed distance from the founder's colour.
+#[derive(Debug, Clone, Copy, Default)]
+struct RgbMoments {
+    sum: [u64; 3],
+    sum_of_squares: u64,
+    distance_from_founder: f64,
+}
+
+impl RgbMoments {
+    fn add(&mut self, rgb: [u8; 3], founder: [u8; 3]) {
+        let mut founder_squared = 0u32;
+        for channel in 0..3 {
+            let value = u32::from(rgb[channel]);
+            self.sum[channel] += u64::from(value);
+            self.sum_of_squares += u64::from(value * value);
+            let offset = i32::from(rgb[channel]) - i32::from(founder[channel]);
+            founder_squared += offset.unsigned_abs().pow(2);
+        }
+        self.distance_from_founder += f64::from(founder_squared).sqrt();
+    }
+
+    /// `sqrt(Σ|x − μ|² / n)`, from `n Σ|x|² − |Σx|²` in exact integers.
+    fn spread(&self, size: u64) -> f64 {
+        let size = u128::from(size);
+        let squared_sum: u128 = self.sum.iter().map(|&s| u128::from(s).pow(2)).sum();
+        let scaled = size * u128::from(self.sum_of_squares) - squared_sum;
+        (scaled as f64).sqrt() / size as f64
+    }
 }
 
 /// Per-bit set counts of a population's memory masks.
@@ -104,6 +145,8 @@ impl BodyCensus {
     #[must_use]
     pub fn of_records(records: impl IntoIterator<Item = BodyRecord>) -> Option<Self> {
         let founder = Phenotype::FOUNDER.channels();
+        let founder_rgb = channels_to_rgb(founder);
+        let mut rgb = RgbMoments::default();
         let mut colours = BTreeSet::new();
         let mut kin_tags = BTreeSet::new();
         let mut founder_coloured = 0u64;
@@ -115,6 +158,7 @@ impl BodyCensus {
             provisioning.add(record.memory_masks.provisioning);
             uptake.add(record.memory_masks.uptake);
             colours.insert(record.channels);
+            rgb.add(channels_to_rgb(record.channels), founder_rgb);
             kin_tags.insert(record.kin_tag);
             founder_coloured += u64::from(record.channels == founder);
             all.add(record.kin_tag);
@@ -134,6 +178,8 @@ impl BodyCensus {
         Some(Self {
             distinct_colours: colours.len() as u64,
             founder_colour_fraction: founder_coloured as f64 / all.size as f64,
+            rgb_spread: rgb.spread(all.size),
+            rgb_distance_from_founder: rgb.distance_from_founder / all.size as f64,
             distinct_kin_tags: kin_tags.len() as u64,
             kin_hamming_within_clade: mean(within_distance, within_pairs),
             kin_hamming_across_clades: mean(across_distance, across_pairs),
@@ -168,6 +214,8 @@ mod tests {
         let census = BodyCensus::of_records([record(0, founder, 7)]).unwrap();
         assert_eq!(census.distinct_colours, 1);
         assert_eq!(census.founder_colour_fraction, 1.0);
+        assert_eq!(census.rgb_spread, 0.0);
+        assert_eq!(census.rgb_distance_from_founder, 0.0);
         assert_eq!(census.distinct_kin_tags, 1);
         assert_eq!(census.kin_hamming_within_clade, None);
         assert_eq!(census.kin_hamming_across_clades, None);
@@ -191,6 +239,41 @@ mod tests {
         assert!(census.kin_hamming_across_clades.is_some());
         assert_eq!(census.memory_provisioning_bit_frequency, [1.0; 16]);
         assert_eq!(census.memory_uptake_bit_frequency, [1.0; 16]);
+    }
+
+    /// Two creatures, the founder's colour and one whose rendered colour is
+    /// `d` from it: the mean distance from the founder is `d / 2`, and each
+    /// sits `d / 2` from the mean, so the spread is `d / 2`.
+    #[test]
+    fn two_colours_spread_by_half_their_rendered_distance() {
+        let founder = Phenotype::FOUNDER.channels();
+        let other = [0u8; 6];
+        let distance = channels_to_rgb(founder)
+            .iter()
+            .zip(channels_to_rgb(other))
+            .map(|(&a, b)| (f64::from(a) - f64::from(b)).powi(2))
+            .sum::<f64>()
+            .sqrt();
+        assert!(distance > 0.0);
+        let census = BodyCensus::of_records([record(0, founder, 1), record(1, other, 2)]).unwrap();
+        assert!((census.rgb_spread - distance / 2.0).abs() < 1e-9);
+        assert!((census.rgb_distance_from_founder - distance / 2.0).abs() < 1e-9);
+    }
+
+    /// Brute force over the rendered colours: the RMS distance from their
+    /// mean and the mean distance from the founder's.
+    fn brute_force_rgb(records: &[BodyRecord]) -> (f64, f64) {
+        let rgb: Vec<[f64; 3]> = records
+            .iter()
+            .map(|r| channels_to_rgb(r.channels).map(f64::from))
+            .collect();
+        let n = rgb.len() as f64;
+        let mean: [f64; 3] = std::array::from_fn(|c| rgb.iter().map(|x| x[c]).sum::<f64>() / n);
+        let squared = |x: &[f64; 3], y: &[f64; 3]| (0..3).map(|c| (x[c] - y[c]).powi(2)).sum::<f64>();
+        let founder = channels_to_rgb(Phenotype::FOUNDER.channels()).map(f64::from);
+        let spread = (rgb.iter().map(|x| squared(x, &mean)).sum::<f64>() / n).sqrt();
+        let from_founder = rgb.iter().map(|x| squared(x, &founder).sqrt()).sum::<f64>() / n;
+        (spread, from_founder)
     }
 
     /// Brute force over unordered pairs of distinct records.
@@ -221,14 +304,17 @@ mod tests {
 
     proptest! {
         /// The per-bit counts give the brute-force pair means and mask bit
-        /// frequencies exactly, and the distinct counts are the distinct
-        /// values.
+        /// frequencies exactly, the RGB moments the brute-force colour
+        /// distances, and the distinct counts are the distinct values.
         #[test]
         fn the_census_equals_brute_force_over_pairs(
             records in proptest::collection::vec(
                 (
                     0u32..4,
-                    prop::sample::select(vec![[0u8; 6], [1u8; 6], Phenotype::FOUNDER.channels()]),
+                    prop_oneof![
+                        prop::sample::select(vec![[0u8; 6], [1u8; 6], Phenotype::FOUNDER.channels()]),
+                        any::<[u8; 6]>(),
+                    ],
                     any::<u32>(),
                     any::<(u16, u16)>(),
                 ),
@@ -254,6 +340,9 @@ mod tests {
             prop_assert_eq!(census.distinct_kin_tags, tags.len() as u64);
             let founder = records.iter().filter(|r| r.channels == Phenotype::FOUNDER.channels()).count();
             prop_assert_eq!(census.founder_colour_fraction, founder as f64 / records.len() as f64);
+            let (spread, from_founder) = brute_force_rgb(&records);
+            prop_assert!((census.rgb_spread - spread).abs() < 1e-6, "{} vs {}", census.rgb_spread, spread);
+            prop_assert!((census.rgb_distance_from_founder - from_founder).abs() < 1e-6);
             let provisioning: Vec<_> = records.iter().map(|r| r.memory_masks.provisioning).collect();
             let uptake: Vec<_> = records.iter().map(|r| r.memory_masks.uptake).collect();
             prop_assert_eq!(census.memory_provisioning_bit_frequency, brute_force_frequency(&provisioning));

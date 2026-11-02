@@ -936,6 +936,7 @@ pub fn fidelity(reference: &Arm, totals: &Totals) -> Fidelity {
     let mutation = &reference.setup.config.mutation;
     Fidelity {
         per_unit_rate: mutation.per_unit_rate,
+        body_per_unit_rate: mutation.body_per_unit_rate,
         executed_bias: mutation.executed_bias,
         executed_window_ticks: mutation.executed_window_ticks,
         identical_offspring_fraction: totals.reference_events.identical_offspring_fraction(),
@@ -1097,6 +1098,7 @@ mod tests {
         let mut native = founder_arm(100.0, 40);
         // About one event per birth: some children identical, some not.
         native.setup.config.mutation.per_unit_rate = 0.01;
+        native.setup.config.mutation.body_per_unit_rate = 0.01;
         let arms = vec![
             native.clone(),
             fixed(&native, "founder-only", Role::Control),
@@ -1242,6 +1244,7 @@ mod tests {
         let mut arm = founder_arm(100.0, 40);
         // A high rate makes every child differ from its parent.
         arm.setup.config.mutation.per_unit_rate = 0.2;
+        arm.setup.config.mutation.body_per_unit_rate = 0.2;
         let ArmKind::Evolving { start, .. } = arm.kind.clone() else {
             unreachable!()
         };
@@ -1395,7 +1398,7 @@ mod tests {
         off.name = "mutation-off".into();
         off.role = Role::Control;
         off.policy = Policy::PolicyDeviation;
-        off.setup.config.mutation.per_unit_rate = 0.0;
+        off.setup.config.mutation.disable_supply();
         let arms = vec![off.clone(), fixed(&off, "founder-only", Role::Control)];
         // 4 members, 1 survivor: 3 births in each of generations 1 and 2;
         // ρ = 0.5 needs ⌈3 / 0.5⌉ = 6 births.

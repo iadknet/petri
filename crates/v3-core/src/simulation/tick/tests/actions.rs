@@ -637,7 +637,7 @@ fn reproduction_resets_child_reward_credit_and_keeps_parent_trace() {
             crate::creature::founder::default_founder_body(),
         );
         let (mut sim, parent) = make_sim_with_custom_genome(1000.0, genome);
-        sim.config.mutation.per_unit_rate = 0.0;
+        sim.config.mutation.disable_supply();
         sim.creatures[parent].age = sim.config.energy.lifecycle.min_reproduce_age;
         sim.creatures[parent]
             .runtime_mut()
@@ -685,7 +685,7 @@ const CAPPED_TRANSFER: f32 = 100.0;
 fn charged_reproduction(genome: CreatureGenome, rate: f32) -> (f32, f32, f32) {
     let (mut sim, parent) = make_sim_with_custom_genome(1000.0, genome);
     sim.config.energy.lifecycle.genome_replication_cost_per_unit = rate;
-    sim.config.mutation.per_unit_rate = 0.0;
+    sim.config.mutation.disable_supply();
     // A zero effort floor isolates the replication charge (T16.F02).
     sim.config.energy.costs.noop_cost = 0.0;
     sim.config.energy.costs.reproduce_attempt_cost = 0.0;

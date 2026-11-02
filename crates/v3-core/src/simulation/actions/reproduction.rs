@@ -470,6 +470,7 @@ mod tests {
         cfg.world.height = 48;
         cfg.population.initial_creatures = 200;
         cfg.mutation.per_unit_rate = per_unit_rate;
+        cfg.mutation.body_per_unit_rate = per_unit_rate;
         let mut sim = seed_simulation(cfg, 2026);
         for _ in 0..40 {
             run_tick(&mut sim, &mut None);
@@ -903,6 +904,7 @@ mod tests {
         let mut cfg = SimulationConfig::default();
         cfg.population.initial_creatures = 1;
         cfg.mutation.per_unit_rate = rate;
+        cfg.mutation.body_per_unit_rate = rate;
         // Rate 0.0 delivers at conception (T03.F12): the child exists at return.
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
         // A seeded founder carries no seeds and no runtime weights.
@@ -1048,6 +1050,7 @@ mod tests {
         let mut cfg = SimulationConfig::default();
         cfg.population.initial_creatures = 1;
         cfg.mutation.per_unit_rate = 1.0;
+        cfg.mutation.body_per_unit_rate = 1.0;
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
         let mut genome = v3alpha1_founder_genome();
         let mut node = genome
@@ -1168,6 +1171,7 @@ mod tests {
             let mut cfg = SimulationConfig::default();
             cfg.population.initial_creatures = 1;
             cfg.mutation.per_unit_rate = 1.0;
+            cfg.mutation.body_per_unit_rate = 1.0;
             cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
             let mut sim = seed_simulation_with_founder_genomes(cfg, 83, |_, founder| {
                 *founder = pair_grouped_founder(-0.25);

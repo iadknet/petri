@@ -57,6 +57,7 @@ fn apply_events(
 fn forced_topology_config() -> crate::config::MutationConfig {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 1.0;
     config
 }
@@ -123,6 +124,7 @@ fn genome_has_non_default_food_input_ref(genome: &CreatureGenome) -> bool {
 fn engine_accounting_invariant_always_holds() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     for seed in 0u64..100 {
         let mut genome = v3alpha1_founder_genome();
@@ -140,7 +142,7 @@ fn engine_accounting_invariant_always_holds() {
 #[test]
 fn engine_with_probability_zero_returns_zero_summary() {
     let mut config = SimulationConfig::default().mutation;
-    config.per_unit_rate = 0.0;
+    config.disable_supply();
     let mut genome = v3alpha1_founder_genome();
     let mut r = rng(42);
     let summary = MutationEngine::apply_mutations(&mut genome, &config, &[], &mut r).0;
@@ -181,6 +183,7 @@ fn engine_records_added_input_classes_for_topology_add_node() {
 fn engine_with_food_type_count_can_introduce_non_default_food_input_refs() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0; // node-internal domains only
 
     let mut r = rng(0xF00D);
@@ -271,6 +274,7 @@ fn engine_records_added_input_classes_for_topology_splice_node() {
 fn engine_records_added_input_classes_for_graph_add_internal_graph_node() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0;
 
     let expected = vec![
@@ -314,6 +318,7 @@ fn engine_records_added_input_classes_for_graph_add_internal_graph_node() {
 fn engine_records_added_world_inputs_for_graph_add_internal_graph_node() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0;
 
     let base_genome = single_graph_genome_with_inputs(vec![
@@ -380,6 +385,7 @@ fn graph_add_internal_node_reads_inputs_of_the_graph_that_grew_not_the_first_gra
     let operator = MutationOperator::Graph(GraphOperator::AddInternalGraphNode);
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0;
 
     for seed in 0u64..5_000 {
@@ -474,6 +480,7 @@ fn an_applied_splice_records_class_none_and_an_empty_world_input_entry() {
 fn engine_with_probability_one_applies_events() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     let mut genome = v3alpha1_founder_genome();
     let mut r = rng(7);
     let summary = apply_events(&mut genome, &config, &[], &mut r, 3);
@@ -484,6 +491,7 @@ fn engine_with_probability_one_applies_events() {
 fn engine_mutations_preserve_parseability() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     for seed in 0u64..50 {
         let mut genome = v3alpha1_founder_genome();
@@ -501,6 +509,7 @@ fn engine_mutations_preserve_parseability() {
 fn engine_with_founder_genome_does_not_panic() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     let mut genome = v3alpha1_founder_genome();
     for seed in 0u64..1000 {
@@ -521,6 +530,7 @@ fn diversity_test_mutated_clones_differ_from_original() {
     // one event per clone is at or below that exposure.
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     let original = crate::creature::founder::vm_decision_founder_genome();
     for events in [1, 3] {
@@ -546,6 +556,7 @@ fn vm_variety_test_non_noop_instructions_after_mutations() {
     // After 1000 mutation passes on the same genome, non-Noop instructions must exist.
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     let mut genome = v3alpha1_founder_genome();
     for seed in 0u64..1000 {
@@ -570,6 +581,7 @@ fn stress_parseability_10000_chained_mutations() {
     // 100 copies x 100 generations of mutation, all must pass parseability.
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     for copy in 0u64..100 {
         let mut genome = v3alpha1_founder_genome();
@@ -589,6 +601,7 @@ fn stress_parseability_10000_chained_mutations() {
 fn engine_domain_and_operator_counters_reconcile_to_global_totals() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     let mut genome = v3alpha1_founder_genome();
     let mut rng = rng(123);
@@ -621,6 +634,7 @@ fn engine_domain_and_operator_counters_reconcile_to_global_totals() {
 fn engine_attempted_counters_cover_all_domains_and_hit_each_domain_operator_surface() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     let mut domain_hits = std::collections::HashMap::<MutationDomain, u64>::new();
     let mut operator_hits = std::collections::HashMap::<MutationOperator, u64>::new();
@@ -662,6 +676,7 @@ fn engine_attempted_counters_cover_all_domains_and_hit_each_domain_operator_surf
 fn engine_live_operators_record_every_applied_event_in_the_operator_funnel() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     for seed in 0..100 {
         let mut genome = v3alpha1_founder_genome();
         let summary = apply_events(&mut genome, &config, &[], &mut rng(seed), 1);
@@ -678,6 +693,7 @@ fn engine_live_operators_record_every_applied_event_in_the_operator_funnel() {
 fn engine_mesh_layer_fires_less_than_node_internal() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     // mesh_layer_probability defaults to 0.2
 
     let mut topology_attempts: u64 = 0;
@@ -710,6 +726,7 @@ fn engine_mesh_layer_fires_less_than_node_internal() {
 fn engine_mesh_layer_probability_zero_never_selects_topology() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0;
 
     for seed in 0u64..1000 {
@@ -733,6 +750,7 @@ fn engine_mesh_layer_probability_zero_never_selects_topology() {
 fn engine_mesh_layer_probability_one_always_selects_topology() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 1.0;
 
     for seed in 0u64..1000 {
@@ -793,6 +811,7 @@ fn engine_pressure_disabled_does_not_restrict() {
 
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = false;
     config.genome_size_cap = 1; // absurdly low cap
 
@@ -823,6 +842,7 @@ fn engine_pressure_at_cap_selects_only_decreasing() {
 
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1; // founder genome is well above 1
 
@@ -851,6 +871,7 @@ fn engine_pressure_at_cap_selects_only_decreasing() {
 fn restricted_pressure_admits_decreasing_graph_operators_only() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1;
 
@@ -884,6 +905,7 @@ fn engine_restricted_vm_mutations_can_apply() {
     // Restricted VM events should be able to select and apply a Decreasing operator.
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1;
     config.mesh_layer_probability = 0.0; // force node-internal only
@@ -919,6 +941,7 @@ fn engine_restricted_vm_mutations_can_apply() {
 fn engine_does_not_record_operator_no_applicable_skips() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
 
     let mut operator_no_applicable_skips: u64 = 0;
     for seed in 0u64..2_000 {
@@ -945,6 +968,7 @@ fn engine_accounting_invariant_holds_with_decreasing_skips() {
     // the accounting invariant must still hold.
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1;
 
@@ -965,6 +989,7 @@ fn engine_accounting_invariant_holds_with_decreasing_skips() {
 fn engine_pressure_accounting_invariant_holds_when_restricted() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1;
 
@@ -985,6 +1010,7 @@ fn engine_pressure_accounting_invariant_holds_when_restricted() {
 fn engine_pressure_preserves_parseability_when_restricted() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1;
 
@@ -1053,6 +1079,7 @@ fn engine_with_bias_1_targets_only_reachable_vm_nodes() {
 
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     // Force node-internal layer only (VM/Graph/InputRef).
     config.mesh_layer_probability = 0.0;
     // Set all biases to 1.0 — always pick reachable when available.
@@ -1131,6 +1158,7 @@ fn engine_pressure_restricted_deletions_bias_toward_unreachable_nodes() {
 
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0;
     config.genome_size_pressure_enabled = true;
     config.genome_size_cap = 1;
@@ -1160,9 +1188,11 @@ fn engine_pressure_restricted_deletions_bias_toward_unreachable_nodes() {
 
 // ── T11.F19 / T11.F20: the per-unit supply rule ─────────────────────────
 
+/// Both chromosomes at `rate`.
 fn per_unit_config(rate: f64) -> MutationConfig {
     MutationConfig {
         per_unit_rate: rate,
+        body_per_unit_rate: rate,
         ..MutationConfig::default()
     }
 }
@@ -1179,7 +1209,7 @@ fn per_unit_supply_founder_mean_matches_rate_times_genome_size() {
     let mut events = 0u64;
     let mut zero = 0u32;
     for _ in 0..births {
-        let count = requested_event_count(&config, founder.genome_size(), &mut random);
+        let count = requested_event_count(config.per_unit_rate, founder.genome_size(), &mut random);
         events += u64::from(count);
         zero += u32::from(count == 0);
     }
@@ -1210,10 +1240,10 @@ proptest::proptest! {
         seed in proptest::prelude::any::<u64>(), units in 0u32..400, rate in 0.0f64..=1.0,
     ) {
         let config = per_unit_config(rate);
-        let requested = requested_event_count(&config, units, &mut rng(seed));
+        let requested = requested_event_count(config.per_unit_rate, units, &mut rng(seed));
         proptest::prop_assert!(requested <= units);
-        proptest::prop_assert_eq!(requested_event_count(&per_unit_config(0.0), units, &mut rng(seed)), 0);
-        proptest::prop_assert_eq!(requested_event_count(&per_unit_config(1.0), units, &mut rng(seed)), units);
+        proptest::prop_assert_eq!(requested_event_count(0.0, units, &mut rng(seed)), 0);
+        proptest::prop_assert_eq!(requested_event_count(1.0, units, &mut rng(seed)), units);
     }
 
     /// The engine attempts exactly the drawn brain count on the brain's
@@ -1225,7 +1255,7 @@ proptest::proptest! {
     ) {
         let config = per_unit_config(rate);
         let founder = v3alpha1_founder_genome();
-        let requested = requested_event_count(&config, founder.brain_units(), &mut rng(seed));
+        let requested = requested_event_count(config.per_unit_rate, founder.brain_units(), &mut rng(seed));
         let summary = MutationEngine::apply_mutations(&mut founder.clone(), &config, &[], &mut rng(seed)).0;
         let body = summary.attempted_by_domain.get(&MutationDomain::Body).copied().unwrap_or(0);
         proptest::prop_assert_eq!(summary.attempted_events - body, requested);
@@ -1261,7 +1291,7 @@ proptest::proptest! {
         seed in proptest::prelude::any::<u64>(), units in 0u32..200, rate in 0.0f64..=0.05,
     ) {
         let config = per_unit_config(rate);
-        let expected = requested_event_count(&config, units, &mut rng(seed));
+        let expected = requested_event_count(config.per_unit_rate, units, &mut rng(seed));
         for mut genome in [v3alpha1_founder_genome(), core_and_junk_genome()] {
             let summary = MutationEngine::apply_mutations_on_units(&mut genome, crate::mutation::engine::ChromosomeUnits { brain: units, body: 0 }, &config, &crate::creature::body::default_body_ranges(), &[], ParentExecuted::NONE, &mut rng(seed), &crate::config::test_sensor_context(1)).0;
             proptest::prop_assert_eq!(summary.attempted_events, expected);
@@ -1342,6 +1372,7 @@ const NODE_INTERNAL_EVENTS: u32 = 4;
 fn node_internal_config(executed_bias: f64) -> MutationConfig {
     MutationConfig {
         per_unit_rate: 1.0,
+        body_per_unit_rate: 1.0,
         mesh_layer_probability: 0.0,
         executed_bias,
         ..SimulationConfig::default().mutation
@@ -1444,6 +1475,7 @@ fn an_all_executed_eligible_set_reproduces_the_pre_feature_draw_byte_for_byte() 
     let production = SimulationConfig::default().mutation;
     let single_event = MutationConfig {
         per_unit_rate: 1.0,
+        body_per_unit_rate: 1.0,
         ..production.clone()
     };
 
@@ -1605,10 +1637,8 @@ fn a_zero_event_birth_never_resolves_the_parent_dispatch_record() {
         calls.set(calls.get() + 1);
         vec![0]
     };
-    let config = MutationConfig {
-        per_unit_rate: 0.0,
-        ..SimulationConfig::default().mutation
-    };
+    let mut config = SimulationConfig::default().mutation;
+    config.disable_supply();
     let mut genome = v3alpha1_founder_genome();
     let summary = MutationEngine::apply_mutations_in(
         &mut genome,
@@ -1634,6 +1664,7 @@ fn a_birth_with_events_asks_the_parent_query_once_for_the_configured_window() {
     };
     let config = MutationConfig {
         per_unit_rate: 1.0,
+        body_per_unit_rate: 1.0,
         ..SimulationConfig::default().mutation
     };
     let mut genome = v3alpha1_founder_genome();
@@ -1666,6 +1697,7 @@ fn production_supply_keeps_all_operator_families_enabled() {
 fn single_node_internal_event_config() -> MutationConfig {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     config.mesh_layer_probability = 0.0;
     config
 }
@@ -1917,6 +1949,7 @@ proptest::proptest! {
         let base = SimulationConfig::default().mutation;
         let config = MutationConfig {
             per_unit_rate: 1.0,
+            body_per_unit_rate: 1.0,
             mesh_layer_probability: mesh_layer,
             genome_size_pressure_enabled: restricted,
             genome_size_cap: if restricted { 1 } else { base.genome_size_cap },
@@ -1989,6 +2022,7 @@ fn a_rejected_event_restores_the_draft_and_reports_no_mapping() {
     ));
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
+    config.body_per_unit_rate = 1.0;
     // A duplicate node id fails the parseability gate after the edit.
     original.append_node(original.nodes()[0].clone());
     let before = original.clone();

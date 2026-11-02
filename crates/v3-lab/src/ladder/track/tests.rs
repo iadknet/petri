@@ -418,6 +418,7 @@ proptest! {
         let parent = founder();
         let mut config = arena_config(48);
         config.mutation.per_unit_rate = rate;
+        config.mutation.body_per_unit_rate = rate;
         let mut child = parent.clone();
         MutationEngine::apply_mutations_in(
             &mut child,

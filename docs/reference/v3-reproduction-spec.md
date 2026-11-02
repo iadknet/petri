@@ -77,12 +77,12 @@ This document does not define:
 ---
 
 Mutation supply is owned by `v3-mutation-spec.md` and configured by
-`v3-runtime-config-spec.md`. The engine has one supply rule and requests
-`Binomial(genome_size(), per_unit_rate)` events per birth (T11.F19,
-T11.F20), drawn per chromosome, brain then body (T29.F02): every unit the
-parent carries, brain unit or body gene, is an independent `0.485 / 87`
-chance of one event (T29.F03), so the 87-unit V3Alpha1 founder expects 0.485
-requested events per birth and a larger genome pays its size in exposure. The
+`v3-runtime-config-spec.md`. The engine has one supply rule (T11.F19,
+T11.F20), drawn per chromosome, brain then body (T29.F02, T29.F04): every
+unit the parent carries is an independent chance of one event at its
+chromosome's rate, `per_unit_rate` for a brain unit and `body_per_unit_rate`
+for a body gene ([`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical), which holds the values), so a larger genome pays its
+size in exposure. The
 drift walk draws the same rule on the founder's 80 brain and 7 body units
 whatever the walked genome's size, so its exposure is an instrument constant. Requested events become attempts;
 skipped events are not extra requests, and applied count governs downstream
@@ -184,8 +184,8 @@ Constraints:
 ### Body
 
 - The body is the genome's body chromosome (T29.F02): the child's is the
-  parent's after the body's own supply, `Binomial(5, per_unit_rate)` events
-  after the brain's, each on a uniformly drawn gene (`v3-mutation-spec.md`,
+  parent's after the body's own supply, one trial per body gene at
+  `body_per_unit_rate` after the brain's events, each on a uniformly drawn gene (`v3-mutation-spec.md`,
   body chromosome); no body draw depends on the brain's events.
 - Conception then clamps the three scalars to the ranges in force (the
   capacity to `[energy.capacity.min, energy.lifecycle.max_energy]`, each share

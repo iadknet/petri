@@ -225,6 +225,7 @@ export const RUNTIME_CATEGORIES: ConfigCategory[] = [
 				title: "Supply",
 				fields: pick(
 					"mutation.per_unit_rate",
+					"mutation.body_per_unit_rate",
 					"mutation.mesh_layer_probability",
 					"mutation.large_copy_weight_percent",
 				),

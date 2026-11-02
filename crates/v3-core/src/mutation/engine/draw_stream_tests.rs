@@ -5,15 +5,12 @@ use super::*;
 use crate::creature::founder::v3alpha1_founder_genome;
 use rand::{rngs::SmallRng, SeedableRng};
 
-/// Over seeds `0..256`, the founder mutated once under the default
-/// `MutationConfig` and the sensor context of two food types: the FNV-1a
-/// hash of the mutated genome's JSON, the event records (operator, target,
-/// outcome) and the RNG's next draw after the birth. Any change to an
-/// operator's draws, the catalog weights, the event order or the genome
-/// text moves it.
-#[test]
-fn the_default_draw_stream_is_pinned() {
-    let config = MutationConfig::default();
+/// Over seeds `0..256`, the founder mutated once under `config` and the
+/// sensor context of two food types: the FNV-1a hash of the mutated genome's
+/// JSON, the event records (operator, target, outcome) and the RNG's next
+/// draw after the birth. Any change to an operator's draws, the catalog
+/// weights, the event order or the genome text moves it.
+fn draw_stream_hash(config: &MutationConfig) -> u64 {
     let mut hash = 0xcbf2_9ce4_8422_2325_u64;
     let mut applied = 0;
     for seed in 0..256 {
@@ -21,7 +18,7 @@ fn the_default_draw_stream_is_pinned() {
         let mut rng = SmallRng::seed_from_u64(seed);
         let summary = MutationEngine::apply_mutations_in(
             &mut genome,
-            &config,
+            config,
             &crate::creature::body::default_body_ranges(),
             &[0, 1, 2],
             ParentExecuted::NONE,
@@ -40,10 +37,16 @@ fn the_default_draw_stream_is_pinned() {
             hash = (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3);
         }
     }
-    assert!(
-        applied > 0,
-        "the default rate applies events on the founder"
-    );
+    assert!(applied > 0, "the rate applies events on the founder");
+    hash
+}
+
+/// The draw stream with both chromosomes at `0.485 / 87`, the T29.F03
+/// configuration.
+const T29_F03_DRAW_STREAM: u64 = 7_718_928_622_008_345_552;
+
+#[test]
+fn the_default_draw_stream_is_pinned() {
     // Pinned by T25.F11 commit 3 after two agreeing runs; re-pinned by
     // T25.F12 commit 2 (the learning catalog, the target draw over edges and
     // slots, the bundle birth draws and the genome JSON key `learning`);
@@ -51,5 +54,21 @@ fn the_default_draw_stream_is_pinned() {
     // brain events and the body in the genome JSON); re-pinned by T29.F03 (the
     // 0.485 / 87 rate, the two memory-mask genes and their draws, the masks in
     // the genome JSON).
-    assert_eq!(hash, 7_718_928_622_008_345_552, "the default draw stream");
+    assert_eq!(
+        draw_stream_hash(&MutationConfig::default()),
+        T29_F03_DRAW_STREAM,
+        "the default draw stream"
+    );
+}
+
+/// Equal rates are T29.F03 (T29.F04 invariant 3): with the body drawing at
+/// the brain's rate, every draw is the single-rate stream's.
+#[test]
+fn equal_chromosome_rates_draw_the_t29_f03_stream() {
+    let config = MutationConfig {
+        per_unit_rate: 0.485 / 87.0,
+        body_per_unit_rate: 0.485 / 87.0,
+        ..MutationConfig::default()
+    };
+    assert_eq!(draw_stream_hash(&config), T29_F03_DRAW_STREAM);
 }

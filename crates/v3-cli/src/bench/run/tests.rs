@@ -217,12 +217,14 @@ fn drift_is_goal_only_once_and_historical_fields_are_unavailable() {
     );
     assert_eq!(
         drift.supply_rule,
-        // T29.F03: per-chromosome draws on the founder's 80 brain and 7 body
-        // units at the rate 0.485 / 87 (T29.F02: 5 body units at 0.485 / 85;
-        // T25.F02: one draw on 80 units at 0.0060625).
-        "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 and body 7, at \
-         per_unit_rate 0.005574712643678161: Binomial(80, 0.005574712643678161) brain and \
-         Binomial(7, 0.005574712643678161) body events per walk and checkpoint birth"
+        // T29.F04: per-chromosome draws on the founder's 80 brain and 7 body
+        // units, each at its own rate, both 0.485 / 87 (T29.F03: one rate
+        // 0.485 / 87; T29.F02: 5 body units at 0.485 / 85; T25.F02: one draw
+        // on 80 units at 0.0060625).
+        "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 at per_unit_rate \
+         0.005574712643678161 and body 7 at body_per_unit_rate 0.005574712643678161: \
+         Binomial(80, 0.005574712643678161) brain and Binomial(7, 0.005574712643678161) body \
+         events per walk and checkpoint birth"
     );
     assert_eq!(
         (

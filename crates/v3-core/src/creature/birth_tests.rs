@@ -144,7 +144,7 @@ fn an_unchanged_child_inherits_its_parents_learning_memory_and_body() {
     let memory = [0.5; 16];
     let parent = learned_parent(memory);
     let mut config = SimulationConfig::default();
-    config.mutation.per_unit_rate = 0.0;
+    config.mutation.disable_supply();
     let (zygote, summary) = Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(3));
     assert_eq!(summary.applied_events, 0);
     let born = creature_of(zygote, 30.0);
@@ -182,7 +182,7 @@ fn masked_parent(masks: MemoryMasks, memory: [f32; 16]) -> CreatureState {
 /// The memory an unmutated child of `parent` starts with.
 fn unmutated_child_memory(parent: &CreatureState) -> [f32; 16] {
     let mut config = SimulationConfig::default();
-    config.mutation.per_unit_rate = 0.0;
+    config.mutation.disable_supply();
     let (zygote, _) = Zygote::conceive(parent, &config, &mut SmallRng::seed_from_u64(3));
     creature_of(zygote, 30.0).creature.shared_memory
 }
@@ -254,6 +254,7 @@ fn provisioning_is_the_parents_premutation_mask_and_uptake_the_childs_mutated_ma
     parent.shared_memory = MEMORY;
     let mut config = SimulationConfig::default();
     config.mutation.per_unit_rate = 1.0;
+    config.mutation.body_per_unit_rate = 1.0;
     // Whether a seed's child memory would differ had conception read the
     // child's provisioning mask, or finalization the parent's uptake mask.
     let (mut child_provisioning_differs, mut parent_uptake_differs) = (false, false);
@@ -287,6 +288,7 @@ fn an_instruments_mutated_genome_equals_conceptions_for_the_same_draws() {
     let parent = learned_parent([0.0; 16]);
     let mut config = SimulationConfig::default();
     config.mutation.per_unit_rate = 0.3;
+    config.mutation.body_per_unit_rate = 0.3;
     for seed in 0..64 {
         let (zygote, summary) =
             Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
@@ -321,6 +323,7 @@ proptest! {
         let parent = learned_parent([0.25; 16]);
         let mut config = SimulationConfig::default();
         config.mutation.per_unit_rate = 1.0;
+        config.mutation.body_per_unit_rate = 1.0;
         let (zygote, summary) =
             Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
         let expected_seeds = zygote.inheritance.apply(zygote.payload.seeds());
@@ -346,6 +349,7 @@ proptest! {
 fn grown(seed: u64, growth: u8) -> CreatureGenome {
     let config = MutationConfig {
         per_unit_rate: 1.0,
+        body_per_unit_rate: 1.0,
         ..MutationConfig::default()
     };
     let mut genome = v3alpha1_founder_genome();
@@ -501,7 +505,7 @@ proptest! {
         }
         prop_assert!(gated, "the gate rejected no applied event");
         let mut child = parent.clone();
-        let birth = MutationConfig { per_unit_rate: 1.0, ..config };
+        let birth = MutationConfig { per_unit_rate: 1.0, body_per_unit_rate: 1.0, ..config };
         let (summary, inheritance) = MutationEngine::apply_mutations_in(&mut child, &birth, &crate::creature::body::default_body_ranges(), &reachable, ParentExecuted::NONE, &mut SmallRng::seed_from_u64(seed), &context);
         // Every brain event is rejected; the body's seven events, which no
         // gate reads, all apply and leave the brain as it was.

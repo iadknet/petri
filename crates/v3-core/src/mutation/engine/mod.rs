@@ -42,13 +42,12 @@ impl ChromosomeUnits {
 
 /// Draw requested supply from normalized config, independently of operator success.
 ///
-/// The one supply rule (T11.F19, T11.F20): one Bernoulli trial per unit at
-/// `per_unit_rate`, so the count is `Binomial(units, per_unit_rate)` with no
-/// trigger, minimum, maximum, or continuation. The caller supplies `units`.
-fn requested_event_count(config: &MutationConfig, units: u32, rng: &mut impl Rng) -> u32 {
-    (0..units)
-        .map(|_| u32::from(rng.gen_bool(config.per_unit_rate)))
-        .sum()
+/// The one supply rule (T11.F19, T11.F20, T29.F04): one Bernoulli trial per
+/// unit at its chromosome's `rate`, so the count is `Binomial(units, rate)`
+/// with no trigger, minimum, maximum, or continuation. The caller supplies
+/// `units` and the rate.
+fn requested_event_count(rate: f64, units: u32, rng: &mut impl Rng) -> u32 {
+    (0..units).map(|_| u32::from(rng.gen_bool(rate))).sum()
 }
 
 /// What one attempted mutation event produced, once an operator of the drawn
@@ -170,10 +169,10 @@ impl MutationEngine {
     }
 
     /// [`Self::apply_mutations_in`] with the supply draws on caller-supplied
-    /// per-chromosome counts (T29.F02 invariant 3): `Binomial(units.brain,
+    /// per-chromosome counts (T29.F02 invariant 3, T29.F04): `Binomial(units.brain,
     /// per_unit_rate)` brain events run first (the size-pressure draw, the
     /// two-layer dispatch, the gate, the mappings), then
-    /// `Binomial(units.body, per_unit_rate)` body events, each drawing its
+    /// `Binomial(units.body, body_per_unit_rate)` body events, each drawing its
     /// gene uniformly and that gene's draws (`mutation::body`), applied under
     /// `ranges`. A body event is never rejected, ignores the size-pressure
     /// restriction and maps every learnable to itself. The drift walk passes
@@ -195,7 +194,7 @@ impl MutationEngine {
         rng: &mut impl Rng,
         context: &SensorContext,
     ) -> (MutationSummary, InheritanceMapping) {
-        let brain_events = requested_event_count(config, units.brain, rng);
+        let brain_events = requested_event_count(config.per_unit_rate, units.brain, rng);
         let (mut summary, inheritance) = if brain_events == 0 {
             (MutationSummary::zero(), InheritanceMapping::Identity)
         } else {
@@ -209,7 +208,7 @@ impl MutationEngine {
                 context,
             )
         };
-        for _ in 0..requested_event_count(config, units.body, rng) {
+        for _ in 0..requested_event_count(config.body_per_unit_rate, units.body, rng) {
             let edit = sample_body_edit(config, rng);
             genome.body_mut().apply(edit, ranges);
             summary.record_body_event(edit.gene().into());

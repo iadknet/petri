@@ -714,6 +714,7 @@
   ],
   "fidelity": {
     "per_unit_rate": 0.005,
+    "body_per_unit_rate": 0.005,
     "executed_bias": 0.9,
     "executed_window_ticks": 100,
     "requested": 1109,

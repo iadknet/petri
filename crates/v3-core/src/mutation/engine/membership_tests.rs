@@ -65,6 +65,7 @@ fn entry_junk_core(a: u32, b: u32, c: u32) -> CreatureGenome {
 fn config(mesh_layer_probability: f64, executed_bias: f64) -> MutationConfig {
     MutationConfig {
         per_unit_rate: 1.0,
+        body_per_unit_rate: 1.0,
         mesh_layer_probability,
         executed_bias,
         ..SimulationConfig::default().mutation

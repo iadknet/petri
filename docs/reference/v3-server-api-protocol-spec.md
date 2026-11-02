@@ -238,7 +238,8 @@ Request (conceptual v3alpha19 shape):
     }
   },
   "mutation": {
-    "per_unit_rate": 0.005705882352941176,
+    "per_unit_rate": 0.005574712643678161,
+    "body_per_unit_rate": 0.005574712643678161,
     "phenotype": {
       "channel_step": 1,
       "channel_change_chance": 0.001,
@@ -261,11 +262,12 @@ Request rules:
 - Startup/config keyspace is canonical from `v3-world-grid-spec.md` and
   `v3-runtime-config-spec.md`.
 - Mutation tuning lives at top-level `mutation.*` in the startup/config keyspace
-  (not under `runtime.*`). `mutation.per_unit_rate` is the only mutation-count
-  field: each birth requests `Binomial(genome_size(), per_unit_rate)` events,
-  drawn per chromosome (brain, then the seven body genes, T29.F02,
-  T29.F03), and the drift walk draws the same rule on the canonical founder's
-  80 brain and 7 body units. The keys of the retired per-birth rules (T11.F20, and the
+  (not under `runtime.*`). `mutation.per_unit_rate` and
+  `mutation.body_per_unit_rate` are the mutation-count fields: each birth
+  draws one trial per unit per chromosome, brain units at `per_unit_rate`,
+  then body genes at `body_per_unit_rate` (T29.F02, T29.F04;
+  [`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical)), and the drift walk draws the same rule on the canonical founder's
+  units. The keys of the retired per-birth rules (T11.F20, and the
   `chance` of `mutation.capacity` and `mutation.share`, T29.F02) are unknown
   fields and are rejected.
 - `population.initial_creatures` and `population.founder_profile` are
@@ -554,7 +556,8 @@ Response:
       }
     },
     "mutation": {
-      "per_unit_rate": 0.005705882352941176,
+      "per_unit_rate": 0.005574712643678161,
+      "body_per_unit_rate": 0.005574712643678161,
       "phenotype": {
         "channel_step": 1,
         "channel_change_chance": 0.001,

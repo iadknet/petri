@@ -1,6 +1,6 @@
-//! The per-sample `body` block (T29.F02, T29.F03): the body census of the
-//! living population, how far its colour, kin-tag and memory-mask genes have
-//! spread.
+//! The per-sample `body` block (T29.F02, T29.F03, T29.F04): the body census
+//! of the living population, how far its colour, kin-tag and memory-mask
+//! genes have spread.
 
 use serde::{Deserialize, Serialize};
 
@@ -15,6 +15,12 @@ pub struct BodyBlock {
     pub distinct_colours: u64,
     /// Share of creatures whose colour channels are the founder's.
     pub founder_colour_fraction: String,
+    /// Root-mean-square Euclidean distance of the rendered colours from
+    /// their mean, in RGB units (0–255 per channel).
+    pub rgb_spread: String,
+    /// Mean Euclidean distance of the rendered colours from the founder's,
+    /// in RGB units.
+    pub rgb_distance_from_founder: String,
     /// Distinct kin tags.
     pub distinct_kin_tags: u64,
     /// Mean kin-tag Hamming distance over pairs of equal `lineage_id`;
@@ -43,6 +49,8 @@ impl From<BodyCensus> for BodyBlock {
         Self {
             distinct_colours: census.distinct_colours,
             founder_colour_fraction: six(census.founder_colour_fraction),
+            rgb_spread: six(census.rgb_spread),
+            rgb_distance_from_founder: six(census.rgb_distance_from_founder),
             distinct_kin_tags: census.distinct_kin_tags,
             kin_hamming_within_clade: census.kin_hamming_within_clade.map(six),
             kin_hamming_across_clades: census.kin_hamming_across_clades.map(six),
@@ -64,6 +72,8 @@ mod tests {
         let block = BodyBlock::observe(&sim).expect("a living population");
         assert_eq!(block.distinct_colours, 1);
         assert_eq!(block.founder_colour_fraction, six(1.0));
+        assert_eq!(block.rgb_spread, six(0.0));
+        assert_eq!(block.rgb_distance_from_founder, six(0.0));
         assert_eq!(block.distinct_kin_tags, 3);
         assert_eq!(block.kin_hamming_within_clade, None);
         assert!(block.kin_hamming_across_clades.is_some());

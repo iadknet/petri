@@ -842,6 +842,7 @@ proptest! {
         }
         let config = MutationConfig {
             per_unit_rate: 1.0,
+            body_per_unit_rate: 1.0,
             mesh_layer_probability,
             ..MutationConfig::default()
         };

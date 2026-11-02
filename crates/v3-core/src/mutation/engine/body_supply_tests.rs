@@ -40,9 +40,16 @@ fn birth(
     (genome, summary, inheritance, rng)
 }
 
-fn rate(per_unit_rate: f64) -> MutationConfig {
+/// Both chromosomes at `rate`.
+fn rate(rate: f64) -> MutationConfig {
+    rates(rate, rate)
+}
+
+/// The brain at `brain`, the body at `body`.
+fn rates(brain: f64, body: f64) -> MutationConfig {
     MutationConfig {
-        per_unit_rate,
+        per_unit_rate: brain,
+        body_per_unit_rate: body,
         ..SimulationConfig::default().mutation
     }
 }
@@ -213,6 +220,35 @@ proptest! {
             prop_assert_eq!(step, config.phenotype.channel_step.max(1));
         }
         prop_assert_eq!(rng.gen::<u64>(), replay.gen::<u64>());
+    }
+
+    /// Each chromosome draws at its own rate (T29.F04 invariant 2): the
+    /// brain's events are the same whatever the body rate, which follows
+    /// them; a body rate of 0 requests no body event and 1 requests one per
+    /// gene, whatever the brain rate.
+    #[test]
+    fn each_chromosome_draws_at_its_own_rate(
+        seed in any::<u64>(),
+        brain_rate in 0.0f64..=1.0,
+        body_rate in 0.0f64..=1.0,
+        brain in 0u32..6,
+    ) {
+        let units = ChromosomeUnits { brain, body: BODY };
+        let brain_events = |summary: &MutationSummary| -> Vec<_> {
+            summary.events.iter().filter(|e| e.domain != MutationDomain::Body).cloned().collect()
+        };
+        let body_events = |summary: &MutationSummary| {
+            summary.attempted_by_domain.get(&MutationDomain::Body).copied().unwrap_or(0)
+        };
+        let (_, drawn, _, _) = birth(&rates(brain_rate, body_rate), units, seed);
+        let (_, off, _, _) = birth(&rates(brain_rate, 0.0), units, seed);
+        let (_, full, _, _) = birth(&rates(brain_rate, 1.0), units, seed);
+        prop_assert_eq!(brain_events(&drawn), brain_events(&off));
+        prop_assert_eq!(brain_events(&drawn), brain_events(&full));
+        prop_assert_eq!(body_events(&off), 0);
+        prop_assert_eq!(body_events(&full), BODY);
+        let (_, brain_off, _, _) = birth(&rates(0.0, body_rate), units, seed);
+        prop_assert!(brain_events(&brain_off).is_empty());
     }
 
     /// The accounting invariant holds with body events, every body event

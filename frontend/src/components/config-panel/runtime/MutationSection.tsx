@@ -3,13 +3,23 @@ import type { AnyFieldDef, BooleanFieldDef, FieldDef } from "../shared/types.ts"
 export const MUTATION_FIELDS: FieldDef[] = [
 	{
 		path: "mutation.per_unit_rate",
-		label: "Rate per Genome Unit",
+		label: "Rate per Brain Unit",
 		min: 0,
 		max: 0.1,
 		step: 0.0000625,
 		testId: "config-field-mutation-per-unit-rate",
 		tooltip: (founder) =>
-			`Chance that each genome unit requests one mutation event at birth, brain and body alike; the founder has ${founder.genome_size} units (${founder.brain_units} brain, ${founder.body_units} body). This field caps at 0.1; the runtime accepts up to 1.`,
+			`Chance that each brain unit requests one brain mutation event at birth; the founder has ${founder.brain_units} brain units. This field caps at 0.1; the runtime accepts up to 1.`,
+	},
+	{
+		path: "mutation.body_per_unit_rate",
+		label: "Rate per Body Gene",
+		min: 0,
+		max: 1,
+		step: 0.0000625,
+		testId: "config-field-mutation-body-per-unit-rate",
+		tooltip: (founder) =>
+			`Chance that each body gene (capacity, shares, colour, kin tag, memory masks) requests one body mutation event at birth; the founder has ${founder.body_units} body genes.`,
 	},
 	{
 		path: "mutation.mesh_layer_probability",

@@ -410,6 +410,10 @@ pub(crate) fn actions(a: &mut Attributes, config: &SimulationConfig) {
     );
     let mutation = &config.mutation;
     a.double(config_key("mutation.per_unit_rate"), mutation.per_unit_rate);
+    a.double(
+        config_key("mutation.body_per_unit_rate"),
+        mutation.body_per_unit_rate,
+    );
     a.int(
         config_key("mutation.genome_size_cap"),
         mutation.genome_size_cap,

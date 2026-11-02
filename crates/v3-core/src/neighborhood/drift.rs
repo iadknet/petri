@@ -145,12 +145,13 @@ pub fn walk_units() -> ChromosomeUnits {
 /// `supply_rule` metadata.
 #[must_use]
 pub fn supply_rule(mutation: &MutationConfig) -> String {
-    let rate = mutation.per_unit_rate;
+    let (brain_rate, body_rate) = (mutation.per_unit_rate, mutation.body_per_unit_rate);
     let ChromosomeUnits { brain, body } = walk_units();
     format!(
         "per-unit draws on the canonical V3Alpha1 founder's units, brain {brain} \
-         and body {body}, at per_unit_rate {rate}: Binomial({brain}, {rate}) brain and \
-         Binomial({body}, {rate}) body events per walk and checkpoint birth",
+         at per_unit_rate {brain_rate} and body {body} at body_per_unit_rate {body_rate}: \
+         Binomial({brain}, {brain_rate}) brain and Binomial({body}, {body_rate}) body \
+         events per walk and checkpoint birth",
     )
 }
 
@@ -804,7 +805,7 @@ mod tests {
         )
         .checkpoints;
         assert_eq!(sparse[1].mesh, dense[2].mesh);
-        config.mutation.per_unit_rate = 0.0;
+        config.mutation.disable_supply();
         let context = EvalContext::from_config(&config);
         let zero = observe(&founder, &battery, &config.mutation, &context, sizes).checkpoints;
         assert_eq!(zero[0].mesh, zero[1].mesh);
@@ -821,6 +822,7 @@ mod tests {
         use crate::creature::founder::FOUNDER_GENOME_SIZE_UNITS;
         let mut config = SimulationConfig::default();
         config.mutation.per_unit_rate = 1.0;
+        config.mutation.body_per_unit_rate = 1.0;
         let subject = crate::creature::founder::vm_decision_founder_genome();
         assert_ne!(subject.genome_size(), FOUNDER_GENOME_SIZE_UNITS);
         assert_eq!(walk_units(), ChromosomeUnits { brain: 80, body: 7 });
@@ -847,14 +849,17 @@ mod tests {
             3 * 2 * units,
             "walk births draw on the constant"
         );
-        let rate = SimulationConfig::default().mutation.per_unit_rate;
+        let mutation = MutationConfig {
+            per_unit_rate: 0.25,
+            body_per_unit_rate: 0.5,
+            ..SimulationConfig::default().mutation
+        };
         assert_eq!(
-            supply_rule(&SimulationConfig::default().mutation),
-            format!(
-                "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 \
-                 and body 7, at per_unit_rate {rate}: Binomial(80, {rate}) brain and \
-                 Binomial(7, {rate}) body events per walk and checkpoint birth"
-            )
+            supply_rule(&mutation),
+            "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 \
+             at per_unit_rate 0.25 and body 7 at body_per_unit_rate 0.5: \
+             Binomial(80, 0.25) brain and Binomial(7, 0.5) body events per walk and \
+             checkpoint birth"
         );
     }
 

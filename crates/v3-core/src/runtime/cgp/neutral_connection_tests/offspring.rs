@@ -85,7 +85,7 @@ fn deleted_positions_survive_native_offspring_construction() {
     .unwrap();
     let mut config = crate::config::SimulationConfig::default();
     config.population.initial_creatures = 1;
-    config.mutation.per_unit_rate = 0.0;
+    config.mutation.disable_supply();
     // Rate 0.0 delivers at conception (T03.F12): the child exists at return.
     config.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
     let mut sim = seed_simulation_with_founder_genomes(config, 83, |_, founder| {

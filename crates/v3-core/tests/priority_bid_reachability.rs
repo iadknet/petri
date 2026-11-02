@@ -34,6 +34,7 @@ fn search_config() -> v3_core::config::MutationConfig {
     // About 1.25 requested events per founder birth, the retired rule's
     // mean at trigger 1.0 (T11.F20).
     config.per_unit_rate = 0.013;
+    config.body_per_unit_rate = 0.013;
     config
 }
 

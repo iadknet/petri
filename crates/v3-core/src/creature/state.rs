@@ -586,6 +586,7 @@ mod tests {
         (0..profiles.len(), any::<u64>(), 0usize..6).prop_map(move |(profile, seed, rounds)| {
             let config = MutationConfig {
                 per_unit_rate: 0.05,
+                body_per_unit_rate: 0.05,
                 ..MutationConfig::default()
             };
             let mut rng = SmallRng::seed_from_u64(seed);

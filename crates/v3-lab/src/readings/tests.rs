@@ -293,7 +293,7 @@ fn with_wide_node(genome: &CreatureGenome, refs: usize, vm: bool) -> CreatureGen
 #[test]
 fn a_node_with_65535_references_is_refused_at_load_and_unsupported_in_a_run() {
     let mut setup = setup(20, 100.0);
-    setup.config.mutation.per_unit_rate = 0.0;
+    setup.config.mutation.disable_supply();
     let founder = founder(&setup);
     let scenes = scenes(1);
     let run = observe(&setup, &founder, &scenes);
@@ -352,7 +352,7 @@ fn seed() -> MutantSeed<'static> {
 #[test]
 fn mutation_off_mutants_are_identical_silent_and_scored_by_copy() {
     let mut setup = setup(60, 100.0);
-    setup.config.mutation.per_unit_rate = 0.0;
+    setup.config.mutation.disable_supply();
     let genome = founder(&setup);
     let scenes = scenes(2);
     let run = observe(&setup, &genome, &scenes);
@@ -379,6 +379,7 @@ fn mutation_off_mutants_are_identical_silent_and_scored_by_copy() {
 fn mutants_follow_their_seed_and_classes_sum_to_n() {
     let mut setup = setup(60, 100.0);
     setup.config.mutation.per_unit_rate = 0.05;
+    setup.config.mutation.body_per_unit_rate = 0.05;
     let genome = founder(&setup);
     let scenes = scenes(2);
     let run = observe(&setup, &genome, &scenes);
@@ -1019,6 +1020,7 @@ fn folded_mutants_average_their_deltas() {
 fn read_charges_the_ablated_copies_and_the_mutants() {
     let mut setup = setup(60, 100.0);
     setup.config.mutation.per_unit_rate = 0.05;
+    setup.config.mutation.body_per_unit_rate = 0.05;
     let genome = founder(&setup);
     let scenes = scenes(1);
     let run = observe(&setup, &genome, &scenes);

@@ -280,6 +280,7 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
         // About three requested events per founder birth, the retired
         // two-to-four-event fixture's exposure (T11.F20).
         config.mutation.per_unit_rate = 0.03;
+        config.mutation.body_per_unit_rate = 0.03;
         let mut sim = seed_simulation(config, seed);
         for _ in 0..64 {
             run_tick(&mut sim, &mut None);

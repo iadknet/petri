@@ -314,7 +314,7 @@ fn a_litter_above_the_childs_capacity_is_capped_and_the_overflow_booked() {
 fn a_lowered_range_clamps_the_next_unmutated_newborn_but_not_its_parent() {
     let (mut sim, ids) = sim_with(&[(Position::new(2, 2), 200.0), (Position::new(7, 7), 200.0)]);
     let (early, late) = (ids[0], ids[1]);
-    sim.config.mutation.per_unit_rate = 0.0;
+    sim.config.mutation.disable_supply();
     for &id in &ids {
         sim.creatures[id].age = sim.config.energy.lifecycle.min_reproduce_age;
     }
@@ -534,6 +534,7 @@ fn child_body(per_unit_rate: f64, seed: u64) -> (BodyGenome, u32) {
     let (mut sim, ids) = sim_with(&[(Position::new(5, 5), 80.0)]);
     let parent = ids[0];
     sim.config.mutation.per_unit_rate = per_unit_rate;
+    sim.config.mutation.body_per_unit_rate = per_unit_rate;
     sim.config.mutation.phenotype.channel_change_chance = 0.5;
     sim.config.mutation.phenotype.polarity_flip_chance = 0.5;
     sim.creatures[parent].age = sim.config.energy.lifecycle.min_reproduce_age;

@@ -1011,6 +1011,7 @@ mod tests {
             sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
             // Rate 1.0: every genome unit requests one event.
             sim.config.mutation.per_unit_rate = 1.0;
+            sim.config.mutation.body_per_unit_rate = 1.0;
             sim.config.mutation.phenotype.channel_change_chance = 0.0;
             sim.config.mutation.phenotype.polarity_flip_chance = 0.0;
             sim.config.mutation.phenotype.channel_step = 1;
@@ -1083,6 +1084,7 @@ mod tests {
             sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
             // Rate 1.0: every genome unit requests one event.
             sim.config.mutation.per_unit_rate = 1.0;
+            sim.config.mutation.body_per_unit_rate = 1.0;
             sim.config.mutation.phenotype.channel_change_chance = 0.0;
             sim.config.mutation.phenotype.polarity_flip_chance = 0.0;
             sim.config.mutation.phenotype.channel_step = 1;
@@ -1126,6 +1128,7 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
         // Stand in for lived ticks: the parent dispatched both mesh nodes.
         for index in 0..sim.creatures[parent_id].genome().nodes().len() {
             sim.creatures[parent_id]
@@ -1171,6 +1174,7 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
         let mut rng = rand::rngs::SmallRng::seed_from_u64(100);
 
         // Act
@@ -1212,6 +1216,7 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
         let mut rng = rand::rngs::SmallRng::seed_from_u64(100);
 
         // Act
@@ -1258,6 +1263,7 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
 
         // Re-seeded by T25.F04 commit 1 (100 -> 101): `AddDirectionPairGroup`
         // remaps every Graph draw, and at seed 100 one VM-domain attempt finds

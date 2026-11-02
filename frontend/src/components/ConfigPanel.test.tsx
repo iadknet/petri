@@ -174,13 +174,18 @@ describe("ConfigPanel", () => {
 			const { brain_units, body_units, genome_size } = MOCK_DEFAULTS.founder;
 
 			fireEvent.change(search, {
-				target: { value: `${genome_size} units (${brain_units} brain, ${body_units} body)` },
+				target: { value: `the founder has ${brain_units} brain units` },
 			});
-			expect(screen.getByText("Rate per Genome Unit")).toBeInTheDocument();
+			expect(screen.getByText("Rate per Brain Unit")).toBeInTheDocument();
 			// The matched help shows inline under its row.
 			expect(
-				screen.getAllByText(new RegExp(`the founder has ${genome_size} units`)).length,
+				screen.getAllByText(new RegExp(`the founder has ${brain_units} brain units`)).length,
 			).toBeGreaterThan(0);
+
+			fireEvent.change(search, {
+				target: { value: `the founder has ${body_units} body genes` },
+			});
+			expect(screen.getByText("Rate per Body Gene")).toBeInTheDocument();
 
 			fireEvent.change(search, { target: { value: `founder's ${genome_size}` } });
 			expect(screen.getByText("Replication Cost / Unit")).toBeInTheDocument();

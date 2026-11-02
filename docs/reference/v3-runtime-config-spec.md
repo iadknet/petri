@@ -95,7 +95,8 @@ Type posture:
 
 | Key | Type | Default | Constraint / normalization |
 | --- | --- | --- | --- |
-| `mutation.per_unit_rate` | `f64` | `0.485 / 87` | The only mutation-count setting (T11.F19, T11.F20, T29.F02): chance that one genome unit, brain unit or body gene, requests a mutation event. Missing field defaults to `0.485 / 87`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default (T29.F03; `0.485 / 85` at T29.F02, `0.485 / 80` at T25.F02) has the 87-unit V3Alpha1 founder expect 0.485 events per birth, the supply of the 97-unit founder at 0.005. The five keys of the retired per-birth rule (T11.F20) are rejected as unknown fields. |
+| `mutation.per_unit_rate` | `f64` | `0.485 / 87` | The brain chromosome's mutation-count setting (T11.F19, T11.F20, T29.F02, T29.F04): chance that one brain unit requests one brain event at birth. Missing field defaults to `0.485 / 87`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default (T29.F03; `0.485 / 85` at T29.F02, `0.485 / 80` at T25.F02) has the founder's 80 brain units expect `80 × 0.485 / 87 ≈ 0.446` brain events per birth. The five keys of the retired per-birth rule (T11.F20) are rejected as unknown fields. |
+| `mutation.body_per_unit_rate` | `f64` | `0.485 / 87` | The body chromosome's mutation-count setting (T29.F04): chance that one body gene requests one body event at birth, one rate for all seven body genes. Missing field defaults to `0.485 / 87`, `per_unit_rate`'s value; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. |
 | `mutation.phenotype.channel_step` | `u8` | `1` | Must be `>= 1`; invalid values fall back to `1`. |
 | `mutation.phenotype.channel_change_chance` | `f32` | `0.001` | Clamp to `[0.0, 1.0]`. |
 | `mutation.phenotype.polarity_flip_chance` | `f32` | `0.0002` | Clamp to `[0.0, 1.0]`. |
@@ -126,12 +127,15 @@ generation without a draw. Colour steps are canonical in
 
 Mutation randomization semantics:
 1. Every production birth reads the parent's units once and draws one
-   Bernoulli trial at `per_unit_rate` per unit, per chromosome: the brain's
-   `brain_units()`, then the body's seven (T29.F02, T29.F03); each success requests one
-   event, so the count is `Binomial(genome_size(), per_unit_rate)` with no
-   trigger, minimum, maximum, or continuation. Rate 0 requests nothing, rate
-   1 one event per unit. The default requests 0.485 events per founder
-   birth.
+   Bernoulli trial per unit, per chromosome, at that chromosome's rate: the
+   brain's `brain_units()` at `per_unit_rate`, then the body's seven genes at
+   `body_per_unit_rate` (T29.F02, T29.F03, T29.F04); each success requests one
+   event, so a birth requests `Binomial(brain_units(), per_unit_rate)` brain
+   events, then `Binomial(BodyGenome::UNITS, body_per_unit_rate)` body events,
+   with no trigger, minimum, maximum, or continuation. Rate 0 requests
+   nothing, rate 1 one event per unit. `MutationConfig::disable_supply` sets
+   both rates to 0, the one way to switch mutation off. The defaults request
+   0.485 events per founder birth.
 2. The drift walk draws the same rule on the canonical V3Alpha1 founder's
    units (80 brain, 7 body) instead of the walked genome's own, whatever the
    genome's size. No config field selects a different count.

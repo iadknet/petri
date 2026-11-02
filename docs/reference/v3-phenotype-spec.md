@@ -91,8 +91,9 @@ Core rule:
 
 Supply semantics:
 - After the brain's events, `MutationEngine` draws
-  `Binomial(BodyGenome::UNITS, per_unit_rate)` body events; each draws its
-  gene uniformly over the five genes. A colour event samples the colour step
+  `Binomial(BodyGenome::UNITS, body_per_unit_rate)` body events
+  ([`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical)); each draws its
+  gene uniformly over the body genes. A colour event samples the colour step
   (Section 5, `mutation::body::sample_body_edit`) and the body chromosome
   applies it (`BodyGenome::apply`, `Phenotype::mutated`).
 - A birth drawing no colour event inherits the parent's exact `Phenotype`.
