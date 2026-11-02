@@ -153,33 +153,39 @@ wrong.
 
 ## Implementation Tasks
 
-- [ ] A1, A5: make `CreatureGenome`'s fields private; add `nodes`,
+- [x] A1, A5: make `CreatureGenome`'s fields private; add `nodes`,
       `entry_node_id`, `set_entry_node` and `NodeMut` with `node_mut` and
       `nodes_mut` (invariants 1, 2).
-- [ ] A2: move mutation's in-node edits and MutateEntry onto `NodeMut` and
+- [x] A2: move mutation's in-node edits and MutateEntry onto `NodeMut` and
       `set_entry_node` (invariant 2).
-- [ ] A4, A2: the bypass probe through `remove_node` and `set_entry_node`;
+- [x] A4, A2: the bypass probe through `remove_node` and `set_entry_node`;
       `with_edge`, `ablated` and the lab's `ablate` through `NodeMut`
       (invariant 3).
-- [ ] A3: seeding's perception mix and the lab controllers as construction
+- [x] A3: seeding's perception mix and the lab controllers as construction
       (invariant 4).
-- [ ] Move every other reader and test to the accessors, `NodeMut`,
+- [x] Move every other reader and test to the accessors, `NodeMut`,
       `append_node` or construction (invariant 5); delete the
       `WORKAROUND(T30.F17)` marker.
-- [ ] A6: extend `scripts/architecture-check.mjs` and its test; update the
+- [x] A6: extend `scripts/architecture-check.mjs` and its test; update the
       section 5 sentence and delete G28 in `docs/architecture.md`
       (invariant 7).
 
 ## Verification
 
 - [ ] `cargo test -p v3-core --test viability` first, then `make check` ->
-      exit 0.
+      exit 0. Viability runs first and passes (30 tests); `make check` is
+      not yet run.
 - [ ] `make rust-test-slow` -> exit 0.
-- [ ] `make architecture-check architecture-check-test` -> exit 0; the new
-      cases fail on a public owner field and a missing type.
-- [ ] `grep -rn 'WORKAROUND(T30.F17)' crates` -> no match.
+- [x] `make architecture-check architecture-check-test` -> exit 0; the new
+      cases fail on a public owner field and a missing type (red before the
+      checker change, 23 of 23 pass after).
+- [x] `grep -rn 'WORKAROUND(T30.F17)' crates` -> no match.
 - [ ] Gate: summary at `docs/progress/features/t30-f17.json`, raw hash and
       byte count in the readings file, no full report staged.
+- [x] Build pass: `cargo check --workspace --all-targets`,
+      `cargo fmt --all --check`, `make rust-clippy`, `cargo test -p v3-core`
+      and `cargo test -p v3-cli -p v3-server -p v3-lab -p v3-telemetry` ->
+      exit 0.
 
 ## Performance and Goal Impact
 
