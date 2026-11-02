@@ -190,11 +190,28 @@ deferred it:
 | Memory-mask bit frequencies | T29.F03 | `body` |
 | Signal writers, variance and reads | this feature | `signals`, `input_use` |
 
-**Measured verdict.** Pending.
+**Measured verdict (2026-11-01, head 2ebd1ef11).** Facts only; the
+readings file holds every number.
 
-- Summaries: [gate](../../progress/features/t27-f02-held-signals.json),
-  [goal](../../progress/features/t27-f02-held-signals-goal.json),
-  [goal-long](../../progress/features/t27-f02-held-signals-goal-long.json).
+| Profile | Command | CLI exit (source) / outer | severe | Threshold verdict | Raw report (ignored), sha256, bytes | Summary, bytes | Wall |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Viability | `cargo test -p v3-core --test viability` | 0 (cargo) / 0 | n/a | 30 passed | n/a | n/a | 17 s |
+| Gate | `make bench PROFILE=gate FEATURE=t27-f02` | 3 (make `Error 3`) / 2 | true | severe on `decided_passes`: 0.000090 against 0.000000 (T29.F03 and T31.F01 references); the other eight counters `ok` | `.bench-artifacts/t27-f02/gate.json`, f0ed4d16...779c6, 188,756 | `t27-f02.json`, 47,052 | 143 s |
+| Goal | `make bench PROFILE=goal FEATURE=t27-f02` | 0 (make) / 0 | false | `plasticity_updates` +14.43 %, `actions_applied` +10.67 %, `decided_passes` +11.68 % flagged; none severe | `.bench-artifacts/t27-f02/goal.json`, 5102f647...24b72, 7,411,171 | `t27-f02-goal.json`, 834,714 | 782 s |
+| Goal-long | `make bench PROFILE=goal-long FEATURE=t27-f02` | 3 (make `Error 3`) / 2 | true | against t26-f02: `vm_steps` +79.94 %, `plasticity_updates` +248.09 %, `decided_passes` +570.20 % severe; against t29-f02: `vm_steps` +55.88 %, `decided_passes` +101.13 % severe | `.bench-artifacts/t27-f02/goal-long.json`, 079898f1...316, 65,828,214 | `t27-f02-goal-long.json`, 969,609 | 11,480 s |
+
+The goal run was repeated once from the start after a host crash killed the
+first attempt before it wrote a report. Attribution for the gate's severe
+level: with `mutation.per_unit_rate` 0 on the gate parameters (sweep
+profile, the gate profile takes no `--config`), `decided_passes` is 0 of
+387,532 passes; the mutation-on gate shows 13 over 387,074 passes, all in
+seed 11. The gate `signals` block reports zero writes in every channel. The
+three goal worlds persisted to tick 2,000 and tick 40,000 and each reports
+writers above zero in the `signals` block.
+
+- Summaries: [gate](../../progress/features/t27-f02.json),
+  [goal](../../progress/features/t27-f02-goal.json),
+  [goal-long](../../progress/features/t27-f02-goal-long.json).
 - Full readings: [`docs/progress/readings/t27-f02.md`](../../progress/readings/t27-f02.md).
 
 ## Success Criteria
