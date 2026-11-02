@@ -200,3 +200,5 @@ the user accepts it.
 - Decision: `per_unit_rate` keeps `0.485 / 87` as the brain's rate; the founder's brain supply stays 0.446 events per birth (the row leaves this to the spec; Inputs, anchor decision).
 - Decision: audit rows B1 and B2 are in-feature refactors of this feature ([readings](../../progress/readings/t29-f04.md)).
 - Deferred: the body genes' and masks' long-run readings at the new rate go to the next goal-long carrier, T27.F02 (its bench `body` block carries them).
+- Decision: final review (2026-11-01) — code-health P3 on the two-step undo_t29_f04 adopted and fixed; design lens clear on every coverage line.
+- Decision: final review (2026-11-01) — correctness P1 is the gate pass_cap_hits severe (0.000605 → 0.002536 per creature-tick vs the T29.F03 gate epoch); no code remediation, it awaits the user's acceptance after the declared gate and goal profiles.
