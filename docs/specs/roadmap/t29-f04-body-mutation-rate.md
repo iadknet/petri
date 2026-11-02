@@ -148,7 +148,7 @@ supply shows it wrong.
 
 ## Verification
 
-- [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay, trace attributes, frontend field and tooltips -> commands and results in the readings file.
+- [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay and optional `Fidelity` body rate (v2 fixture as committed), trace attributes, frontend field and tooltips -> all pass at the default equal to `per_unit_rate`; commands and results in the readings file.
 - [ ] Sweep: per-arm table and local summary hashes in the readings file.
 - [ ] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
 - [ ] `make rust-test-slow` -> result in the readings file.
