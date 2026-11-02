@@ -5,7 +5,7 @@
 use super::support::*;
 use crate::config::{FoodTypeConfig, OrdinaryFoodTypeId};
 use crate::creature::carry::Carried;
-use crate::ledger::{DeathCause, MaterialFlows};
+use crate::ledger::{DeathCause, MaterialFlow, MaterialFlows};
 
 fn food(raw: u16, amount: f32) -> Carried {
     Carried::Food {
@@ -42,9 +42,9 @@ fn a_death_drops_carried_food_on_the_cell_and_books_the_overflow() {
     sim.remove_creature(id);
 
     let flows = &sim.stats.material_flows;
-    assert!((at(&flows.food_death_dropped_by_type) - 0.25).abs() < 1e-6);
-    assert!((at(&flows.food_death_drop_overflow_by_type) - 0.5).abs() < 1e-6);
-    assert_eq!(at(&flows.food_removal_discarded_by_type), 0.0);
+    assert!((at(flows.row(MaterialFlow::FoodDeathDropped)) - 0.25).abs() < 1e-6);
+    assert!((at(flows.row(MaterialFlow::FoodDeathDropOverflow)) - 0.5).abs() < 1e-6);
+    assert_eq!(at(flows.row(MaterialFlow::FoodRemovalDiscarded)), 0.0);
     assert!((sim.world.food_at_type(cell, PRIMARY) - max).abs() < 1e-6);
 }
 
@@ -57,8 +57,8 @@ fn an_administrative_removal_discards_carried_food() {
     sim.remove_creature(id);
 
     let flows = &sim.stats.material_flows;
-    assert!((at(&flows.food_removal_discarded_by_type) - 0.5).abs() < 1e-6);
-    assert_eq!(at(&flows.food_death_dropped_by_type), 0.0);
+    assert!((at(flows.row(MaterialFlow::FoodRemovalDiscarded)) - 0.5).abs() < 1e-6);
+    assert_eq!(at(flows.row(MaterialFlow::FoodDeathDropped)), 0.0);
     assert_eq!(sim.world.food_at_type(cell, PRIMARY), 0.0);
 }
 
@@ -73,8 +73,8 @@ fn a_death_on_a_barrier_cell_overflows_its_whole_drop() {
     sim.remove_creature(id);
 
     let flows = &sim.stats.material_flows;
-    assert_eq!(at(&flows.food_death_dropped_by_type), 0.0);
-    assert!((at(&flows.food_death_drop_overflow_by_type) - 0.5).abs() < 1e-6);
+    assert_eq!(at(flows.row(MaterialFlow::FoodDeathDropped)), 0.0);
+    assert!((at(flows.row(MaterialFlow::FoodDeathDropOverflow)) - 0.5).abs() < 1e-6);
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn reconfigure_installs_the_config_and_grows_the_material_rows_never_shrinking()
     assert_eq!(sim.config.world.food.types.len(), 3);
     assert_eq!(sim.world.food().food_type_count(), 3);
     let flows = &sim.stats.material_flows;
-    assert_eq!(flows.food_picked_up_by_type.len(), 3);
+    assert_eq!(flows.row(MaterialFlow::FoodPickedUp).len(), 3);
 
     let mut shrunk = grown;
     shrunk.world.food.types.truncate(1);
@@ -115,7 +115,10 @@ fn a_catalog_shrink_discards_carried_food_of_a_retired_type_only() {
     assert_eq!(carried.get(0), Some(food(0, 0.5)));
     assert_eq!(carried.get(3), None);
     let flows: &MaterialFlows = &sim.stats.material_flows;
-    assert_eq!(flows.food_reconfigure_discarded_by_type, vec![0.0, 0.25]);
+    assert_eq!(
+        flows.row(MaterialFlow::FoodReconfigureDiscarded),
+        [0.0, 0.25]
+    );
 }
 
 #[test]
@@ -127,7 +130,10 @@ fn a_lowered_max_density_leaves_carried_food_as_it_is() {
     sim.reconfigure(lowered);
     assert_eq!(sim.creatures[id].carried.get(0), Some(food(0, 0.75)));
     assert_eq!(
-        at(&sim.stats.material_flows.food_reconfigure_discarded_by_type),
+        at(sim
+            .stats
+            .material_flows
+            .row(MaterialFlow::FoodReconfigureDiscarded)),
         0.0
     );
 }

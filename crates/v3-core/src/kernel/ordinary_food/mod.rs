@@ -108,6 +108,17 @@ impl FoodResource {
         self.state.set_food_type_density(pos, type_idx, density);
     }
 
+    /// Clear every food type's density at `pos` and return the cleared sum
+    /// (T28.F01).
+    pub fn clear_cell(&mut self, pos: Position) -> f32 {
+        let mut cleared = 0.0;
+        for entry in self.catalog.entries() {
+            cleared += self.state.food_at_type(pos, entry.id);
+            self.state.set_food_type_density(pos, entry.id, 0.0);
+        }
+        cleared
+    }
+
     /// Add up to `amount` of `type_idx` at `pos`, never past `max_density`
     /// (T28.F01), and return the applied change: the stored density after
     /// minus before. An unknown type, a non-positive or `NaN` amount, a full

@@ -45,11 +45,7 @@ fn pay_handling(
 fn densest_type(world: &WorldState, cell: Position) -> Option<OrdinaryFoodTypeId> {
     let mut densest = None;
     let mut best = 0.0;
-    for index in 0..world.food().food_type_count() {
-        let Ok(raw) = u16::try_from(index) else {
-            break;
-        };
-        let type_idx = OrdinaryFoodTypeId::new(raw);
+    for type_idx in world.food().food_types().iter().map(|entry| entry.id) {
         let density = world.food_at_type(cell, type_idx);
         if density > best {
             best = density;
@@ -104,9 +100,9 @@ pub(crate) fn apply_pick_up(
 ///
 /// The handling effort is paid first, whatever the outcome. Then, in order:
 /// an empty slot is `SlotEmpty`; an off-world or barrier target is
-/// `Blocked`; a cell already at `max_density` of the food's type is
-/// `NoRoom`; else the food is added up to the bound. An addition `f32`
-/// rounding absorbs is `NoRoom` with the slot unchanged; otherwise the slot
+/// `Blocked`; else the food is added up to `max_density`. A cell already at
+/// the bound, or an addition `f32` rounding absorbs, is `NoRoom` with the
+/// slot unchanged; otherwise the slot
 /// keeps the remainder when positive and empties otherwise, and the moved
 /// amount is booked as placed, `Success` with it and its type. Placement
 /// changes neither grazing nor fertility.
@@ -125,10 +121,6 @@ pub(crate) fn apply_place(
     let Some(target) = carry_target(inputs, id, dir) else {
         return rejected(ActionOutcome::Blocked);
     };
-    let room = inputs.config.world.food.max_density - inputs.world.food_at_type(target, type_idx);
-    if room <= 0.0 {
-        return rejected(ActionOutcome::NoRoom);
-    }
     let moved = inputs.world.add_food(target, type_idx, amount);
     if moved <= 0.0 {
         return rejected(ActionOutcome::NoRoom);

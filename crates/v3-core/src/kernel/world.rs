@@ -206,15 +206,7 @@ impl WorldState {
     /// evict the occupant from the cell and set the barrier. The caller
     /// removes the evicted creature from its records.
     pub fn place_barrier(&mut self, pos: Position) -> BarrierPlaced {
-        let mut food_cleared = 0.0;
-        for index in 0..self.food.food_type_count() {
-            let Ok(raw) = u16::try_from(index) else {
-                break;
-            };
-            let type_idx = OrdinaryFoodTypeId::new(raw);
-            food_cleared += self.food.food_at_type(pos, type_idx);
-            self.food.set_food_type(pos, type_idx, 0.0);
-        }
+        let food_cleared = self.food.clear_cell(pos);
         let evicted = self.creature_at(pos);
         self.remove_creature(pos);
         self.set_barrier(pos, true);

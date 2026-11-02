@@ -279,38 +279,17 @@ impl MaterialFlow {
 /// highest type index booked or configured and never shrinks, so a retired
 /// type keeps its rows.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct MaterialFlows {
-    pub food_picked_up_by_type: Vec<f64>,
-    pub food_placed_by_type: Vec<f64>,
-    pub food_death_dropped_by_type: Vec<f64>,
-    pub food_death_drop_overflow_by_type: Vec<f64>,
-    pub food_removal_discarded_by_type: Vec<f64>,
-    pub food_reconfigure_discarded_by_type: Vec<f64>,
-}
+pub struct MaterialFlows([Vec<f64>; MaterialFlow::ALL.len()]);
 
 impl MaterialFlows {
     /// The per-type values of `row`.
     #[must_use]
     pub fn row(&self, row: MaterialFlow) -> &[f64] {
-        match row {
-            MaterialFlow::FoodPickedUp => &self.food_picked_up_by_type,
-            MaterialFlow::FoodPlaced => &self.food_placed_by_type,
-            MaterialFlow::FoodDeathDropped => &self.food_death_dropped_by_type,
-            MaterialFlow::FoodDeathDropOverflow => &self.food_death_drop_overflow_by_type,
-            MaterialFlow::FoodRemovalDiscarded => &self.food_removal_discarded_by_type,
-            MaterialFlow::FoodReconfigureDiscarded => &self.food_reconfigure_discarded_by_type,
-        }
+        &self.0[row as usize]
     }
 
     fn row_mut(&mut self, row: MaterialFlow) -> &mut Vec<f64> {
-        match row {
-            MaterialFlow::FoodPickedUp => &mut self.food_picked_up_by_type,
-            MaterialFlow::FoodPlaced => &mut self.food_placed_by_type,
-            MaterialFlow::FoodDeathDropped => &mut self.food_death_dropped_by_type,
-            MaterialFlow::FoodDeathDropOverflow => &mut self.food_death_drop_overflow_by_type,
-            MaterialFlow::FoodRemovalDiscarded => &mut self.food_removal_discarded_by_type,
-            MaterialFlow::FoodReconfigureDiscarded => &mut self.food_reconfigure_discarded_by_type,
-        }
+        &mut self.0[row as usize]
     }
 
     /// Add `amount` to `row` at `type_idx`, growing the row to `type_idx + 1`
@@ -326,8 +305,7 @@ impl MaterialFlows {
 
     /// Grow every row to at least `type_count` entries; never shrinks.
     pub fn grow_to(&mut self, type_count: usize) {
-        for row in MaterialFlow::ALL {
-            let values = self.row_mut(row);
+        for values in &mut self.0 {
             if values.len() < type_count {
                 values.resize(type_count, 0.0);
             }
@@ -345,6 +323,9 @@ mod tests {
         let keys: std::collections::HashSet<_> =
             MaterialFlow::ALL.iter().map(|row| row.as_key()).collect();
         assert_eq!(keys.len(), MaterialFlow::ALL.len());
+        for (index, row) in MaterialFlow::ALL.into_iter().enumerate() {
+            assert_eq!(row as usize, index, "{row:?} indexes its ledger row");
+        }
     }
 
     #[test]
@@ -352,8 +333,8 @@ mod tests {
         let mut flows = MaterialFlows::default();
         flows.book(MaterialFlow::FoodPlaced, OrdinaryFoodTypeId::new(2), 0.5);
         flows.grow_to(1);
-        assert_eq!(flows.food_placed_by_type, vec![0.0, 0.0, 0.5]);
-        assert_eq!(flows.food_picked_up_by_type, vec![0.0]);
+        assert_eq!(flows.row(MaterialFlow::FoodPlaced), [0.0, 0.0, 0.5]);
+        assert_eq!(flows.row(MaterialFlow::FoodPickedUp), [0.0]);
         flows.grow_to(4);
         for row in MaterialFlow::ALL {
             assert_eq!(flows.row(row).len(), 4, "{row:?}");

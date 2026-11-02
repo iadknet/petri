@@ -375,13 +375,17 @@ fn assert_conserved(sim: &Simulation) {
     let carried = PopulationCensus::of(sim).food_carried_by_type();
     let flows = &sim.stats.material_flows;
     let at = |values: &[f64], i: usize| values.get(i).copied().unwrap_or(0.0);
-    for i in 0..flows.food_picked_up_by_type.len().max(carried.len()) {
-        let picked = at(&flows.food_picked_up_by_type, i);
-        let settled = at(&flows.food_placed_by_type, i)
-            + at(&flows.food_death_dropped_by_type, i)
-            + at(&flows.food_death_drop_overflow_by_type, i)
-            + at(&flows.food_removal_discarded_by_type, i)
-            + at(&flows.food_reconfigure_discarded_by_type, i)
+    for i in 0..flows
+        .row(MaterialFlow::FoodPickedUp)
+        .len()
+        .max(carried.len())
+    {
+        let picked = at(flows.row(MaterialFlow::FoodPickedUp), i);
+        let settled = at(flows.row(MaterialFlow::FoodPlaced), i)
+            + at(flows.row(MaterialFlow::FoodDeathDropped), i)
+            + at(flows.row(MaterialFlow::FoodDeathDropOverflow), i)
+            + at(flows.row(MaterialFlow::FoodRemovalDiscarded), i)
+            + at(flows.row(MaterialFlow::FoodReconfigureDiscarded), i)
             + at(&carried, i);
         assert!(
             (picked - settled).abs() <= 1e-5 * (1.0 + picked),
