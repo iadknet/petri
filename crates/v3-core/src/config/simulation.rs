@@ -1643,7 +1643,10 @@ mod tests {
         config.mutation.disable_supply();
         config.normalize();
         assert_eq!(
-            (config.mutation.per_unit_rate, config.mutation.body_per_unit_rate),
+            (
+                config.mutation.per_unit_rate,
+                config.mutation.body_per_unit_rate
+            ),
             (0.0, 0.0),
             "normalize keeps a disabled supply off"
         );

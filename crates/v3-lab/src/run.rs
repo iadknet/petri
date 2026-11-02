@@ -748,7 +748,10 @@ mod tests {
         );
         let resolved = resolve_arm(Some(&off.content), 48, 100.0).unwrap();
         assert_eq!(block(&resolved), block(&off.config));
-        assert_eq!(classify(&off.config, &reference), crate::arena::Policy::PolicyDeviation);
+        assert_eq!(
+            classify(&off.config, &reference),
+            crate::arena::Policy::PolicyDeviation
+        );
     }
 
     fn params() -> RunParams {

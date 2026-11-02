@@ -791,7 +791,10 @@ mod tests {
         let pre_t29_f04: Fidelity = serde_json::from_value(json).unwrap();
         assert_eq!(pre_t29_f04.body_per_unit_rate, None);
         let line = fidelity_line(&pre_t29_f04);
-        assert!(line.contains("per_unit_rate 0.005, executed_bias 0.9"), "{line}");
+        assert!(
+            line.contains("per_unit_rate 0.005, executed_bias 0.9"),
+            "{line}"
+        );
         assert!(!line.contains("body_per_unit_rate"), "{line}");
     }
 

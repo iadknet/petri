@@ -269,7 +269,8 @@ mod tests {
             .collect();
         let n = rgb.len() as f64;
         let mean: [f64; 3] = std::array::from_fn(|c| rgb.iter().map(|x| x[c]).sum::<f64>() / n);
-        let squared = |x: &[f64; 3], y: &[f64; 3]| (0..3).map(|c| (x[c] - y[c]).powi(2)).sum::<f64>();
+        let squared =
+            |x: &[f64; 3], y: &[f64; 3]| (0..3).map(|c| (x[c] - y[c]).powi(2)).sum::<f64>();
         let founder = channels_to_rgb(Phenotype::FOUNDER.channels()).map(f64::from);
         let spread = (rgb.iter().map(|x| squared(x, &mean)).sum::<f64>() / n).sqrt();
         let from_founder = rgb.iter().map(|x| squared(x, &founder).sqrt()).sum::<f64>() / n;
