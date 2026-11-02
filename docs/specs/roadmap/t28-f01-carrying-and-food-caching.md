@@ -1,6 +1,6 @@
 # T28.F01 — Carrying and Food Caching
 
-**Status**: Blocked
+**Status**: In Progress
 **Last updated**: 2026-11-02
 **Feature**: T28.F01
 **Track**: [T28 — Niche Construction](../../roadmaps/t28-niche-construction.md)
@@ -43,7 +43,7 @@ zero included.
 | Design note | `docs/strategy/interaction-features-design-2026-10-20.md` §3 E, §7.2; prior-art note §5 and "Action-space design" | the shape, the failures that pay the floor, the research objections kept on record, the per-slot-use reporting |
 | Archived contract | `docs/archive/program-1/specs/roadmap/t06-f01-…md` "Persistence and death contract" | exactly-once drops at the removal point; administrative removal discards |
 | T28 design review | [t28-design-review.md](../../progress/readings/t28-design-review.md) F1, F3 and the qualifications | the fixture moves to F02; the `max_density` patch case; paint clears one type; `remove_creature` infers the cause |
-| Dependencies | T26.F02 (`move_factor`, the body's move base), T27.F03 (`Directed` catalog shape, one arm per site, `vote-sinks.json`), T30.F06 (`resolve`/`Applied`, derived records, one removal path), T27.F01 (`INPUT_BUCKETS`) | the sites this feature extends |
+| Dependencies | T26.F02 (`move_factor`, the body's move base), T27.F03 (`Directed` catalog shape, one arm per site, `vote-sinks.json`), T30.F06 (`resolve`/`Applied`, derived records, one removal path), T30.F20 (`input_keys!`, the one input declaration; `BUCKET_COUNT` 30, `input-use-v5`, 22 wire keys today) | the sites this feature extends |
 | Code | `contracts/{votes,actions,inputs}.rs`; `runtime/action_decode.rs`; `simulation/actions/{mod,transaction,giving}.rs`; `simulation/tick/actions.rs`; `simulation/simulation.rs:77-93,113-168`; `kernel/{world,paint}.rs`; `kernel/ordinary_food/{mod,state,ecology}.rs`; `ledger/mod.rs`; `sensors/static_inputs.rs`; `creature/state.rs`; `mutation/sampling.rs`; `neighborhood/input_use/catalog.rs`; `v3-server/src/http/{creature,status}.rs`; `v3-cli/src/bench/{tracking,artifacts,census_pins}.rs`; `v3-telemetry/src/{metrics,trace,windows}.rs` | the current shapes named below |
 | Readings | [t28-f01.md](../../progress/readings/t28-f01.md) | options weighed, audit A1–A8, challenge rounds |
 
@@ -62,7 +62,7 @@ The invariants state the closing state. Food amounts are density units.
 | 9 | **Reconfiguration** | `Simulation::reconfigure(config)` is the one runtime reconfiguration operation: it sets `config`, calls `world.reconfigure_food`, grows the material-flow vectors to the new type count (never shrinks them: cumulative history keeps a retired type's rows), and when the food catalog's shape changed drains every slot whose type index is at or past the new catalog into `food_reconfigure_discarded_by_type[type]`. A lowered `max_density` leaves carried food as it is: the bound applies at placement by invariant 4. `patch_config` calls it in place of its two writes (audit A1). |
 | 10 | **Material ledger** | `ledger::MaterialFlows { food_picked_up_by_type, food_placed_by_type, food_death_dropped_by_type, food_death_drop_overflow_by_type, food_removal_discarded_by_type, food_reconfigure_discarded_by_type: Vec<f64> }` in `SimStats.material_flows`, with `MaterialFlows::book(row, type, amount)` growing every vector to `type + 1` on demand and never shrinking (unlike `food_intake_by_type`, which is energy and not this feature's). Carried stock is a population reading owned by readers: `PopulationCensus::food_carried_by_type() -> Vec<f64>` over the living creatures' slots (the `pending_births` shape), which the CLI, server and telemetry read; the simulation keeps no per-tick cache of it. Conservation, a test: per type index, `picked_up = placed + death_dropped + overflow + removal_discarded + reconfigure_discarded + census carried` within `f32` rounding over the run, including a catalog shrink after a pick-up. |
 | 11 | **Counters** | `SimStats.carrying: CarryTotals { pick_up: KindTotals, place: KindTotals }` with `KindTotals { attempted, applied, rejected: u64, by_result: HashMap<ActionOutcome, u64>, by_slot: [u64; CARRY_SLOT_COUNT] }` (`by_slot` counts applied acts per slot index: the per-slot-use reading); `last_tick_actions: LastTickActions([u32; ACTION_TYPE_COUNT])` indexed by `ActionType` replaces the six `last_tick_*` fields (audit A6), the exports keep today's key strings and gain `pick_up`, `place`. `DeathCause` gains `ActionPickUp` (`action_pick_up`) and `ActionPlace` (`action_place`). The commit step's `record_totals` gains the two arms; `record_action_attempt` and the per-type charge arrays widen by `ACTION_TYPE_COUNT`. |
-| 12 | **Inputs** | `StaticIntrospectionKey::{CarriedSlot0, CarriedSlot1, CarriedSlot2, CarriedSlot3}`, width 1, read from `BodyView.carried_codes` (`CarriedSlots::codes`) through `StaticInputs.carried` and `resolve_static`; `INPUT_BUCKETS` gains four `own(...)` rows after `OwnBlue` (34 buckets); `input_use::Family` gains four families (`input-use-v6`); `InputKey` gains four wire variants and `InputKey.ts` follows; `inputRefUtils` labels them. The sampled trace projections that enumerate `StaticInputs` by hand carry the four codes as `carried: [f32; 4]`: `runtime/trace/domain.rs` `StaticInputsSnapshot`, the server's `StaticInputsSnapshotPayload` (generated TS) and `windows.rs::tick_attributes`; commit 3's wire check covers that passage. The founder wires none. |
+| 12 | **Inputs** | `StaticIntrospectionKey::{CarriedSlot0, CarriedSlot1, CarriedSlot2, CarriedSlot3}`, width 1, read from `BodyView.carried_codes` (`CarriedSlots::codes`) through `StaticInputs.carried` and `resolve_static`. Each is one row of the T30.F20 vocabulary (`contracts/input_key.rs` `input_keys!`): `CarriedSlot0 => [fixed StaticIntrospection(StaticIntrospectionKey::CarriedSlot0)]` and so on, placed after `OwnBlue` (catalog order; `InputKey::of`'s exhaustive match forces the rows). Everything else derives: the sampler's buckets (`BUCKET_COUNT` 34, weight 1 each, the draw order of every existing key unchanged), `input_use::Family` (no per-key arm; `VERSION` becomes `input-use-v6` because four families join the readings), the server's generated wire `InputKey` and `InputKey.ts` (26 members, catalog order), and the frontend label map `Record<InputKey, …>`, which gains its four entries or fails `tsc`. The sampled trace projections that enumerate `StaticInputs` by hand carry the four codes as `carried: [f32; 4]`: `runtime/trace/domain.rs` `StaticInputsSnapshot`, the server's `StaticInputsSnapshotPayload` (generated TS) and `windows.rs::tick_attributes`; commit 3's wire check covers that passage. The founder wires none. |
 | 13 | **Reach and pins** | The founder wires no `PickUp` or `Place` sink and no slot input, so its own commits are unchanged; kind draws run `0..6`, sink draws 57 / 128, field draws `0..7`, bucket draws `0..34`, `RetargetBundle`'s complement over five kinds. Every mutation-on pin, deterministic block and census pin moves and is re-pinned with that cause; `neighborhood-coverage-v5` (57 sink rows), `input-use-v6`, `CommitCounts` width 7, `ActionVotes`/`PreviousPassVotes` width 57; the lab's `GENOME_FORMAT` +1; `PROTOCOL_VERSION` `v3alpha20`; `cases[i].carrying` census pins added. |
 | 14 | **Surfaces** | Creature detail gains `carried: [CarriedSlotWire or null; 4]` (`{ kind: "food", food_type, amount }`), shown in the inspector's vitals; the stats dock's action rows gain the two kinds beside give; window action labels `pick_up:{d}`, `place:{d}`; the goal summary gains a `carrying` case block (invariant 11's totals, the material flows, the census's carried stock at the end by type) in `KEPT_CASE_BLOCKS`. |
 | 15 | **Reference docs** | Sentences naming catalog sizes, kinds, fields, action codes, death causes, the input list and paint rules are brought to the code: `v3-graph-backend-spec`, `v3-mesh-execution-spec`, `v3-mutation-spec`, `v3-vm-isa-spec`, `v3-sensor-spec`, `v3-tick-orchestration-spec` (death drops), `v3-creature-lifecycle-spec`, `v3-runtime-config-spec` (the two costs), `v3-server-api-protocol-spec` (detail, outcomes, version), `v3-world-grid-spec` (barrier and food operations). |
@@ -90,9 +90,9 @@ carried food; runtime reconfiguration, which moves from the server into
 `Simulation::reconfigure` (audit A1). Section 4's world-facing record
 already names carried slots; no boundary changes, no section 5 debt exists,
 and `docs/architecture.md` is unchanged by this feature. The input
-catalog's hand-kept parallel lists (audit A8) are the prerequisite
-T30.F20's debt, paid before commit 3 runs; this feature then adds its four
-keys through that one declaration.
+catalog's hand-kept parallel lists (audit A8, debt G30) are paid by
+T30.F20; this feature adds its four keys as four vocabulary rows, from
+which the sampler, the readers, the wire and the label map derive.
 
 ## Telemetry
 
@@ -135,7 +135,7 @@ carries its cause from invariant 13.
 | --- | --- | --- |
 | 1 owners (behavior-preserving) | `CarriedSlots` and the record field (2); `add_food`, `place_barrier`, `remove_barrier`, paint on them (7); `MaterialFlows` and the census's `food_carried_by_type` (10); the removal settlement on empty slots (8); `Simulation::reconfigure` and the server call (9); `LastTickActions` and `VoteKind::action_type()` with the exports reading them (11, A6, A7) | unit tests of each operation (the applied-change return, every-type clearing, eviction, grow-only flow vectors on a catalog change, the census sum); the gate's `deterministic` block and nine counters equal to the T29.F04 epoch; paint's cleared-cell stats unchanged |
 | 2 kinds | the catalog, fixture and decoder (1); the two transactions, outcomes, `Applied.food_type` (3–5); the load term and costs (6); the drop and discard rules on filled slots (8, 9); counters, causes, records (11); telemetry, tracking's `carrying` block and pins, server and frontend surfaces (14); reference docs (15); re-pins, cause "kind draws `0..6`, sink draws 57 / 128, field draws `0..7`" | fixtures per outcome and per rule (the action-to-world path with a real `Simulation`: pick up, carry across a move, place, eat from the ground; the remainder rule and the absorbed-placement `NoRoom`; drop on death, discard on paint eviction and on a catalog shrink after a pick-up; the load factor at 0 and 4 slots); the conservation test; founder-only digests unchanged; every moved pin re-pinned |
-| 3 inputs (after T30.F20) | the four slot keys through T30.F20's one declaration, `BodyView`, the trace projections (12); sensor spec; re-pins, cause "bucket draws `0..34`" | a read test per slot code through the sensor pipeline; sampler/universe agreement; the wire pin; every moved pin re-pinned |
+| 3 inputs | the four slot keys as four vocabulary rows, `BodyView`, the trace projections, `input-use-v6`, the four labels (12); sensor spec; re-pins, cause "bucket draws `0..34`" | a read test per slot code through the sensor pipeline; the vocabulary's own inversion and sampler/universe tests passing at 26 keys; the generated-types test; every moved pin re-pinned |
 
 - [ ] Commit 1 (owners).
 - [ ] Commit 2 (kinds).
@@ -214,19 +214,16 @@ widened catalog. The gate and goal epochs are re-pinned in the closing commit.
 ## Notes for AI Agents
 
 - Decision: audit A1–A7 are in-feature (commit 1 and 2); A8 (the
-  hand-kept input lists) is paid by the prerequisite T30.F20, not accepted
-  here (superseded accept of 2026-11-02, see the next bullet).
+  hand-kept input lists) was paid by T30.F20 before this feature's
+  implementation (closed on main at 8961a16a5), so no accept and no marker.
 - Deferred: the long-run caching reading (whether placed food is returned to
   and whether carrying persists) to T28.F02, the track's goal-long carrier.
-- Decision: blocked on a prerequisite (user, 2026-11-02, answering round
-  1's `step-back:` on the input vocabulary, readings R1-SB1 and R2-1, option
+- Decision: prerequisite first (user, 2026-11-02, answering round 1's
+  `step-back:` on the input vocabulary, readings R1-SB1 and R2-1, option
   "Prerequisite row first"): "Add a new row that repairs the input
   vocabulary and make T28.F01 depend on it. It gets a track-design review
   and is committed on main, then this run stops. F01 resumes after the
-  repair lands." The row is T30.F20 (one contracts-owned input identity
-  with the sampling buckets, the readers' families, the server's wire keys
-  and the inspector's labels derived from it); once it lands, audit A8's
-  accept is void, commit 3 adds its four keys as one declaration, and
-  round 3 confirms.
+  repair lands." The row is T30.F20, landed at 8961a16a5; this feature
+  depends on it and adds its keys through its vocabulary (invariant 12).
 - Decision: a pick-up takes the cell's densest type; a later row may make the
   type a decoded choice on per-slot-use evidence (readings, options table).
