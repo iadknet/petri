@@ -80,7 +80,12 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T32.F01, T32.F02, T32.F03, T29.F04, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+
+- T32 is on hold (user, 2026-11-02: "I'm still not entirely convinced that
+  T32 is a good idea and I'd like to save that until later to think about
+  some more"). Its rows are out of the priority order, so the next-feature
+  rule does not pick them; returning them to the order is the user's call.
 
 - T32 (brain composition) was placed on 2026-11-01 at the user's direction
   from the [additive sink writes note](strategy/additive-sink-writes-research-2026-11-01.md),

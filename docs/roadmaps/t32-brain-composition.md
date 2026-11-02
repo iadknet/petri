@@ -1,7 +1,9 @@
 # T32 — Brain Composition
 
 **Status**: Planned
-**Last updated**: 2026-11-01
+**Last updated**: 2026-11-02
+**On hold**: by the user on 2026-11-02, pending a decision on the track;
+its rows are out of the master priority order.
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
