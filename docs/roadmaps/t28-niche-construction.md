@@ -1,6 +1,6 @@
 # T28 — Niche Construction
 
-**Status**: Planned
+**Status**: In Progress
 **Last updated**: 2026-11-02
 **Master**: [Program Roadmap](../roadmap.md)
 
