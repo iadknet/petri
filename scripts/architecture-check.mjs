@@ -6,7 +6,10 @@
 // and, from section 2, no crate depends on v3-lab. Imports the code still owes are listed in
 // scripts/architecture-debts.txt under a debt ID from section 5; an entry the
 // code no longer needs, or whose ID the document no longer lists, fails, so
-// paying a debt deletes it from both places.
+// paying a debt deletes it from both places. From section 5, the
+// invariant-bearing owner types (OWNER_TYPES) keep every field private: a
+// field with any `pub` visibility, or a listed type its file no longer
+// declares, fails.
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
@@ -27,6 +30,15 @@ const LEVELS = new Map([
   ['simulation', 9],
   ['readers', 10],
 ]);
+
+// Section 5's owner types, each in its file under crates/v3-core/src: the
+// genome root, the body chromosome and the Graph aggregate root. Their state
+// changes only through their own operations, so no field is public.
+const OWNER_TYPES = [
+  ['genome/mod.rs', 'CreatureGenome'],
+  ['genome/body.rs', 'BodyGenome'],
+  ['genome/cgp/container.rs', 'CgpGraphBackendDef'],
+];
 
 function usage(message) {
   console.error(`architecture-check: ${message}`);
@@ -232,6 +244,32 @@ function libLines(sourceRoot) {
   return errors;
 }
 
+// Every field of an owner type is private: a line of its braced body that
+// starts with `pub` (bare or restricted) fails, and so does a listed type its
+// file does not declare.
+function ownerFieldErrors(sourceRoot) {
+  const errors = [];
+  for (const [path, name] of OWNER_TYPES) {
+    const file = join(sourceRoot, path);
+    const lines = existsSync(file) ? productionLines(readFileSync(file, 'utf8')).kept : [];
+    const declaration = new RegExp(`^\\s*(pub(\\([^)]*\\))?\\s+)?struct\\s+${name}\\b`);
+    const start = lines.findIndex(({ line }) => declaration.test(line));
+    if (start < 0) {
+      errors.push(`crates/v3-core/src/${path}: owner type ${name} not found; section 5 of docs/architecture.md lists it here`);
+      continue;
+    }
+    let depth = 0;
+    for (const { number, line } of lines.slice(start)) {
+      if (depth === 1 && /^\s*pub\b/.test(line)) {
+        errors.push(`crates/v3-core/src/${path}:${number}: ${name} has a public field; its fields stay private`);
+      }
+      depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+      if (depth <= 0 && line.includes('}')) break;
+    }
+  }
+  return errors;
+}
+
 // Section 2: v3-lab is never depended on.
 function labDependents(root) {
   const manifests = [join(root, 'Cargo.toml')];
@@ -321,7 +359,7 @@ function validate(root) {
     }
   }
 
-  errors.push(...libLines(sourceRoot), ...labDependents(root));
+  errors.push(...libLines(sourceRoot), ...labDependents(root), ...ownerFieldErrors(sourceRoot));
 
   for (const debt of debts) {
     if (!debt.used) {
@@ -351,6 +389,6 @@ if (process.exitCode !== 2) {
     );
     process.exitCode = 1;
   } else {
-    console.log('architecture-check: imports follow docs/architecture.md');
+    console.log('architecture-check: imports and owner fields follow docs/architecture.md');
   }
 }

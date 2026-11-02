@@ -152,12 +152,16 @@ Delete a line when the code matches. Rows name modules and symbols;
 `scripts/architecture-check.mjs` (in `make check-docs` and `make check`; its
 header says what it checks) enforces section 3 on `v3-core` imports and
 fails an import neither allowed nor listed, or listed and no longer needed.
-Review alone checks the rest: the wire, the frontend, binaries, and sensors'
-field access through another type. Design notes:
+It also fails a field with any `pub` visibility, bare or restricted, on the
+owner types whose state changes only through their own operations: the
+genome root `CreatureGenome` (`genome/mod.rs`), the body chromosome
+`BodyGenome` (`genome/body.rs`) and the Graph aggregate root
+`CgpGraphBackendDef` (`genome/cgp/container.rs`), and a listed type its file
+no longer declares. Review alone checks the rest: the wire, the frontend,
+binaries, and sensors' field access through another type. Design notes:
 [sensor wiring](strategy/group-creation-unification-2026-10-22.md),
 [bundle learning](strategy/bundle-learning-ownership-2026-10-22.md),
 [heredity](strategy/heredity-architecture-2026-10-22.md).
 
 | Debt | Today | Paid by |
 | --- | --- | --- |
-| G28 | `CreatureGenome.nodes` is a public vector (`genome`), so readers, the lab and tests add, remove, reorder or rewrite nodes outside the genome's operations, behind the inheritance mapping's positional node indices | T30.F17 |
