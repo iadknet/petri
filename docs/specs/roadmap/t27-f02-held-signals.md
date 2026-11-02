@@ -209,6 +209,22 @@ seed 11. The gate `signals` block reports zero writes in every channel. The
 three goal worlds persisted to tick 2,000 and tick 40,000 and each reports
 writers above zero in the `signals` block.
 
+User decision (2026-11-02, verbatim, answering the gate's severe
+`decided_passes` 0.000090 against 0): "I accept the decided_passes reading
+and re-pin." It covers the gate reading and the gate epoch re-pin.
+
+Goal-long attribution: none of its three severe levels is in the
+predeclaration, which names counter moves only for the gate (`mesh_hops`,
+`vm_steps`, `graph_relax_iters`, within the ordinary thresholds) and lists a
+severe level as the different reading. The comparison with T29.F02 spans
+T29.F03 (behavior: founder 87 units, the masks, the rate re-pin; its
+2,000-tick goal was severe on `vm_steps` +53.6 % with Confluence
+`decided_passes` +388 %, accepted by the user), T30 and T31.F01 (no behavior
+change declared) and this feature. This feature's own 2,000-tick reading
+against the T29.F03 goal epoch is `vm_steps` -11.18 %, `decided_passes`
++11.68 %, `plasticity_updates` +14.43 %, so the stored runs do not separate
+this feature's share of the 40,000-tick levels from T29.F03's.
+
 - Summaries: [gate](../../progress/features/t27-f02.json),
   [goal](../../progress/features/t27-f02-goal.json),
   [goal-long](../../progress/features/t27-f02-goal-long.json).
