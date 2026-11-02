@@ -1,7 +1,7 @@
 # T30 — Core Boundaries
 
-**Status**: Complete
-**Last updated**: 2026-11-01
+**Status**: In Progress
+**Last updated**: 2026-11-02
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -14,7 +14,7 @@ behavior.
 
 ## Track Success Criteria
 
-- [x] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
+- [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
 - [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
 - [x] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
 
@@ -56,6 +56,8 @@ behavior.
   - Goal: Offspring inherit, mutate and run exactly as before, with a genome's brain nodes changed only through the genome's own operations, so no reader, lab probe or test can add, remove, reorder or rewrite a node behind the inheritance mapping, with no behavior change.
 - [x] **T30.F19 — The Config Panel Reads Core Defaults** — Depends on: None
   - Goal: A person resetting a config field gets the simulation's own default, and the panel's founder-size text shows the core's founder unit counts, both read from a projection the server owns, so no default or anchor is copied by hand, with no behavior change.
+- [ ] **T30.F20 — One Input Vocabulary** — Depends on: None
+  - Goal: A creature senses exactly what it senses today, with every brain input declared once in core's contracts and the mutation sampler's buckets, the readers' input-use families, the server's wire input keys and the inspector's input labels derived from that one declaration, so adding an input is one edit and no list can drift from another, with no behavior change.
 
 ## Notes for AI Agents
 
@@ -425,6 +427,37 @@ behavior.
   `MutationSection.tsx:11` and `EnergyLifecycleSection.tsx:50` go. Origin:
   T29.F03 audit row M2 and the design lens's step-back
   ([readings](../progress/readings/t29-f03.md)).
+- F20 (user, 2026-11-02, answering T28.F01's round-1 `step-back:` on the
+  input vocabulary, multiple choice "Prerequisite row first"): "Add a new
+  row that repairs the input vocabulary and make T28.F01 depend on it. It
+  gets a track-design review and is committed on main, then this run
+  stops. F01 resumes after the repair lands." Pays G30: today the input
+  catalog is kept as parallel hand lists that every new key edits together
+  (`mutation/sampling.rs` `INPUT_BUCKETS`, the one sampling declaration
+  since T27.F01; `neighborhood/input_use/catalog.rs` `Family` with its
+  match arms per key, `input-use-v5`; `v3-server/src/transport/genome_wire.rs`
+  `InputKey` with its match arm per key and the generated
+  `frontend/src/types/generated/InputKey.ts`;
+  `frontend/src/components/inspector/inputRefUtils.ts` labels), as the
+  own-colour input (`abebb1754`, then `f0c0ed251` on the wire) and
+  `UpstreamBus` (`cdf277859`, `9b6d452e6`, `c4a471e2e`) show. Done
+  means: `contracts` owns one key vocabulary (a stable key per
+  `InputReference` family and a catalog the sampler's bucket membership
+  is derived from, with checks kept only for order, weights and draws),
+  the readers' census keys and the
+  server's wire keys are derived from it (the wire type stays
+  server-owned, its TS generated; a frontend label map keyed by that
+  vocabulary is tested against the generated key union so an unlabeled
+  key fails a test), the mirror enums go along with their lab consumers
+  (`v3-lab` `readings.rs` and `ladder/track.rs` match on `Family`), every
+  pin, deterministic block,
+  `input-use` reading and generated type is identical to main's except
+  the `input-use` version string, and T28.F01's four slot keys can then
+  land as one declaration. Origin: T28.F01 audit row A8 and Codex rounds
+  R1-SB1/R2-1 ([readings](../progress/readings/t28-f01.md); [design review](../progress/readings/t30-f20-design-review.md)).
 - Verification (assistant proposal): each row gate with pins unchanged; F01
   adds the frontend's own tests and the type-parity test; F19 declares
-  `none` (server and frontend only, no simulation trajectory).
+  `none` (server and frontend only, no simulation trajectory); F20 declares `gate`
+  (sampling and reader code whose draws and readings must stay byte-equal),
+  and slow tests `run` when its migration changes `crates/v3-lab` files,
+  `not run` otherwise.

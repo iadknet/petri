@@ -21,7 +21,7 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
 
 ## Executable Features
 
-- [ ] **T28.F01 — Carrying and Food Caching** — Depends on: T26.F02, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17, T30.F19
+- [ ] **T28.F01 — Carrying and Food Caching** — Depends on: T26.F02, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17, T30.F19, T30.F20
   - Goal: Caching and seed dispersal: a creature picks food into one of four slots, carries it at a cost and sets it down elsewhere, where it can be eaten later or grow.
 - [ ] **T28.F02 — Digging and Building** — Depends on: T28.F01
   - Goal: Burrows and walls: a creature digs a barrier out of the ground into a slot and builds it elsewhere, so walls outlast their makers and shape who comes after.
@@ -81,7 +81,12 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
   depends on T29.F03, T30.F05 and T30.F09 so every architecture debt is
   paid before carrying lands (user, 2026-10-27; T30.F09 added the same day:
   "Add T30.F09 as a dependency of T27.F02 and T28.F01, like T29.F03 and
-  T30.F05"), and F02 inherits that through F01.
+  T30.F05"), and on T30.F20 (user, 2026-11-02, answering F01's round-1
+  step-back on the input vocabulary: "Add a new row that repairs the input
+  vocabulary and make T28.F01 depend on it. It gets a track-design review
+  and is committed on main, then this run stops. F01 resumes after the
+  repair lands."), so its four slot inputs land as one declaration; F02
+  inherits all of that through F01.
 - Both are creature-authored pressures under the
   [shared baseline contract](../workflow.md#environmental-pressures-in-the-standard-baseline).
 - Verification: F01 viability first, gate + goal; F02 viability first,
