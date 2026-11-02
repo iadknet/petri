@@ -14,7 +14,12 @@ the graph visit read in code; the T31 and T32 roadmaps and the
 re-read for what they already cover; eleven web passes; seven primary
 sources read in the cited sections or abstracts; two claims taken from
 secondary sources and labelled so. A research note for placement, not a
-design: no row, spec or lab follows from it unasked.
+design: no row, spec or lab follows from it unasked. Corrected the same day
+after an adversarial review of T11.F05 and T11.F06 (Codex and Claude, fixed
+`adhoc-plan` brief): the trace is a Hebbian correlation rather than the
+derivative or release record the cited estimators need; a prediction target
+is separate from the settle one algorithm uses; mesh self-loops iterate
+within a tick.
 
 ## Summary
 
@@ -27,18 +32,23 @@ needs a target to compare outputs against, differentiable operations through
 the whole path, and weight transport, which has no natural analog.
 
 The biologically plausible line of work that replaces it ends at a
-three-factor rule: a local pre/post eligibility trace, a broadcast reward, a
-baseline subtracted from that reward, and stochastic activity that explores.
-Petri has the trace and the reward today, and T31.F02 adds the baseline.
-Nothing supplies the exploration. Cognition has no randomness and no noise
-input, so Petri's rule is reward-modulated Hebbian correlation, not an
-estimate of the reward gradient.
+three-factor rule: a local eligibility trace, a broadcast reward, a baseline
+subtracted from that reward, and stochastic activity that explores, with the
+trace defined so that it measures the explored variation (a local derivative
+in e-prop, a release or failure against its probability in Seung's rule).
+Petri has a trace and the reward today, and T31.F02 adds the baseline. Two
+things are missing: the exploration, and a credit rule matched to it.
+Cognition has no randomness and no noise input, and Petri's trace
+accumulates a Hebbian pre/post correlation, so the rule is reward-modulated
+Hebbian correlation, not an estimate of the reward gradient.
 
 The candidate this note places, without designing it, is heritable
 per-synapse transmission noise: the natural analog Seung (2003) names for
 exactly this role, "in analogy to the way that genetic mutation is utilized
-by Darwinian evolution." Predictive coding is the only route to a
-self-supplied target and is two mechanisms away.
+by Darwinian evolution." Noise alone would only explore; it becomes a
+gradient estimator only together with a trace that records it. A prediction
+target, such as the creature's own next sensor reading, is a separate
+question from the algorithm that learns from it (section 3.3).
 
 ## 1. What Petri has today
 
@@ -62,14 +72,18 @@ self-supplied target and is two mechanisms away.
   only as the world and the creature's own state vary.
 - **Settling.** A graph visit evaluates once: `graph_relax_iters` increments
   once per entered visit (`crates/v3-core/src/runtime/cgp/execute.rs`). There
-  is no relaxation to a steady state. The graph relaxed up to 15 passes per
-  visit until T11.F06 (2026-09-06) replaced it with one ordered evaluation:
-  relaxation made stateful nodes race to their fixed point within one tick,
-  let a disconnected oscillator force every visit to the pass cap, and made a
-  self-loop count relaxation passes instead of ticks (T11.F05 fixtures D1 to
-  D3). The counter kept its name with the new meaning. A settle for learning
-  would have to stay apart from that temporal clock, the option T11.F06
-  considered and declined.
+  is no relaxation to a steady state inside a visit. The graph relaxed up to
+  15 passes per visit until T11.F06 (2026-09-06) replaced it with one ordered
+  evaluation: relaxation stepped stateful nodes on every pass, so they raced
+  to their fixed point within one tick, let a disconnected oscillator force
+  every visit to the pass cap, and made a self-loop count relaxation passes
+  instead of ticks (T11.F05 fixtures D1 to D3). The counter kept its name with
+  the new meaning. Iteration within a tick still exists one level up: since
+  T19.F02 a mesh node may revisit itself on its committed state, bounded by
+  the per-pass hop cap and paid through the hop ramp. What Petri lacks is
+  learning gated on a settle; weights update on every visit. T11.F06 declined
+  bounded relaxation as a clock option, not as a settle for learning, which
+  no spec has considered.
 - **Lamarck or Baldwin.** `Learning.lamarckian` is a heritable gene per
   learnable number: when true, offspring inherit the learned value, else
   they start from the genomic birth value (`genome/learning.rs`). Mutation
@@ -94,10 +108,10 @@ energy rule.
 | Exact backpropagation or BPTT | Out | No target; the commit and logic nodes are not differentiable; weight transport (Lillicrap et al. 2016) |
 | Feedback alignment (Lillicrap et al. 2016) | Out | The error is `y* − y` against a target; Petri's outcomes are scalars |
 | e-prop, reward-based (Bellec et al. 2020) | Out for now | Needs stochastic action sampling and a critic |
-| Predictive coding (Whittington and Bogacz 2017) | Far future | The only self-supplied target, but weights update after a settle Petri lacks, and Petri has no predictor |
+| Predictive coding (Whittington and Bogacz 2017) | Far future | Its weights update after a settle no visit performs, and Petri has no predictor; the target it learns from could come from future sensors without it |
 | Gradient training of the plasticity itself (Backpropamine) | Covered | Petri's outer loop is evolution; see the reward sources and weight-decay notes |
-| Three-factor trace, reward and baseline | Have, plus T31.F02 | `three_factor` and the planned expectation |
-| Exploration noise on top | Missing | Frémaux and Gerstner 2016, section 5.1 |
+| Three-factor trace, reward and baseline | Have, plus T31.F02 | `three_factor` and the planned expectation; the trace is a Hebbian correlation |
+| Exploration noise and a matched trace | Missing | Frémaux and Gerstner 2016, section 5.1; Seung 2003 |
 
 ### 3.1 Exact gradient descent is out
 
@@ -121,10 +135,11 @@ trace computed locally and forward in time, and it "approximates the
 performance of BPTT," learning more slowly. Its reward-based form uses an
 actor-critic, the agent "chooses action k with probability" given by a
 softmax, and "the learner needs to explore its environment" (Bellec et al.
-2020). The trace half is what Petri has; the stochastic action choice and
-the critic are not.
+2020). Petri has none of the three: its trace is a Hebbian pre/post
+correlation rather than e-prop's local derivative of a neuron's output with
+respect to the weight, and it has no stochastic action choice or critic.
 
-### 3.3 Predictive coding is the only self-supplied target
+### 3.3 Predictive coding: a target source and a learning algorithm
 
 In Whittington and Bogacz (2017), prediction-error nodes encode "the
 difference between the activity on a given level and that predicted by the
@@ -132,10 +147,13 @@ higher level"; the weight change "is proportional to the product of
 quantities encoded on these levels," which is local and Hebbian; and under
 stated conditions the weight changes "converge to those in the
 backpropagation algorithm." Weights update only "once the network has
-reached its steady state." Petri's graph evaluates once per visit, and the
-T31 roadmap records that novelty "needs a predictor Petri lacks." A creature
-predicting its own next sensor reading would supply a vector target with a
-cortical analog, but it needs both a predictor and a settle. It is placed
+reached its steady state." That model receives its output sample during
+training; settling is how it infers and assigns credit, not where the sample
+comes from. Two questions are therefore separate. Where a vector target
+could come from: the creature's own next sensor reading, which the world
+supplies a tick later whatever the learning rule. How a rule would learn
+from it: this model needs a settle no visit performs, and the T31 roadmap
+records that novelty "needs a predictor Petri lacks." Prediction is placed
 here as the long route, not proposed.
 
 ### 3.4 The three-factor rule is where the line of work ends
@@ -185,8 +203,15 @@ approximation to the gradient of the average reward" (abstract).
 Petri does the mutation half of that analogy between generations and none
 of the synaptic half within a lifetime. A heritable per-synapse transmission
 noise (release failure or jitter, seeded from the run's draws) is the
-candidate this note places. Seeded noise keeps runs reproducible, which is
-what the determinism rule asks; it would move drift fingerprints and any
+candidate this note places. In Seung's rule the trace "is a record of the
+synapse's recent actions": it "jumps upward by 1 − p with every release and
+downward by p with every failure and otherwise decays exponentially," and
+plasticity is "driven by the product of the eligibility trace e(t) and the
+reinforcement signal h(t)," acting on the release probability (Figure 1).
+Petri's Hebbian trace records no release or failure, so noise placed under
+today's trace would explore without estimating a gradient; a design would
+bring the matched trace with it. Seeded noise keeps runs reproducible, which
+is what the determinism rule asks; it would move drift fingerprints and any
 assertion that depends on identical cognition, which a spec would have to
 predeclare. Whether it pays for itself in a deterministic, evolved mesh is
 untested (section 5).
@@ -244,8 +269,8 @@ Primary, read in the cited sections or abstracts:
   networks reproduces neural dynamics observed during cognitive tasks.
   eLife 6:e20899. https://pmc.ncbi.nlm.nih.gov/articles/PMC5398889/
 - Seung, H. S. (2003). Learning in spiking neural networks by reinforcement
-  of stochastic synaptic transmission. Neuron 40(6). Abstract.
-  https://collaborate.princeton.edu/en/publications/learning-in-spiking-neural-networks-by-reinforcement-of-stochasti/
+  of stochastic synaptic transmission. Neuron 40(6). Abstract and Figure 1.
+  https://web.stanford.edu/class/cs379c/archive/2015/calendar_invited_talks/articles/SeungNEURON-03.pdf
 - Hinton, G. E. and Nowlan, S. J. (1987). How Learning Can Guide Evolution.
   Complex Systems 1. Abstract.
   https://www.cs.toronto.edu/~hinton/absps/evolution.htm

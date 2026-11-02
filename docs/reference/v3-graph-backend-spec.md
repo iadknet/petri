@@ -168,7 +168,7 @@ kinds — no input/output/shared-memory kinds.
 | Arithmetic | Add, Multiply, Negate, Abs, Min, Max, WeightedSum | Pure math |
 | Activation | Sigmoid, Tanh, Relu, Clamp01, Threshold | Nonlinear transforms |
 | Logic | GreaterThan, Select | Decision/gating |
-| Stateful | DecayIntegrator, Momentum, Oscillator, AdaptiveGain | Per-tick memory |
+| Stateful | DecayIntegrator, Momentum, Oscillator, AdaptiveGain | Per-visit memory (Section 8) |
 | Constant | Constant(f32) | Fixed value source |
 
 ---
@@ -457,16 +457,16 @@ Iterate `output_sinks`. For each sink with non-empty `inputs`:
   from the runtime weight table (Section 6). On a learning graph each plastic
   edge records the value the sum read as its pre sample and the sink's
   `sanitize_f32(wsum)` as its post sample (Section 13).
-- Write to target:
-  - `CustomOutput(slot)`: `output_slots[slot] = wsum` (slot < 12).
-  - `RouterOutput`: emit `RouteDecision::CgpNormalized { raw_value: wsum }`.
-    Mesh routing resolves that decision with
-    `idx = min(floor(clamp01(raw_value) * target_count), target_count - 1)`.
-  - `WriteSlot(slot)`: `shared_memory[slot % 16] = sanitize_f32(wsum)`.
-  - `ClearSlot(slot)`: `shared_memory[slot % 16] = 0.0` (wsum is ignored;
+- Write to target, with `value = sanitize_f32(wsum)` (`runtime/cgp/effects.rs`);
+  every slot index is in range by catalog construction (Section 5):
+  - `CustomOutput(slot)`: `output_slots[slot] = value` (slots 0–23).
+  - `RouterGate(slot)`: `route_gates.scores[slot] = value` (slots 0–7),
+    read by the mesh's gate choice (Section 10).
+  - `WriteSlot(slot)`: `shared_memory[slot] = value` (slots 0–15).
+  - `ClearSlot(slot)`: `shared_memory[slot] = 0.0` (wsum is ignored;
     the act of having edges and firing is what clears).
-  - `ActionVote(sink)`: `contribution[sink] = sanitize_f32(wsum)`.
-  - `ActionParam(field)`: `action_params[field.index()] = sanitize_f32(wsum)`.
+  - `ActionVote(sink)`: `contribution[sink.index()] = value`.
+  - `ActionParam(field)`: `action_params[field.index()] = value`.
 
 Sinks with empty `inputs` are inert — no write occurs. A visit that reaches
 its effects stages its vote contribution; an exhausted visit stages nothing.
@@ -478,7 +478,7 @@ addition to the single entered evaluation:
 - `output_sinks: Vec<GraphOutputSinkTrace>` (1:1 with `output_sinks`)
   - fields: `wired`, `weighted_inputs` (each edge's value times its applied
     weight, in sink order, as the node trace carries them; empty when
-    unwired), `weighted_sum`, `applied`, `applied_value`
+    unwired), `weighted_sum`, `applied_value`
   - built only when the tracer records; the production pass allocates
     nothing per visit
 
@@ -803,7 +803,7 @@ Two-layer validation: mutation-time (bound values at creation) and runtime
 | `InputLeaf { ref_idx }` where `ref_idx >= input_refs.len()` | Resolve to 0.0 |
 | `InputLeaf { sub_idx }` where `sub_idx >= sub_value_count` | Resolve to 0.0 |
 | `SharedMemory { slot }` where `slot >= 16` | Bound at mutation time to 0-15; defensive fallback: 0.0 |
-| `CustomOutput(s)` where `s >= 12` | Constructor invariant; defensive fallback: 0.0 |
+| `CustomOutput(s)` where `s >= 24` | Outside the catalog: a genome's sinks are slots 0–23 only, and such a kind has no sink (Section 5) |
 | Unwired `ActionParam` sink | The parameter keeps its last write this tick (zero at tick start) |
 | Graph with no wired vote sink | Votes nothing; the pass commits only what other nodes vote |
 | Edge with NaN/Inf weight | `sanitize_f32()` to 0.0 |
