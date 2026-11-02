@@ -148,7 +148,7 @@ supply shows it wrong.
 
 ## Verification
 
-- [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay and optional `Fidelity` body rate (v2 fixture as committed), trace attributes, frontend field and tooltips -> all pass at the default 0.1, with the re-pinned literals and fixture seeds of the readings' Task 3 section; the gate-epoch regression test fails until the declared-profiles task re-pins the epoch; commands and results in the readings file.
+- [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay and optional `Fidelity` body rate (v2 fixture as committed), trace attributes, frontend field and tooltips -> all pass at the default 0.1, with the re-pinned literals and fixture seeds of the readings' Task 3 section; `gate_profile_has_no_severe_regression_against_series_references` fails with a `pass_cap_hits` severe against the T29.F03 gate epoch, which awaits the user's accept-or-remediate decision; commands and results in the readings file.
 - [x] Sweep: per-arm table and local summary hashes in the readings file.
 - [ ] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
 - [ ] `make rust-test-slow` -> result in the readings file.
