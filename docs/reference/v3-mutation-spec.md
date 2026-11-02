@@ -772,16 +772,14 @@ Selection randomization rules (internal to `MutationEngine`):
   `body_per_unit_rate` (T29.F04; [`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical) holds the values).
   Every production birth and reading uses the parent's own units, so a genome
   pays its size in exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
-  requests one event per unit. The default `0.485 / 87` (T29.F03; `0.485 / 85`
-  at T29.F02, T25.F02's `0.485 / 80` before the body genes) keeps the
-  87-unit V3Alpha1 founder at
-  0.485 requested events per birth. Natural analog: per-base copy error. If
+  requests one event per unit; the runtime-config spec holds both defaults
+  and the founder's expected events per birth. Natural analog: per-base copy error. If
   both counts are zero, `MutationEngine` returns `MutationSummary {
   attempted_events: 0, applied_events: 0, skipped_events: 0, ... }`.
 - The drift walk draws the same rule on fixed unit counts: the canonical
   V3Alpha1 founder's 80 brain and 7 body units (`drift::walk_units`),
   whatever the walked genome's size, so its exposure is an instrument
-  constant (0.485 requested events per birth at the default rate). The
+  constant at given rates. The
   one-event screen draws on one brain unit and no body unit.
 - Every requested event becomes one attempted event; a skip does not cause an
   extra requested event. `attempted_events = applied_events + skipped_events`.

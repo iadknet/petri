@@ -979,18 +979,24 @@ pub struct MutationConfig {
     pub share: LogStepMutationConfig,
 }
 
-/// Per genome unit: `0.485 / 87`, so the 87-unit V3Alpha1 founder (80 brain
-/// units, T25.F02, and 7 body genes, T29.F02 and T29.F03) requests 0.485 events per
-/// birth, the supply of the 97-unit founder at 0.005; the founder pin test
-/// holds the two together.
+/// Per brain unit: `0.485 / 87`, the rate at which the 87-unit V3Alpha1
+/// founder (80 brain units, T25.F02, and 7 body genes, T29.F02 and T29.F03)
+/// requested 0.485 events per birth, the supply of the 97-unit founder at
+/// 0.005. T29.F04 kept it as the brain's rate, so the founder's brain requests
+/// `80 × 0.485 / 87 ≈ 0.446` events per birth; the founder pin test holds the
+/// two together.
 fn default_per_unit_rate() -> f64 {
     0.485 / 87.0
 }
 
-/// Per body gene: `per_unit_rate`'s value, so every chromosome draws as at
-/// T29.F03 until the T29.F04 sweep picks the body's own rate.
+/// Per body gene: 0.1, the smallest arm of the T29.F04 body-rate sweep
+/// (0.485 / 87, 0.05, 0.1, 0.2, 0.4 on the three goal worlds at 2,000 ticks)
+/// whose every world keeps a population, moves the capacity, steal and give
+/// medians off the founder's, spreads the rendered colours past the control's
+/// and separates kin tags; the table is in `docs/progress/readings/t29-f04.md`.
+/// The founder's 7 body genes request 0.7 body events per birth.
 fn default_body_per_unit_rate() -> f64 {
-    default_per_unit_rate()
+    0.1
 }
 
 /// A rate as `normalize` keeps it: a finite value clamped to `[0, 1]`, a
@@ -1744,7 +1750,7 @@ mod tests {
         assert_eq!(cfg.runtime.perception.vision_radius, 5);
         // Mutation
         assert!((cfg.mutation.per_unit_rate - 0.485 / 87.0).abs() < 1e-12);
-        assert!((cfg.mutation.body_per_unit_rate - 0.485 / 87.0).abs() < 1e-12);
+        assert!((cfg.mutation.body_per_unit_rate - 0.1).abs() < 1e-12);
         assert!((cfg.mutation.mesh_layer_probability - 0.2).abs() < 1e-9);
         // Complexity pressure
         assert_eq!(cfg.mutation.genome_size_cap, 1200);

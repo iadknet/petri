@@ -111,7 +111,7 @@ export const MOCK_CONFIG: SimulationConfig = {
 	},
 	mutation: {
 		per_unit_rate: 0.485 / 87,
-		body_per_unit_rate: 0.485 / 87,
+		body_per_unit_rate: 0.1,
 		mesh_layer_probability: 0.2,
 		large_copy_weight_percent: 25,
 		genome_size_cap: 1200,

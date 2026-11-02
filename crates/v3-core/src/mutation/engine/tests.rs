@@ -1197,25 +1197,31 @@ fn per_unit_config(rate: f64) -> MutationConfig {
     }
 }
 
-/// The default rule on the founder: 0.485 requested events per birth
-/// (0.485 / 87 per unit over 87 units), with a Binomial's spread.
+/// The default rule on the founder, each chromosome at its own rate: the
+/// brain's 80 units at `per_unit_rate` (0.485 / 87) and the body's 7 genes at
+/// `body_per_unit_rate`, so `80 × per_unit_rate + 7 × body_per_unit_rate`
+/// requested events per birth, with each Binomial's spread.
 #[test]
 fn per_unit_supply_founder_mean_matches_rate_times_genome_size() {
     let config = MutationConfig::default();
-    let founder = v3alpha1_founder_genome();
-    let expected = config.per_unit_rate * f64::from(founder.genome_size());
+    let units = ChromosomeUnits::of(&v3alpha1_founder_genome());
+    assert_eq!((units.brain, units.body), (80, 7));
+    let expected = config.per_unit_rate * f64::from(units.brain)
+        + config.body_per_unit_rate * f64::from(units.body);
     let mut random = rng(20_260_914);
     let births = 200_000u32;
     let mut events = 0u64;
     let mut zero = 0u32;
     for _ in 0..births {
-        let count = requested_event_count(config.per_unit_rate, founder.genome_size(), &mut random);
+        let count = requested_event_count(config.per_unit_rate, units.brain, &mut random)
+            + requested_event_count(config.body_per_unit_rate, units.body, &mut random);
         events += u64::from(count);
         zero += u32::from(count == 0);
     }
     // Fixed seed and tolerances wider than six standard errors at this sample size.
     assert!((events as f64 / f64::from(births) - expected).abs() < 0.015);
-    let expected_zero = (1.0 - config.per_unit_rate).powi(founder.genome_size() as i32);
+    let expected_zero = (1.0 - config.per_unit_rate).powi(units.brain as i32)
+        * (1.0 - config.body_per_unit_rate).powi(units.body as i32);
     assert!((f64::from(zero) / f64::from(births) - expected_zero).abs() < 0.01);
 }
 

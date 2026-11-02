@@ -141,8 +141,12 @@ fn companion_reports_share_final_population_and_do_not_change_comparisons() {
 /// 156 by T29.F03: the two memory-mask genes add two carried units and their
 /// draws, and seed 167 goes extinct at tick 144; of 0..=2000 seeds 156, 248,
 /// 334, 481, 507 and 750 are the first to survive the horizon with more than
-/// one creature, and 156, the lowest, ends with two.
-const REAL_RUN_PATH_SEED: u64 = 156;
+/// one creature, and 156, the lowest, ends with two. Moved from 156 to 451 by
+/// T29.F04: the body default 0.1 draws more body events per birth, and seed
+/// 156 goes extinct at tick 177; of 0..=2000 seeds 451, 568, 907, 1052, 1229
+/// and 1297 are the first to survive the horizon with more than one creature
+/// over more than one cell, and 451, the lowest, ends with three.
+const REAL_RUN_PATH_SEED: u64 = 451;
 /// See [`REAL_RUN_PATH_SEED`].
 const REAL_RUN_PATH_HORIZON: u64 = 250;
 

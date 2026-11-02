@@ -239,7 +239,7 @@ Request (conceptual v3alpha19 shape):
   },
   "mutation": {
     "per_unit_rate": 0.005574712643678161,
-    "body_per_unit_rate": 0.005574712643678161,
+    "body_per_unit_rate": 0.1,
     "phenotype": {
       "channel_step": 1,
       "channel_change_chance": 0.001,
@@ -557,7 +557,7 @@ Response:
     },
     "mutation": {
       "per_unit_rate": 0.005574712643678161,
-      "body_per_unit_rate": 0.005574712643678161,
+      "body_per_unit_rate": 0.1,
       "phenotype": {
         "channel_step": 1,
         "channel_change_chance": 0.001,

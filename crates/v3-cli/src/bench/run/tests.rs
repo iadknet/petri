@@ -218,12 +218,12 @@ fn drift_is_goal_only_once_and_historical_fields_are_unavailable() {
     assert_eq!(
         drift.supply_rule,
         // T29.F04: per-chromosome draws on the founder's 80 brain and 7 body
-        // units, each at its own rate, both 0.485 / 87 (T29.F03: one rate
-        // 0.485 / 87; T29.F02: 5 body units at 0.485 / 85; T25.F02: one draw
-        // on 80 units at 0.0060625).
+        // units, each at its own rate, brain 0.485 / 87 and body 0.1 (task 1:
+        // both 0.485 / 87; T29.F03: one rate 0.485 / 87; T29.F02: 5 body
+        // units at 0.485 / 85; T25.F02: one draw on 80 units at 0.0060625).
         "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 at per_unit_rate \
-         0.005574712643678161 and body 7 at body_per_unit_rate 0.005574712643678161: \
-         Binomial(80, 0.005574712643678161) brain and Binomial(7, 0.005574712643678161) body \
+         0.005574712643678161 and body 7 at body_per_unit_rate 0.1: \
+         Binomial(80, 0.005574712643678161) brain and Binomial(7, 0.1) body \
          events per walk and checkpoint birth"
     );
     assert_eq!(
@@ -564,8 +564,11 @@ fn persistence_samples_carry_world_tracking_on_the_births_cadence() {
     // (102, 112, 149, 182, 193 and 227 are the first six). T29.F03 (the two
     // memory-mask genes' carrying units and draws): seed 102 goes extinct at
     // tick 82; seed 1 is the lowest of 0..=400 that survives (1, 4, 9, 17, 25
-    // and 37 are the first six).
-    params.seeds = vec![1];
+    // and 37 are the first six). T29.F04 (the body default 0.1 draws more
+    // body events per birth): seed 1 goes extinct at tick 102; seed 19 is the
+    // lowest of 0..=400 that survives (19, 28, 37, 59, 94 and 118 are the
+    // first six).
+    params.seeds = vec![19];
     params.ticks = SAMPLE_EVERY_TICKS + 5;
     let (report, _) = run_deterministic(&params).expect("a valid profile");
     let seed = &report.goal_indicators.population_persistence.per_seed[0];

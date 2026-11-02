@@ -278,10 +278,14 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// carrying units, the rate 0.485 / 87 and the two memory-mask genes' draws
 /// (default 1980607843120964359 -> 12029679054993786652, rate 0.0
 /// 5154707634105745401 -> 5949151922842180451).
+/// Re-pinned by T29.F04: the body default 0.1, the sweep's pick, draws the
+/// body events at the body's own rate (default 12029679054993786652 ->
+/// 3750534670126565183, rate 0.0 5949151922842180451 ->
+/// 9752098956592506858).
 #[test]
 fn legacy_default_short_run_identity() {
-    assert_eq!(short_run_identity(None), 12029679054993786652);
-    assert_eq!(short_run_identity(Some(0.0)), 5949151922842180451);
+    assert_eq!(short_run_identity(None), 3750534670126565183);
+    assert_eq!(short_run_identity(Some(0.0)), 9752098956592506858);
 }
 
 /// The short-run identity hash at the default gestation rate or `rate`.

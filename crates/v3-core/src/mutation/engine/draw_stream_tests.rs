@@ -53,10 +53,11 @@ fn the_default_draw_stream_is_pinned() {
     // re-pinned by T29.F02 (the 0.485 / 85 rate, the body supply after the
     // brain events and the body in the genome JSON); re-pinned by T29.F03 (the
     // 0.485 / 87 rate, the two memory-mask genes and their draws, the masks in
-    // the genome JSON).
+    // the genome JSON); re-pinned by T29.F04 (the body default 0.1, the
+    // sweep's pick; at the brain's rate the stream is `T29_F03_DRAW_STREAM`).
     assert_eq!(
         draw_stream_hash(&MutationConfig::default()),
-        T29_F03_DRAW_STREAM,
+        17_677_821_742_600_004_535,
         "the default draw stream"
     );
 }

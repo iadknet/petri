@@ -236,6 +236,10 @@
 //! 9b7fc6aa..., gestation rate 0.0 79719383... -> 864fdf89...; state-only
 //! 004d2cf5... -> a3f0b9d0..., 61b4aaa4... -> 289243c9...; guard 88b1720b...
 //! -> a93c0b62..., rate 0.0 b7f3a9a6... -> 389c16e6...).
+//! Re-pinned by T29.F04: the body default 0.1, the sweep's pick, moves the
+//! two guard digests (a93c0b62... -> ec073f30..., rate 0.0 389c16e6... ->
+//! 9529a631...); the sampled and state-only runs set both rates to 0.03 and
+//! hold.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -336,11 +340,11 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
         applied_guard_digest(None),
-        "a93c0b62bbbf97558025e7b487ea68c6b2734981ed1e72e21afe0493974c0098"
+        "ec073f304f6bda577c0c527a16ac0d6532712ba1daf19b1dcfd436edd2985ecb"
     );
     assert_eq!(
         applied_guard_digest(Some(0.0)),
-        "389c16e69eb5e412564fbb66f1d0a70a189495c2ba2181a60e2455da6aa78cc9"
+        "9529a6316a566a37cc58c6b5d1e221957597bdee752b1f678a7cb1f2ab321017"
     );
 }
 

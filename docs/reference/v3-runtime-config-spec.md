@@ -96,7 +96,7 @@ Type posture:
 | Key | Type | Default | Constraint / normalization |
 | --- | --- | --- | --- |
 | `mutation.per_unit_rate` | `f64` | `0.485 / 87` | The brain chromosome's mutation-count setting (T11.F19, T11.F20, T29.F02, T29.F04): chance that one brain unit requests one brain event at birth. Missing field defaults to `0.485 / 87`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default (T29.F03; `0.485 / 85` at T29.F02, `0.485 / 80` at T25.F02) has the founder's 80 brain units expect `80 × 0.485 / 87 ≈ 0.446` brain events per birth. The five keys of the retired per-birth rule (T11.F20) are rejected as unknown fields. |
-| `mutation.body_per_unit_rate` | `f64` | `0.485 / 87` | The body chromosome's mutation-count setting (T29.F04): chance that one body gene requests one body event at birth, one rate for all seven body genes. Missing field defaults to `0.485 / 87`, `per_unit_rate`'s value; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. |
+| `mutation.body_per_unit_rate` | `f64` | `0.1` | The body chromosome's mutation-count setting (T29.F04): chance that one body gene requests one body event at birth, one rate for all seven body genes. Missing field defaults to `0.1`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default, the smallest arm of the T29.F04 body-rate sweep that passes every test on the three goal worlds ([readings](../progress/readings/t29-f04.md#body-rate-sweep-implementation-task-2-2026-11-01)), has the founder's seven body genes expect `7 × 0.1 = 0.7` body events per birth. |
 | `mutation.phenotype.channel_step` | `u8` | `1` | Must be `>= 1`; invalid values fall back to `1`. |
 | `mutation.phenotype.channel_change_chance` | `f32` | `0.001` | Clamp to `[0.0, 1.0]`. |
 | `mutation.phenotype.polarity_flip_chance` | `f32` | `0.0002` | Clamp to `[0.0, 1.0]`. |
@@ -136,7 +136,7 @@ Mutation randomization semantics:
    with no trigger, minimum, maximum, or continuation. Rate 0 requests
    nothing, rate 1 one event per unit. `MutationConfig::disable_supply` sets
    both rates to 0, the one way to switch mutation off. The defaults request
-   0.485 events per founder birth.
+   `80 × 0.485 / 87 + 7 × 0.1 ≈ 1.146` events per founder birth.
 2. The drift walk draws the same rule on the canonical V3Alpha1 founder's
    units (80 brain, 7 body) instead of the walked genome's own, whatever the
    genome's size. No config field selects a different count.

@@ -1220,5 +1220,7 @@ fn the_tick_census_keeps_its_pre_move_values() {
 /// field: the 85-unit founder and the body's own supply move the living
 /// population. T29.F03 re-pinned every field but `mean_capacity`: the
 /// 87-unit founder and the two memory-mask genes' draws move it again.
-const LIVING_CENSUS_PIN: &str = "population=95 mean_energy=0x403d5e7d5b08158f mean_capacity=0x4069000000000000 mean_genome_size=0x4055c563b48c2056 mean_mesh_nodes=0x4000158ed2308159 mean_generation=0x3fe3dfa9c4b73dfb";
+/// T29.F04 re-pinned every field: the body default 0.1 moves the capacity
+/// gene and the living population.
+const LIVING_CENSUS_PIN: &str = "population=94 mean_energy=0x403e9e724befa8da mean_capacity=0x4068e747d9882b93 mean_genome_size=0x4055c6cefa8d9df5 mean_mesh_nodes=0x400015c9882b9310 mean_generation=0x3fe46cefa8d9df52";
 const EMPTY_CENSUS_PIN: &str = "population=0 mean_energy=0x0 mean_capacity=0x0 mean_genome_size=0x0 mean_mesh_nodes=0x0 mean_generation=0x0";
