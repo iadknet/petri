@@ -1,7 +1,7 @@
 {
   "gate": {
     "series": "gate-v1",
-    "epoch_baseline": "docs/progress/features/t29-f03-heritable-memory-inheritance.json",
+    "epoch_baseline": "docs/progress/features/t29-f04-body-mutation-rate.json",
     "closed": [
       "docs/progress/features/t10-f10-deterministic-benchmark-harness.json",
       "docs/progress/features/t01-f11-baseline-persistence-characterization.json",
@@ -106,7 +106,8 @@
       "docs/progress/features/t30-f05.json",
       "docs/progress/features/t29-f03-heritable-memory-inheritance.json",
       "docs/progress/features/t30-f11.json",
-      "docs/progress/features/t31-f01.json"
+      "docs/progress/features/t31-f01.json",
+      "docs/progress/features/t29-f04-body-mutation-rate.json"
     ]
   },
   "goal": {
@@ -284,7 +285,7 @@
   ],
   "goal_worlds": {
     "series": "goal-worlds-v1",
-    "epoch_baseline": "docs/progress/features/t29-f03-heritable-memory-inheritance-goal.json",
+    "epoch_baseline": "docs/progress/features/t29-f04-body-mutation-rate-goal.json",
     "closed": [
       "docs/progress/features/t12-f04-baseline-world-set-goal.json",
       "docs/progress/features/t13-f01-module-recruitment-observability-goal.json",
@@ -348,7 +349,8 @@
       "docs/progress/features/t25-f11-goal.json",
       "docs/progress/features/t25-f12-goal.json",
       "docs/progress/features/t29-f02-body-genes-goal.json",
-      "docs/progress/features/t29-f03-heritable-memory-inheritance-goal.json"
+      "docs/progress/features/t29-f03-heritable-memory-inheritance-goal.json",
+      "docs/progress/features/t29-f04-body-mutation-rate-goal.json"
     ]
   },
   "goal_worlds_long": {

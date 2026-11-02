@@ -150,7 +150,7 @@ supply shows it wrong.
 
 - [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay and optional `Fidelity` body rate (v2 fixture as committed), trace attributes, frontend field and tooltips -> all pass at the default 0.1, with the re-pinned literals and fixture seeds of the readings' Task 3 section; `gate_profile_has_no_severe_regression_against_series_references` fails with a `pass_cap_hits` severe against the T29.F03 gate epoch, which awaits the user's accept-or-remediate decision; commands and results in the readings file.
 - [x] Sweep: per-arm table and local summary hashes in the readings file.
-- [ ] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
+- [x] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
 - [ ] `make rust-test-slow` -> result in the readings file.
 
 ## Performance and Goal Impact
@@ -182,7 +182,20 @@ the user accepts it.
 | Mask bit frequencies | below the epoch's: about `r / 16` flips per bit per birth against 3.5 × 10⁻⁴; no bar | a missing reading |
 | Memory-reading behavior and cognition (`decided_passes`, plasticity, neighborhood and drift readings) | may change through altered draws, faster mask flips and kin-tag decorrelation; no direction | — |
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** Gate (make exit 2, CLI exit 3, `severe=true`) and goal
+(exit 0, `severe=false`) ran once each at `06ea4a229`, recorded at `614fce5a8`.
+Gate vs its epoch, per creature-tick: `pass_cap_hits` 0.000605 → 0.002536
+(+319 %, severe; seed 33 holds 298 of 364 hits), `decided_passes` 0 → 0.000773
+(severe), `vm_steps` +10.3 % (flag), other work counters within about 2.5 %;
+wall clock +7 % vs `t31-f01`, inside the predeclared 25 %. Goal: every pooled
+counter ok (`pass_cap_hits` −28.6 %, `vm_steps` −31.6 %); every world persists
+with a larger final population (Orchards 6,508 vs 5,091, Canyon 1,537 vs 356,
+Confluence 6,595 vs 3,983); Orchards clades 70 → 49. Both severes count how
+brain passes end, not the cost of a pass, and follow from the one cause of
+invariant 9: at the sweep's pick, body and colour changes alter what brains
+read from the first births, and the equal-rate build reproduced main's draw
+streams and passed the gate. User decision, 2026-11-02, on that account:
+"Accept both". Both epochs re-pin to the T29.F04 summaries.
 
 - Summaries: [gate](../../progress/features/t29-f04-body-mutation-rate.json),
   [goal](../../progress/features/t29-f04-body-mutation-rate-goal.json).
@@ -201,4 +214,5 @@ the user accepts it.
 - Decision: audit rows B1 and B2 are in-feature refactors of this feature ([readings](../../progress/readings/t29-f04.md)).
 - Deferred: the body genes' and masks' long-run readings at the new rate go to the next goal-long carrier, T27.F02 (its bench `body` block carries them).
 - Decision: final review (2026-11-01) — code-health P3 on the two-step undo_t29_f04 adopted and fixed; design lens clear on every coverage line.
-- Decision: final review (2026-11-01) — correctness P1 is the gate pass_cap_hits severe (0.000605 → 0.002536 per creature-tick vs the T29.F03 gate epoch); no code remediation, it awaits the user's acceptance after the declared gate and goal profiles.
+- Decision: final review (2026-11-01) — correctness P1 is the gate pass_cap_hits severe (0.000605 → 0.002536 per creature-tick vs the T29.F03 gate epoch); no code remediation, settled by the user's acceptance below.
+- Exception: the gate `pass_cap_hits` and `decided_passes` severes are accepted (user, 2026-11-02, "Accept both"); a trajectory effect of the body default, not per-pass cost (Measured verdict); gate and goal epochs re-pinned to the T29.F04 summaries.
