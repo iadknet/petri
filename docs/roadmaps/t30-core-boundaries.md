@@ -1,6 +1,6 @@
 # T30 — Core Boundaries
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-02
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -14,7 +14,7 @@ behavior.
 
 ## Track Success Criteria
 
-- [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
+- [x] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
 - [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
 - [x] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
 
@@ -56,7 +56,7 @@ behavior.
   - Goal: Offspring inherit, mutate and run exactly as before, with a genome's brain nodes changed only through the genome's own operations, so no reader, lab probe or test can add, remove, reorder or rewrite a node behind the inheritance mapping, with no behavior change.
 - [x] **T30.F19 — The Config Panel Reads Core Defaults** — Depends on: None
   - Goal: A person resetting a config field gets the simulation's own default, and the panel's founder-size text shows the core's founder unit counts, both read from a projection the server owns, so no default or anchor is copied by hand, with no behavior change.
-- [ ] **T30.F20 — One Input Vocabulary** — Depends on: None
+- [x] **T30.F20 — One Input Vocabulary** — Depends on: None
   - Goal: A creature senses exactly what it senses today, with every brain input declared once in core's contracts and the mutation sampler's buckets, the readers' input-use families, the server's wire input keys and the inspector's input labels derived from that one declaration, so adding an input is one edit and no list can drift from another, with no behavior change.
 
 ## Notes for AI Agents

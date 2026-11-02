@@ -24,7 +24,7 @@ attributed to the feature whose closure moved it.
 - [ ] **T27 — Social Signals and Exchange** — [Roadmap](roadmaps/t27-social-signals-and-exchange.md) — Depends on: T26, T29, T30
 - [ ] **T28 — Niche Construction** — [Roadmap](roadmaps/t28-niche-construction.md) — Depends on: T26, T27, T29, T30
 - [x] **T29 — Heredity** — [Roadmap](roadmaps/t29-heredity.md) — Depends on: T25, T30
-- [ ] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
+- [x] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
 - [ ] **T31 — Reward Learning** — [Roadmap](roadmaps/t31-reward-learning.md) — Depends on: T25, T30
 - [ ] **T32 — Brain Composition** — [Roadmap](roadmaps/t32-brain-composition.md) — Depends on: T30
 

@@ -1,6 +1,6 @@
 # T30.F20 — One Input Vocabulary
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-02
 **Feature**: T30.F20
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -107,7 +107,7 @@ compute regression from the derived bucket table would show it wrong.
 - [x] Frontend: one typed label map; `ringSensors.json` and its `contracts`
   pin; `isRingSensor` reads it (invariant 8, A4, A5).
 - [x] Close: delete G30 from `docs/architecture.md` section 5.
-- [ ] Close: T30.F20's row checked, T28.F01's dependency then satisfied.
+- [x] Close: T30.F20's row checked, T28.F01's dependency then satisfied.
 
 ## Verification
 
@@ -120,7 +120,7 @@ compute regression from the derived bucket table would show it wrong.
 - [x] Pins unchanged: `git diff b8849ad32 -- crates/v3-cli/src/bench/census_pins.rs`
       empty; `git diff --stat b8849ad32 -- frontend/src/types/generated`
       lists `InputKey.ts` alone (its 22 members in catalog order).
-- [ ] `make rust-test-slow` -> exit status in the readings.
+- [x] `make rust-test-slow` -> exit 0 at tested commit `29fa977cb`, in the readings.
 - [x] Gate: summary at `docs/progress/features/t30-f20.json`, local raw
       hash and byte count checked, series entry points to it, no full
       report staged.
@@ -151,12 +151,12 @@ goal profile run. Detail in the [readings](../../progress/readings/t30-f20.md#be
 
 ## Success Criteria
 
-- [ ] Every input family is one row of the `contracts` vocabulary, and the
+- [x] Every input family is one row of the `contracts` vocabulary, and the
       sampler, readers, census, lab, wire and inspector labels derive from it
       or fail to build without it (invariants 1–8).
-- [ ] Every pin, deterministic block, reading and lab output equals
+- [x] Every pin, deterministic block, reading and lab output equals
       `b8849ad32`'s (invariant 9), and the gate shows no cost change.
-- [ ] G30 is deleted from `docs/architecture.md`.
+- [x] G30 is deleted from `docs/architecture.md`.
 
 ## Notes for AI Agents
 
@@ -164,3 +164,4 @@ goal profile run. Detail in the [readings](../../progress/readings/t30-f20.md#be
 - Decision: draw weights stay in `mutation` with default 1, so a new input draws at weight 1 unless its row-owning feature changes the rule (rule 4: mutation samples; contracts names).
 - Decision: `Family::Input` wraps `InputFamily`, whose fields are private, so only `Family::key`, `Family::food` and `Family::of` build an input family and a food-typed key always carries its food type (final review P1, architecture §1.1); a `compile_fail,E0451` doctest pins the privacy, and the derived order and labels are unchanged.
 - Decision: `INPUT_LABELS.UpstreamSlot.description` is the one bus-slot text; `busSlot` composes `Bus slot <n>: <description>` from it, so the rendered tooltip is unchanged (final review P3, the entry was never read).
+- Cost: `/usage` totals not collected (user command, unattended run); implementer passes 3 (build, simplify, remediation) with advisor consults 2, 1, 2; spec-owner resumes after Plan 0; Codex challenge 2 rounds, final verdict `ready`; final review findings lens1 0, lens2 1 P1 (fixed), lens3 1 P3 (fixed).
