@@ -4,13 +4,12 @@ use crate::contracts::votes::{VoteVector, VOTE_SINK_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, SHARED_MEMORY_SLOTS};
 use crate::genome::cgp::{CgpGraphBackendDef, EdgeSurface, GraphEdge, OutputSinkKind};
-use crate::runtime::action_decode::ActionParams;
 use crate::runtime::cgp::sources::resolve_source_post_convergence;
 use crate::runtime::cgp::tracer::GraphTracer;
 use crate::runtime::inputs::ResolveCtx;
 use crate::runtime::plasticity::Learner;
 use crate::runtime::routing::RouteGateMap;
-use crate::runtime::types::{sanitize_f32, shared_memory_write_changed, NodeResult};
+use crate::runtime::types::{sanitize_f32, shared_memory_write_changed, NodeResult, WriteSurfaces};
 
 /// One sink's weighted inputs into `buf` and their sum: each edge's value
 /// as the sink sum reads it, with shared memory as earlier sinks wrote it,
@@ -75,7 +74,7 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
     mut learner: Option<&mut Learner<'_>>,
     buf: &mut Vec<f32>,
     shared_memory_writes_changed: &mut u32,
-    action_params: &mut ActionParams,
+    surfaces: &mut WriteSurfaces,
     shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
     prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
 ) -> (NodeResult, VoteVector) {
@@ -153,7 +152,7 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
                 value
             }
             OutputSinkKind::ActionParam(field) => {
-                action_params[field.index()] = value;
+                surfaces.action_params[field.index()] = value;
                 value
             }
         };

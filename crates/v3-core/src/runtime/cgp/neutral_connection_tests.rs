@@ -78,7 +78,7 @@ fn side() -> MeshSideOutputs {
     side.votes = ramp(0.0);
     side.previous_pass_votes = ramp(0.5);
     side.commit_counts = [1, 2, 3, 4, 5, 6, 7];
-    side.action_params = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75];
+    side.surfaces.action_params = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75];
     side.work_counters.mesh_hops = 6;
     side
 }
@@ -237,7 +237,7 @@ fn effects(def: &CgpGraphBackendDef, refs: &[InputReference], source_memory: f32
         None,
         &mut Vec::new(),
         &mut side.work_counters.shared_memory_writes_changed,
-        &mut side.action_params,
+        &mut side.surfaces,
         &mut memory,
         &ramp(0.5),
     );

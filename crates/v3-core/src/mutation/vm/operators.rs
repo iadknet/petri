@@ -11,7 +11,7 @@ use crate::genome::vm_edit::{
     insert_new_instruction_with_reference_repair, splice_program_with_reference_repair,
     RegisterResize, SpliceInstruction,
 };
-use crate::genome::{BackendDef, CreatureGenome, VmInstruction};
+use crate::genome::{BackendDef, CreatureGenome, VmInstruction, VM_OPCODE_COUNT};
 use crate::mutation::event::MutationSkipReason;
 
 /// Nudge one constant of the node's VM pool by a share of its scale.
@@ -76,7 +76,7 @@ pub(super) fn apply_register_count_mutation(
 /// index 0 (safe — the VM treats out-of-range as a soft default).
 #[allow(
     clippy::too_many_lines,
-    reason = "one match arm per opcode in the 39-entry catalog; the uniform draw \
+    reason = "one match arm per opcode in the catalog; the uniform draw \
               over the catalog is the whole function"
 )]
 pub(crate) fn random_vm_instruction(
@@ -90,7 +90,12 @@ pub(crate) fn random_vm_instruction(
     let cl = constants_len.clamp(1, 255) as u8;
     let il = input_refs_len.clamp(1, 255) as u8;
 
-    match rng.gen_range(0u8..39) {
+    // Drawn as `u8`: the draw type fixes the random stream.
+    const OPCODE_DRAW: u8 = {
+        assert!(VM_OPCODE_COUNT <= u8::MAX as usize);
+        VM_OPCODE_COUNT as u8
+    };
+    match rng.gen_range(0..OPCODE_DRAW) {
         0 => VmInstruction::Noop,
         1 => VmInstruction::LoadConst {
             dst: rng.gen_range(0..rc),
@@ -255,7 +260,7 @@ pub(crate) fn random_vm_instruction(
             sink: rng.gen_range(0..VOTE_SINK_COUNT as u8),
             src: rng.gen_range(0..rc),
         },
-        _ => unreachable!("gen_range(0..39) cannot produce values >= 39"),
+        _ => unreachable!("the draw is below the opcode count"),
     }
 }
 

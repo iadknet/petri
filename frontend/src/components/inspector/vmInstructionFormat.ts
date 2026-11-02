@@ -20,11 +20,20 @@ export interface ReadableInstruction {
 	badges: RuntimeIoBadge[];
 }
 
+/** The keys of every member of a union. */
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
+
+/** A unit opcode's string or a struct opcode's single key: every opcode tag. */
+type VmOpcode = Extract<VmInstruction, string> | KeysOfUnion<Exclude<VmInstruction, string>>;
+
 /**
- * Map raw opcode names to short, readable display labels.
+ * Each opcode's short, readable display label, keyed by the generated
+ * instruction union so an unlabelled opcode fails to compile.
  * These must fit in the ~13-character label column (w-[5.5rem] at 11px mono).
  */
-const OPCODE_LABELS: Record<string, string> = {
+const OPCODE_LABELS: Readonly<Record<VmOpcode, string>> = {
+	Noop: "nop",
+	Halt: "halt",
 	// Data movement
 	ReadInput: "read",
 	LoadConst: "const",
@@ -97,7 +106,7 @@ export function formatReadableInstruction(
 	const payload =
 		rawPayload && typeof rawPayload === "object" ? (rawPayload as Record<string, number>) : {};
 
-	const label = OPCODE_LABELS[name] ?? name.toLowerCase();
+	const label = OPCODE_LABELS[name as VmOpcode];
 	const operands = formatOperands(name, payload, inputRefs, constants, index);
 	const description = describeOperands(name, payload, inputRefs);
 	return { label, operands, badges, ...(description ? { description } : {}) };
@@ -105,17 +114,10 @@ export function formatReadableInstruction(
 
 /** Format string-type instructions (Noop, Halt). */
 function formatStringInstruction(
-	instruction: string,
+	instruction: Extract<VmInstruction, string>,
 	badges: RuntimeIoBadge[],
 ): ReadableInstruction {
-	switch (instruction) {
-		case "Noop":
-			return { label: "nop", operands: "", badges };
-		case "Halt":
-			return { label: "halt", operands: "", badges };
-		default:
-			return { label: instruction.toLowerCase(), operands: "", badges };
-	}
+	return { label: OPCODE_LABELS[instruction], operands: "", badges };
 }
 
 /** Safe field access — defaults to 0 for missing keys. */

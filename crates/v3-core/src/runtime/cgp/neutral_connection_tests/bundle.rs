@@ -65,7 +65,7 @@ fn effects_at(
         None,
         &mut Vec::new(),
         &mut side.work_counters.shared_memory_writes_changed,
-        &mut side.action_params,
+        &mut side.surfaces,
         &mut memory,
         &ramp(0.5),
     );

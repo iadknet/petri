@@ -22,7 +22,12 @@ use crate::contracts::{InputReference, NodeId, RouteTarget, SensorContext};
 
 use body::BodyGenome;
 
-/// A single VM instruction. 39 opcodes per v3-vm-isa-spec.md.
+/// The number of [`VmInstruction`] opcodes, the catalog the mutation sampler
+/// draws uniformly over; a test pins it against the variants the serde
+/// round-trip strategy enumerates.
+pub const VM_OPCODE_COUNT: usize = 39;
+
+/// A single VM instruction: [`VM_OPCODE_COUNT`] opcodes per v3-vm-isa-spec.md.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum VmInstruction {
     // ── Arithmetic and Data Movement ─────────────────────────────────────────
@@ -537,7 +542,7 @@ mod tests {
     use proptest::strategy::Union;
 
     #[test]
-    fn vm_instruction_all_39_variants_constructible() {
+    fn vm_instruction_every_variant_constructible() {
         let instructions: Vec<VmInstruction> = vec![
             VmInstruction::Noop,
             VmInstruction::LoadConst {
@@ -619,7 +624,11 @@ mod tests {
             VmInstruction::ClearSlot { slot_idx: 2 },
             VmInstruction::AddVote { sink: 0, src: 1 },
         ];
-        assert_eq!(instructions.len(), 39, "must have exactly 39 opcodes");
+        assert_eq!(
+            instructions.len(),
+            VM_OPCODE_COUNT,
+            "one instruction per opcode"
+        );
     }
 
     #[test]
@@ -655,10 +664,10 @@ mod tests {
             .boxed()
     }
 
-    /// Every one of the 39 opcodes with arbitrary operands.
-    fn any_vm_instruction() -> impl Strategy<Value = VmInstruction> {
+    /// One strategy per opcode, each with arbitrary operands.
+    fn vm_opcode_strategies() -> Vec<BoxedStrategy<VmInstruction>> {
         use VmInstruction::*;
-        Union::new(vec![
+        vec![
             nullary(Noop),
             binary(|dst, const_idx| LoadConst { dst, const_idx }),
             binary(|dst, src| Move { dst, src }),
@@ -712,7 +721,30 @@ mod tests {
             binary(|slot_idx, src| StoreSlotImm { slot_idx, src }),
             binary(|dst, slot_idx| LoadSlotPrev { dst, slot_idx }),
             unary(|slot_idx| ClearSlot { slot_idx }),
-        ])
+        ]
+    }
+
+    /// Every opcode with arbitrary operands.
+    fn any_vm_instruction() -> impl Strategy<Value = VmInstruction> {
+        Union::new(vm_opcode_strategies())
+    }
+
+    /// The declared opcode count is the strategies' variant count: one
+    /// strategy per opcode, each drawing its own variant.
+    #[test]
+    fn vm_opcode_count_matches_the_enumerated_variants() {
+        use proptest::strategy::ValueTree;
+        use proptest::test_runner::TestRunner;
+        let mut runner = TestRunner::deterministic();
+        let strategies = vm_opcode_strategies();
+        let variants: std::collections::HashSet<_> = strategies
+            .iter()
+            .map(|strategy| {
+                std::mem::discriminant(&strategy.new_tree(&mut runner).unwrap().current())
+            })
+            .collect();
+        assert_eq!(strategies.len(), VM_OPCODE_COUNT);
+        assert_eq!(variants.len(), VM_OPCODE_COUNT);
     }
 
     proptest! {

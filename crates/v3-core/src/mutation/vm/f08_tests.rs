@@ -144,7 +144,7 @@ fn run(program: &[VmInstruction], config: &RuntimeConfig) -> Run {
         result,
         actions: (
             side_outputs.commit_vote_contribution(0),
-            side_outputs.action_params,
+            side_outputs.surfaces.action_params,
         ),
         memory,
         steps,

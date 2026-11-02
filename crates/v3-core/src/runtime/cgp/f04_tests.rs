@@ -569,7 +569,7 @@ proptest! {
             plain.side.commit_vote_contribution(0),
             dummied.side.commit_vote_contribution(0)
         );
-        prop_assert_eq!(plain.side.action_params, dummied.side.action_params);
+        prop_assert_eq!(plain.side.surfaces.action_params, dummied.side.surfaces.action_params);
         prop_assert_eq!(plain.side.work_counters, dummied.side.work_counters);
         prop_assert_eq!(
             plain.side.energy_observation.graph_compute,
@@ -593,7 +593,7 @@ proptest! {
         prop_assert_eq!(visited.energy, energy);
         prop_assert_eq!(visited.side.work_counters.graph_relax_iters, 0);
         prop_assert_eq!(visited.side.energy_observation.graph_compute, 0.0);
-        prop_assert_eq!(visited.side.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        prop_assert_eq!(visited.side.surfaces.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
     }
 
     /// Exhaustion: energy at most the entry charge exhausts before any effect.
@@ -611,7 +611,7 @@ proptest! {
         prop_assert!(visited.result.energy_exhausted);
         prop_assert_eq!(visited.memory, memory_in);
         prop_assert_eq!(visited.side.commit_vote_contribution(0), [0.0; crate::contracts::votes::VOTE_SINK_COUNT]);
-        prop_assert_eq!(visited.side.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        prop_assert_eq!(visited.side.surfaces.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
         prop_assert_eq!(visited.energy, energy - BASE_COST);
         prop_assert_eq!(visited.side.work_counters.graph_relax_iters, 1);
         prop_assert_eq!(

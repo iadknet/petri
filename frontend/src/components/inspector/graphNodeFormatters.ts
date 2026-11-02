@@ -215,7 +215,9 @@ export function describeOutputSink(kind: OutputSinkKind): Described & { subtitle
 			description: ACTION_PARAM_DESCRIPTIONS[kind.ActionParam],
 		};
 	}
-	return { label: "?", description: "" };
+	// Every sink kind is described above: an undescribed one fails to compile.
+	const undescribed: never = kind;
+	return undescribed;
 }
 
 /** Short label of each action-parameter field. */

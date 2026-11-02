@@ -498,13 +498,7 @@ fn run_cognition(
     // Run all non-traced creatures in parallel.
     let mut parallel_decisions: Vec<_> = work
         .par_iter_mut()
-        .map(|(id, ss, creature)| {
-            let output = creature.think(ss, &runtime_config);
-            creature.pending_death_cause = output.energy_observation.pending_cause;
-            creature.heading = output.heading;
-            creature.last_mesh_world_reads = ss.world_reads.set();
-            (*id, output)
-        })
+        .map(|(id, ss, creature)| (*id, creature.think(ss, &runtime_config)))
         .collect();
 
     // Run traced creature sequentially with trace recording.
@@ -525,9 +519,6 @@ fn run_cognition(
             } = creature.think_budgeted(ss, &runtime_config, limit);
             #[cfg(not(feature = "telemetry-seams"))]
             let (output, hops, passes) = creature.think_traced(ss, &runtime_config);
-            creature.pending_death_cause = output.energy_observation.pending_cause;
-            creature.heading = output.heading;
-            creature.last_mesh_world_reads = ss.world_reads.set();
 
             // Record tick trace.
             if let Some(ref mut active) = trace {

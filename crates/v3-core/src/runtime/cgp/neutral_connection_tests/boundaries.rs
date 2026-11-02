@@ -203,10 +203,10 @@ fn zero_edges_can_clear_overwrite_and_change_nonadditive_compute_outputs() {
             }
             OutputSinkKind::ActionParam(field) => {
                 assert_ne!(
-                    before.side.action_params[field.index()],
-                    after.side.action_params[field.index()]
+                    before.side.surfaces.action_params[field.index()],
+                    after.side.surfaces.action_params[field.index()]
                 );
-                assert_eq!(after.side.action_params[field.index()], 0.0);
+                assert_eq!(after.side.surfaces.action_params[field.index()], 0.0);
             }
             _ => unreachable!(),
         }
@@ -278,7 +278,7 @@ fn unaffordable_active_graph_keeps_incumbent_carried_state_and_commits_no_effect
         assert_eq!(run.side.work_counters.plasticity_updates, 0);
         assert_eq!(
             run.side.dispatch_effects(),
-            ([0.0; VOTE_SINK_COUNT], side().action_params)
+            ([0.0; VOTE_SINK_COUNT], side().surfaces.action_params)
         );
         assert_eq!(
             run.side.action_queue.into_actions(),

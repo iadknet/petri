@@ -162,17 +162,21 @@ const OCCUPANCY_PAIRS: &[DirectionPair] = &[
     ),
 ];
 
-/// A slot's facts: every field but the offset pair, in layout order.
-const NEARBY_FACT_FIELDS: [usize; nearby_idx::FIELDS_PER_SLOT - 2] = [
-    nearby_idx::PRESENT,
-    nearby_idx::DIST,
-    nearby_idx::ENERGY_RATIO,
-    nearby_idx::REPRODUCE_READY,
-    nearby_idx::KIN_AFFINITY,
-    nearby_idx::RED,
-    nearby_idx::GREEN,
-    nearby_idx::BLUE,
-];
+/// A slot's facts: every field but the offset pair, in layout order, derived
+/// from the layout so a new field joins them.
+const NEARBY_FACT_FIELDS: [usize; nearby_idx::FIELDS_PER_SLOT - 2] = {
+    let mut facts = [0; nearby_idx::FIELDS_PER_SLOT - 2];
+    let (mut field, mut n) = (0, 0);
+    while field < nearby_idx::FIELDS_PER_SLOT {
+        if field != nearby_idx::REL_X && field != nearby_idx::REL_Y {
+            facts[n] = field;
+            n += 1;
+        }
+        field += 1;
+    }
+    assert!(n == facts.len(), "the offset pair is two layout fields");
+    facts
+};
 const NEARBY_FACTS: [[u16; NEARBY_FACT_FIELDS.len()]; nearby_idx::SLOTS] = {
     let mut facts = [[0; NEARBY_FACT_FIELDS.len()]; nearby_idx::SLOTS];
     let mut k = 0;

@@ -323,9 +323,10 @@ impl CreatureState {
 
     /// Run the brain once on `sensors` from this creature's heading
     /// ([`execute_creature_mesh`]), spending its energy and writing its
-    /// shared memory and runtime; the output is the runtime's, unchanged.
+    /// shared memory and runtime, and take the run's after-mesh state
+    /// ([`Self::apply_mesh_output`]); the output is the runtime's, unchanged.
     pub fn think(&mut self, sensors: &SensorSnapshot, config: &RuntimeConfig) -> MeshOutput {
-        execute_creature_mesh(
+        let output = execute_creature_mesh(
             &self.genome,
             sensors,
             &mut self.energy,
@@ -334,7 +335,19 @@ impl CreatureState {
             &mut self.graph_runtime,
             config,
             self.heading,
-        )
+        );
+        self.apply_mesh_output(sensors, &output);
+        output
+    }
+
+    /// The after-mesh state a creature takes from its own run on `sensors`,
+    /// the same in every execution mode: the pending death cause, the
+    /// heading and the world keys the run read. Executors that re-run a mesh
+    /// to observe it apply nothing.
+    fn apply_mesh_output(&mut self, sensors: &SensorSnapshot, output: &MeshOutput) {
+        self.pending_death_cause = output.energy_observation.pending_cause;
+        self.heading = output.heading;
+        self.last_mesh_world_reads = sensors.world_reads.set();
     }
 
     /// [`Self::think`] with trace recording ([`execute_creature_mesh_traced`]).
@@ -344,7 +357,7 @@ impl CreatureState {
         sensors: &SensorSnapshot,
         config: &RuntimeConfig,
     ) -> (MeshOutput, Vec<MeshHopTrace>, Vec<MeshPassTrace>) {
-        execute_creature_mesh_traced(
+        let traced = execute_creature_mesh_traced(
             &self.genome,
             sensors,
             &mut self.energy,
@@ -353,7 +366,9 @@ impl CreatureState {
             &mut self.graph_runtime,
             config,
             self.heading,
-        )
+        );
+        self.apply_mesh_output(sensors, &traced.0);
+        traced
     }
 
     /// [`Self::think`] with trace recording under a record budget
@@ -366,7 +381,7 @@ impl CreatureState {
         config: &RuntimeConfig,
         limit: Option<RecordLimit>,
     ) -> RecordedMesh {
-        execute_creature_mesh_budgeted(
+        let recorded = execute_creature_mesh_budgeted(
             &self.genome,
             sensors,
             &mut self.energy,
@@ -376,7 +391,9 @@ impl CreatureState {
             config,
             self.heading,
             limit,
-        )
+        );
+        self.apply_mesh_output(sensors, &recorded.output);
+        recorded
     }
 
     /// Drive the three-factor update of every initialized reward-modulated

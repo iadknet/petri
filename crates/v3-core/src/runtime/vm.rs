@@ -114,7 +114,7 @@ impl VmTraceSink for NoopVmTraceSink {
 #[allow(clippy::too_many_arguments)]
 #[allow(
     clippy::too_many_lines,
-    reason = "the opcode dispatch match covers all 39 VM instructions; keeping \
+    reason = "the opcode dispatch match covers every VM instruction; keeping \
               them in one interpreter loop keeps the stack and trace sink local"
 )]
 pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
@@ -414,7 +414,11 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                 // The parameter surface (T11.F27): `field_idx` is the
                 // `ActionParamField::ALL` position, overwriting. An invalid
                 // field is ignored.
-                if let Some(param) = side_outputs.action_params.get_mut(usize::from(*field_idx)) {
+                if let Some(param) = side_outputs
+                    .surfaces
+                    .action_params
+                    .get_mut(usize::from(*field_idx))
+                {
                     *param = regs[nr(*src, reg_count)];
                 }
             }

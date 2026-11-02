@@ -3,7 +3,9 @@ use super::*;
 use crate::contracts::votes::{ActionParamField, VOTE_SINK_COUNT};
 use crate::contracts::NodeId;
 use crate::creature::founder::vm_decision_founder_genome as v3alpha1_founder_genome;
-use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use crate::genome::{
+    BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction, VM_OPCODE_COUNT,
+};
 use crate::mutation::engine::select_weighted_index;
 use crate::mutation::event::MutationSkipReason;
 use crate::mutation::types::{BrainDomain, BrainOperator};
@@ -529,8 +531,8 @@ fn random_vm_instruction_covers_all_families() {
     }
     assert_eq!(
         discriminants.len(),
-        39,
-        "all 39 VmInstruction variants must be reachable; got {}",
+        VM_OPCODE_COUNT,
+        "every VmInstruction variant must be reachable; got {}",
         discriminants.len()
     );
 }

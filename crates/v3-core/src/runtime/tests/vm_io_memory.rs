@@ -81,7 +81,7 @@ fn write_action_param_field_i_writes_surface_cell_i() {
         let (_, side) = run_single_param_write(field.index() as u8, 7.0);
         let mut expected = [0.0f32; ACTION_PARAM_FIELD_COUNT];
         expected[field.index()] = 7.0;
-        assert_eq!(side.action_params, expected, "{field:?}");
+        assert_eq!(side.surfaces.action_params, expected, "{field:?}");
     }
 }
 
@@ -92,7 +92,7 @@ fn write_action_param_ignores_and_charges_an_invalid_field() {
     let (valid_energy, _) = run_single_param_write(0, 7.0);
     for field_idx in [ACTION_PARAM_FIELD_COUNT as u8, 8, u8::MAX] {
         let (energy, side) = run_single_param_write(field_idx, 7.0);
-        assert_eq!(side.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        assert_eq!(side.surfaces.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
         assert_eq!(
             energy.to_bits(),
             valid_energy.to_bits(),
@@ -142,7 +142,7 @@ fn write_action_param_overwrites_and_ignores_an_invalid_field() {
     );
     let mut expected = [0.0; ACTION_PARAM_FIELD_COUNT];
     expected[usize::from(REPRODUCE)] = -2.0;
-    assert_eq!(side.action_params, expected);
+    assert_eq!(side.surfaces.action_params, expected);
 }
 
 // ── ReadInput opcode ──────────────────────────────────────────────────────

@@ -127,18 +127,49 @@ pub fn vm_register_read_mask(instr: &VmInstruction) -> u32 {
 }
 
 /// Returns true if the instruction is an "output" (side-effecting write).
+/// Exhaustive, so a new opcode must be classified.
 pub fn vm_is_output_instruction(instr: &VmInstruction) -> bool {
-    matches!(
-        instr,
+    match instr {
         VmInstruction::WriteInternalPayload { .. }
-            | VmInstruction::WriteActionParam { .. }
-            | VmInstruction::AddVote { .. }
-            | VmInstruction::WriteRouteGate { .. }
-            | VmInstruction::SetPriorityBid { .. }
-            | VmInstruction::StoreSlot { .. }
-            | VmInstruction::StoreSlotImm { .. }
-            | VmInstruction::ClearSlot { .. }
-    )
+        | VmInstruction::WriteActionParam { .. }
+        | VmInstruction::AddVote { .. }
+        | VmInstruction::WriteRouteGate { .. }
+        | VmInstruction::SetPriorityBid { .. }
+        | VmInstruction::StoreSlot { .. }
+        | VmInstruction::StoreSlotImm { .. }
+        | VmInstruction::ClearSlot { .. } => true,
+        VmInstruction::Noop
+        | VmInstruction::LoadConst { .. }
+        | VmInstruction::Move { .. }
+        | VmInstruction::Add { .. }
+        | VmInstruction::Sub { .. }
+        | VmInstruction::Mul { .. }
+        | VmInstruction::Div { .. }
+        | VmInstruction::Min { .. }
+        | VmInstruction::Max { .. }
+        | VmInstruction::Abs { .. }
+        | VmInstruction::Neg { .. }
+        | VmInstruction::Clamp01 { .. }
+        | VmInstruction::CmpGt { .. }
+        | VmInstruction::CmpLt { .. }
+        | VmInstruction::CmpEq { .. }
+        | VmInstruction::And { .. }
+        | VmInstruction::Or { .. }
+        | VmInstruction::Not { .. }
+        | VmInstruction::ToI32 { .. }
+        | VmInstruction::ToU8 { .. }
+        | VmInstruction::ToBool { .. }
+        | VmInstruction::JumpIfZero { .. }
+        | VmInstruction::Jump { .. }
+        | VmInstruction::ReadInput { .. }
+        | VmInstruction::ReadActionQueueLength { .. }
+        | VmInstruction::ReadActionQueueType { .. }
+        | VmInstruction::ReadActionQueueParam { .. }
+        | VmInstruction::Halt
+        | VmInstruction::LoadSlot { .. }
+        | VmInstruction::LoadSlotImm { .. }
+        | VmInstruction::LoadSlotPrev { .. } => false,
+    }
 }
 
 /// The instruction that ends a dispatch when control flow reaches it.

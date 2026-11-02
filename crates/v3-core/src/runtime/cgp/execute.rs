@@ -247,7 +247,7 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
         learner.as_mut(),
         &mut w_inputs_buf,
         &mut side_outputs.work_counters.shared_memory_writes_changed,
-        &mut side_outputs.action_params,
+        &mut side_outputs.surfaces,
         shared_memory,
         prev_shared_memory,
     );
