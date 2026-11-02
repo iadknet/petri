@@ -165,7 +165,9 @@ impl TopologyMutator {
         .map(|(reachability, _)| reachability)
     }
 
-    /// [`Self::apply`] under the run's sensor context.
+    /// Apply a topology operator to the genome with reachability-biased target
+    /// selection, under the run's sensor context. The test-only `apply` wraps
+    /// it with the default context.
     pub fn apply_in(
         genome: &mut CreatureGenome,
         op: TopologyOperator,
