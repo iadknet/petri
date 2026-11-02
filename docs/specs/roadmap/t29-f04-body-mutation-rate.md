@@ -1,7 +1,7 @@
 # T29.F04 — Body Mutation Rate
 
-**Status**: In Progress
-**Last updated**: 2026-11-01
+**Status**: Complete
+**Last updated**: 2026-11-02
 **Feature**: T29.F04
 **Track**: [T29 — Heredity](../../roadmaps/t29-heredity.md)
 
@@ -144,14 +144,14 @@ supply shows it wrong.
 - [x] Task 1 follow-ups (requirement answers, 2026-11-01): the optional `Fidelity` body rate with `summary-v2-wall.json` restored to its committed bytes (invariant 4); the seven-gene reference sentences (invariant 8).
 - [x] Sweep (benchmark specialist) and its readings table; record the pick (0.1).
 - [x] Set the default to the pick (invariant 7); viability first (`cargo test -p v3-core --test viability`), then the invariant-9 re-pins; the founder-mean supply test (`per_unit_supply_founder_mean_matches_rate_times_genome_size`, `mutation/engine/tests.rs`) expects `80 × per_unit_rate + 7 × body_per_unit_rate`, each chromosome at its own rate.
-- [ ] Declared profiles and slow tests (benchmark specialist).
+- [x] Declared profiles and slow tests (benchmark specialist).
 
 ## Verification
 
 - [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay and optional `Fidelity` body rate (v2 fixture as committed), trace attributes, frontend field and tooltips -> all pass at the default 0.1, with the re-pinned literals and fixture seeds of the readings' Task 3 section; `gate_profile_has_no_severe_regression_against_series_references` fails with a `pass_cap_hits` severe against the T29.F03 gate epoch, which awaits the user's accept-or-remediate decision; commands and results in the readings file.
 - [x] Sweep: per-arm table and local summary hashes in the readings file.
 - [x] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
-- [ ] `make rust-test-slow` -> result in the readings file.
+- [x] `make check` and `make rust-test-slow` on the tested commit `3787e89ee`: `make check` exit 0; `make rust-test-slow` exit 0, 6 passed, 0 failed (readings file).
 
 ## Performance and Goal Impact
 
@@ -203,9 +203,9 @@ streams and passed the gate. User decision, 2026-11-02, on that account:
 
 ## Success Criteria
 
-- [ ] The body chromosome draws at `body_per_unit_rate`, one setting for every body gene, apart from the brain's `per_unit_rate`, whose value and founder brain supply are unchanged; every step size is unchanged.
-- [ ] The default is the sweep's pick under the predeclared rule, and under it capacity, both shares, colour and kin tag pass the sweep's tests in every goal world at 2,000 ticks.
-- [ ] The goal readings report body events by gene, capacity and share distributions, distinct colours, `rgb_spread` and `rgb_distance_from_founder` against the control arm, kin-tag diversity and both masks' bit frequencies; the declared profiles and slow tests ran and their readings are recorded.
+- [x] The body chromosome draws at `body_per_unit_rate`, one setting for every body gene, apart from the brain's `per_unit_rate`, whose value and founder brain supply are unchanged; every step size is unchanged.
+- [x] The default is the sweep's pick under the predeclared rule, and under it capacity, both shares, colour and kin tag pass the sweep's tests in every goal world at 2,000 ticks.
+- [x] The goal readings report body events by gene, capacity and share distributions, distinct colours, `rgb_spread` and `rgb_distance_from_founder` against the control arm, kin-tag diversity and both masks' bit frequencies; the declared profiles and slow tests ran and their readings are recorded.
 
 ## Notes for AI Agents
 
@@ -216,3 +216,4 @@ streams and passed the gate. User decision, 2026-11-02, on that account:
 - Decision: final review (2026-11-01) — code-health P3 on the two-step undo_t29_f04 adopted and fixed; design lens clear on every coverage line.
 - Decision: final review (2026-11-01) — correctness P1 is the gate pass_cap_hits severe (0.000605 → 0.002536 per creature-tick vs the T29.F03 gate epoch); no code remediation, settled by the user's acceptance below.
 - Exception: the gate `pass_cap_hits` and `decided_passes` severes are accepted (user, 2026-11-02, "Accept both"); a trajectory effect of the body default, not per-pass cost (Measured verdict); gate and goal epochs re-pinned to the T29.F04 summaries.
+- Cost: `/usage` totals not collected in-session (a user command); implementer passes 5 (four briefs, remediation) with advisor consults 2, 2, 2, 1, 1; spec-owner resumes after the Plan step 3; Codex spec challenge rounds 2, final verdict ready; final review findings: correctness 1 P1 (gate severe, accepted by the user), design 0, code health 1 P3 (fixed); a benchmark dispatch timed out once behind another session's run.

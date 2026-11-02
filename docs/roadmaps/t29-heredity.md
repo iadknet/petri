@@ -1,7 +1,7 @@
 # T29 — Heredity
 
-**Status**: In Progress
-**Last updated**: 2026-10-29
+**Status**: Complete
+**Last updated**: 2026-11-02
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -19,7 +19,7 @@ user decisions and review:
 - [x] One birth transaction builds every creature, founders and children, from a draft (genome, birth payload, provenance) and one finalization step; learned seeds travel in the payload keyed by learnable identity, never inside the genome type, and every structural edit returns the inheritance mapping finalization applies to them (keep, copy to a new identity naming its source, compose on detach, drop); energy provisioning and its cap run inside finalization; no trait draws its own randomness outside the mutation policies.
 - [x] Colour, kin tag, capacity, steal share and give share are body genes in `CreatureGenome`, one genome unit each, mutated at the same per-unit rate as brain units with no gate on brain mutation; `lineage_id` is observation-only provenance; the founder is re-anchored and its supply per birth is unchanged (the shared rate was F02's outcome; F04 gives the body chromosome its own rate, user 2026-10-29).
 - [x] Two heritable 16-bit masks decide, slot by slot, which of the parent's memory slots a child starts with: a slot passes when the parent's provisioning bit and the child's uptake bit are both set; the founder sets every bit of both, and the goal readings report both masks' bit frequencies.
-- [ ] The body chromosome mutates at its own per-unit rate, one setting for every body gene, apart from the brain's; its default is chosen by a sweep on the goal worlds so capacity, both shares, colour and kin tag move from their founder values within a goal run, every step size unchanged, and the goal readings report body events by gene, capacity and share distributions, distinct colours, the spread of rendered RGB colour against the T29.F03 goal reading, kin-tag diversity and both masks' bit frequencies.
+- [x] The body chromosome mutates at its own per-unit rate, one setting for every body gene, apart from the brain's; its default is chosen by a sweep on the goal worlds so capacity, both shares, colour and kin tag move from their founder values within a goal run, every step size unchanged, and the goal readings report body events by gene, capacity and share distributions, distinct colours, the spread of rendered RGB colour against the T29.F03 goal reading, kin-tag diversity and both masks' bit frequencies.
 
 ## Executable Features
 
@@ -29,7 +29,7 @@ user decisions and review:
   - Goal: One genome encodes both the body plan and the nervous system: colour, kin markings, fat reserves and how much a creature gives or takes are genes that cost what any gene costs and mutate as often.
 - [x] **T29.F03 — Heritable Memory Inheritance** — Depends on: T29.F02
   - Goal: Maternal effects whose strength is itself heritable: parents evolve which remembered values they pass and children which they take up, so a lineage evolves what a child starts with and what it learns afresh.
-- [ ] **T29.F04 — Body Mutation Rate** — Depends on: T29.F03, T30.F17, T30.F19
+- [x] **T29.F04 — Body Mutation Rate** — Depends on: T29.F03, T30.F17, T30.F19
   - Goal: Loci differ in mutation rate, and a trait built from many loci varies faster than any one of them: the body chromosome mutates at its own per-unit rate, so colour, kin markings, fat reserves and sharing vary as fast as selection can use, whatever the brain's rate.
 
 ## Notes for AI Agents
