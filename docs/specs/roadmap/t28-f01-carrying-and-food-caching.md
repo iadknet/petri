@@ -171,9 +171,17 @@ carries its cause from invariant 13.
       `petri_run_mutation_added_node_world_inputs_by_operator_total` is
       unkeyed on two identical runs, a trajectory effect of the `0..34`
       bucket draws (readings, ruling Q3), so it left `keyed_names` and the
-      map-families check passes on the third run (59 names). The `> 0` panel
-      "Brain compute per creature-tick" is empty on all three runs: the known
-      seed-7 flake (ruling Q3), with no script change.
+      map-families check passes on the third run (59 names), and every other
+      check and panel on that run passes. The `> 0` panel "petri-performance / Brain
+      compute per creature-tick" is empty on all three runs. Seed 7's last
+      living tick is 145 at HEAD, 185 at `f80c7ba39` and 150 at main, under
+      a second of wall time; the three runs' first snapshots land at ticks
+      695, 828 and 734 with population 0, so 0 snapshots precede
+      extinction, `creature_ticks` stays flat and the panel is empty by
+      construction, while the cognition series is present and increasing.
+      The cause is the 1,000 ms snapshot cadence against an extinction
+      inside the first second, not the feature's trajectory or exports
+      (readings, Q4 evidence); no panel, threshold or script change.
 - [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
 - [ ] Gate: summary at `docs/progress/features/t28-f01.json`, raw under
       `.bench-artifacts/t28-f01/`, series entry, no full report staged.
