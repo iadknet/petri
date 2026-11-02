@@ -121,7 +121,7 @@ compute regression from the derived bucket table would show it wrong.
       empty; `git diff --stat b8849ad32 -- frontend/src/types/generated`
       lists `InputKey.ts` alone (its 22 members in catalog order).
 - [ ] `make rust-test-slow` -> exit status in the readings.
-- [ ] Gate: summary at `docs/progress/features/t30-f20.json`, local raw
+- [x] Gate: summary at `docs/progress/features/t30-f20.json`, local raw
       hash and byte count checked, series entry points to it, no full
       report staged.
 
@@ -136,7 +136,15 @@ differing block is a defect, and a compute regression past the threshold goes
 to the spec owner, not to acceptance. No indicator can move; the goal profile
 is not run (Verification Plan).
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** Gate at `0dfbfd043`: matches the predeclaration. Every
+`deterministic` block is identical to the epoch (t29-f04), all nine work
+counters have 0.000000% delta (level ok), `severe=false`, wall clock 0.003021
+ms/creature-tick against 0.002718 (+11.1%, level ok, below the severe
+threshold). CLI exit 0 and outer `make bench` exit 0 (`bench-wait` wrapper, shell
+`$?`). Raw 172,546 bytes, sha256
+`a487b7d178fe1b1a70bd73fd6eba19d449f5565e5ec025a399828635d275243f`, local at
+`.bench-artifacts/t30-f20/gate.json` (not staged); summary 41,618 bytes. No
+goal profile run. Detail in the [readings](../../progress/readings/t30-f20.md#benchmark-gate).
 
 - Summaries of the declared profiles: [gate](../../progress/features/t30-f20.json).
 - Full readings: [`docs/progress/readings/t30-f20.md`](../../progress/readings/t30-f20.md).
