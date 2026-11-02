@@ -142,14 +142,14 @@ supply shows it wrong.
 
 - [x] B1, B2 and invariants 1–6 and 8 with the default equal to `per_unit_rate`'s value; the invariant-3 test passes and no trajectory pin moves (only config digests and schema-derived fixtures).
 - [x] Task 1 follow-ups (requirement answers, 2026-11-01): the optional `Fidelity` body rate with `summary-v2-wall.json` restored to its committed bytes (invariant 4); the seven-gene reference sentences (invariant 8).
-- [ ] Sweep (benchmark specialist) and its readings table; record the pick.
+- [x] Sweep (benchmark specialist) and its readings table; record the pick (0.1).
 - [ ] Set the default to the pick (invariant 7); viability first (`cargo test -p v3-core --test viability`), then the invariant-9 re-pins; the founder-mean supply test (`per_unit_supply_founder_mean_matches_rate_times_genome_size`, `mutation/engine/tests.rs`) expects `80 × per_unit_rate + 7 × body_per_unit_rate`, each chromosome at its own rate.
 - [ ] Declared profiles and slow tests (benchmark specialist).
 
 ## Verification
 
 - [x] Focused tests: config (default, missing, non-finite, clamp, anchors), engine (per-chromosome rates, invariant 3), census and bench `body` block (RGB readings), lab overlay and optional `Fidelity` body rate (v2 fixture as committed), trace attributes, frontend field and tooltips -> all pass at the default equal to `per_unit_rate`; commands and results in the readings file.
-- [ ] Sweep: per-arm table and local summary hashes in the readings file.
+- [x] Sweep: per-arm table and local summary hashes in the readings file.
 - [ ] For each declared benchmark profile: summary stored at `docs/progress/features/t29-f04-body-mutation-rate.json` (gate) and `t29-f04-body-mutation-rate-goal.json`, local raw hash/byte count and verification time checked, series entry points to the summary, and no new full report staged.
 - [ ] `make rust-test-slow` -> result in the readings file.
 
