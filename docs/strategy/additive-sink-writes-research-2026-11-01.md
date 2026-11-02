@@ -22,10 +22,12 @@ Overwrite dates to the first CGP graph spec (2026-03-10), which states
 surface inherited it: T19.F03 chose per-node replacement for votes with a
 stated reason, T11.F27 made parameters last-write-wins, and the T30.F12
 refactor only removed guards. Votes already add across nodes, so the sinks
-that lose upstream work are the bus (`CustomOutput`), shared memory
-(`WriteSlot`) and action parameters. The live average is about 5.5 hops over
-2.7 passes per tick, so a bus slot is typically written twice per pass and the
-second write erases the first.
+that can lose upstream work are the bus (`CustomOutput`), shared memory
+(`WriteSlot`) and action parameters: a write erases an earlier node's write
+to the same slot unless something read it first. The live average is about
+5.5 hops over 2.7 passes per tick (T30.F17 gate readings); how often two nodes
+write the same slot has not been measured, so that overwrites shape what
+evolves is a hypothesis.
 
 The literature treats additive composition as the rule and names the failure
 mode of overwrite. A transformer's residual stream is a sum every layer adds
@@ -112,8 +114,8 @@ differs in what the target held *before* the node ran.
   2022 (abstract) test whether such introns serve as evolutionary memory,
   preserve diversity, allow neutral search and feed growth, and report that
   removing or randomising them each generation did not reduce performance.
-  *Petri reading*: a hop whose bus write is overwritten before any read is a
-  structural intron. LGP treats that as a representational property with a
+  *Petri reading*: a bus write overwritten before any read is a structural
+  intron, and so is the computation that feeds only that write. LGP treats that as a representational property with a
   name, which is why overwrite semantics are not flagged as a defect in that
   field. Petri's complaint is different: not dead code, but live code that
   cannot compose.
@@ -157,23 +159,27 @@ differs in what the target held *before* the node ran.
 Petri has no backpropagation and an additive sink is a forward-pass
 composition rule, not a learning rule. The connection is credit assignment.
 Gradient descent and selection both need the output to be sensitive to the
-component being changed. Under overwrite the first hop's effect on the vote is
-exactly zero, so no gradient and no fitness difference can see it. Residual
+component being changed. When a write is overwritten before any node reads
+it, a change confined to the path feeding that write has exactly zero effect
+on the vote, so no gradient and no fitness difference can see it. The node's
+other sinks (votes, routes, memory) keep their effect, and a node that reads
+the value before overwriting it carries its influence on. Residual
 connections were introduced because stacked layers blocked that sensitivity
 (He et al.), and the signal in a trained residual network travels through the
 short additive paths (Veit et al.). Evolution meets the same wall: a mutation
-on an overwritten hop has no fitness signal. Petri's own learning is local
-plasticity (T25 edge learning, T31 reward sources) with the same precondition:
-today a learned change on an overwritten hop's edges adjusts a value nobody
-reads.
+confined to the path feeding an overwritten, unread write has no fitness
+signal. Petri's own learning is local plasticity (T25 edge learning, T31
+reward sources) with the same precondition: today a learned change on edges
+that feed only such a write adjusts a value nobody reads. How often that
+happens in evolved genomes is unmeasured, so the benefit is a hypothesis.
 
 ## 4. Decisions
 
 | Decision | Recommendation | Ground |
 | --- | --- | --- |
 | Operation | add only | multiply by a weighted sum is unstable; gain is already a `Multiply` node reading the slot; subtraction is a −1 edge from `UpstreamSlot` |
-| Bus | `output_slots[s] += v` | residual-stream rule; already zero at hop 0, so bounded per tick |
-| Shared memory | `shared_memory[s] += v`, then a per-slot leak toward zero each tick, heritable rate | CTRNN `−y/τ`; without it `+=` grows until `sanitize_f32` clamps at 1e9; `ClearSlot` stays the explicit reset |
+| Bus | every write adds, a revisit included (§6, user decision) | residual-stream rule; the founder is rebuilt for it |
+| Shared memory | every write adds; each slot keeps a heritable fraction across a tick, replacing the world constant (§6) | CTRNN `−y/τ`; without a fade `+=` grows until the sanitized sum clamps at 1e9; `ClearSlot` stays the explicit reset |
 | Vote revisit | keep replacement | the 2026-09-20 review's documented, adversarially tested choice; stacking is the unargued side |
 | Action parameters | split by field; leave as overwrite until a `Params` input exists | `EatFoodType` is categorical and cannot add; `EatLeaveShare`, `ReproduceTransferFraction`, `StealEffort`, `GiveEffort` are continuous and could; nothing reads the surface, so additive writes would be blind |
 
@@ -185,6 +191,34 @@ reads.
   is a prediction, not a known result.
 - Whether additive bus writes change what evolves (more than one contributing
   hop per pass) is the feature's goal reading; nothing here measures it.
+
+## 6. Corrections after the code read for T32 (2026-11-01)
+
+Two facts found while placing the rows change §4's first draft.
+
+- **The bus carries across passes.** It is zeroed at tick start and carried
+  from the last node of one pass to the entry of the next (user decision
+  2026-09-21, T19.F04 invariant 7). The founder's node 0 writes six bus
+  slots on every pass, so plain `+=` doubles them on pass 2. Three rules
+  were put to the user: each node's latest write counts once (the vote
+  rule), every write adds, or add within a pass and clear the bus at each
+  pass. The design review showed the first breaks read-and-correct
+  arithmetic, since a revisit changes the slot by the difference between
+  its new and old write. The user chose every write adds (2026-11-01): the
+  simplest rule, counting is native, slots grow with the pass count, and
+  the founder is rebuilt so its decision does not depend on how many
+  passes a tick runs.
+- **Memory already fades by a world constant.** `advance_shared_memory`
+  (`simulation/tick.rs`) multiplies every slot by
+  `1 − shared_memory_decay_rate` at tick start, production default 0.0. No
+  leak is added; the world constant becomes a heritable per-slot retention
+  beside the memory mask (user: "It feels like that should be evolvable"),
+  and the config field retires.
+- Both write paths change: graph sinks (`runtime/cgp/effects.rs`) and the
+  VM's `WriteInternalPayload`, `StoreSlot` and `StoreSlotImm`
+  (`runtime/vm.rs`).
+
+The rows are [T32.F01 and T32.F02](../roadmaps/t32-brain-composition.md).
 
 ## Sources
 
