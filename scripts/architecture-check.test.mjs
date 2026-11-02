@@ -250,6 +250,19 @@ test('a public field of an owner type fails, bare or restricted', () => withRoot
   assert.doesNotMatch(result.stderr, /container\.rs/);
 }));
 
+test('a test-gated public field of an owner type fails', () => withRoot((repository) => {
+  source(
+    repository,
+    'genome/mod.rs',
+    'pub struct CreatureGenome {\n    entry_node_id: NodeId,\n    #[cfg(test)]\n    pub nodes: Vec<NodeGenome>,\n    #[cfg(not(test))]\n    nodes: Vec<NodeGenome>,\n}\n',
+  );
+  source(repository, 'genome/body.rs', 'pub struct BodyGenome {\n    #[cfg(test)] pub kin_tag: u32,\n}\n');
+  const result = run(repository);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /genome\/mod\.rs:4: CreatureGenome has a public field/);
+  assert.match(result.stderr, /genome\/body\.rs:2: BodyGenome has a public field/);
+}));
+
 test('an owner type missing from its file fails', () => withRoot((repository) => {
   source(repository, 'genome/body.rs', 'pub struct Phenotype {\n    colour: u8,\n}\n');
   const result = run(repository);

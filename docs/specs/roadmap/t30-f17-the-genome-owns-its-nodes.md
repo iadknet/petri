@@ -177,8 +177,12 @@ wrong.
       not yet run.
 - [ ] `make rust-test-slow` -> exit 0.
 - [x] `make architecture-check architecture-check-test` -> exit 0; the new
-      cases fail on a public owner field and a missing type (red before the
-      checker change, 23 of 23 pass after).
+      cases fail on a public owner field, test-gated or not, and a missing
+      type (each red before its checker change; 24 of 24 pass).
+- [x] `cargo doc -p v3-core --no-deps` -> no warning in
+      `mutation/graph/bundle.rs`; the run still exits 101 on main's broken
+      `Self::apply` link in `mutation/topology/mod.rs`, which F17 does not
+      touch.
 - [x] `grep -rn 'WORKAROUND(T30.F17)' crates` -> no match.
 - [ ] Gate: summary at `docs/progress/features/t30-f17.json`, raw hash and
       byte count in the readings file, no full report staged.
@@ -224,3 +228,7 @@ is not run (Verification Plan).
 - Decision: the architecture check's owner-type list is `CreatureGenome`,
   `BodyGenome` and `CgpGraphBackendDef` (row note: "the spec owner sets the
   list"); all three have only private fields after F17.
+- Decision: post-review outcome: the correctness lens's P1 is fixed (the
+  owner-field guard covers test-gated fields); the code-health lens's P3 is
+  fixed (`bundle.rs` doc links point at `NodeMut`); the design lens has no
+  findings.

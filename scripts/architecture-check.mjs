@@ -245,13 +245,15 @@ function libLines(sourceRoot) {
 }
 
 // Every field of an owner type is private: a line of its braced body that
-// starts with `pub` (bare or restricted) fails, and so does a listed type its
-// file does not declare.
+// starts with `pub` (bare or restricted, after any attributes) fails, test-gated
+// or not, since a `#[cfg(test)]` field opens the type to unit tests; a listed
+// type its file does not declare fails too.
 function ownerFieldErrors(sourceRoot) {
   const errors = [];
   for (const [path, name] of OWNER_TYPES) {
     const file = join(sourceRoot, path);
-    const lines = existsSync(file) ? productionLines(readFileSync(file, 'utf8')).kept : [];
+    const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+    const lines = text.split(/\r?\n/).map((line, index) => ({ number: index + 1, line: line.replace(/\/\/.*$/, '') }));
     const declaration = new RegExp(`^\\s*(pub(\\([^)]*\\))?\\s+)?struct\\s+${name}\\b`);
     const start = lines.findIndex(({ line }) => declaration.test(line));
     if (start < 0) {
@@ -260,7 +262,7 @@ function ownerFieldErrors(sourceRoot) {
     }
     let depth = 0;
     for (const { number, line } of lines.slice(start)) {
-      if (depth === 1 && /^\s*pub\b/.test(line)) {
+      if (depth === 1 && /^\s*(#\[[^\]]*\]\s*)*pub\b/.test(line)) {
         errors.push(`crates/v3-core/src/${path}:${number}: ${name} has a public field; its fields stay private`);
       }
       depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;

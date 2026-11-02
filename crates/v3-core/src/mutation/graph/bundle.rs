@@ -176,7 +176,7 @@ pub(crate) fn bundle_sources<'a>(
 /// `AddBundleLive` / `AddBundleSilent` (T25.F11 invariant 7): one
 /// `gen_range` over the node's admissible sources ([`bundle_sources`]),
 /// then the birth policy for that one set under `law`
-/// ([`draw_births`], [`NodeGenome::add_bundle`],
+/// ([`draw_births`], [`NodeMut::add_bundle`],
 /// [`draw_birth_learning`]). Duplicates are allowed.
 pub(crate) fn add_bundle_by_law(
     node: &mut NodeMut<'_>,
@@ -198,7 +198,7 @@ pub(crate) fn add_bundle_by_law(
 
 /// `AddSensorLive` / `AddSensorSilent` on a node, after the sensor draw
 /// (T25.F11 invariant 7): on a Graph node the birth policy for every field
-/// set of `reference` in order, then [`NodeGenome::add_sensor`] with every
+/// set of `reference` in order, then [`NodeMut::add_sensor`] with every
 /// birth, then the learning draws per bundle; on a VM node the declaration
 /// alone. An `Err` from `add_sensor` skips after the draws.
 pub(crate) fn add_sensor_by_law(
