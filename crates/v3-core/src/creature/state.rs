@@ -336,7 +336,7 @@ impl CreatureState {
     /// Run the brain once on `sensors` from this creature's heading
     /// ([`execute_creature_mesh`]), spending its energy and writing its
     /// shared memory and runtime, and take the run's after-mesh state
-    /// ([`Self::apply_mesh_output`]); the output is the runtime's, unchanged.
+    /// (`apply_mesh_output`); the output is the runtime's, unchanged.
     pub fn think(&mut self, sensors: &SensorSnapshot, config: &RuntimeConfig) -> MeshOutput {
         let output = execute_creature_mesh(
             &self.genome,

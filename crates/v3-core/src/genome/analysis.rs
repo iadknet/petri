@@ -541,33 +541,9 @@ pub fn functional_complexity(genome: &CreatureGenome) -> u32 {
 
 // ── Signal writers (T27.F02) ────────────────────────────────────────────────
 
-/// The signal channels one node writes, by channel: a wired `WriteSignal(c)`
-/// sink of a Graph node, or a `WriteSignal` of a VM program whose
-/// `channel % SIGNAL_CHANNEL_COUNT` is `c`.
-#[must_use]
-pub fn node_signal_channels(node: &super::NodeGenome) -> [bool; SIGNAL_CHANNEL_COUNT] {
-    let mut written = [false; SIGNAL_CHANNEL_COUNT];
-    match node.backend_def() {
-        BackendDef::Vm(vm) => {
-            for instruction in &vm.program {
-                if let VmInstruction::WriteSignal { channel, .. } = instruction {
-                    written[usize::from(*channel) % SIGNAL_CHANNEL_COUNT] = true;
-                }
-            }
-        }
-        BackendDef::Graph(def) => {
-            for sink in def.output_sinks() {
-                if let super::cgp::OutputSinkKind::WriteSignal(channel) = sink.kind {
-                    written[usize::from(channel)] |= !sink.inputs.is_empty();
-                }
-            }
-        }
-    }
-    written
-}
-
-/// The signal channels `genome` writes on its `reachable` node indices:
-/// each reachable node's [`node_signal_channels`], merged.
+/// The signal channels `genome` writes on its `reachable` node indices, by
+/// channel: a wired `WriteSignal(c)` sink of a Graph node, or a `WriteSignal`
+/// of a VM program whose `channel % SIGNAL_CHANNEL_COUNT` is `c`.
 #[must_use]
 pub fn signal_channels_written(
     genome: &CreatureGenome,
@@ -575,11 +551,21 @@ pub fn signal_channels_written(
 ) -> [bool; SIGNAL_CHANNEL_COUNT] {
     let mut written = [false; SIGNAL_CHANNEL_COUNT];
     for &index in reachable {
-        for (any, node) in written
-            .iter_mut()
-            .zip(node_signal_channels(&genome.nodes()[index]))
-        {
-            *any |= node;
+        match genome.nodes()[index].backend_def() {
+            BackendDef::Vm(vm) => {
+                for instruction in &vm.program {
+                    if let VmInstruction::WriteSignal { channel, .. } = instruction {
+                        written[usize::from(*channel) % SIGNAL_CHANNEL_COUNT] = true;
+                    }
+                }
+            }
+            BackendDef::Graph(def) => {
+                for sink in def.output_sinks() {
+                    if let super::cgp::OutputSinkKind::WriteSignal(channel) = sink.kind {
+                        written[usize::from(channel)] |= !sink.inputs.is_empty();
+                    }
+                }
+            }
         }
     }
     written

@@ -127,18 +127,25 @@ are readings, zero included, and cannot.
 
 ## Verification
 
-- [ ] Focused tests: the write-to-read fixture (a writer's channel read by a neighbour's slot at `t + 1` and held after; an unwritten channel stays 0; an exhausted VM dispatch's and an unaffordable visit's writes do not land); traced/plain parity of `signal_writes`; layout, catalog-map, opcode-count and fixture pins; the counter's family test -> `make check`.
-- [x] Viability first: `cargo test -p v3-core --test viability` -> founder-only runs unchanged (30 passed, before and after commit 2).
+- [ ] Focused tests -> `make check` (not yet run; the tests below pass under `cargo test -p v3-core -p v3-telemetry` and the workspace run):
+  write-to-read `simulation/tick/tests/signals.rs` (`a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held`: read at `t + 1`, held after, unwritten channel 0);
+  VM commit, wrap, last-write, exhaustion discard and cost in `runtime/tests/vm_io_memory.rs`;
+  graph sink and unaffordable visit in `runtime/cgp/f04_tests.rs`;
+  traced/plain parity proptest `plain_and_traced_runs_return_equal_signal_writes` in `runtime/mesh.rs`;
+  layout, catalog-map and opcode-count pins in `contracts/inputs.rs`, `genome/cgp/mod.rs` and `genome/mod.rs`;
+  census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
+- [x] Viability first: `cargo test -p v3-core --test viability` -> 30 passed, unchanged from main.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
 - [ ] Gate, goal and goal-long: summaries at `docs/progress/features/t27-f02-held-signals.json`, `-goal.json`, `-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged.
 
-Build commands (commit 2): `cargo check --workspace --all-targets` clean;
-`cargo fmt --all --check` clean; `make rust-clippy` clean; `cargo test
---workspace --no-fail-fast` and `cargo test -p v3-core --features
-telemetry-seams --lib` pass but for `gate_profile_has_no_severe_regression_against_series_references`
-(`v3-cli` `tests/bench.rs`: `decided_passes` against the T29.F03 series
-epoch), which the gate run re-epochs; frontend `tsc -b`, `biome check src`
-and `vitest run` (694 tests) pass.
+Build checks on the feature head: `cargo check --workspace --all-targets`,
+`cargo fmt --all --check` and `make rust-clippy` clean; `cargo test -p v3-core
+-p v3-telemetry` pass; at 4cf8be4c9, `cargo test --workspace --no-fail-fast`
+and `cargo test -p v3-core --features telemetry-seams --lib` pass but for
+`gate_profile_has_no_severe_regression_against_series_references` (`v3-cli`
+`tests/bench.rs`: `decided_passes` against the T29.F03 series epoch), which
+the gate run re-epochs; frontend `tsc`, `biome check` and `vitest run` (694
+tests) pass.
 
 ## Performance and Goal Impact
 

@@ -22,7 +22,7 @@ use opentelemetry_proto::tonic::metrics::v1::{
 };
 use opentelemetry_proto::tonic::resource::v1::Resource;
 use v3_core::contracts::votes::DirectedVoteKind;
-use v3_core::contracts::{ActionType, SIGNAL_CHANNEL_COUNT};
+use v3_core::contracts::ActionType;
 use v3_core::ledger::{BarrierFlow, DeathCause, MaterialFlow};
 use v3_core::mutation::event::{Broadcast, BundleCreations};
 use v3_core::neighborhood::distributions::capacity_distribution;
@@ -578,12 +578,15 @@ fn counters(f: &mut Families, s: &SimStats) {
         "petri.run.signal_writes".to_owned(),
         Kind::Sum,
         "",
-        (0..SIGNAL_CHANNEL_COUNT).map(|channel| {
-            (
-                vec![("petri.signal_channel", channel.to_string())],
-                Value::Int(s.signal_writes_by_channel[channel]),
-            )
-        }),
+        s.signal_writes_by_channel
+            .iter()
+            .enumerate()
+            .map(|(channel, &writes)| {
+                (
+                    vec![("petri.signal_channel", channel.to_string())],
+                    Value::Int(writes),
+                )
+            }),
     );
     f.push(
         "petri.run.deaths_by_cause".to_owned(),
