@@ -183,9 +183,9 @@ carries its cause from invariant 13.
       inside the first second, not the feature's trajectory or exports
       (readings, Q4 evidence); no panel, threshold or script change.
 - [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
-- [ ] Gate: summary at `docs/progress/features/t28-f01.json`, raw under
-      `.bench-artifacts/t28-f01/`, series entry, no full report staged.
-- [ ] Goal: summary at `docs/progress/features/t28-f01-goal.json`; the
+- [x] Gate: summary at `docs/progress/features/t28-f01-carrying-and-food-caching.json`, raw under
+      `.bench-artifacts/t28-f01-carrying-and-food-caching/` (severe `vm_steps`, pending acceptance), series entry, no full report staged.
+- [x] Goal: summary at `docs/progress/features/t28-f01-carrying-and-food-caching-goal.json`; the
       readings file holds per world: pick-ups and placements by result and by
       slot, material flows, carried at the end, `food_density_total`,
       persistence, each with the effective config identity, zero included.
@@ -218,10 +218,26 @@ widened catalog. The gate and goal epochs are re-pinned in the closing commit.
 | `mortality.by_cause.action_pick_up`, `action_place` | near zero: the charge is the floor | — |
 | Gate per-creature-tick counters | `actions_applied`, `passes`, `decided_passes`, `births` within the ordinary thresholds; `mesh_hops`, `vm_steps` may move by the widened draws | a severe level: attribute before accepting; a compute change beyond the widening and the draws is a defect |
 
-**Measured verdict.** Pending.
+**Measured verdict.** Viability first: 30 passed. Gate
+(`make bench PROFILE=gate FEATURE=t28-f01-carrying-and-food-caching`, CLI exit 3,
+make exit 2): `severe=true` against the T29.F04 epoch (and T30.F20), `vm_steps` only
+(0.089602 vs 0.030125 per creature-tick, +197.43 %; every other counter ok, within 1.3 %
+or a decrease; `plasticity_updates` -35.2 %). It is attributed to the widened bucket
+draws, with seed 11 carrying the move (readings, `vm_steps` attribution), and is
+**pending the user's acceptance**; no threshold, baseline or epoch changed. Goal
+(`make bench PROFILE=goal FEATURE=t28-f01-carrying-and-food-caching`, CLI exit 3, make
+exit 2, run once): `severe=true` against the T29.F04 goal epoch on `vm_steps` (+159.64 %)
+and `plasticity_updates` (+62.47 %); the second is not named by the predeclaration and
+needs attribution before acceptance. Other goal counters ok (`mesh_hops` +9.8 %,
+`actions_applied` +9.0 %, `passes` +6.0 %, `births` +1.7 %). All three worlds persist
+(no extinction): Orchards 4,624 (epoch 6,508), Canyon 1,570 (1,537), Confluence 5,978
+(6,595). Carrying occurs in every world: pick-ups applied 2,944 / 336 / 5,569 and
+placements applied 347 / 40 / 876 (Orchards / Canyon / Confluence), all in slot 0;
+rejected acts dominate (SlotOccupied, SlotEmpty); the conservation identity closes per
+type in every world; no applied act lacks its flow. Details in the readings.
 
-- Summaries: [gate](../../progress/features/t28-f01.json),
-  [goal](../../progress/features/t28-f01-goal.json).
+- Summaries: [gate](../../progress/features/t28-f01-carrying-and-food-caching.json),
+  [goal](../../progress/features/t28-f01-carrying-and-food-caching-goal.json).
 - Full readings: [`docs/progress/readings/t28-f01.md`](../../progress/readings/t28-f01.md).
 
 ## Success Criteria
