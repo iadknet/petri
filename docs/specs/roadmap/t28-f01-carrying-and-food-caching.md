@@ -99,7 +99,7 @@ which the sampler, the readers, the wire and the label map derive.
 | Signal | Kind | Source | Context carried |
 | --- | --- | --- | --- |
 | `petri.run.pick_up_actions_attempted`, `_applied`, `_rejected`; `place_actions_attempted`, `_applied`, `_rejected` | counter (Sum), `always_names` | `CarryTotals` from the commit step | `petri.run_id` |
-| `petri.run.pick_up_actions_by_result`, `place_actions_by_result` | counter by `petri.result` (`ActionOutcome` keys), `keyed_names` | the same | `petri.run_id` |
+| `petri.run.pick_up_actions_by_result`, `place_actions_by_result` | counter by `petri.result` (`ActionOutcome` keys); in `keyed_names` only where the dashboards check's workload records an attempt (a blind attempt counts a key), otherwise in neither list (readings, rulings Q2) | the same | `petri.run_id` |
 | `petri.run.pick_up_by_slot`, `place_by_slot` | counter by `petri.slot` (`0`–`3`, a fixed literal set) | `KindTotals::by_slot` | `petri.run_id` |
 | `petri.run.material_flows` | counter by `petri.flow` (`food_picked_up`, `food_placed`, `food_death_dropped`, `food_death_drop_overflow`, `food_removal_discarded`, `food_reconfigure_discarded`) and the food type's decimal index, retired indices included | `MaterialFlows` | `petri.run_id` |
 | `petri.tick.food_carried_by_type` | gauge by food type index, sampled at the snapshot tick | `PopulationCensus::food_carried_by_type` at the snapshot | `petri.run_id` |
