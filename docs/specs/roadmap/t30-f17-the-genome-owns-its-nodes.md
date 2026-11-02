@@ -184,8 +184,9 @@ wrong.
       `Self::apply` link in `mutation/topology/mod.rs`, which F17 does not
       touch.
 - [x] `grep -rn 'WORKAROUND(T30.F17)' crates` -> no match.
-- [ ] Gate: summary at `docs/progress/features/t30-f17.json`, raw hash and
-      byte count in the readings file, no full report staged.
+- [x] Gate: summary at `docs/progress/features/t30-f17.json`, raw hash and
+      byte count in the readings file, no full report staged. Exit 0,
+      `severe=false`, verdict above.
 - [x] Build and self-review: `cargo check --workspace --all-targets`,
       `cargo fmt --all --check`, `make rust-clippy`, `cargo test -p v3-core`
       (viability first) and
@@ -204,7 +205,12 @@ differing block is a defect, and a compute regression past the threshold goes
 to the spec owner, not to acceptance. No indicator can move; the goal profile
 is not run (Verification Plan).
 
-**Measured verdict.** Pending the gate run.
+**Measured verdict.** Gate run on `390f4b5c2`: `make bench PROFILE=gate FEATURE=t30-f17`
+exited 0, `severe=false`, no threshold level other than `ok`. The `deterministic`
+block equals `t31-f01`'s byte for byte in the summary and all nine work counters
+are identical to it and to `t29-f03-heritable-memory-inheritance` (0.000000
+delta). As predeclared: no compute change, no re-pin. Raw 170161 bytes, sha256
+`f73e5c47...261a`; details in the readings file.
 
 - Summary: [gate](../../progress/features/t30-f17.json).
 - Full readings: [`docs/progress/readings/t30-f17.md`](../../progress/readings/t30-f17.md).
