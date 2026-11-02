@@ -410,7 +410,7 @@ pub fn selected_positions(sample_size: usize, requested: usize, world_seed: u64)
 pub fn edited_node_ids(parent: &CreatureGenome, child: &CreatureGenome) -> BTreeSet<NodeId> {
     let render = |genome: &CreatureGenome| -> BTreeMap<NodeId, String> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .map(|node| (node.node_id, format!("{node:?}")))
             .collect()
@@ -422,9 +422,9 @@ pub fn edited_node_ids(parent: &CreatureGenome, child: &CreatureGenome) -> BTree
         .map(|(id, _)| *id)
         .chain(after.keys().filter(|id| !before.contains_key(id)).copied())
         .collect();
-    if parent.entry_node_id != child.entry_node_id {
-        edited.insert(parent.entry_node_id);
-        edited.insert(child.entry_node_id);
+    if parent.entry_node_id() != child.entry_node_id() {
+        edited.insert(parent.entry_node_id());
+        edited.insert(child.entry_node_id());
     }
     edited
 }
@@ -576,7 +576,7 @@ fn evaluate_parent(
     let reachable = mesh_reachable_nodes(genome);
     let reachable_ids: BTreeSet<NodeId> = reachable
         .iter()
-        .map(|&index| genome.nodes[index].node_id)
+        .map(|&index| genome.nodes()[index].node_id)
         .collect();
     let executed = indices_for_node_ids(genome, &sets.executed);
     let target_class = |target: Option<NodeId>| match target {

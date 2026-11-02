@@ -10,7 +10,7 @@ use crate::contracts::{FieldSet, InputReference, SensorContext, SensorDescriptor
 use crate::genome::cgp::{
     self, BundleBirth, BundleId, BundleSource, CgpGraphBackendDef, LearningSlot, Wiring,
 };
-use crate::genome::{BackendDef, Learning, MemberPolicy, NodeGenome};
+use crate::genome::{BackendDef, Learning, MemberPolicy, NodeMut};
 use crate::mutation::event::{BirthEdgeClass, BundleEdits, CreationForm, MutationSkipReason};
 
 use super::hebbian::{draw_hebbian_config, draw_modulation, is_member, select_eligible, Target};
@@ -179,7 +179,7 @@ pub(crate) fn bundle_sources<'a>(
 /// ([`draw_births`], [`NodeGenome::add_bundle`],
 /// [`draw_birth_learning`]). Duplicates are allowed.
 pub(crate) fn add_bundle_by_law(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     law: BirthLaw,
     context: &SensorContext,
     rng: &mut impl Rng,
@@ -202,7 +202,7 @@ pub(crate) fn add_bundle_by_law(
 /// birth, then the learning draws per bundle; on a VM node the declaration
 /// alone. An `Err` from `add_sensor` skips after the draws.
 pub(crate) fn add_sensor_by_law(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     reference: InputReference,
     law: BirthLaw,
     context: &SensorContext,
@@ -238,9 +238,9 @@ pub(super) fn has_bundle(def: &CgpGraphBackendDef) -> bool {
     !def.bundles().is_empty()
 }
 
-fn graph_node(
-    node: &mut NodeGenome,
-) -> Result<(&mut CgpGraphBackendDef, &[InputReference]), MutationSkipReason> {
+fn graph_node<'n>(
+    node: &'n mut NodeMut<'_>,
+) -> Result<(&'n mut CgpGraphBackendDef, &'n [InputReference]), MutationSkipReason> {
     match node.backend_edit() {
         (input_refs, BackendDef::Graph(def)) => Ok((def, input_refs)),
         (_, BackendDef::Vm(_)) => Err(MutationSkipReason::NoApplicableTarget),
@@ -254,7 +254,7 @@ fn graph_node(
 /// composes (T25.F07 invariant 6; every member alike, T25.F11 invariant 4),
 /// and a last member's detach removes the bundle.
 pub(crate) fn detach_member(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     rng: &mut impl Rng,
 ) -> Result<(BundleEdits, GraphMapping), MutationSkipReason> {
     let (def, input_refs) = graph_node(node)?;

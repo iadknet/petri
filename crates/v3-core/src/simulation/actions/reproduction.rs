@@ -422,7 +422,7 @@ mod tests {
         let captured = state.learned().capture();
         let seeds = mutate(&mut child).apply(&captured);
         let built = crate::runtime::state::GraphRuntimeState::for_genome(&child, &seeds);
-        let learned = (0..child.nodes.len())
+        let learned = (0..child.nodes().len())
             .map(|node| {
                 built
                     .learned()
@@ -790,7 +790,10 @@ mod tests {
             &crate::config::SimulationConfig::default().sensor_context(1),
         )
         .unwrap();
-        assert!(matches!(child.nodes[2].backend_def(), BackendDef::Graph(_)));
+        assert!(matches!(
+            child.nodes()[2].backend_def(),
+            BackendDef::Graph(_)
+        ));
         assert_eq!(
             report.inheritance.node(2),
             crate::genome::learning::NodeInheritance::Fresh,
@@ -828,9 +831,9 @@ mod tests {
                 retention: 1.0,
             }),
         );
-        let mut original = genome_with_cgp_compute_nodes(vec![compute]);
-        original.nodes = vec![original.nodes[0].clone(); 3];
-        for (idx, node) in original.nodes.iter_mut().enumerate() {
+        let base = genome_with_cgp_compute_nodes(vec![compute]);
+        let mut nodes = vec![base.nodes()[0].clone(); 3];
+        for (idx, node) in nodes.iter_mut().enumerate() {
             node.node_id = NodeId::new(idx as u32);
             if idx < 2 {
                 node.targets = vec![RouteTarget {
@@ -845,6 +848,7 @@ mod tests {
             def.edge_mut(EdgeOccurrence::new(EdgeSurface::ComputeInput(0), 0))
                 .set_weight(idx as f32 + 1.0);
         }
+        let original = CreatureGenome::new(base.entry_node_id(), nodes, *base.body());
         let parent = vec![vec![2.0], vec![3.0], vec![4.0]];
         for op in [
             TopologyOperator::CopyNode,
@@ -865,7 +869,7 @@ mod tests {
                 .1
                 .inheritance
             });
-            for (idx, node) in child.nodes.iter().enumerate() {
+            for (idx, node) in child.nodes().iter().enumerate() {
                 let BackendDef::Graph(def) = node.backend_def() else {
                     unreachable!()
                 };
@@ -1046,9 +1050,8 @@ mod tests {
         cfg.mutation.per_unit_rate = 1.0;
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         let ring = u16::try_from(node.input_refs().len()).unwrap();
@@ -1116,9 +1119,8 @@ mod tests {
         use crate::creature::founder::v3alpha1_founder_genome;
 
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         let reference = InputReference::World(WorldInputKey::AreaBarrierSummary);

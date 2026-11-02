@@ -66,6 +66,22 @@ fn graph_node(refs: Vec<InputReference>, def: CgpGraphBackendDef) -> NodeGenome 
     NodeGenome::new(NodeId::new(0), refs, BackendDef::Graph(def), vec![])
 }
 
+/// Run `edit` on `node` as the one node of a genome built around it,
+/// through the genome's node handle, and keep the edited node.
+fn on_lone_node<R>(
+    node: &mut NodeGenome,
+    edit: impl FnOnce(&mut crate::genome::NodeMut<'_>) -> R,
+) -> R {
+    let mut genome = crate::genome::CreatureGenome::new(
+        node.node_id,
+        vec![node.clone()],
+        crate::creature::founder::default_founder_body(),
+    );
+    let result = edit(&mut genome.node_mut(0).expect("the lone node"));
+    *node = genome.nodes()[0].clone();
+    result
+}
+
 fn graph(node: &NodeGenome) -> &CgpGraphBackendDef {
     match node.backend_def() {
         BackendDef::Graph(def) => def,
@@ -73,8 +89,8 @@ fn graph(node: &NodeGenome) -> &CgpGraphBackendDef {
     }
 }
 
-fn graph_mut(node: &mut NodeGenome) -> &mut CgpGraphBackendDef {
-    match node.backend_edit().1 {
+fn graph_mut(backend: &mut BackendDef) -> &mut CgpGraphBackendDef {
+    match backend {
         BackendDef::Graph(def) => def,
         BackendDef::Vm(_) => panic!("Graph fixture"),
     }
@@ -353,7 +369,7 @@ fn create(op: GraphOperator, seed: u64) -> (NodeGenome, SmallRng) {
         &crate::config::test_sensor_context(1),
     )
     .unwrap();
-    (genome.nodes.remove(0), rng)
+    (genome.nodes()[0].clone(), rng)
 }
 
 /// `AddBundle*`'s draws, replayed (T25.F11 invariants 6–7): the source over
@@ -539,7 +555,7 @@ fn unit_operators_draw_the_bundle_first_and_change_its_record() {
         let mut node = graph_node(refs(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::alter_scale(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::alter_scale(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let idx = expected.gen_range(0..3);
         let mut scale = before.bundles()[idx].scale();
         crate::mutation::graph::operators::perturb_weight(&mut scale, &mut expected);
@@ -551,7 +567,7 @@ fn unit_operators_draw_the_bundle_first_and_change_its_record() {
         let mut node = graph_node(refs(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::shift_offset(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::shift_offset(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let idx = expected.gen_range(0..3);
         let step = if expected.gen_bool(0.5) { 1 } else { 7 };
         let mut want = before.clone();
@@ -565,7 +581,7 @@ fn unit_operators_draw_the_bundle_first_and_change_its_record() {
         let mut node = graph_node(refs(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::retarget(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::retarget(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let idx = expected.gen_range(0..3);
         let wiring = before.bundles()[idx].wiring();
         let others: Vec<_> = DirectedVoteKind::ALL
@@ -587,7 +603,7 @@ fn unit_operators_draw_the_bundle_first_and_change_its_record() {
         let mut node = graph_node(refs(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::remove(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::remove(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let mut want = before.clone();
         want.remove_bundle(id(expected.gen_range(0..3)));
         assert_eq!(graph(&node), &want);
@@ -649,14 +665,18 @@ fn add_sensor_is_unchanged_by_bundles() {
         for seed in 0..64 {
             let mut plain = v3alpha1_founder_genome();
             let idx = plain
-                .nodes
+                .nodes()
                 .iter()
                 .position(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
                 .unwrap();
-            let ring = u16::try_from(plain.nodes[idx].input_refs().len()).unwrap();
-            plain.nodes[idx].input_refs_mut().push(barrier());
+            let ring = u16::try_from(plain.nodes()[idx].input_refs().len()).unwrap();
+            plain
+                .node_mut(idx)
+                .unwrap()
+                .input_refs_mut()
+                .push(barrier());
             let mut grouped = plain.clone();
-            graph_mut(&mut grouped.nodes[idx]).add_ring_bundle(
+            graph_mut(grouped.node_mut(idx).unwrap().into_backend_edit().1).add_ring_bundle(
                 ring,
                 DirectedVoteKind::StealEnergy,
                 2,
@@ -676,10 +696,10 @@ fn add_sensor_is_unchanged_by_bundles() {
             let [a, b] = &mut rngs;
             assert_eq!(a.gen::<u64>(), b.gen::<u64>(), "seed {seed}");
             assert_eq!(
-                plain.nodes[idx].input_refs(),
-                grouped.nodes[idx].input_refs()
+                plain.nodes()[idx].input_refs(),
+                grouped.nodes()[idx].input_refs()
             );
-            let (p, q) = (graph(&plain.nodes[idx]), graph(&grouped.nodes[idx]));
+            let (p, q) = (graph(&plain.nodes()[idx]), graph(&grouped.nodes()[idx]));
             let independent = |def: &CgpGraphBackendDef| -> Vec<_> {
                 def.edges()
                     .filter(|edge| edge.membership().is_none())
@@ -728,11 +748,15 @@ fn the_mutator_dispatches_each_unit_operator_to_its_bundle_edit() {
                 &crate::config::test_sensor_context(1),
             )
             .unwrap();
-            edit(graph_mut(&mut direct), &mut SmallRng::seed_from_u64(seed)).unwrap();
+            edit(
+                graph_mut(direct.backend_edit().1),
+                &mut SmallRng::seed_from_u64(seed),
+            )
+            .unwrap();
 
             // Assert
             assert_eq!(
-                graph(&genome.nodes[0]),
+                graph(&genome.nodes()[0]),
                 graph(&direct),
                 "{op:?} seed {seed}"
             );
@@ -761,7 +785,7 @@ fn unit_operators_pick_uniformly_over_every_wiring() {
         let mut node = graph_node(refs.clone(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::shift_offset(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::shift_offset(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let idx = geometric[expected.gen_range(0..2)];
         let step = if expected.gen_bool(0.5) { 1 } else { 7 };
         let wiring = before.bundles()[idx].wiring();
@@ -775,7 +799,7 @@ fn unit_operators_pick_uniformly_over_every_wiring() {
         let mut node = graph_node(refs.clone(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::alter_scale(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::alter_scale(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let idx = expected.gen_range(0..3);
         seen[idx] = true;
         let mut scale = before.bundles()[idx].scale();
@@ -786,13 +810,13 @@ fn unit_operators_pick_uniformly_over_every_wiring() {
 
         let mut node = graph_node(refs.clone(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
-        bundle::retarget(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::retarget(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         assert!(validate_graph(&node).is_ok());
 
         let mut node = graph_node(refs.clone(), before.clone());
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut expected = SmallRng::seed_from_u64(seed);
-        bundle::remove(graph_mut(&mut node), &mut rng).unwrap();
+        bundle::remove(graph_mut(node.backend_edit().1), &mut rng).unwrap();
         let mut want = before;
         want.remove_bundle(id(expected.gen_range(0..3)));
         assert_eq!(graph(&node), &want);
@@ -807,13 +831,15 @@ fn unit_operators_pick_uniformly_over_every_wiring() {
 fn a_nearby_creature_sensor_wires_four_pair_bundles() {
     let mut node = graph_node(vec![], CgpGraphBackendDef::new_with_fixed_outputs());
     let context = crate::config::test_sensor_context(1);
-    bundle::add_sensor_by_law(
-        &mut node,
-        nearby(),
-        bundle::BirthLaw::Silent,
-        &context,
-        &mut SmallRng::seed_from_u64(1),
-    )
+    on_lone_node(&mut node, |node| {
+        bundle::add_sensor_by_law(
+            node,
+            nearby(),
+            bundle::BirthLaw::Silent,
+            &context,
+            &mut SmallRng::seed_from_u64(1),
+        )
+    })
     .unwrap();
     let def = graph(&node);
     assert_eq!(def.bundles().len(), 4);
@@ -862,7 +888,7 @@ proptest::proptest! {
         let (original, learner, parent) = detach_fixture();
         let mut node = original.clone();
         let mut rng = SmallRng::seed_from_u64(seed);
-        let (_, map) = bundle::detach_member(&mut node, &mut rng).unwrap();
+        let (_, map) = on_lone_node(&mut node, |node| bundle::detach_member(node, &mut rng)).unwrap();
         let mut expected = SmallRng::seed_from_u64(seed);
         let def = graph(&original);
         let members: Vec<_> = def.members(id(0)).collect();
@@ -932,7 +958,7 @@ fn applicability_follows_members_for_detach() {
     let mut rng = SmallRng::seed_from_u64(5);
     let mut replay = rng.clone();
     assert_eq!(
-        bundle::detach_member(&mut node, &mut rng),
+        on_lone_node(&mut node, |node| bundle::detach_member(node, &mut rng)),
         Err(MutationSkipReason::NoApplicableTarget)
     );
     assert_eq!(node, before);
@@ -951,7 +977,7 @@ fn add_graph_edge_never_joins_a_bundle() {
             vec![graph_node(refs(), three())],
             crate::creature::founder::default_founder_body(),
         );
-        let before = graph(&genome.nodes[0]).clone();
+        let before = graph(&genome.nodes()[0]).clone();
         let mut rng = SmallRng::seed_from_u64(seed);
         let config = MutationConfig::default();
         let op = GraphOperator::AddGraphEdge;
@@ -967,7 +993,7 @@ fn add_graph_edge_never_joins_a_bundle() {
         {
             continue;
         }
-        let after = graph(&genome.nodes[0]);
+        let after = graph(&genome.nodes()[0]);
         assert_eq!(after.bundles(), before.bundles(), "seed {seed}");
         for index in 0..before.bundles().len() {
             let members = |def: &CgpGraphBackendDef| -> Vec<_> {

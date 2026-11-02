@@ -110,8 +110,8 @@ fn graph(node: &NodeGenome) -> &CgpGraphBackendDef {
     def
 }
 
-fn graph_mut(node: &mut NodeGenome) -> &mut CgpGraphBackendDef {
-    let BackendDef::Graph(def) = node.backend_edit().1 else {
+fn graph_mut(backend: &mut BackendDef) -> &mut CgpGraphBackendDef {
+    let BackendDef::Graph(def) = backend else {
         panic!("Graph fixture")
     };
     def
@@ -468,7 +468,7 @@ fn active_native_visits_and_ticks_preserve_actions_temporal_plasticity_and_costs
             states[i].begin_tick(age);
             // Direct visit checks the staged vote before mesh pass bookkeeping.
             let mut side = side();
-            let node = &genomes[i].nodes[0];
+            let node = &genomes[i].nodes()[0];
             let result = execute_graph_node(
                 graph(node),
                 node.input_refs(),

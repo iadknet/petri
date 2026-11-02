@@ -181,7 +181,7 @@ pub fn observe(
     // already produces; it consumes no RNG and runs no extra battery pass.
     let mut tracker = RecruitmentTracker::new(sizes.lineages);
     for lineage in 0..sizes.lineages {
-        tracker.seed_founder(lineage, &founder.nodes);
+        tracker.seed_founder(lineage, founder.nodes());
     }
     // Each lineage's executed nodes, by node id so the set survives the index
     // shuffling of intervening births. Refreshed on the predeclared cadence:
@@ -219,7 +219,7 @@ pub fn observe(
                 tracker.record_birth(BirthObservation {
                     lineage: lineage as u32,
                     depth: born,
-                    after: &genome.nodes,
+                    after: genome.nodes(),
                     summary: &summary,
                 });
             }
@@ -402,7 +402,7 @@ mod tests {
             FounderProfile::V3Alpha1,
             crate::creature::founder::default_founder_body(),
         );
-        for node in &mut dead.nodes {
+        for mut node in dead.nodes_mut() {
             if let BackendDef::Graph(graph) = node.backend_edit().1 {
                 crate::genome::cgp::test_support::edit_sinks(graph, |sinks| {
                     for sink in sinks {
@@ -741,7 +741,7 @@ mod tests {
         assert_eq!(last.depth, DEPTH);
         assert_eq!(
             last.founders.created,
-            founder.nodes.len() as u64 * u64::from(sizes.lineages)
+            founder.nodes().len() as u64 * u64::from(sizes.lineages)
         );
         assert_eq!(
             last.founders.created,
@@ -752,7 +752,7 @@ mod tests {
             last.cohort.present + last.founders.present,
             replayed
                 .iter()
-                .map(|genome| genome.nodes.len() as u64)
+                .map(|genome| genome.nodes().len() as u64)
                 .sum::<u64>()
         );
         assert!(last.cohort.created > 0, "the walk creates modules");
@@ -883,33 +883,37 @@ mod tests {
         // The child adds one module: a copy of node 1 that node 1 routes to.
         let mut child = founder.clone();
         let added = NodeId::new(2);
-        let mut module = child.nodes[1].clone();
+        let mut module = child.nodes()[1].clone();
         module.node_id = added;
-        child.nodes[1].targets.push(RouteTarget {
+        child.node_mut(1).unwrap().targets_mut().push(RouteTarget {
             target_id: added,
             slot: 0,
             gate_bias: 0.0,
         });
-        child.nodes.push(module);
+        child.append_node(module);
         // The grandchild changes the module's content: it routes back to node 1.
         let mut grandchild = child.clone();
-        grandchild.nodes[2].targets.push(RouteTarget {
-            target_id: NodeId::new(1),
-            slot: 0,
-            gate_bias: 0.0,
-        });
-        let all: BTreeSet<NodeId> = child.nodes.iter().map(|node| node.node_id).collect();
-        let founders: BTreeSet<NodeId> = founder.nodes.iter().map(|node| node.node_id).collect();
+        grandchild
+            .node_mut(2)
+            .unwrap()
+            .targets_mut()
+            .push(RouteTarget {
+                target_id: NodeId::new(1),
+                slot: 0,
+                gate_bias: 0.0,
+            });
+        let all: BTreeSet<NodeId> = child.nodes().iter().map(|node| node.node_id).collect();
+        let founders: BTreeSet<NodeId> = founder.nodes().iter().map(|node| node.node_id).collect();
 
         let reading = |refresh: bool| {
             let mut tracker = RecruitmentTracker::new(1);
-            tracker.seed_founder(0, &founder.nodes);
+            tracker.seed_founder(0, founder.nodes());
             record_dispatch(&mut tracker, std::slice::from_ref(&founders), 0);
             for (depth, genome) in [(BORN, &child), (CHANGED, &grandchild)] {
                 tracker.record_birth(BirthObservation {
                     lineage: 0,
                     depth,
-                    after: &genome.nodes,
+                    after: genome.nodes(),
                     summary: &MutationSummary::zero(),
                 });
             }

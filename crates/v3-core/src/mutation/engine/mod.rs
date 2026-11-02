@@ -253,7 +253,7 @@ impl MutationEngine {
         let mut membership = BirthMembership::new(
             parent_reachable_nodes,
             executed.as_ref(),
-            genome.nodes.len(),
+            genome.nodes().len(),
         );
 
         let mut summary = MutationSummary::zero();
@@ -263,10 +263,10 @@ impl MutationEngine {
         // Reused across events: the ids the genome carries before each event,
         // so a selected index can be recorded as the node it named (T13.F01)
         // and membership can follow the event.
-        let mut node_ids: Vec<NodeId> = Vec::with_capacity(genome.nodes.len());
+        let mut node_ids: Vec<NodeId> = Vec::with_capacity(genome.nodes().len());
         for _ in 0..event_count {
             node_ids.clear();
-            node_ids.extend(genome.nodes.iter().map(|node| node.node_id));
+            node_ids.extend(genome.nodes().iter().map(|node| node.node_id));
             // Every operator this event tried and threw away for reporting no
             // applicable site, with the node it first selected (T13.F01).
             let mut discarded: Vec<(MutationOperator, Option<NodeId>)> = Vec::new();
@@ -335,13 +335,13 @@ impl MutationEngine {
                         summary.record_vote_edge_class(class);
                     }
                     if let Some(added) = report.added_node {
-                        summary.record_added_node(operator, genome.nodes[added].input_refs());
+                        summary.record_added_node(operator, genome.nodes()[added].input_refs());
                     }
                     summary.record_reachability(reachability);
                     summary.record_executed_targets(executed_hits);
                     debug_assert_eq!(
                         report.removed_node.is_some(),
-                        genome.nodes.len() + 1 == node_ids.len(),
+                        genome.nodes().len() + 1 == node_ids.len(),
                         "{operator:?}: the node count falls by one exactly when a removal is reported"
                     );
                     membership.observe_event(report.removed_node);

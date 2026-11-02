@@ -322,7 +322,7 @@ fn e4_elite_neighbourhood_audit() {
             .count();
         let improved_new_node = improved.iter().filter(|k| k.3.iter().any(|b| !b)).count();
         let row = json!({
-            "probe": "e4", "parent": name, "nodes": parent.nodes.len(), "genome_size": parent.genome_size(),
+            "probe": "e4", "parent": name, "nodes": parent.nodes().len(), "genome_size": parent.genome_size(),
             "parent_bank_mean": mean(&parent_bank), "children": CHILDREN, "changed": changed.len(),
             "bank_silent": changed.iter().filter(|k| k.1 == 0.0).count(),
             "improved": improved.len(), "worse": changed.iter().filter(|k| k.1 < 0.0).count(),
@@ -458,7 +458,12 @@ fn e7_two_step_and_sterility() {
 // and never start a lineage, enter selection or seed an arm.
 
 fn graph_mut(genome: &mut CreatureGenome, node: usize) -> &mut CgpGraphBackendDef {
-    match genome.nodes[node].backend_edit().1 {
+    match genome
+        .node_mut(node)
+        .expect("a genome node")
+        .into_backend_edit()
+        .1
+    {
         BackendDef::Graph(def) => def,
         BackendDef::Vm(_) => panic!("node {node} is not a Graph node"),
     }
@@ -481,7 +486,7 @@ fn silenced(genome: &CreatureGenome) -> CreatureGenome {
 fn repointed(genome: &CreatureGenome, pairs: &[(usize, usize)]) -> CreatureGenome {
     let mut g = genome.clone();
     for &(idx, slot) in pairs {
-        v3_lab::controllers::edit_declarations(&mut g.nodes[1], |refs| {
+        v3_lab::controllers::edit_declarations(&mut g, 1, |refs| {
             refs[idx] = InputReference::UpstreamSlot(slot);
         });
     }

@@ -4,7 +4,7 @@ use rand::Rng;
 
 use crate::config::{MutationConfig, OrdinaryFoodTypeId};
 use crate::contracts::{InputReference, SensorContext, WorldInputKey, OUTPUT_SLOT_COUNT};
-use crate::genome::{input_ref_kind, CreatureGenome, NodeGenome};
+use crate::genome::{input_ref_kind, CreatureGenome, NodeGenome, NodeMut};
 use crate::mutation::event::{EventReport, MutationSkipReason, TargetReachability};
 use crate::mutation::graph::bundle::{add_sensor_by_law, BirthLaw};
 use crate::mutation::reachability::TargetSelector;
@@ -191,7 +191,7 @@ impl InputRefMutator {
         _config: &MutationConfig,
         context: &SensorContext,
     ) -> Result<(TargetReachability, EventReport), MutationSkipReason> {
-        if genome.nodes.is_empty() {
+        if genome.nodes().is_empty() {
             return Err(MutationSkipReason::NoApplicableTarget);
         }
 
@@ -218,7 +218,7 @@ impl InputRefMutator {
         context: &SensorContext,
     ) -> Vec<usize> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .filter(|(_, node)| op.applies_to(node, context))
@@ -236,18 +236,22 @@ impl InputRefMutator {
         rng: &mut impl Rng,
         context: &SensorContext,
     ) -> Result<EventReport, MutationSkipReason> {
-        let node_count = genome.nodes.len();
-        let node = &mut genome.nodes[node_idx];
+        let node_count = genome.nodes().len();
+        let mut node = genome
+            .node_mut(node_idx)
+            .expect("node_idx is a genome node");
         let unreported = |result: Result<(), MutationSkipReason>| {
             result.map(|()| (EventReport::default(), GraphMapping::Identity))
         };
         let (mut report, graph) = match op {
-            InputRefOperator::AddSensorLive => apply_add_sensor(node, BirthLaw::Live, rng, context),
-            InputRefOperator::AddSensorSilent => {
-                apply_add_sensor(node, BirthLaw::Silent, rng, context)
+            InputRefOperator::AddSensorLive => {
+                apply_add_sensor(&mut node, BirthLaw::Live, rng, context)
             }
-            InputRefOperator::Prune => unreported(apply_prune(node, rng)),
-            InputRefOperator::Swap => unreported(apply_swap(node, rng, context)),
+            InputRefOperator::AddSensorSilent => {
+                apply_add_sensor(&mut node, BirthLaw::Silent, rng, context)
+            }
+            InputRefOperator::Prune => unreported(apply_prune(&mut node, rng)),
+            InputRefOperator::Swap => unreported(apply_swap(&mut node, rng, context)),
             InputRefOperator::RawFieldMutation => {
                 unreachable!("RawFieldMutation is genome-wide and never node-targeted")
             }
@@ -263,7 +267,7 @@ impl InputRefMutator {
 /// every field set and one `add_sensor` transaction; on a VM node the
 /// declaration alone, wired into nothing (a neutral growth step).
 fn apply_add_sensor(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     law: BirthLaw,
     rng: &mut impl Rng,
     context: &SensorContext,
@@ -284,7 +288,7 @@ fn apply_add_sensor(
 /// ([`NodeGenome::prune`] renumbers the higher indices). Every consumer
 /// resolves to the same `InputReference` afterwards and none is removed or
 /// rewritten, so the event is neutral at birth.
-fn apply_prune(node: &mut NodeGenome, rng: &mut impl Rng) -> Result<(), MutationSkipReason> {
+fn apply_prune(node: &mut NodeMut<'_>, rng: &mut impl Rng) -> Result<(), MutationSkipReason> {
     let ref_idx = *prunable_indices(node)
         .choose(rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
@@ -298,7 +302,7 @@ fn apply_prune(node: &mut NodeGenome, rng: &mut impl Rng) -> Result<(), Mutation
 /// ([`NodeGenome::swap`]). The width is unchanged by construction, so no
 /// edge falls out of range.
 fn apply_swap(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     rng: &mut impl Rng,
     context: &SensorContext,
 ) -> Result<(), MutationSkipReason> {
@@ -323,7 +327,7 @@ fn apply_raw_field_mutation(
     context: &SensorContext,
 ) -> Result<TargetReachability, MutationSkipReason> {
     let sites: Vec<(usize, usize)> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .flat_map(|(node_idx, node)| {
@@ -338,7 +342,9 @@ fn apply_raw_field_mutation(
         return Err(MutationSkipReason::NoApplicableTarget);
     }
     let (node_idx, ref_idx) = sites[rng.gen_range(0..sites.len())];
-    let node = &mut genome.nodes[node_idx];
+    let mut node = genome
+        .node_mut(node_idx)
+        .expect("node_idx is a genome node");
     let replacement = match &node.input_refs()[ref_idx] {
         InputReference::UpstreamSlot(_) => {
             InputReference::UpstreamSlot(rng.gen_range(0..OUTPUT_SLOT_COUNT))

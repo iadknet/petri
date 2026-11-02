@@ -1127,7 +1127,7 @@ mod tests {
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
         // Stand in for lived ticks: the parent dispatched both mesh nodes.
-        for index in 0..sim.creatures[parent_id].genome().nodes.len() {
+        for index in 0..sim.creatures[parent_id].genome().nodes().len() {
             sim.creatures[parent_id]
                 .runtime_mut()
                 .dispatch_record
@@ -1207,7 +1207,7 @@ mod tests {
         // Arrange: a duplicated node id leaves every mutated genome
         // unparseable, so each selected operator is rolled back and skipped.
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes.push(genome.nodes[0].clone());
+        genome.append_node(genome.nodes()[0].clone());
         let (mut sim, parent_id) = make_sim_one_founder(genome, Position::new(5, 5), 400.0);
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.

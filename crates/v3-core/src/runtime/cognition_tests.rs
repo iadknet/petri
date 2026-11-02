@@ -79,7 +79,7 @@ fn run_both(
     assert_eq!(energy_plain, energy_traced);
     assert_eq!(memory, traced_memory);
     assert_eq!(state.learned(), traced_state.learned());
-    if matches!(genome.nodes[0].backend_def(), BackendDef::Vm(_)) {
+    if matches!(genome.nodes()[0].backend_def(), BackendDef::Vm(_)) {
         let writes: usize = hops
             .iter()
             .map(|hop| match &hop.backend_trace {
@@ -225,7 +225,7 @@ fn vm_counts_executed_writes_before_exhaustion_but_not_the_unaffordable_write() 
     );
 
     let mut stopped = vm_writes(&[1.0], false);
-    let BackendDef::Vm(def) = stopped.nodes[0].backend_edit().1 else {
+    let BackendDef::Vm(def) = stopped.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!()
     };
     def.program.insert(0, VmInstruction::Halt);

@@ -1180,7 +1180,7 @@ mod final_action_observation_tests {
                 ComputeNodeKind::Add
             };
             let mut genome = runtime_state_action_genome();
-            let BackendDef::Graph(def) = genome.nodes[0].backend_edit().1 else {
+            let BackendDef::Graph(def) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
                 unreachable!()
             };
             *def = def.clone().with_compute_nodes(vec![

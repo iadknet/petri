@@ -234,7 +234,7 @@ fn evaluate_parent(
         declared_channels: reachable
             .iter()
             .flat_map(|&index| {
-                genome.nodes[index]
+                genome.nodes()[index]
                     .input_refs()
                     .iter()
                     .flat_map(|reference| channels_of(reference, sensors))

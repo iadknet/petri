@@ -47,6 +47,22 @@ fn bare_graph_node() -> NodeGenome {
 
 /// `AddSensorLive` of `reference` onto a bare Graph node with `seed`: the
 /// node's def before and after, and the class the creation reports.
+/// Run `edit` on `node` as the one node of a genome built around it,
+/// through the genome's node handle, and keep the edited node.
+fn on_lone_node<R>(
+    node: &mut NodeGenome,
+    edit: impl FnOnce(&mut crate::genome::NodeMut<'_>) -> R,
+) -> R {
+    let mut genome = crate::genome::CreatureGenome::new(
+        node.node_id,
+        vec![node.clone()],
+        crate::creature::founder::default_founder_body(),
+    );
+    let result = edit(&mut genome.node_mut(0).expect("the lone node"));
+    *node = genome.nodes()[0].clone();
+    result
+}
+
 fn add_sensor_on_bare_node(
     reference: InputReference,
     seed: u64,
@@ -59,13 +75,15 @@ fn add_sensor_on_bare_node(
     let BackendDef::Graph(before) = node.backend_def().clone() else {
         unreachable!()
     };
-    let ((_, class), _) = add_sensor_by_law(
-        &mut node,
-        reference,
-        BirthLaw::Live,
-        &crate::config::test_sensor_context(1),
-        &mut SmallRng::seed_from_u64(seed),
-    )
+    let ((_, class), _) = on_lone_node(&mut node, |node| {
+        add_sensor_by_law(
+            node,
+            reference,
+            BirthLaw::Live,
+            &crate::config::test_sensor_context(1),
+            &mut SmallRng::seed_from_u64(seed),
+        )
+    })
     .expect("a full catalog hosts every Plain bundle");
     let BackendDef::Graph(after) = node.backend_def() else {
         unreachable!()
@@ -120,7 +138,7 @@ fn a_dispatched_add_graph_edge_reports_its_vote_sink_class() {
     use crate::mutation::reachability::TargetSelector;
 
     let base = v3alpha1_founder_genome();
-    let all: Vec<usize> = (0..base.nodes.len()).collect();
+    let all: Vec<usize> = (0..base.nodes().len()).collect();
     let config = MutationConfig::default();
     let mut classified = 0;
     for seed in 0..256 {
@@ -140,8 +158,8 @@ fn a_dispatched_add_graph_edge_reports_its_vote_sink_class() {
             .first_pick()
             .expect("an applied event records its pick");
         let (BackendDef::Graph(before), BackendDef::Graph(after)) = (
-            base.nodes[pick].backend_def(),
-            genome.nodes[pick].backend_def(),
+            base.nodes()[pick].backend_def(),
+            genome.nodes()[pick].backend_def(),
         ) else {
             panic!("AddGraphEdge picks a Graph node");
         };

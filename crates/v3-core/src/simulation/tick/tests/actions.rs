@@ -1123,12 +1123,15 @@ fn bundle_costs_follow_applied_genome_growth() {
     ]
     .map(|key| {
         let mut child = parent.clone();
-        add_first_plan_sensor(&mut child.nodes[0], InputReference::World(key));
+        add_first_plan_sensor(child.node_mut(0).unwrap(), InputReference::World(key));
         child
     });
     let banks = [false, true].map(|previous| {
         let mut child = parent.clone();
-        add_first_plan_bundle(&mut child.nodes[0], BundleSource::Memory { previous });
+        add_first_plan_bundle(
+            child.node_mut(0).unwrap(),
+            BundleSource::Memory { previous },
+        );
         child
     });
     for child in sensors.into_iter().chain(banks) {

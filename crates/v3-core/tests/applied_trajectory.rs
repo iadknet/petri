@@ -390,7 +390,7 @@ fn learned_rows(
     if !learned.has_learning() {
         return Vec::new();
     }
-    (0..creature.genome().nodes.len())
+    (0..creature.genome().nodes().len())
         .map(|node| {
             let scales = learned
                 .scales(node)

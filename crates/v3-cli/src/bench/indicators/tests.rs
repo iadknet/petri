@@ -46,7 +46,7 @@ fn companion_population() -> [v3_core::genome::CreatureGenome; 3] {
         )]),
     ));
     let mut stateful_plastic = stateful_plastic;
-    if let BackendDef::Graph(def) = stateful_plastic.nodes[0].backend_edit().1 {
+    if let BackendDef::Graph(def) = stateful_plastic.node_mut(0).unwrap().into_backend_edit().1 {
         def.edge_mut(v3_core::genome::cgp::EdgeOccurrence::new(
             v3_core::genome::cgp::EdgeSurface::ComputeInput(0),
             0,
@@ -65,9 +65,9 @@ fn companion_population() -> [v3_core::genome::CreatureGenome; 3] {
         constants: vec![],
         program: vec![VmInstruction::Halt],
     }));
-    let mut unreachable = stateful_plastic.nodes[0].clone();
+    let mut unreachable = stateful_plastic.nodes()[0].clone();
     unreachable.node_id = NodeId::new(1);
-    inert.nodes.push(unreachable);
+    inert.append_node(unreachable);
     [reader_writer, stateful_plastic, inert]
 }
 
@@ -155,7 +155,7 @@ fn drift_checkpoint_reports_recruitment_and_opportunities_and_still_loads_older_
         v3_core::config::FounderProfile::V3Alpha1,
         v3_core::creature::founder::default_founder_body(),
     );
-    let mut grown = founder.nodes.clone();
+    let mut grown = founder.nodes().to_vec();
     let mut detour = grown[0].clone();
     detour.node_id = NodeId::new(900);
     grown.push(detour);
@@ -178,11 +178,11 @@ fn drift_checkpoint_reports_recruitment_and_opportunities_and_still_loads_older_
     summary.record_event(MutationEventRecord {
         domain: MutationDomain::Topology,
         operator: Some(MutationOperator::Topology(TopologyOperator::AddNode)),
-        target: Some(founder.nodes[0].node_id),
+        target: Some(founder.nodes()[0].node_id),
         outcome: MutationEventOutcome::Applied(TargetReachability::Reachable),
         discarded: vec![(
             MutationOperator::Topology(TopologyOperator::RemoveRouteTarget),
-            Some(founder.nodes[0].node_id),
+            Some(founder.nodes()[0].node_id),
         )],
     });
     summary.record_domain_skip(
@@ -192,16 +192,16 @@ fn drift_checkpoint_reports_recruitment_and_opportunities_and_still_loads_older_
     summary.record_event(MutationEventRecord {
         domain: MutationDomain::Graph,
         operator: None,
-        target: Some(founder.nodes[0].node_id),
+        target: Some(founder.nodes()[0].node_id),
         outcome: MutationEventOutcome::Skipped(MutationSkipReason::NoApplicableTarget),
         discarded: vec![(
             MutationOperator::Graph(GraphOperator::AddGraphEdge),
-            Some(founder.nodes[0].node_id),
+            Some(founder.nodes()[0].node_id),
         )],
     });
 
     let mut tracker = RecruitmentTracker::new(1);
-    tracker.seed_founder(0, &founder.nodes);
+    tracker.seed_founder(0, founder.nodes());
     tracker.record_birth(BirthObservation {
         lineage: 0,
         depth: 1,
@@ -225,7 +225,7 @@ fn drift_checkpoint_reports_recruitment_and_opportunities_and_still_loads_older_
     assert_eq!(recruitment.cohort.contributing, 1);
     assert_eq!(recruitment.cohort.present_fraction, "1.000000");
     assert_eq!(recruitment.cohort.contributing_fraction, "1.000000");
-    assert_eq!(recruitment.founders.created, founder.nodes.len() as u64);
+    assert_eq!(recruitment.founders.created, founder.nodes().len() as u64);
     assert_eq!(recruitment.founders.contributing, 0);
     assert_eq!(recruitment.lineages.len(), 1);
     assert_eq!(recruitment.retention, None);
@@ -970,7 +970,7 @@ fn neighborhood_read_samples_seeded_ranks_and_pools_its_rows_over_all_births() {
         assert_eq!(row.lineage_id, creature.lineage_id);
         assert_eq!(row.generation, creature.generation);
         assert_eq!(row.genome_size, creature.genome().genome_size());
-        assert_eq!(row.total_nodes, creature.genome().nodes.len() as u64);
+        assert_eq!(row.total_nodes, creature.genome().nodes().len() as u64);
         assert_eq!(
             row.reachable_nodes,
             structural_companions(creature.genome()).reachable_node_count as u64

@@ -218,9 +218,8 @@ mod tests {
     /// node, the ring at `scale`.
     fn carrier(scale: f32) -> CreatureGenome {
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         let ring = node
@@ -256,7 +255,7 @@ mod tests {
     #[test]
     fn the_block_counts_bundles_by_wiring_and_target() {
         let genome = carrier(0.5);
-        let reachable: Vec<usize> = (0..genome.nodes.len()).collect();
+        let reachable: Vec<usize> = (0..genome.nodes().len()).collect();
         let mut creations = BundleCreations::ZERO;
         creations.record(
             Wiring::Plain {

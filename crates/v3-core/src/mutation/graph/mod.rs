@@ -8,7 +8,7 @@ use rand::Rng;
 use crate::config::MutationConfig;
 use crate::contracts::SensorContext;
 use crate::genome::cgp::CgpGraphBackendDef;
-use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
+use crate::genome::{BackendDef, CreatureGenome, NodeMut};
 use crate::mutation::event::{
     BirthEdgeClass, Broadcast, BundleEdits, EventReport, MutationSkipReason, TargetReachability,
 };
@@ -285,7 +285,7 @@ impl GraphMutator {
         context: &SensorContext,
     ) -> Vec<usize> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .filter(|(_, n)| match n.backend_def() {
@@ -480,19 +480,19 @@ impl GraphMutator {
                 rng,
             )),
             GraphOperator::AddBundleLive => created(bundle::add_bundle_by_law(
-                node_mut(genome, node_idx)?,
+                &mut node_mut(genome, node_idx)?,
                 bundle::BirthLaw::Live,
                 context,
                 rng,
             )),
             GraphOperator::AddBundleSilent => created(bundle::add_bundle_by_law(
-                node_mut(genome, node_idx)?,
+                &mut node_mut(genome, node_idx)?,
                 bundle::BirthLaw::Silent,
                 context,
                 rng,
             )),
             GraphOperator::DetachGraphEdge => {
-                edited(bundle::detach_member(node_mut(genome, node_idx)?, rng))
+                edited(bundle::detach_member(&mut node_mut(genome, node_idx)?, rng))
             }
             GraphOperator::EnableRetention => broadcast(hebbian::enable_retention_in_def(
                 operators::graph_def_mut(genome, node_idx)?,
@@ -507,7 +507,7 @@ impl GraphMutator {
                 rng,
             )),
         }?;
-        report.inheritance = InheritanceMapping::within(node_idx, genome.nodes.len(), graph);
+        report.inheritance = InheritanceMapping::within(node_idx, genome.nodes().len(), graph);
         Ok(report)
     }
 }
@@ -573,10 +573,9 @@ fn created(
 fn node_mut(
     genome: &mut CreatureGenome,
     node_idx: usize,
-) -> Result<&mut NodeGenome, MutationSkipReason> {
+) -> Result<NodeMut<'_>, MutationSkipReason> {
     genome
-        .nodes
-        .get_mut(node_idx)
+        .node_mut(node_idx)
         .ok_or(MutationSkipReason::NoApplicableTarget)
 }
 

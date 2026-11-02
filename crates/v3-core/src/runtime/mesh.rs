@@ -330,7 +330,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
     let start_energy = *energy;
     let mut report = ComputeCostReport::default();
     let mut side_outputs = MeshSideOutputs::new(config.max_actions_per_turn);
-    let entry_idx = find_node_index(&genome.nodes, genome.entry_node_id);
+    let entry_idx = find_node_index(genome.nodes(), genome.entry_node_id());
     let mut previous_kind: Option<VoteKind> = None;
     let mut hop_index: usize = 0;
 
@@ -353,7 +353,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                     break PassEndReason::PassCapReached;
                 }
 
-                let node = &genome.nodes[current_idx];
+                let node = &genome.nodes()[current_idx];
 
                 // One mesh hop is one node dispatch, counted regardless of outcome.
                 side_outputs.work_counters.mesh_hops += 1;
@@ -466,7 +466,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                     break PassEndReason::Decided;
                 }
 
-                match route_result.map(|(_, id)| find_node_index(&genome.nodes, id)) {
+                match route_result.map(|(_, id)| find_node_index(genome.nodes(), id)) {
                     Some(Some(next_idx)) => {
                         current_idx = next_idx;
                         routed_hops += 1;
@@ -649,19 +649,27 @@ mod tests {
         );
         assert_eq!(observed.termination_reason, TerminationReason::NoDecision);
         assert_eq!(output.work_counters.pass_cap_hits, 1);
-        genome.nodes[0] = vm_halt_with_route(id, 1.0, vec![]);
+        genome = CreatureGenome::new(
+            genome.entry_node_id(),
+            vec![vm_halt_with_route(id, 1.0, vec![])],
+            *genome.body(),
+        );
         let (_, observed) = observe(&genome, 100.0);
         assert_eq!(observed.hops, vec![(id, None)]);
         assert_eq!(observed.termination_reason, TerminationReason::NoDecision);
         // A deciding dispatch applies no route; the next pass, where the
         // guard fails, routes to the cap.
-        genome.nodes[0] = crate::runtime::vote_test_support::vm_voter(
-            0,
-            &[
-                (crate::contracts::votes::VoteSink::Eat, 1.0),
-                (crate::contracts::votes::VoteSink::Decide, 1.0),
-            ],
-            &[0],
+        genome = CreatureGenome::new(
+            genome.entry_node_id(),
+            vec![crate::runtime::vote_test_support::vm_voter(
+                0,
+                &[
+                    (crate::contracts::votes::VoteSink::Eat, 1.0),
+                    (crate::contracts::votes::VoteSink::Decide, 1.0),
+                ],
+                &[0],
+            )],
+            *genome.body(),
         );
         let (output, observed) = observe(&genome, 100.0);
         assert_eq!(
@@ -917,7 +925,7 @@ mod tests {
                 );
                 assert_eq!(
                     executed.len(),
-                    (plain.work_counters.mesh_hops as usize).min(genome.nodes.len()),
+                    (plain.work_counters.mesh_hops as usize).min(genome.nodes().len()),
                     "one record entry per dispatched node"
                 );
                 assert_eq!(state.scratch_prev, observed_state.scratch_prev);

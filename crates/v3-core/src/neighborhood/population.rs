@@ -101,9 +101,9 @@ impl<'a> PopulationCensus<'a> {
         let [mut genome_size, mut mesh_nodes, mut generation, mut wired_sinks] = [0u64; 4];
         for creature in &self.creatures {
             genome_size += u64::from(creature.genome_size());
-            mesh_nodes += creature.genome().nodes.len() as u64;
+            mesh_nodes += creature.genome().nodes().len() as u64;
             generation += creature.generation;
-            for node in &creature.genome().nodes {
+            for node in creature.genome().nodes() {
                 if let BackendDef::Graph(graph) = node.backend_def() {
                     wired_sinks += graph
                         .output_sinks()

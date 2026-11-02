@@ -399,7 +399,7 @@ fn decay_integrator_graph_genome() -> CreatureGenome {
 /// consumers (a structurally disconnected perturbation).
 fn decay_integrator_with_disconnected_oscillator_graph_genome() -> CreatureGenome {
     let mut genome = decay_integrator_graph_genome();
-    let BackendDef::Graph(def) = genome.nodes[0].backend_edit().1 else {
+    let BackendDef::Graph(def) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!("constructed as a graph backend");
     };
     def.append_compute_node(ComputeNode::new(
@@ -997,7 +997,7 @@ fn revisit_genome(module: CreatureGenome, visits: f32) -> CreatureGenome {
     let id_entry = NodeId::new(0);
     let id_module = NodeId::new(1);
     let id_exit = NodeId::new(2);
-    let mut module = module.nodes.into_iter().next().expect("one module node");
+    let mut module = module.nodes().first().cloned().expect("one module node");
     module.node_id = id_module;
     module.targets = vec![RouteTarget {
         target_id: id_entry,
@@ -1164,9 +1164,7 @@ fn e3_skipped_module_visits() {
     let id_graph = NodeId::new(1);
     let id_alt = NodeId::new(2);
 
-    let node = reward_modulated_node_genome_inert(OutcomeChannel::EnergyDelta)
-        .nodes
-        .remove(0);
+    let node = reward_modulated_node_genome_inert(OutcomeChannel::EnergyDelta).nodes()[0].clone();
     let BackendDef::Graph(graph_def) = node.backend_def() else {
         unreachable!("constructed as a graph backend");
     };

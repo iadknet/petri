@@ -70,7 +70,7 @@ impl GenomeFile {
         }
         if let Some((index, violation)) =
             file.genome
-                .nodes
+                .nodes()
                 .iter()
                 .enumerate()
                 .find_map(|(index, node)| {

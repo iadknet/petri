@@ -142,7 +142,7 @@ fn probe_cases() -> [ProbeCase; 4] {
 
 fn genome_contains_reachable_priority_bid(genome: &CreatureGenome) -> bool {
     mesh_reachable_nodes(genome).into_iter().any(|node_idx| {
-        let Some(node) = genome.nodes.get(node_idx) else {
+        let Some(node) = genome.nodes().get(node_idx) else {
             return false;
         };
         match node.backend_def() {

@@ -561,7 +561,7 @@ impl LearnedState {
     #[must_use]
     pub(crate) fn for_genome(genome: &CreatureGenome, seeds: &Seeds) -> Self {
         let backends: Vec<BackendLearning> = genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .map(|(idx, node)| match node.backend_def() {

@@ -32,10 +32,9 @@ pub(super) fn graph_node_mut(
     node_idx: usize,
 ) -> Result<(&mut CgpGraphBackendDef, &[InputReference]), MutationSkipReason> {
     let node = genome
-        .nodes
-        .get_mut(node_idx)
+        .node_mut(node_idx)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    match node.backend_edit() {
+    match node.into_backend_edit() {
         (input_refs, BackendDef::Graph(def)) => Ok((def, input_refs)),
         (_, BackendDef::Vm(_)) => Err(MutationSkipReason::NoApplicableTarget),
     }
@@ -1634,7 +1633,7 @@ mod tests {
         );
         let mut rng = test_rng();
         add_graph_edge(&mut genome, 0, &TEST_CONTEXT, &mut rng).expect("edge add should succeed");
-        let BackendDef::Graph(after_def) = genome.nodes[0].backend_def() else {
+        let BackendDef::Graph(after_def) = genome.nodes()[0].backend_def() else {
             panic!("expected a Cgp graph node");
         };
         assert_eq!(total_edge_count(after_def), before + 1);

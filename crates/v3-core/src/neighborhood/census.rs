@@ -42,7 +42,7 @@ pub struct OneEdgeCensus {
 
 /// Every input-leaf source of `node`, in reference then sub-value order.
 fn input_leaves(genome: &CreatureGenome, node: usize, context: &SensorContext) -> Vec<GraphSource> {
-    genome.nodes[node]
+    genome.nodes()[node]
         .input_refs()
         .iter()
         .enumerate()
@@ -69,7 +69,12 @@ fn with_edge(
     sink: VoteSink,
 ) -> CreatureGenome {
     let mut edited = genome.clone();
-    let BackendDef::Graph(graph) = edited.nodes[node].backend_edit().1 else {
+    let BackendDef::Graph(graph) = edited
+        .node_mut(node)
+        .expect("the census node is a genome node")
+        .into_backend_edit()
+        .1
+    else {
         panic!("the one-edge census reads a Graph node");
     };
     let surface = graph.sink_surface(OutputSinkKind::ActionVote(sink));

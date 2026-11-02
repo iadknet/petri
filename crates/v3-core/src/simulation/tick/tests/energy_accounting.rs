@@ -494,7 +494,7 @@ fn sink_learning_genome() -> crate::genome::CreatureGenome {
             }),
             retention: 1.0,
         }));
-    *genome.nodes[0].backend_edit().1 = BackendDef::Graph(def);
+    *genome.node_mut(0).unwrap().into_backend_edit().1 = BackendDef::Graph(def);
     genome
 }
 

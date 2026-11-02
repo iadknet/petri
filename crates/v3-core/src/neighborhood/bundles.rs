@@ -161,7 +161,7 @@ impl CreatureBundles {
         learned: Option<&LearnedState>,
     ) -> Self {
         let mut reading = Self::default();
-        for (index, node) in genome.nodes.iter().enumerate() {
+        for (index, node) in genome.nodes().iter().enumerate() {
             let BackendDef::Graph(def) = node.backend_def() else {
                 continue;
             };
@@ -286,9 +286,8 @@ mod tests {
         }
         let context = SensorContext::WIDEST;
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         for kind in DirectedVoteKind::ALL {

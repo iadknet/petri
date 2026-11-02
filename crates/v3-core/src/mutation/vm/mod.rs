@@ -165,7 +165,7 @@ impl VmMutator {
     /// instead of landing on one that does not (T13.F03).
     pub(crate) fn applicable_indices(genome: &CreatureGenome, op: VmOperator) -> Vec<usize> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .filter(|(_, n)| match n.backend_def() {

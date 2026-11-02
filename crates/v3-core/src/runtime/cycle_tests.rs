@@ -314,7 +314,7 @@ proptest! {
         let g=CreatureGenome::new(NodeId::new(0), edges.iter().enumerate().map(|(i,e)|node(i as u32,e)).collect(), crate::creature::founder::default_founder_body());
         let (output, result)=observe(&g,cap);
         prop_assert!(result.hops.len()<=cap as usize);
-        prop_assert!(result.hops.iter().all(|(id,_)| g.nodes.iter().any(|n| n.node_id==*id)));
+        prop_assert!(result.hops.iter().all(|(id,_)| g.nodes().iter().any(|n| n.node_id==*id)));
         prop_assert_eq!(output.work_counters.passes, 1);
         let capped = output.work_counters.pass_cap_hits == 1;
         prop_assert!(output.work_counters.pass_cap_hits <= 1);

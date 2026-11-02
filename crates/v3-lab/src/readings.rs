@@ -403,7 +403,7 @@ fn shared_memory_family(previous: bool) -> Family {
 #[must_use]
 pub fn consumers(genome: &CreatureGenome) -> BTreeMap<Family, BTreeSet<usize>> {
     let mut families: BTreeMap<Family, BTreeSet<usize>> = BTreeMap::new();
-    for (index, node) in genome.nodes.iter().enumerate() {
+    for (index, node) in genome.nodes().iter().enumerate() {
         let mut add = |family: Family| {
             families.entry(family).or_default().insert(index);
         };
@@ -550,7 +550,7 @@ fn shape(setup: &Setup, batteries: &Batteries, elite: &Observed<'_>, wiring: &Wi
         .collect();
     let executed_ids: BTreeSet<NodeId> = executed
         .iter()
-        .filter_map(|&index| genome.nodes.get(index).map(|node| node.node_id))
+        .filter_map(|&index| genome.nodes().get(index).map(|node| node.node_id))
         .collect();
     let steering =
         batteries
@@ -559,7 +559,7 @@ fn shape(setup: &Setup, batteries: &Batteries, elite: &Observed<'_>, wiring: &Wi
     Shape {
         genome_size: genome.genome_size(),
         functional_complexity: functional_complexity(genome),
-        nodes: genome.nodes.len(),
+        nodes: genome.nodes().len(),
         reachable: reachable.len(),
         executed: executed.len(),
         deaths: u32::try_from(
@@ -583,7 +583,7 @@ fn shape(setup: &Setup, batteries: &Batteries, elite: &Observed<'_>, wiring: &Wi
 #[must_use]
 pub fn ablation_supported(genome: &CreatureGenome) -> bool {
     genome
-        .nodes
+        .nodes()
         .iter()
         .all(|node| node.input_refs().len() < usize::from(ABLATED_REF))
 }
@@ -623,7 +623,7 @@ pub fn ablate(genome: &CreatureGenome, family: Family) -> Option<CreatureGenome>
         return None;
     }
     let mut ablated = genome.clone();
-    for node in &mut ablated.nodes {
+    for mut node in ablated.nodes_mut() {
         let len = node.input_refs().len();
         let mut used = BTreeSet::new();
         let mut targets = BTreeSet::new();

@@ -729,7 +729,7 @@ mod tests {
         use crate::creature::founder::{founder_genome, FOUNDER_GENOME_SIZE_UNITS};
 
         let no_bundle = |genome: &CreatureGenome| {
-            genome.nodes.iter().all(|node| match node.backend_def() {
+            genome.nodes().iter().all(|node| match node.backend_def() {
                 BackendDef::Graph(def) => def.bundles().is_empty(),
                 BackendDef::Vm(_) => true,
             })

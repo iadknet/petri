@@ -101,34 +101,73 @@ fn move_sink(direction: u8) -> OutputSinkKind {
     OutputSinkKind::ActionVote(VoteSink::Directed(DirectedVoteKind::Move, direction))
 }
 
-/// Rebuilds `node` with `edit` applied to its declarations, through
-/// [`NodeGenome::new`]: the lab authors its genomes whole, so a declaration
-/// it adds or rewrites is construction, not a mutation edit.
-pub fn edit_declarations(node: &mut NodeGenome, edit: impl FnOnce(&mut Vec<InputReference>)) {
-    let mut input_refs = node.input_refs().to_vec();
+/// Rebuilds `genome` with `edit` applied to node `node`'s declarations,
+/// through [`NodeGenome::new`] and [`CreatureGenome::new`]: the lab authors
+/// its genomes whole, so a declaration it adds or rewrites is construction,
+/// not a mutation edit.
+///
+/// # Panics
+///
+/// If `node` is not a node of `genome`.
+pub fn edit_declarations(
+    genome: &mut CreatureGenome,
+    node: usize,
+    edit: impl FnOnce(&mut Vec<InputReference>),
+) {
+    let edited = &genome.nodes()[node];
+    let mut input_refs = edited.input_refs().to_vec();
     edit(&mut input_refs);
-    *node = NodeGenome::new(
-        node.node_id,
+    let rebuilt = NodeGenome::new(
+        edited.node_id,
         input_refs,
-        node.backend_def().clone(),
-        node.targets.clone(),
+        edited.backend_def().clone(),
+        edited.targets.clone(),
     );
+    *genome = with_node(genome, node, rebuilt);
+}
+
+/// `genome` built anew from its parts with `node` at index `idx`.
+fn with_node(genome: &CreatureGenome, idx: usize, node: NodeGenome) -> CreatureGenome {
+    let mut nodes = genome.nodes().to_vec();
+    nodes[idx] = node;
+    CreatureGenome::new(genome.entry_node_id(), nodes, *genome.body())
 }
 
 /// Appends `family`'s reference at the vote node's next index and wires its
-/// structure reading that index.
+/// structure reading that index: the vote node is authored anew from its
+/// parts and the genome rebuilt around it (construction, not a mutation
+/// edit).
 ///
 /// # Panics
 ///
 /// If `genome`'s vote node is not a Graph node.
 pub fn append_controller(genome: &mut CreatureGenome, family: Family) {
-    let node = &mut genome.nodes[VOTE_NODE];
-    let ref_idx = u16::try_from(node.input_refs().len()).expect("a vote node's references fit u16");
-    edit_declarations(node, |refs| refs.push(family.reference()));
-    let BackendDef::Graph(graph) = node.backend_edit().1 else {
+    let vote = &genome.nodes()[VOTE_NODE];
+    let mut input_refs = vote.input_refs().to_vec();
+    let ref_idx = u16::try_from(input_refs.len()).expect("a vote node's references fit u16");
+    input_refs.push(family.reference());
+    let BackendDef::Graph(graph) = vote.backend_def() else {
         panic!("the founder's vote node is a Graph node");
     };
-    let mut author = Author { graph, ref_idx };
+    let mut graph = graph.clone();
+    author_controller(
+        Author {
+            graph: &mut graph,
+            ref_idx,
+        },
+        family,
+    );
+    let node = NodeGenome::new(
+        vote.node_id,
+        input_refs,
+        BackendDef::Graph(graph),
+        vote.targets.clone(),
+    );
+    *genome = with_node(genome, VOTE_NODE, node);
+}
+
+/// Wire `family`'s controller structure through `author`.
+fn author_controller(mut author: Author<'_>, family: Family) {
     match family {
         Family::Ring => {
             for direction in RING_MOVES {
@@ -169,7 +208,7 @@ pub fn append_controller(genome: &mut CreatureGenome, family: Family) {
 pub fn controller(founder: &CreatureGenome, family: Family) -> CreatureGenome {
     let mut genome = founder.clone();
     assert_eq!(
-        genome.nodes[VOTE_NODE].input_refs().len(),
+        genome.nodes()[VOTE_NODE].input_refs().len(),
         usize::from(AUTHORED_REF),
         "the founder's vote node holds seven references"
     );

@@ -109,7 +109,7 @@ impl GraphRuntimeState {
     #[must_use]
     pub fn for_genome(genome: &CreatureGenome, seeds: &Seeds) -> Self {
         let sink_weights = genome
-            .nodes
+            .nodes()
             .iter()
             .map(|node| match node.backend_def() {
                 BackendDef::Graph(def) => def.sink_weight_rows(node.input_refs()),

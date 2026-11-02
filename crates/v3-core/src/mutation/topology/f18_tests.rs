@@ -46,7 +46,7 @@ fn controlled_growth(g: &mut CreatureGenome, op: TopologyOperator, graph: bool) 
         &MutationConfig::default(),
     )
     .unwrap();
-    assert_eq!(g.nodes.last().unwrap().backend_def(), &blank(graph));
+    assert_eq!(g.nodes().last().unwrap().backend_def(), &blank(graph));
 }
 
 proptest! {
@@ -55,27 +55,27 @@ proptest! {
         for source_graph in [false, true] {
             for graph in [false, true] {
                 let mut base = conditional_fixture(source_graph);
-                base.nodes[0].targets[0].slot = slot;
-                base.nodes[0].targets[0].gate_bias = bias;
+                base.node_mut(0).unwrap().targets_mut()[0].slot = slot;
+                base.node_mut(0).unwrap().targets_mut()[0].gate_bias = bias;
                 for op in GROWTH {
                     let mut grown = base.clone();
                     controlled_growth(&mut grown, op, graph);
-                    prop_assert_eq!(grown.nodes.len(), base.nodes.len()+1);
-                    prop_assert_eq!(&grown.nodes[1], &base.nodes[1]);
-                    prop_assert_eq!(grown.entry_node_id,base.entry_node_id);
-                    prop_assert_eq!(grown.nodes[0].input_refs(),base.nodes[0].input_refs());
-                    let new = grown.nodes.last().unwrap();
-                    prop_assert!(!base.nodes.iter().any(|n| n.node_id == new.node_id));
+                    prop_assert_eq!(grown.nodes().len(), base.nodes().len()+1);
+                    prop_assert_eq!(&grown.nodes()[1], &base.nodes()[1]);
+                    prop_assert_eq!(grown.entry_node_id(),base.entry_node_id());
+                    prop_assert_eq!(grown.nodes()[0].input_refs(),base.nodes()[0].input_refs());
+                    let new = grown.nodes().last().unwrap();
+                    prop_assert!(!base.nodes().iter().any(|n| n.node_id == new.node_id));
                     prop_assert!(new.input_refs().is_empty());
                     prop_assert_eq!(new.targets.as_slice(), &[RouteTarget {target_id: NodeId::new(1),slot:0,gate_bias:0.0}]);
                     if op == TopologyOperator::AddRouteTarget {
-                        prop_assert_eq!(grown.nodes[0].targets[0],base.nodes[0].targets[0]);
-                        prop_assert_eq!(grown.nodes[0].targets.len(),2);
-                        prop_assert_eq!(grown.nodes[0].targets[1].gate_bias,bias);
-                        prop_assert_eq!(grown.nodes[0].targets[1].target_id,new.node_id);
-                        prop_assert_ne!(grown.nodes[0].targets[1].slot,slot);
-                        let added_slot=grown.nodes[0].targets[1].slot;
-                        let mut restored=grown.nodes[0].backend_def().clone();
+                        prop_assert_eq!(grown.nodes()[0].targets[0],base.nodes()[0].targets[0]);
+                        prop_assert_eq!(grown.nodes()[0].targets.len(),2);
+                        prop_assert_eq!(grown.nodes()[0].targets[1].gate_bias,bias);
+                        prop_assert_eq!(grown.nodes()[0].targets[1].target_id,new.node_id);
+                        prop_assert_ne!(grown.nodes()[0].targets[1].slot,slot);
+                        let added_slot=grown.nodes()[0].targets[1].slot;
+                        let mut restored=grown.nodes()[0].backend_def().clone();
                         match &mut restored {
                             BackendDef::Vm(vm) => {
                                 let at=vm.program.iter().position(|i| matches!(i,VmInstruction::WriteRouteGate {slot,..} if *slot==added_slot)).unwrap();
@@ -87,11 +87,11 @@ proptest! {
                                 g.remove_edge(crate::genome::cgp::EdgeOccurrence::new(gate, last));
                             }
                         }
-                        prop_assert_eq!(&restored,base.nodes[0].backend_def());
+                        prop_assert_eq!(&restored,base.nodes()[0].backend_def());
                     } else {
-                        prop_assert_eq!(grown.nodes[0].backend_def(),base.nodes[0].backend_def());
-                        prop_assert_eq!(grown.nodes[0].targets.len(),1);
-                        prop_assert_eq!(grown.nodes[0].targets[0],RouteTarget {target_id:new.node_id, ..base.nodes[0].targets[0]});
+                        prop_assert_eq!(grown.nodes()[0].backend_def(),base.nodes()[0].backend_def());
+                        prop_assert_eq!(grown.nodes()[0].targets.len(),1);
+                        prop_assert_eq!(grown.nodes()[0].targets[0],RouteTarget {target_id:new.node_id, ..base.nodes()[0].targets[0]});
                         let mut alias=base.clone();
                         controlled_growth(&mut alias, if op==TopologyOperator::AddNode {TopologyOperator::SpliceNode} else {TopologyOperator::AddNode},graph);
                         prop_assert_eq!(&grown,&alias);
@@ -125,8 +125,8 @@ fn stateful_fixture(source_graph: bool) -> CreatureGenome {
     let surface = def.sink_surface(OutputSinkKind::WriteSlot(4));
     def.push_edge(surface, GraphEdge::new(GraphSource::ComputeNode(0), 1.0));
     *temporal.backend_edit().1 = BackendDef::Graph(def);
-    base.nodes[0].targets[0].target_id = temporal.node_id;
-    base.nodes.push(temporal);
+    base.node_mut(0).unwrap().targets_mut()[0].target_id = temporal.node_id;
+    base.append_node(temporal);
     // Prelude ensures both source kinds receive a real queue, bid,
     // and nonzero bus. Its metadata remains local to that VM.
     let mut prelude = node(8, &[0]);
@@ -151,8 +151,8 @@ fn stateful_fixture(source_graph: bool) -> CreatureGenome {
             VmInstruction::Halt,
         ],
     });
-    base.entry_node_id = prelude.node_id;
-    base.nodes.push(prelude);
+    base.set_entry_node(prelude.node_id);
+    base.append_node(prelude);
     base
 }
 
@@ -212,9 +212,9 @@ fn both_detours_preserve_nonzero_bus_queue_local_metadata_and_temporal_state() {
                             assert_eq!(a.final_payload, b.final_payload);
                         }
                     }
-                    for (old_idx, node) in base.nodes.iter().enumerate() {
+                    for (old_idx, node) in base.nodes().iter().enumerate() {
                         let new_idx = grown
-                            .nodes
+                            .nodes()
                             .iter()
                             .position(|n| n.node_id == node.node_id)
                             .unwrap();
@@ -235,7 +235,7 @@ fn both_detours_preserve_nonzero_bus_queue_local_metadata_and_temporal_state() {
                     assert_eq!(
                         new_hops
                             .iter()
-                            .any(|h| h.node_id == grown.nodes.last().unwrap().node_id),
+                            .any(|h| h.node_id == grown.nodes().last().unwrap().node_id),
                         visited
                     );
                     let source = new_hops
@@ -269,7 +269,7 @@ fn both_detours_preserve_nonzero_bus_queue_local_metadata_and_temporal_state() {
                     );
                     if let Some(detour) = new_hops
                         .iter()
-                        .find(|h| h.node_id == grown.nodes.last().unwrap().node_id)
+                        .find(|h| h.node_id == grown.nodes().last().unwrap().node_id)
                     {
                         if graph {
                             assert_eq!(detour.energy_before, detour.energy_after);
@@ -279,11 +279,11 @@ fn both_detours_preserve_nonzero_bus_queue_local_metadata_and_temporal_state() {
                     }
                 }
                 assert_eq!(
-                    genome(vec![grown.nodes.last().unwrap().clone()]).brain_units(),
+                    genome(vec![grown.nodes().last().unwrap().clone()]).brain_units(),
                     if graph { 2 } else { 3 }
                 );
                 let mut paired = grown.clone();
-                *paired.nodes.last_mut().unwrap().backend_edit().1 = blank(!graph);
+                *paired.nodes_mut().last().unwrap().backend_edit().1 = blank(!graph);
                 assert_eq!(
                     if graph {
                         paired.genome_size() - grown.genome_size()
@@ -353,13 +353,13 @@ fn t11_f18_paired_growth_characterization() {
             }
             applied += 1;
             created[usize::from(matches!(
-                child.nodes.last().unwrap().backend_def(),
+                child.nodes().last().unwrap().backend_def(),
                 BackendDef::Vm(_)
             ))] += 1;
-            let id = child.nodes.last().unwrap().node_id;
+            let id = child.nodes().last().unwrap().node_id;
             for (i, graph) in [true, false].into_iter().enumerate() {
                 let mut pair = child.clone();
-                *pair.nodes.last_mut().unwrap().backend_edit().1 = blank(graph);
+                *pair.nodes_mut().last().unwrap().backend_edit().1 = blank(graph);
                 let signature =
                     battery.signature(&pair, &config.runtime, config.shared_memory.decay_rate);
                 equal[i] += usize::from(signature == baseline);
@@ -392,7 +392,7 @@ fn both_backend_choices_keep_skips_atomic_and_branch_energy_boundary_real() {
         for source_graph in [false, true] {
             for op in GROWTH {
                 let mut g = conditional_fixture(source_graph);
-                g.nodes[0].targets[0].target_id = NodeId::new(99);
+                g.node_mut(0).unwrap().targets_mut()[0].target_id = NodeId::new(99);
                 let before = g.clone();
                 let mut rng = BackendDraw {
                     draw: if graph { 0 } else { u64::MAX },

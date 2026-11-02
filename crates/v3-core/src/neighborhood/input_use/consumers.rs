@@ -142,7 +142,7 @@ impl Inventory {
         context: &SensorContext,
     ) -> Self {
         let nodes = genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .map(|(index, node)| {
@@ -220,7 +220,7 @@ pub(super) fn fixed_channel(target: Target) -> Option<Channel> {
 pub(super) fn declarations(genome: &CreatureGenome, reachable: &[usize]) -> BTreeSet<Declaration> {
     reachable
         .iter()
-        .filter_map(|&index| genome.nodes.get(index))
+        .filter_map(|&index| genome.nodes().get(index))
         .flat_map(|node| node.input_refs().iter().map(Declaration::of))
         .collect()
 }
@@ -239,7 +239,7 @@ pub(in crate::neighborhood) fn ablated(
     context: &SensorContext,
 ) -> CreatureGenome {
     let mut ablated = genome.clone();
-    for node in &mut ablated.nodes {
+    for mut node in ablated.nodes_mut() {
         assert!(
             node.input_refs().len() < usize::from(u16::MAX),
             "ablation needs u16::MAX to be an out-of-range reference index"

@@ -43,14 +43,14 @@ fn gated_graph_event(
 
 fn graph_index(genome: &CreatureGenome) -> usize {
     genome
-        .nodes
+        .nodes()
         .iter()
         .position(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
         .expect("the founder carries a Graph node")
 }
 
-fn graph_mut(node: &mut NodeGenome) -> &mut CgpGraphBackendDef {
-    match node.backend_edit().1 {
+fn graph_mut(backend: &mut BackendDef) -> &mut CgpGraphBackendDef {
+    match backend {
         BackendDef::Graph(def) => def,
         BackendDef::Vm(_) => panic!("a Graph node"),
     }
@@ -61,18 +61,23 @@ fn graph_mut(node: &mut NodeGenome) -> &mut CgpGraphBackendDef {
 fn grouped_founder() -> (CreatureGenome, usize, u16) {
     let mut genome = v3alpha1_founder_genome();
     let idx = graph_index(&genome);
-    let node = &mut genome.nodes[idx];
+    let mut node = genome.node_mut(idx).unwrap();
     let ring = u16::try_from(node.input_refs().len()).unwrap();
     node.input_refs_mut()
         .push(InputReference::World(WorldInputKey::NeighborBarrierRing));
-    let id = graph_mut(node).add_ring_bundle(ring, DirectedVoteKind::Move, 2);
-    graph_mut(node).bundle_mut(id).set_scale(0.5);
+    let id = graph_mut(node.backend_edit().1).add_ring_bundle(ring, DirectedVoteKind::Move, 2);
+    graph_mut(node.backend_edit().1)
+        .bundle_mut(id)
+        .set_scale(0.5);
     (genome, idx, ring)
 }
 
 fn gate_rejects(edit: impl FnOnce(&mut CreatureGenome, usize, u16)) {
     let (mut genome, idx, ring) = grouped_founder();
-    assert!(genome.nodes.iter().all(|node| validate_graph(node).is_ok()));
+    assert!(genome
+        .nodes()
+        .iter()
+        .all(|node| validate_graph(node).is_ok()));
     let snapshot = genome.clone();
     let result = apply_gated(&mut genome, |genome| {
         edit(genome, idx, ring);
@@ -87,14 +92,18 @@ fn gate_rejects(edit: impl FnOnce(&mut CreatureGenome, usize, u16)) {
 #[test]
 fn the_gate_rolls_back_a_graph_event_that_breaks_an_invariant() {
     gate_rejects(|genome, idx, _| {
-        edit_sinks(graph_mut(&mut genome.nodes[idx]), |sinks| {
-            let from = OutputSinkKind::ActionVote(VoteSink::Directed(DirectedVoteKind::Move, 2))
-                .catalog_index();
-            let moved = std::mem::take(&mut sinks[from].inputs);
-            sinks[OutputSinkKind::ActionVote(VoteSink::Eat).catalog_index()]
-                .inputs
-                .extend(moved);
-        });
+        edit_sinks(
+            graph_mut(genome.node_mut(idx).unwrap().into_backend_edit().1),
+            |sinks| {
+                let from =
+                    OutputSinkKind::ActionVote(VoteSink::Directed(DirectedVoteKind::Move, 2))
+                        .catalog_index();
+                let moved = std::mem::take(&mut sinks[from].inputs);
+                sinks[OutputSinkKind::ActionVote(VoteSink::Eat).catalog_index()]
+                    .inputs
+                    .extend(moved);
+            },
+        );
     });
 }
 
@@ -103,7 +112,8 @@ fn the_gate_rolls_back_a_graph_event_that_breaks_an_invariant() {
 #[test]
 fn the_gate_rolls_back_an_input_ref_event_that_breaks_an_invariant() {
     gate_rejects(|genome, idx, ring| {
-        genome.nodes[idx].input_refs_mut()[usize::from(ring)] = InputReference::ActionVotes;
+        genome.node_mut(idx).unwrap().input_refs_mut()[usize::from(ring)] =
+            InputReference::ActionVotes;
     });
 }
 
@@ -112,11 +122,11 @@ fn the_gate_rolls_back_an_input_ref_event_that_breaks_an_invariant() {
 #[test]
 fn the_gate_rolls_back_a_topology_event_that_breaks_an_invariant() {
     gate_rejects(|genome, idx, _| {
-        let other = (0..genome.nodes.len())
+        let other = (0..genome.nodes().len())
             .find(|&i| i != idx)
             .expect("the founder carries two nodes");
-        let backend = genome.nodes[idx].backend_def().clone();
-        *genome.nodes[other].backend_edit().1 = backend;
+        let backend = genome.nodes()[idx].backend_def().clone();
+        *genome.node_mut(other).unwrap().into_backend_edit().1 = backend;
     });
 }
 
@@ -126,20 +136,20 @@ fn the_gate_rolls_back_a_topology_event_that_breaks_an_invariant() {
 #[test]
 fn a_rolled_back_event_adds_nothing_to_either_counter() {
     let (valid, idx, _) = grouped_founder();
-    let other = (0..valid.nodes.len()).find(|&i| i != idx).unwrap();
+    let other = (0..valid.nodes().len()).find(|&i| i != idx).unwrap();
     let mut broken = valid.clone();
     // `other` carries a member whose bundle record is missing (I3), so no
     // bundle operator applies there and every gate check fails.
-    let mut json = serde_json::to_value(valid.nodes[idx].backend_def()).unwrap();
+    let mut json = serde_json::to_value(valid.nodes()[idx].backend_def()).unwrap();
     json["Graph"]
         .as_object_mut()
         .expect("a Graph backend")
         .remove("bundles");
-    *broken.nodes[other].backend_edit().1 = serde_json::from_value(json).unwrap();
-    *broken.nodes[other].input_refs_mut() = valid.nodes[idx].input_refs().to_vec();
-    assert!(validate_graph(&broken.nodes[other]).is_err());
+    *broken.node_mut(other).unwrap().into_backend_edit().1 = serde_json::from_value(json).unwrap();
+    *broken.node_mut(other).unwrap().input_refs_mut() = valid.nodes()[idx].input_refs().to_vec();
+    assert!(validate_graph(&broken.nodes()[other]).is_err());
     let config = MutationConfig::default();
-    let all: Vec<usize> = (0..valid.nodes.len()).collect();
+    let all: Vec<usize> = (0..valid.nodes().len()).collect();
     for seed in 0..8 {
         let mut committed = valid.clone();
         let (result, edits, _) = gated_graph_event(
@@ -177,8 +187,8 @@ fn a_rolled_back_event_adds_nothing_to_either_counter() {
 fn a_rolled_back_learning_edit_reports_no_broadcast() {
     let (valid, idx, ring) = grouped_founder();
     let mut broken = valid.clone();
-    broken.nodes[idx].input_refs_mut()[usize::from(ring)] = InputReference::ActionVotes;
-    assert!(validate_graph(&broken.nodes[idx]).is_err());
+    broken.node_mut(idx).unwrap().input_refs_mut()[usize::from(ring)] = InputReference::ActionVotes;
+    assert!(validate_graph(&broken.nodes()[idx]).is_err());
     let config = MutationConfig::default();
     let all = every_node(&valid);
     for op in [GraphOperator::EnableHebbian, GraphOperator::ToggleCredits] {
@@ -237,7 +247,7 @@ const ATTRIBUTE_OPERATORS: [GraphOperator; 14] = [
 
 /// Every node index of `genome`, the selection universe of the event tests.
 fn every_node(genome: &CreatureGenome) -> Vec<usize> {
-    (0..genome.nodes.len()).collect()
+    (0..genome.nodes().len()).collect()
 }
 
 /// A committed `DetachGraphEdge` counts one detach and no removal while
@@ -268,7 +278,7 @@ fn a_committed_detach_counts_one_graph_edge_detached() {
         );
         assert_eq!(scope, None, "a detach reports no attribute scope");
         assert_eq!(detached.genome_size(), genome.genome_size() + 1);
-        let def = graph_mut(&mut detached.nodes[idx]);
+        let def = graph_mut(detached.node_mut(idx).unwrap().into_backend_edit().1);
         assert_eq!(def.bundles().len(), 1);
         assert_eq!(def.members(BundleId::new(0)).count(), 7);
     }
@@ -280,8 +290,8 @@ fn a_committed_detach_counts_one_graph_edge_detached() {
 #[test]
 fn a_last_member_detach_removes_the_bundle_and_counts_one_removal() {
     let (mut genome, idx, _) = grouped_founder();
-    let refs = genome.nodes[idx].input_refs().to_vec();
-    let def = graph_mut(&mut genome.nodes[idx]);
+    let refs = genome.nodes()[idx].input_refs().to_vec();
+    let def = graph_mut(genome.node_mut(idx).unwrap().into_backend_edit().1);
     while def.members(BundleId::new(0)).count() > 1 {
         let member = def.members(BundleId::new(0)).next().unwrap();
         crate::genome::cgp::detach(def, member, &refs);
@@ -305,7 +315,11 @@ fn a_last_member_detach_removes_the_bundle_and_counts_one_removal() {
             ..BundleEdits::default()
         }
     );
-    assert!(graph_mut(&mut detached.nodes[idx]).bundles().is_empty());
+    assert!(
+        graph_mut(detached.node_mut(idx).unwrap().into_backend_edit().1)
+            .bundles()
+            .is_empty()
+    );
     assert_eq!(detached.genome_size(), genome.genome_size());
     let mut summary = MutationSummary::zero();
     summary.record_bundle_edits(
@@ -374,7 +388,7 @@ fn every_creation_operator_moves_genome_size_by_its_unit_delta() {
     let base = v3alpha1_founder_genome();
     let graph = graph_index(&base);
     let mut vm_genome = base.clone();
-    *vm_genome.nodes[graph].backend_edit().1 = BackendDef::Vm(VmBackendDef {
+    *vm_genome.node_mut(graph).unwrap().into_backend_edit().1 = BackendDef::Vm(VmBackendDef {
         register_count: 1,
         constants: vec![],
         program: vec![VmInstruction::Halt],
@@ -394,7 +408,7 @@ fn every_creation_operator_moves_genome_size_by_its_unit_delta() {
                 &context,
             )
             .expect("a full catalog wires every sensor");
-            let reference = genome.nodes[graph].input_refs().last().unwrap();
+            let reference = genome.nodes()[graph].input_refs().last().unwrap();
             let sets = SensorDescriptor::of(reference, &context).field_set_count();
             let delta = genome.genome_size() - base.genome_size();
             assert_eq!(delta as usize, 1 + sets, "{op:?} {reference:?}");
@@ -442,7 +456,7 @@ fn every_creation_operator_moves_genome_size_by_its_unit_delta() {
 fn a_sole_members_detach_moves_genome_size_by_the_unit_rule() {
     for fact in [false, true] {
         let genome = sole_member_genome(fact);
-        assert_eq!(validate_graph(&genome.nodes[0]), Ok(()));
+        assert_eq!(validate_graph(&genome.nodes()[0]), Ok(()));
         let all = every_node(&genome);
         // The operator's own delta: a split adds an identity node and its
         // input edge; the others add nothing.
@@ -491,7 +505,7 @@ fn a_committed_learning_edit_reports_its_reach() {
     let all = every_node(&genome);
     let plasticity = |genome: &CreatureGenome| -> Vec<_> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .filter_map(|node| match node.backend_def() {
                 BackendDef::Graph(def) => Some(def),
@@ -559,7 +573,7 @@ fn a_committed_learning_edit_reports_its_reach() {
             &crate::config::test_sensor_context(2),
         );
         assert!(result.is_ok());
-        let def = graph_mut(&mut changed.nodes[idx]);
+        let def = graph_mut(changed.node_mut(idx).unwrap().into_backend_edit().1);
         let crediting = def
             .members(BundleId::new(0))
             .filter(|&at| def.edge_at(at).membership().unwrap().credits)
@@ -716,7 +730,7 @@ fn bundle_spec() -> impl Strategy<Value = BundleSpec> {
 /// an appended occupied-ring reference, a `DirectionPair` an appended
 /// occupancy summary, a `Plain` an appended `CommitCounts` or a memory bank;
 /// each with members dropped (a bundle keeps at least one).
-fn add_bundles(node: &mut NodeGenome, bundles: &[BundleSpec]) {
+fn add_bundles(mut node: crate::genome::NodeMut<'_>, bundles: &[BundleSpec]) {
     use crate::genome::cgp::{BundleBirth, BundleSource, Wiring};
     let ring = u16::try_from(node.input_refs().len()).unwrap();
     node.input_refs_mut()
@@ -730,10 +744,13 @@ fn add_bundles(node: &mut NodeGenome, bundles: &[BundleSpec]) {
     for &(kind, offset, scale, drop, shape) in bundles {
         let kind = DirectedVoteKind::ALL[kind];
         let id = match shape {
-            BundleShape::Ring => graph_mut(node).add_ring_bundle(ring, kind, offset),
+            BundleShape::Ring => {
+                graph_mut(node.backend_edit().1).add_ring_bundle(ring, kind, offset)
+            }
             BundleShape::Pair { pair } => {
                 let layout = crate::contracts::pair_layout(&area, pair);
-                graph_mut(node).add_pair_bundle(summary, pair, layout, kind, offset)
+                graph_mut(node.backend_edit().1)
+                    .add_pair_bundle(summary, pair, layout, kind, offset)
             }
             BundleShape::Plain { sink, memory } => {
                 let source = match memory {
@@ -753,7 +770,7 @@ fn add_bundles(node: &mut NodeGenome, bundles: &[BundleSpec]) {
                 node.add_bundle(source, birth, &context).unwrap().0
             }
         };
-        let def = graph_mut(node);
+        let def = graph_mut(node.backend_edit().1);
         def.bundle_mut(id).set_scale(scale);
         let members: Vec<_> = def.members(id).collect();
         let last = members.len() - 1;
@@ -770,20 +787,24 @@ fn add_bundles(node: &mut NodeGenome, bundles: &[BundleSpec]) {
 /// appended VM node routed from node 1, so VM events have a target.
 fn grouped_mixed_genome(bundles: &[Vec<BundleSpec>; 2]) -> CreatureGenome {
     let mut genome = v3alpha1_founder_genome();
-    let graphs: Vec<usize> = (0..genome.nodes.len())
-        .filter(|&i| matches!(genome.nodes[i].backend_def(), BackendDef::Graph(_)))
+    let graphs: Vec<usize> = (0..genome.nodes().len())
+        .filter(|&i| matches!(genome.nodes()[i].backend_def(), BackendDef::Graph(_)))
         .collect();
     assert_eq!(graphs.len(), 2, "the founder carries two Graph nodes");
     for (&idx, bundles) in graphs.iter().zip(bundles) {
-        add_bundles(&mut genome.nodes[idx], bundles);
+        add_bundles(genome.node_mut(idx).unwrap(), bundles);
     }
-    let vm_id = NodeId::new(genome.nodes.iter().map(|n| n.node_id.0).max().unwrap() + 1);
-    genome.nodes[graphs[1]].targets.push(RouteTarget {
-        target_id: vm_id,
-        slot: 0,
-        gate_bias: 0.0,
-    });
-    genome.nodes.push(NodeGenome::new(
+    let vm_id = NodeId::new(genome.nodes().iter().map(|n| n.node_id.0).max().unwrap() + 1);
+    genome
+        .node_mut(graphs[1])
+        .unwrap()
+        .targets_mut()
+        .push(RouteTarget {
+            target_id: vm_id,
+            slot: 0,
+            gate_bias: 0.0,
+        });
+    genome.append_node(NodeGenome::new(
         vm_id,
         vec![],
         BackendDef::Vm(VmBackendDef {
@@ -816,7 +837,7 @@ proptest! {
     ) {
         let mut genome = grouped_mixed_genome(&bundles);
         prop_assert!(genome.validate().is_ok());
-        for node in &genome.nodes {
+        for node in genome.nodes() {
             prop_assert_eq!(validate_graph(node), Ok(()));
         }
         let config = MutationConfig {
@@ -827,7 +848,7 @@ proptest! {
         let mut rng = SmallRng::seed_from_u64(seed);
         for _ in 0..32 {
             let before = genome.clone();
-            let reachable: Vec<usize> = (0..genome.nodes.len()).collect();
+            let reachable: Vec<usize> = (0..genome.nodes().len()).collect();
             let summary = MutationEngine::apply_mutations_on_units(&mut genome, crate::mutation::engine::ChromosomeUnits { brain: 1, body: 0 }, &config, &crate::creature::body::default_body_ranges(), &reachable, ParentExecuted::NONE, &mut rng, &crate::config::test_sensor_context(2)).0;
             // Every committed learning edit reports one reach (T25.F12).
             let attribute_events: u32 = ATTRIBUTE_OPERATORS
@@ -836,18 +857,18 @@ proptest! {
                 .sum();
             prop_assert_eq!(summary.attribute_changes_by_broadcast.iter().sum::<u32>(), attribute_events);
             prop_assert!(!summary.skip_reasons.contains_key(&MutationSkipReason::GraphInvariantViolation));
-            for node in &genome.nodes {
+            for node in genome.nodes() {
                 prop_assert_eq!(validate_graph(node), Ok(()));
             }
             let Some(event) = summary.events.first() else { continue };
             let (Some(op), MutationEventOutcome::Applied(_)) = (event.operator, &event.outcome) else {
                 continue;
             };
-            let target = event.target.and_then(|id| before.nodes.iter().position(|n| n.node_id == id));
+            let target = event.target.and_then(|id| before.nodes().iter().position(|n| n.node_id == id));
             let Some(target) = target else { continue };
             let (BackendDef::Graph(old), Some(BackendDef::Graph(new))) = (
-                before.nodes[target].backend_def(),
-                genome.nodes.iter().find(|n| n.node_id == before.nodes[target].node_id).map(|n| n.backend_def()),
+                before.nodes()[target].backend_def(),
+                genome.nodes().iter().find(|n| n.node_id == before.nodes()[target].node_id).map(|n| n.backend_def()),
             ) else {
                 continue;
             };
@@ -855,10 +876,10 @@ proptest! {
                 let delta = i64::from(genome.genome_size()) - i64::from(before.genome_size());
                 prop_assert!(allowed.contains(&delta), "{:?}: {} not in {:?}", op, delta, allowed);
             }
-            let removed = before.nodes.iter().map(|n| match n.backend_def() {
+            let removed = before.nodes().iter().map(|n| match n.backend_def() {
                 BackendDef::Graph(d) => d.bundles().len(),
                 BackendDef::Vm(_) => 0,
-            }).sum::<usize>().saturating_sub(genome.nodes.iter().map(|n| match n.backend_def() {
+            }).sum::<usize>().saturating_sub(genome.nodes().iter().map(|n| match n.backend_def() {
                 BackendDef::Graph(d) => d.bundles().len(),
                 BackendDef::Vm(_) => 0,
             }).sum::<usize>());

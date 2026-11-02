@@ -57,14 +57,14 @@ fn vm_genome(program: Vec<VmInstruction>) -> CreatureGenome {
 }
 
 fn program_of(genome: &CreatureGenome) -> Vec<VmInstruction> {
-    match genome.nodes[0].backend_def() {
+    match genome.nodes()[0].backend_def() {
         BackendDef::Vm(vm) => vm.program.clone(),
         BackendDef::Graph(_) => panic!("expected a VM backend"),
     }
 }
 
 fn set_program(genome: &mut CreatureGenome, program: Vec<VmInstruction>) {
-    match genome.nodes[0].backend_edit().1 {
+    match genome.node_mut(0).unwrap().into_backend_edit().1 {
         BackendDef::Vm(vm) => vm.program = program,
         BackendDef::Graph(_) => panic!("expected a VM backend"),
     }

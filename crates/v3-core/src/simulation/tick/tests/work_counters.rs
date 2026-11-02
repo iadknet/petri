@@ -172,10 +172,10 @@ fn run_tick_counts_only_dispatches_that_ran_out_of_energy() {
 #[test]
 fn run_tick_counts_passes_that_reach_the_hop_cap() {
     let mut genome = vm_program_genome(vec![VmInstruction::Halt]);
-    let mut copy = genome.nodes[0].clone();
+    let mut copy = genome.nodes()[0].clone();
     copy.node_id = NodeId::new(1);
-    genome.nodes.push(copy);
-    genome.nodes[0].targets = vec![crate::contracts::RouteTarget {
+    genome.append_node(copy);
+    *genome.node_mut(0).unwrap().targets_mut() = vec![crate::contracts::RouteTarget {
         target_id: NodeId::new(1),
         slot: 0,
         gate_bias: 0.0,

@@ -688,7 +688,7 @@ mod drift_characterization {
                         cap |= output.work_counters.pass_cap_hits > 0;
                     }
                     let row = &mut totals[index];
-                    row[0] += genome.nodes.len();
+                    row[0] += genome.nodes().len();
                     row[1] += mesh_reachable_nodes(&genome).len();
                     row[2] += executed.len();
                     row[3] += usize::from(routes.values().any(|positions| positions.len() > 1));

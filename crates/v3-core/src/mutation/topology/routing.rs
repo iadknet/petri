@@ -38,10 +38,10 @@ fn draw_gate_source(
 }
 
 fn local_destinations(genome: &CreatureGenome, node_idx: usize, target_idx: usize) -> Vec<NodeId> {
-    let node = &genome.nodes[node_idx];
+    let node = &genome.nodes()[node_idx];
     let current = node.targets[target_idx].target_id;
     let mut candidates: Vec<_> = genome
-        .nodes
+        .nodes()
         .iter()
         .find(|n| n.node_id == current)
         .into_iter()
@@ -50,7 +50,7 @@ fn local_destinations(genome: &CreatureGenome, node_idx: usize, target_idx: usiz
         .map(|t| t.target_id)
         // The node itself is a legal destination (T19.F02); only the current
         // target and missing ids are excluded.
-        .filter(|id| *id != current && genome.nodes.iter().any(|n| n.node_id == *id))
+        .filter(|id| *id != current && genome.nodes().iter().any(|n| n.node_id == *id))
         .collect();
     candidates.sort_unstable();
     candidates.dedup();
@@ -62,20 +62,26 @@ pub(super) fn apply_retarget_node_target(
     targets: &mut TargetSelector<'_>,
     rng: &mut impl Rng,
 ) -> Result<TargetReachability, MutationSkipReason> {
-    let eligible: Vec<_> = (0..genome.nodes.len())
+    let eligible: Vec<_> = (0..genome.nodes().len())
         .filter(|&i| {
-            (0..genome.nodes[i].targets.len()).any(|j| !local_destinations(genome, i, j).is_empty())
+            (0..genome.nodes()[i].targets.len())
+                .any(|j| !local_destinations(genome, i, j).is_empty())
         })
         .collect();
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let targets: Vec<_> = (0..genome.nodes[idx].targets.len())
+    let targets: Vec<_> = (0..genome.nodes()[idx].targets.len())
         .filter(|&j| !local_destinations(genome, idx, j).is_empty())
         .collect();
     let target = targets[rng.gen_range(0..targets.len())];
     let candidates = local_destinations(genome, idx, target);
-    genome.nodes[idx].targets[target].target_id = candidates[rng.gen_range(0..candidates.len())];
+    let target_id = candidates[rng.gen_range(0..candidates.len())];
+    genome
+        .node_mut(idx)
+        .expect("a selected node is a genome node")
+        .targets_mut()[target]
+        .target_id = target_id;
     Ok(reachability)
 }
 
@@ -86,13 +92,13 @@ pub(super) fn apply_add_route_target(
     context: &SensorContext,
 ) -> Result<(TargetReachability, InheritanceMapping), MutationSkipReason> {
     let eligible: Vec<_> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter(|(_, n)| {
             n.targets.len() == 1
                 && genome
-                    .nodes
+                    .nodes()
                     .iter()
                     .any(|other| other.node_id == n.targets[0].target_id)
                 && lowest_unused_slot(&n.targets).is_some()
@@ -102,7 +108,7 @@ pub(super) fn apply_add_route_target(
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let gate = draw_gate_source(&genome.nodes[idx], context, rng)?;
+    let gate = draw_gate_source(&genome.nodes()[idx], context, rng)?;
     let new_id = next_node_id(genome);
     let detour_backend = birth::detour_backend(rng);
     let inheritance = genome.add_route_branch(idx, new_id, gate, detour_backend)?;
@@ -120,7 +126,7 @@ pub(super) fn feedback_destinations(
     executed: &[usize],
     source: usize,
 ) -> Vec<NodeId> {
-    let nodes = &genome.nodes;
+    let nodes = &genome.nodes();
     let naming = |ids: &[NodeId]| -> Vec<usize> {
         executed
             .iter()
@@ -156,12 +162,12 @@ pub(super) fn feedback_destinations(
 /// a finite bias and have an unwritten slot; a free unwritten slot must exist
 /// with a possible gate write; and the destination set must be non-empty.
 fn feedback_slot(genome: &CreatureGenome, executed: &[usize], idx: usize) -> Option<u8> {
-    let node = &genome.nodes[idx];
+    let node = &genome.nodes()[idx];
     let incumbent = node.targets.get(static_incumbent(&node.targets)?)?;
     if !incumbent.gate_bias.is_finite()
         || writes_gate(node.backend_def(), incumbent.slot)
         || !genome
-            .nodes
+            .nodes()
             .iter()
             .any(|n| n.node_id == incumbent.target_id)
     {
@@ -182,13 +188,13 @@ pub(super) fn apply_add_feedback_route(
     context: &SensorContext,
 ) -> Result<(TargetReachability, InheritanceMapping), MutationSkipReason> {
     let executed = targets.executed();
-    let eligible: Vec<_> = (0..genome.nodes.len())
+    let eligible: Vec<_> = (0..genome.nodes().len())
         .filter(|&i| feedback_slot(genome, executed, i).is_some())
         .collect();
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let gate = draw_gate_source(&genome.nodes[idx], context, rng)?;
+    let gate = draw_gate_source(&genome.nodes()[idx], context, rng)?;
     let candidates = feedback_destinations(genome, executed, idx);
     let destination = candidates[rng.gen_range(0..candidates.len())];
     let inheritance = genome.add_feedback_route(idx, destination, gate)?;
@@ -201,7 +207,7 @@ pub(super) fn apply_remove_route_target(
     rng: &mut impl Rng,
 ) -> Result<TargetReachability, MutationSkipReason> {
     let eligible: Vec<_> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter(|(_, n)| n.targets.len() >= 2)
@@ -210,12 +216,16 @@ pub(super) fn apply_remove_route_target(
     let (idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let incumbent = static_incumbent(&genome.nodes[idx].targets).expect("nonempty targets");
-    let mut target = rng.gen_range(0..genome.nodes[idx].targets.len() - 1);
+    let incumbent = static_incumbent(&genome.nodes()[idx].targets).expect("nonempty targets");
+    let mut target = rng.gen_range(0..genome.nodes()[idx].targets.len() - 1);
     if target >= incumbent {
         target += 1;
     }
-    genome.nodes[idx].targets.remove(target);
+    genome
+        .node_mut(idx)
+        .expect("a selected node is a genome node")
+        .targets_mut()
+        .remove(target);
     Ok(reachability)
 }
 
@@ -225,7 +235,7 @@ pub(super) fn apply_swap_route_targets(
     rng: &mut impl Rng,
 ) -> Result<TargetReachability, MutationSkipReason> {
     let eligible: Vec<usize> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter(|(_, n)| n.targets.len() >= 2)
@@ -237,7 +247,7 @@ pub(super) fn apply_swap_route_targets(
     let (node_idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let len = genome.nodes[node_idx].targets.len();
+    let len = genome.nodes()[node_idx].targets.len();
     let a = rng.gen_range(0..len);
     let mut b = rng.gen_range(0..len - 1);
     if b >= a {
@@ -245,10 +255,14 @@ pub(super) fn apply_swap_route_targets(
     }
     // Swap only target_id, preserving slot and gate_bias at each position.
     // This maintains positional slot stability per the design spec.
-    let a_target = genome.nodes[node_idx].targets[a].target_id;
-    let b_target = genome.nodes[node_idx].targets[b].target_id;
-    genome.nodes[node_idx].targets[a].target_id = b_target;
-    genome.nodes[node_idx].targets[b].target_id = a_target;
+    let a_target = genome.nodes()[node_idx].targets[a].target_id;
+    let b_target = genome.nodes()[node_idx].targets[b].target_id;
+    let mut node = genome
+        .node_mut(node_idx)
+        .expect("a selected node is a genome node");
+    let node_targets = node.targets_mut();
+    node_targets[a].target_id = b_target;
+    node_targets[b].target_id = a_target;
     Ok(reachability)
 }
 
@@ -258,7 +272,7 @@ pub(super) fn apply_mutate_gate_bias(
     rng: &mut impl Rng,
 ) -> Result<TargetReachability, MutationSkipReason> {
     let eligible: Vec<usize> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter(|(_, n)| !n.targets.is_empty())
@@ -267,8 +281,11 @@ pub(super) fn apply_mutate_gate_bias(
     let (node_idx, reachability) = targets
         .select(&eligible, rng)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    let target_slot = rng.gen_range(0..genome.nodes[node_idx].targets.len());
-    let target = &mut genome.nodes[node_idx].targets[target_slot];
+    let target_slot = rng.gen_range(0..genome.nodes()[node_idx].targets.len());
+    let mut node = genome
+        .node_mut(node_idx)
+        .expect("a selected node is a genome node");
+    let target = &mut node.targets_mut()[target_slot];
     target.gate_bias = (target.gate_bias + rng.gen_range(-0.5f32..0.5)).clamp(-4.0, 4.0);
     Ok(reachability)
 }
@@ -323,9 +340,10 @@ mod tests {
         // Founder node 0 has exactly one target at slot 0; new target should get
         // slot 1 (lowest unused) and gate_bias == -1.0.
         let mut genome = v3alpha1_founder_genome();
-        assert_eq!(genome.nodes[0].targets.len(), 1);
+        assert_eq!(genome.nodes()[0].targets.len(), 1);
         assert_eq!(
-            genome.nodes[0].targets[0].slot, 0,
+            genome.nodes()[0].targets[0].slot,
+            0,
             "precondition: existing target at slot 0"
         );
 
@@ -340,10 +358,10 @@ mod tests {
         assert!(result.is_ok(), "expected Ok, got {:?}", result);
 
         // Node 0 must now have two targets.
-        assert_eq!(genome.nodes[0].targets.len(), 2);
+        assert_eq!(genome.nodes()[0].targets.len(), 2);
 
         // The new target must have slot 1 and gate_bias -1.0.
-        let new_target = genome.nodes[0]
+        let new_target = genome.nodes()[0]
             .targets
             .iter()
             .find(|t| t.slot != 0)
@@ -359,10 +377,10 @@ mod tests {
     fn add_route_target_noop_when_all_nodes_full() {
         // Fill ALL nodes with MAX_GATE_SLOTS targets so no node has a free slot.
         let mut genome = v3alpha1_founder_genome();
-        for node in &mut genome.nodes {
-            node.targets.clear();
+        for mut node in genome.nodes_mut() {
+            node.targets_mut().clear();
             for s in 0..MAX_GATE_SLOTS as u8 {
-                node.targets.push(RouteTarget {
+                node.targets_mut().push(RouteTarget {
                     target_id: NodeId::new(s as u32),
                     slot: s,
                     gate_bias: 0.0,
@@ -390,12 +408,12 @@ mod tests {
     fn remove_route_target_removes_entire_entry() {
         // Give node 0 a second target so remove has something to pick.
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes[0].targets.push(RouteTarget {
+        genome.node_mut(0).unwrap().targets_mut().push(RouteTarget {
             target_id: NodeId::new(1),
             slot: 1,
             gate_bias: -1.0,
         });
-        assert_eq!(genome.nodes[0].targets.len(), 2);
+        assert_eq!(genome.nodes()[0].targets.len(), 2);
 
         let reachable = vec![0];
         let mut r = rng(0);
@@ -405,7 +423,7 @@ mod tests {
             &mut r,
         );
         assert!(result.is_ok());
-        assert_eq!(genome.nodes[0].targets.len(), 1);
+        assert_eq!(genome.nodes()[0].targets.len(), 1);
     }
 
     // --- apply_retarget_node_target test ---
@@ -415,14 +433,14 @@ mod tests {
         // Override gate_bias on node 0's target to a non-default value so the
         // assertion is meaningful.
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes[0].targets[0].gate_bias = 1.5;
-        let original_slot = genome.nodes[0].targets[0].slot;
-        let original_bias = genome.nodes[0].targets[0].gate_bias;
+        genome.node_mut(0).unwrap().targets_mut()[0].gate_bias = 1.5;
+        let original_slot = genome.nodes()[0].targets[0].slot;
+        let original_bias = genome.nodes()[0].targets[0].gate_bias;
 
-        let mut third = genome.nodes[1].clone();
+        let mut third = genome.nodes()[1].clone();
         third.node_id = NodeId::new(2);
-        genome.nodes.push(third);
-        genome.nodes[1].targets.push(RouteTarget {
+        genome.append_node(third);
+        genome.node_mut(1).unwrap().targets_mut().push(RouteTarget {
             target_id: NodeId::new(2),
             slot: 0,
             gate_bias: 0.0,
@@ -437,8 +455,8 @@ mod tests {
         .unwrap();
 
         // slot and gate_bias must be untouched; only target_id may change.
-        assert_eq!(genome.nodes[0].targets[0].slot, original_slot);
-        assert_eq!(genome.nodes[0].targets[0].gate_bias, original_bias);
+        assert_eq!(genome.nodes()[0].targets[0].slot, original_slot);
+        assert_eq!(genome.nodes()[0].targets[0].gate_bias, original_bias);
     }
 
     /// T19.F02: a node may be retargeted onto itself when the current
@@ -448,7 +466,7 @@ mod tests {
     #[test]
     fn retarget_draws_a_self_target_from_the_neighborhood() {
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes[1].targets = vec![RouteTarget {
+        *genome.node_mut(1).unwrap().targets_mut() = vec![RouteTarget {
             target_id: NodeId::new(0),
             slot: 0,
             gate_bias: 0.0,
@@ -464,11 +482,14 @@ mod tests {
             )
             .unwrap();
             assert_eq!(
-                g.nodes[0].targets[0].target_id,
+                g.nodes()[0].targets[0].target_id,
                 NodeId::new(0),
                 "seed {seed}"
             );
-            assert_eq!(g.nodes[0].targets[0].slot, genome.nodes[0].targets[0].slot);
+            assert_eq!(
+                g.nodes()[0].targets[0].slot,
+                genome.nodes()[0].targets[0].slot
+            );
         }
     }
 
@@ -481,23 +502,23 @@ mod tests {
     fn self_target_draws_spend_the_same_rng_calls_as_ordinary_draws() {
         let reachable = vec![0];
         let mut self_retarget = v3alpha1_founder_genome();
-        self_retarget.nodes[1].targets = vec![RouteTarget {
+        *self_retarget.node_mut(1).unwrap().targets_mut() = vec![RouteTarget {
             target_id: NodeId::new(0),
             slot: 0,
             gate_bias: 0.0,
         }];
         let mut forward_retarget = v3alpha1_founder_genome();
-        let mut third = forward_retarget.nodes[1].clone();
+        let mut third = forward_retarget.nodes()[1].clone();
         third.node_id = NodeId::new(2);
         third.targets = vec![];
-        forward_retarget.nodes.push(third);
-        forward_retarget.nodes[1].targets = vec![RouteTarget {
+        forward_retarget.append_node(third);
+        *forward_retarget.node_mut(1).unwrap().targets_mut() = vec![RouteTarget {
             target_id: NodeId::new(2),
             slot: 0,
             gate_bias: 0.0,
         }];
         let mut self_add = v3alpha1_founder_genome();
-        self_add.nodes[0].targets[0].target_id = NodeId::new(0);
+        self_add.node_mut(0).unwrap().targets_mut()[0].target_id = NodeId::new(0);
         let forward_add = v3alpha1_founder_genome();
         for seed in 0..8 {
             let mut calls = [0usize; 4];
@@ -535,7 +556,7 @@ mod tests {
     #[test]
     fn add_route_target_accepts_a_self_looping_node_and_forwards_the_detour_to_it() {
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes[0].targets[0].target_id = NodeId::new(0);
+        genome.node_mut(0).unwrap().targets_mut()[0].target_id = NodeId::new(0);
         let reachable = vec![0];
         let mut r = rng(3);
         apply_add_route_target(
@@ -545,11 +566,11 @@ mod tests {
             &crate::config::test_sensor_context(1),
         )
         .unwrap();
-        assert_eq!(genome.nodes[0].targets.len(), 2);
-        assert_eq!(genome.nodes[0].targets[0].target_id, NodeId::new(0));
-        let detour_id = genome.nodes[0].targets[1].target_id;
+        assert_eq!(genome.nodes()[0].targets.len(), 2);
+        assert_eq!(genome.nodes()[0].targets[0].target_id, NodeId::new(0));
+        let detour_id = genome.nodes()[0].targets[1].target_id;
         let detour = genome
-            .nodes
+            .nodes()
             .iter()
             .find(|n| n.node_id == detour_id)
             .unwrap();
@@ -564,7 +585,7 @@ mod tests {
         // Give node 0 two targets with distinct IDs, slots, and biases, then verify
         // that only the target_ids are exchanged.
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes[0].targets = vec![
+        *genome.node_mut(0).unwrap().targets_mut() = vec![
             RouteTarget {
                 target_id: NodeId::new(10),
                 slot: 0,
@@ -586,7 +607,7 @@ mod tests {
         )
         .unwrap();
 
-        let targets = &genome.nodes[0].targets;
+        let targets = &genome.nodes()[0].targets;
         // slot and gate_bias must remain at their original Vec positions.
         assert_eq!(targets[0].slot, 0);
         assert_eq!(targets[0].gate_bias, 0.5);

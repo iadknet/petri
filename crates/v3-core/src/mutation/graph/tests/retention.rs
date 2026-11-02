@@ -321,7 +321,7 @@ fn the_dispatch_reports_the_reach_and_keeps_the_graph_valid() {
             .unwrap();
             assert!(report.broadcast.is_some(), "{op:?}");
             assert_eq!(
-                validate_graph(&changed.nodes[0]),
+                validate_graph(&changed.nodes()[0]),
                 Ok(()),
                 "{op:?} seed {seed}"
             );

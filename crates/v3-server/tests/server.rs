@@ -28,15 +28,31 @@ fn test_state() -> AppState {
 
 /// Rebuild `node` declaring `reference` after its declarations (a fixture,
 /// through `NodeGenome::new`).
-fn declare(node: &mut v3_core::genome::NodeGenome, reference: v3_core::contracts::InputReference) {
-    let mut input_refs = node.input_refs().to_vec();
+fn declare(
+    genome: &mut v3_core::genome::CreatureGenome,
+    node: usize,
+    reference: v3_core::contracts::InputReference,
+) {
+    let mut nodes = genome.nodes().to_vec();
+    let edited = &nodes[node];
+    let mut input_refs = edited.input_refs().to_vec();
     input_refs.push(reference);
-    *node = v3_core::genome::NodeGenome::new(
-        node.node_id,
+    nodes[node] = v3_core::genome::NodeGenome::new(
+        edited.node_id,
         input_refs,
-        node.backend_def().clone(),
-        node.targets.clone(),
+        edited.backend_def().clone(),
+        edited.targets.clone(),
     );
+    *genome = v3_core::genome::CreatureGenome::new(genome.entry_node_id(), nodes, *genome.body());
+}
+
+/// The index of `genome`'s first Graph node.
+fn graph_node_index(genome: &v3_core::genome::CreatureGenome) -> usize {
+    genome
+        .nodes()
+        .iter()
+        .position(|node| matches!(node.backend_def(), v3_core::genome::BackendDef::Graph(_)))
+        .expect("a Graph node")
 }
 
 /// Rebuild `creature` from its genome after `edit`, under the same id,
@@ -2648,7 +2664,7 @@ async fn get_creature_brain_annotates_every_node_unreachable_when_none_is_reacha
             .get_mut(creature_id)
             .expect("creature should exist");
         rebuild_with(creature, |genome| {
-            genome.entry_node_id = v3_core::contracts::NodeId::new(u32::MAX)
+            genome.set_entry_node(v3_core::contracts::NodeId::new(u32::MAX));
         });
         assert!(handle.sim.creatures[creature_id]
             .reachable_nodes()
@@ -2756,17 +2772,15 @@ async fn get_creature_brain_resolves_ring_members_and_their_bundle() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_with(creature, |genome| {
-            let node = genome
-                .nodes
-                .iter_mut()
-                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let ring_ref = u16::try_from(node.input_refs().len()).unwrap();
+            let node_idx = graph_node_index(genome);
+            let ring_ref = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
             declare(
-                node,
+                genome,
+                node_idx,
                 InputReference::World(WorldInputKey::NeighborBarrierRing),
             );
-            let bundle = add_geometric(node, ring_ref, 0, DirectedVoteKind::Move, 0);
+            let mut node = genome.node_mut(node_idx).unwrap();
+            let bundle = add_geometric(&mut node, ring_ref, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -2863,19 +2877,16 @@ async fn get_creature_learning_and_learners_follow_the_runtime() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_seeded(creature, |genome| {
-            let node_idx = genome
-                .nodes
-                .iter()
-                .position(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let node = &mut genome.nodes[node_idx];
-            let ring_ref = u16::try_from(node.input_refs().len()).unwrap();
+            let node_idx = graph_node_index(genome);
+            let ring_ref = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
             declare(
-                node,
+                genome,
+                node_idx,
                 InputReference::World(WorldInputKey::NeighborBarrierRing),
             );
+            let mut node = genome.node_mut(node_idx).unwrap();
             let node_id = node.node_id.0;
-            let bundle = add_geometric(node, ring_ref, 0, DirectedVoteKind::Move, 0);
+            let bundle = add_geometric(&mut node, ring_ref, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -3020,19 +3031,16 @@ async fn get_creature_learning_lists_learned_scales_and_passive_members() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_seeded(creature, |genome| {
-            let node_idx = genome
-                .nodes
-                .iter()
-                .position(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let node = &mut genome.nodes[node_idx];
-            let ring_ref = u16::try_from(node.input_refs().len()).unwrap();
+            let node_idx = graph_node_index(genome);
+            let ring_ref = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
             declare(
-                node,
+                genome,
+                node_idx,
                 InputReference::World(WorldInputKey::NeighborBarrierRing),
             );
+            let mut node = genome.node_mut(node_idx).unwrap();
             let node_id = node.node_id.0;
-            let id = add_geometric(node, ring_ref, 0, DirectedVoteKind::Move, 0);
+            let id = add_geometric(&mut node, ring_ref, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -3156,7 +3164,6 @@ async fn get_creature_brain_lists_an_action_queue_bundle_at_the_configured_width
     use v3_core::contracts::votes::{DirectedVoteKind, VoteSink};
     use v3_core::contracts::InputReference;
     use v3_core::genome::cgp::{BundleBirth, BundleSource, Wiring};
-    use v3_core::genome::BackendDef;
 
     let state = test_state();
     let creature_id = {
@@ -3173,13 +3180,10 @@ async fn get_creature_brain_lists_an_action_queue_bundle_at_the_configured_width
         assert_eq!(context.action_queue_width(), 30, "the default queue");
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_with(creature, |genome| {
-            let node = genome
-                .nodes
-                .iter_mut()
-                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let ref_idx = u16::try_from(node.input_refs().len()).unwrap();
-            declare(node, InputReference::ActionQueue);
+            let node_idx = graph_node_index(genome);
+            let ref_idx = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
+            declare(genome, node_idx, InputReference::ActionQueue);
+            let mut node = genome.node_mut(node_idx).unwrap();
             let birth = BundleBirth {
                 field_set: 0,
                 wiring: Wiring::Plain {
@@ -3390,15 +3394,12 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_with(creature, |genome| {
-            let node = genome
-                .nodes
-                .iter_mut()
-                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let ref_idx = u16::try_from(node.input_refs().len()).unwrap();
-            declare(node, area);
+            let node_idx = graph_node_index(genome);
+            let ref_idx = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
+            declare(genome, node_idx, area);
+            let mut node = genome.node_mut(node_idx).unwrap();
             let node_id = node.node_id.0;
-            let bundle = add_geometric(node, ref_idx, 0, DirectedVoteKind::Move, 0);
+            let bundle = add_geometric(&mut node, ref_idx, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -4881,7 +4882,7 @@ async fn recipe_export_preserves_complete_config_and_large_seeds() {
 /// `ref_idx`, wired into `kind` at `offset`: a ring set as `Ring`, a pair set
 /// as `DirectionPair` (a fixture through the node's `add_bundle`).
 fn add_geometric(
-    node: &mut v3_core::genome::NodeGenome,
+    node: &mut v3_core::genome::NodeMut<'_>,
     ref_idx: u16,
     field_set: u8,
     kind: v3_core::contracts::votes::DirectedVoteKind,

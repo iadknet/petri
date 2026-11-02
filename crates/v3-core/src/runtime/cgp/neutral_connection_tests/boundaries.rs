@@ -321,7 +321,7 @@ fn dormant_activation_changes_a_later_live_energy_read() {
     );
     reader.node_id = NodeId::new(1);
     wire(
-        graph_mut(&mut reader),
+        graph_mut(reader.backend_edit().1),
         OutputSinkKind::WriteSlot(0),
         edge(leaf(0, 0), 1.0),
     );
@@ -332,7 +332,7 @@ fn dormant_activation_changes_a_later_live_energy_read() {
     );
     let mut silent = base.clone();
     wire(
-        graph_mut(&mut silent.nodes[0]),
+        graph_mut(silent.node_mut(0).unwrap().into_backend_edit().1),
         OutputSinkKind::ActionVote(VoteSink::Eat),
         edge(memory(0, false), 0.0),
     );

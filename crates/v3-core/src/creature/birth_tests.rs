@@ -369,7 +369,7 @@ fn grown(seed: u64, growth: u8) -> CreatureGenome {
 /// a member's own weight, a bundle's scale.
 fn genomic(genome: &CreatureGenome) -> Seeds {
     let mut seeds = Seeds::default();
-    for (node, genome_node) in genome.nodes.iter().enumerate() {
+    for (node, genome_node) in genome.nodes().iter().enumerate() {
         let BackendDef::Graph(def) = genome_node.backend_def() else {
             continue;
         };
@@ -448,7 +448,7 @@ proptest! {
         growth in 0u8..6,
     ) {
         let parent = grown(seed, growth);
-        let reachable: Vec<usize> = (0..parent.nodes.len()).collect();
+        let reachable: Vec<usize> = (0..parent.nodes().len()).collect();
         let parent_seeds = genomic(&parent);
         let config = MutationConfig::default();
         let context = crate::config::test_sensor_context(2);
@@ -481,9 +481,10 @@ proptest! {
         growth in 0u8..6,
     ) {
         let mut parent = grown(seed, growth);
-        let duplicate = parent.nodes[0].clone();
-        parent.nodes.extend([duplicate.clone(), duplicate]);
-        let reachable: Vec<usize> = (0..parent.nodes.len()).collect();
+        let duplicate = parent.nodes()[0].clone();
+        parent.append_node(duplicate.clone());
+        parent.append_node(duplicate);
+        let reachable: Vec<usize> = (0..parent.nodes().len()).collect();
         let parent_seeds = genomic(&parent);
         let config = MutationConfig::default();
         let context = crate::config::test_sensor_context(2);
@@ -532,7 +533,7 @@ proptest! {
         let mut fresh_free = true;
         for event in 0..events {
             let operator = BrainOperator::ALL[(seed as usize + event * 7) % BrainOperator::ALL.len()];
-            let reachable: Vec<usize> = (0..child.nodes.len()).collect();
+            let reachable: Vec<usize> = (0..child.nodes().len()).collect();
             let sets = TargetSets::new(&reachable, &[]);
             let mut targets = sets.selector(0.5, 0.0);
             if let Ok((_, report)) =

@@ -900,7 +900,7 @@ fn the_param_surface_persists_across_passes() {
 #[test]
 fn a_missing_entry_node_is_one_missing_node_pass_and_noop() {
     let mut g = genome(vec![vm_voter(3, &[(VoteSink::Eat, 1.0)], &[])]);
-    g.entry_node_id = crate::contracts::NodeId::new(9);
+    g.set_entry_node(crate::contracts::NodeId::new(9));
     let tick = run_tick(&g, Senses::default(), &config(), 20.0, [0.0; 16]);
     assert_eq!(tick.actions(), &[WorldAction::NoOp]);
     assert_eq!(tick.passes[0].end_reason, PassEndReason::MissingNode);

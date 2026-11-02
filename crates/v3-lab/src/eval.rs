@@ -1398,7 +1398,7 @@ mod tests {
 
     fn plastic(genome: &CreatureGenome) -> CreatureGenome {
         let mut plastic = genome.clone();
-        for node in &mut plastic.nodes {
+        for mut node in plastic.nodes_mut() {
             if let BackendDef::Graph(graph) = node.backend_edit().1 {
                 let compute: Vec<_> = graph
                     .edge_sites()

@@ -188,7 +188,7 @@ fn an_out_of_range_clamp_is_rejected_at_the_load_boundary() {
     let def = crate::genome::cgp::test_support::def_with_compute_json(
         r#"[{"kind":"Add","inputs":[{"source":{"ComputeNode":0},"own_weight":0.0,"learning":{"rule":"Oja","learning_rate":0.1,"weight_clamp":50.0,"lamarckian":false,"retention":1.0}}]}]"#,
     );
-    let node = genome_of(def).nodes.remove(0);
+    let node = genome_of(def).nodes()[0].clone();
     assert_eq!(
         validate_graph(&node),
         Err(GraphInvariantViolation::PlasticityOutOfRange)
@@ -205,7 +205,7 @@ fn edges_land_in_their_pathway_surface_rule_and_inheritance() {
         node(None, &[0.3, 0.4, 0.5]),
         node(Some(plastic(HebbianRule::Oja, false, false)), &[0.6]),
     ]);
-    let BackendDef::Graph(def) = genome.nodes[0].backend_edit().1 else {
+    let BackendDef::Graph(def) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!()
     };
     let vote = def.sink_surface(OutputSinkKind::ActionVote(VoteSink::Eat));

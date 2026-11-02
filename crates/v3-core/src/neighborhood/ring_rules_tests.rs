@@ -348,7 +348,7 @@ fn ring_rules_ignore_a_pair_bundle() {
         CgpGraphBackendDef::new_with_fixed_outputs(),
         vec![area.clone()],
     );
-    genome.nodes.push(node(1, vec![area.clone()], pair_def()));
+    genome.append_node(node(1, vec![area.clone()], pair_def()));
     let census = census_of(&[genome]);
     assert_eq!(census.ring_bundles_unreachable, 0);
 }

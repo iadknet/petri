@@ -107,7 +107,7 @@ fn single_graph_genome_with_inputs(input_refs: Vec<InputReference>) -> CreatureG
 }
 
 fn genome_has_non_default_food_input_ref(genome: &CreatureGenome) -> bool {
-    genome.nodes.iter().any(|node| {
+    genome.nodes().iter().any(|node| {
         node.input_refs().iter().any(|input_ref| match input_ref {
             InputReference::World(WorldInputKey::FoodHere { type_idx })
             | InputReference::World(WorldInputKey::NeighborFoodRing { type_idx })
@@ -161,7 +161,7 @@ fn engine_records_added_input_classes_for_topology_add_node() {
             .applied_by_operator
             .contains_key(&MutationOperator::Topology(TopologyOperator::AddNode))
         {
-            let newborn = genome.nodes.last().expect("newborn node should exist");
+            let newborn = genome.nodes().last().expect("newborn node should exist");
             let expected = classify_expected_added_input_classes(newborn.input_refs());
             let recorded = summary
                 .added_node_input_classes_by_operator
@@ -251,7 +251,7 @@ fn engine_records_added_input_classes_for_topology_splice_node() {
             .applied_by_operator
             .contains_key(&MutationOperator::Topology(TopologyOperator::SpliceNode))
         {
-            let newborn = genome.nodes.last().expect("spliced node should exist");
+            let newborn = genome.nodes().last().expect("spliced node should exist");
             let expected = classify_expected_added_input_classes(newborn.input_refs());
             let recorded = summary
                 .added_node_input_classes_by_operator
@@ -372,11 +372,11 @@ fn graph_add_internal_node_reads_inputs_of_the_graph_that_grew_not_the_first_gra
         vec![graph_node(0, food), graph_node(1, barrier)],
         crate::creature::founder::default_founder_body(),
     );
-    let compute_count = |genome: &CreatureGenome, idx: usize| match genome.nodes[idx].backend_def()
-    {
-        BackendDef::Graph(def) => def.compute_nodes().len(),
-        BackendDef::Vm(_) => unreachable!("both nodes are Graph nodes"),
-    };
+    let compute_count =
+        |genome: &CreatureGenome, idx: usize| match genome.nodes()[idx].backend_def() {
+            BackendDef::Graph(def) => def.compute_nodes().len(),
+            BackendDef::Vm(_) => unreachable!("both nodes are Graph nodes"),
+        };
     let operator = MutationOperator::Graph(GraphOperator::AddInternalGraphNode);
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
@@ -455,7 +455,7 @@ fn an_applied_splice_records_class_none_and_an_empty_world_input_entry() {
         let operator = MutationOperator::Topology(operator);
         let (child, summary) = first_applied(&parent, &forced_topology_config(), operator);
 
-        assert_eq!(child.nodes.len(), parent.nodes.len() + 1);
+        assert_eq!(child.nodes().len(), parent.nodes().len() + 1);
         assert_eq!(
             summary.added_node_input_classes_by_operator,
             HashMap::from([(
@@ -552,7 +552,7 @@ fn vm_variety_test_non_noop_instructions_after_mutations() {
         let mut r = rng(seed);
         apply_events(&mut genome, &config, &[], &mut r, 3);
     }
-    let has_non_noop = genome.nodes.iter().any(|n| {
+    let has_non_noop = genome.nodes().iter().any(|n| {
         if let BackendDef::Vm(ref vm) = n.backend_def() {
             vm.program.iter().any(|i| !matches!(i, VmInstruction::Noop))
         } else {
@@ -761,7 +761,7 @@ fn apply_topology_event_adds_pass_through_detour() {
     let config = SimulationConfig::default().mutation;
 
     let mut genome = v3alpha1_founder_genome();
-    let before_nodes = genome.nodes.len();
+    let before_nodes = genome.nodes().len();
     let mut r = rng(10_001);
     let (reachability, _) = apply_event(
         &mut genome,
@@ -774,9 +774,9 @@ fn apply_topology_event_adds_pass_through_detour() {
     .expect("AddNode should apply");
 
     assert_eq!(reachability, TargetReachability::Unreachable);
-    assert_eq!(genome.nodes.len(), before_nodes + 1);
+    assert_eq!(genome.nodes().len(), before_nodes + 1);
 
-    let newborn = genome.nodes.last().expect("newborn node must exist");
+    let newborn = genome.nodes().last().expect("newborn node must exist");
     match newborn.backend_def() {
         BackendDef::Vm(vm) => assert_eq!(vm.program, vec![crate::genome::VmInstruction::Halt]),
         BackendDef::Graph(graph) => assert_eq!(
@@ -1062,13 +1062,13 @@ fn engine_with_bias_1_targets_only_reachable_vm_nodes() {
     config.reachable_bias.input_ref = 1.0;
 
     // Run many mutations, snapshot node 2 each time.
-    let node2_original = genome.nodes[2].clone();
+    let node2_original = genome.nodes()[2].clone();
     let mut node2_ever_changed = false;
     for seed in 0u64..500 {
         let mut g = genome.clone();
         let mut r = rng(seed);
         let summary = apply_events(&mut g, &config, reachable, &mut r, 1);
-        if summary.applied_events > 0 && g.nodes[2] != node2_original {
+        if summary.applied_events > 0 && g.nodes()[2] != node2_original {
             node2_ever_changed = true;
             break;
         }
@@ -1370,8 +1370,8 @@ fn full_executed_bias_leaves_junk_nodes_untouched_and_counts_every_target() {
         )
         .0;
         assert_eq!(
-            genome.nodes[2..],
-            subject.nodes[2..],
+            genome.nodes()[2..],
+            subject.nodes()[2..],
             "seed {seed}: junk nodes are never targeted at executed bias 1.0"
         );
         assert_eq!(
@@ -1379,7 +1379,7 @@ fn full_executed_bias_leaves_junk_nodes_untouched_and_counts_every_target() {
             summary.applied_events - summary.not_applicable_events,
             "seed {seed}: every applied targeted event landed on an executed node"
         );
-        mutated_core += u32::from(genome.nodes[..2] != subject.nodes[..2]);
+        mutated_core += u32::from(genome.nodes()[..2] != subject.nodes()[..2]);
     }
     assert!(
         mutated_core > 0,
@@ -1409,7 +1409,7 @@ fn zero_executed_bias_reaches_junk_nodes_in_the_same_fixture() {
             &crate::config::test_sensor_context(1),
         )
         .0;
-        junk_hits += u32::from(genome.nodes[2..] != subject.nodes[2..]);
+        junk_hits += u32::from(genome.nodes()[2..] != subject.nodes()[2..]);
         // The counter reports membership, so without the layer some targeted
         // events still land on the core and some land off it.
         off_core_targets +=
@@ -1436,7 +1436,7 @@ fn zero_executed_bias_reaches_junk_nodes_in_the_same_fixture() {
 fn an_all_executed_eligible_set_reproduces_the_pre_feature_draw_byte_for_byte() {
     let founder = v3alpha1_founder_genome();
     let reachable = crate::genome::analysis::mesh_reachable_nodes(&founder);
-    let all_nodes: Vec<usize> = (0..founder.nodes.len()).collect();
+    let all_nodes: Vec<usize> = (0..founder.nodes().len()).collect();
     assert_eq!(
         reachable, all_nodes,
         "the founder's whole mesh is reachable"
@@ -1745,7 +1745,7 @@ fn a_module_with_no_applicable_site_is_never_selected() {
 fn an_edge_operator_selects_the_module_that_has_an_edge() {
     let config = single_node_internal_event_config();
     let mut genome = single_graph_genome_with_inputs(vec![]);
-    let mut edged = genome.nodes[0].clone();
+    let mut edged = genome.nodes()[0].clone();
     edged.node_id = NodeId::new(1);
     let BackendDef::Graph(def) = edged.backend_edit().1 else {
         panic!("fixture must be a Graph module");
@@ -1760,7 +1760,7 @@ fn an_edge_operator_selects_the_module_that_has_an_edge() {
             0.5,
         ),
     );
-    genome.nodes.push(edged);
+    genome.append_node(edged);
 
     let edge_operators = [
         MutationOperator::Graph(GraphOperator::RemoveGraphEdge),
@@ -1887,7 +1887,7 @@ fn a_discarded_operator_stays_visible_when_a_later_operator_applied() {
 fn an_applied_event_records_the_node_the_genome_carried_before_it() {
     let config = forced_topology_config();
     let founder = v3alpha1_founder_genome();
-    let before: Vec<NodeId> = founder.nodes.iter().map(|node| node.node_id).collect();
+    let before: Vec<NodeId> = founder.nodes().iter().map(|node| node.node_id).collect();
     let mut applied = 0;
     for seed in 0u64..200 {
         let summary = apply_events(&mut founder.clone(), &config, &[0], &mut rng(seed), 1);
@@ -1974,7 +1974,7 @@ proptest::proptest! {
 fn a_rejected_event_restores_the_draft_and_reports_no_mapping() {
     use crate::genome::cgp::{ComputeNode, ComputeNodeKind};
     let mut original = single_graph_genome_with_inputs(vec![]);
-    let BackendDef::Graph(def) = original.nodes[0].backend_edit().1 else {
+    let BackendDef::Graph(def) = original.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!()
     };
     let _ = def.append_compute_node(ComputeNode::new(
@@ -1990,7 +1990,7 @@ fn a_rejected_event_restores_the_draft_and_reports_no_mapping() {
     let mut config = SimulationConfig::default().mutation;
     config.per_unit_rate = 1.0;
     // A duplicate node id fails the parseability gate after the edit.
-    original.nodes.push(original.nodes[0].clone());
+    original.append_node(original.nodes()[0].clone());
     let before = original.clone();
     assert_eq!(
         apply_event(

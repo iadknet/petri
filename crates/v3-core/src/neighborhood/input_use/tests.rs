@@ -660,7 +660,7 @@ proptest! {
         let pick = |c: Channel| c.family == Family::UpstreamSlot && channels.contains(&c.channel);
         let once = ablated(&founder, pick, &crate::config::test_sensor_context(1));
         prop_assert_eq!(once.genome_size(), founder.genome_size());
-        prop_assert_eq!(once.nodes.len(), founder.nodes.len());
+        prop_assert_eq!(once.nodes().len(), founder.nodes().len());
         prop_assert_eq!(ablated(&once, pick, &crate::config::test_sensor_context(1)), once.clone());
         let reachable = mesh_reachable_nodes(&founder);
         let before = Inventory::new(&founder, &reachable, &crate::config::test_sensor_context(1)).input_channels();
@@ -718,8 +718,8 @@ fn ablating_a_ring_channel_redirects_only_its_members_and_keeps_their_weights() 
     );
     assert_eq!(ablated.genome_size(), genome.genome_size());
     let (BackendDef::Graph(before), BackendDef::Graph(after)) = (
-        genome.nodes[0].backend_def(),
-        ablated.nodes[0].backend_def(),
+        genome.nodes()[0].backend_def(),
+        ablated.nodes()[0].backend_def(),
     ) else {
         unreachable!()
     };
@@ -786,8 +786,8 @@ fn masking_a_pair_reference_zeroes_every_member_read() {
     assert_eq!(ablated.genome_size(), genome.genome_size());
     assert_eq!(ablated.complexity(), genome.complexity());
     let (BackendDef::Graph(before), BackendDef::Graph(after)) = (
-        genome.nodes[0].backend_def(),
-        ablated.nodes[0].backend_def(),
+        genome.nodes()[0].backend_def(),
+        ablated.nodes()[0].backend_def(),
     ) else {
         unreachable!()
     };

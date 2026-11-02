@@ -18,7 +18,7 @@ pub(crate) use learning::retention_decays;
 pub use learning::{HebbianRule, Learning, MemberPolicy, RewardModulationConfig};
 pub use node_edit::{input_ref_kind, InputRefKind, NodeEditError};
 
-use crate::contracts::{InputReference, NodeId, RouteTarget};
+use crate::contracts::{InputReference, NodeId, RouteTarget, SensorContext};
 
 use body::BodyGenome;
 
@@ -246,9 +246,11 @@ impl NodeGenome {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CreatureGenome {
     /// Node to begin mesh execution from each tick.
-    pub entry_node_id: NodeId,
-    // WORKAROUND(T30.F17): CreatureGenome.nodes private behind owner operations
-    pub nodes: Vec<NodeGenome>,
+    entry_node_id: NodeId,
+    /// The brain's nodes in index order: the inheritance mapping's positional
+    /// node indices, so only the genome's list operations
+    /// (`genome::mesh_edit`, `genome::routes`) add, remove or reorder them.
+    nodes: Vec<NodeGenome>,
     body: BodyGenome,
 }
 
@@ -261,6 +263,41 @@ impl CreatureGenome {
             nodes,
             body,
         }
+    }
+
+    /// The brain's nodes, in index order.
+    #[inline]
+    #[must_use]
+    pub fn nodes(&self) -> &[NodeGenome] {
+        &self.nodes
+    }
+
+    /// The node mesh execution begins from each tick.
+    #[inline]
+    #[must_use]
+    pub const fn entry_node_id(&self) -> NodeId {
+        self.entry_node_id
+    }
+
+    /// Begin mesh execution from `entry`, the one writer of the entry
+    /// (MutateEntry and the bypass probe); a dangling entry is admitted as
+    /// it is at construction.
+    #[inline]
+    pub fn set_entry_node(&mut self, entry: NodeId) {
+        self.entry_node_id = entry;
+    }
+
+    /// A handle editing node `idx`'s contents in place, or `None` past the
+    /// end.
+    #[inline]
+    pub fn node_mut(&mut self, idx: usize) -> Option<NodeMut<'_>> {
+        self.nodes.get_mut(idx).map(|node| NodeMut { node })
+    }
+
+    /// A handle on every node, in index order, editing its contents in
+    /// place.
+    pub fn nodes_mut(&mut self) -> impl Iterator<Item = NodeMut<'_>> {
+        self.nodes.iter_mut().map(|node| NodeMut { node })
     }
 
     /// The body chromosome.
@@ -360,6 +397,102 @@ impl CreatureGenome {
     /// junk DNA that has no functional impact.
     pub fn complexity(&self) -> u32 {
         analysis::functional_complexity(self)
+    }
+}
+
+/// A handle on one of a genome's nodes: its contents change in place
+/// through the backend's split borrow, its route targets and its
+/// declaration operations, but the handle never yields `&mut NodeGenome`,
+/// so it cannot replace the node, rename it or touch the genome's node
+/// list. Reads go through `Deref`.
+pub struct NodeMut<'a> {
+    node: &'a mut NodeGenome,
+}
+
+impl<'a> NodeMut<'a> {
+    /// [`NodeGenome::backend_edit`] on the node.
+    #[inline]
+    pub fn backend_edit(&mut self) -> (&[InputReference], &mut BackendDef) {
+        self.node.backend_edit()
+    }
+
+    /// [`NodeGenome::backend_edit`] for the handle's whole borrow, where a
+    /// caller returns it.
+    #[inline]
+    pub fn into_backend_edit(self) -> (&'a [InputReference], &'a mut BackendDef) {
+        self.node.backend_edit()
+    }
+
+    /// The node's candidate routing targets, as a list.
+    #[inline]
+    pub fn targets_mut(&mut self) -> &mut Vec<RouteTarget> {
+        &mut self.node.targets
+    }
+
+    /// [`NodeGenome::add_sensor`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::add_sensor`]; nothing is written.
+    pub fn add_sensor(
+        &mut self,
+        reference: InputReference,
+        births: &[cgp::BundleBirth],
+        context: &SensorContext,
+    ) -> Result<(u16, learning::GraphMapping), NodeEditError> {
+        self.node.add_sensor(reference, births, context)
+    }
+
+    /// [`NodeGenome::add_bundle`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::add_bundle`]; nothing is written.
+    pub fn add_bundle(
+        &mut self,
+        source: cgp::BundleSource,
+        birth: cgp::BundleBirth,
+        context: &SensorContext,
+    ) -> Result<(cgp::BundleId, learning::GraphMapping), NodeEditError> {
+        self.node.add_bundle(source, birth, context)
+    }
+
+    /// [`NodeGenome::prune`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::prune`]; nothing is written.
+    pub fn prune(&mut self, ref_idx: u16) -> Result<(), NodeEditError> {
+        self.node.prune(ref_idx)
+    }
+
+    /// [`NodeGenome::swap`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::swap`]; nothing is written.
+    pub fn swap(
+        &mut self,
+        ref_idx: u16,
+        reference: InputReference,
+        context: &SensorContext,
+    ) -> Result<(), NodeEditError> {
+        self.node.swap(ref_idx, reference, context)
+    }
+
+    /// [`NodeGenome::input_refs_mut`] on the node (tests only).
+    #[cfg(test)]
+    pub(crate) fn input_refs_mut(&mut self) -> &mut Vec<InputReference> {
+        self.node.input_refs_mut()
+    }
+}
+
+impl std::ops::Deref for NodeMut<'_> {
+    type Target = NodeGenome;
+
+    #[inline]
+    fn deref(&self) -> &NodeGenome {
+        self.node
     }
 }
 
@@ -1151,5 +1284,61 @@ mod tests {
         } else {
             panic!("expected VM");
         }
+    }
+
+    fn halting_node(id: u32, targets: &[u32]) -> NodeGenome {
+        NodeGenome::new(
+            NodeId::new(id),
+            vec![InputReference::UpstreamSlot(0)],
+            BackendDef::Vm(VmBackendDef {
+                register_count: 1,
+                constants: vec![],
+                program: vec![VmInstruction::Halt],
+            }),
+            targets
+                .iter()
+                .enumerate()
+                .map(|(slot, &target)| RouteTarget {
+                    target_id: NodeId::new(target),
+                    slot: slot as u8,
+                    gate_bias: 0.0,
+                })
+                .collect(),
+        )
+    }
+
+    /// `NodeMut` edits a node's contents in place: the node keeps its id
+    /// and index and the list its length and order; `nodes_mut` visits the
+    /// nodes in index order and `set_entry_node` alone moves the entry.
+    #[test]
+    fn a_node_handle_edits_contents_in_place_and_keeps_the_node_list() {
+        let mut genome = CreatureGenome::new(
+            NodeId::new(4),
+            vec![halting_node(4, &[7]), halting_node(7, &[])],
+            crate::creature::founder::default_founder_body(),
+        );
+        assert!(genome.node_mut(2).is_none());
+        let mut node = genome.node_mut(1).expect("node 1");
+        node.targets_mut().push(RouteTarget {
+            target_id: NodeId::new(4),
+            slot: 0,
+            gate_bias: 0.5,
+        });
+        if let (refs, BackendDef::Vm(vm)) = node.backend_edit() {
+            assert_eq!(refs, [InputReference::UpstreamSlot(0)]);
+            vm.constants.push(2.0);
+        }
+        node.prune(0).expect("an unaddressed declaration");
+        assert_eq!(node.node_id, NodeId::new(7));
+
+        let ids: Vec<NodeId> = genome.nodes_mut().map(|node| node.node_id).collect();
+        assert_eq!(ids, [NodeId::new(4), NodeId::new(7)]);
+        let edited = &genome.nodes()[1];
+        assert_eq!(edited.targets[0].target_id, NodeId::new(4));
+        assert!(edited.input_refs().is_empty());
+        assert!(matches!(edited.backend_def(), BackendDef::Vm(vm) if vm.constants == [2.0]));
+        assert_eq!(genome.entry_node_id(), NodeId::new(4));
+        genome.set_entry_node(NodeId::new(7));
+        assert_eq!(genome.entry_node_id(), NodeId::new(7));
     }
 }

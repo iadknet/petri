@@ -187,7 +187,7 @@ fn graph_state(
         trimmed(vec![bits_of(&values)])
     };
     genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter_map(|(index, node)| {
@@ -320,7 +320,7 @@ mod tests {
 
     /// A genome whose nodes carry `ids`, in that order.
     fn genome(ids: &[u32]) -> CreatureGenome {
-        let node = super::super::controls::graph_genome(Vec::new(), Vec::new(), Vec::new()).nodes
+        let node = super::super::controls::graph_genome(Vec::new(), Vec::new(), Vec::new()).nodes()
             [0]
         .clone();
         CreatureGenome::new(

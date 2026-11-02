@@ -55,10 +55,13 @@ fn reproducibility_config() -> SimulationConfig {
 /// that holds the paired slot bundles.
 fn seeded_fixture(seed: u64) -> Simulation {
     seed_simulation_with_founder_genomes(reproducibility_config(), seed, |_, genome| {
-        let vm_id = NodeId::new(genome.nodes.len() as u32);
-        let last = genome.nodes.last_mut().expect("founder genomes have nodes");
+        let vm_id = NodeId::new(genome.nodes().len() as u32);
+        let mut last = genome
+            .nodes_mut()
+            .last()
+            .expect("founder genomes have nodes");
         assert!(last.targets.is_empty(), "the decision node ends the chain");
-        last.targets.push(RouteTarget {
+        last.targets_mut().push(RouteTarget {
             target_id: vm_id,
             slot: 0,
             gate_bias: 0.0,
@@ -73,7 +76,7 @@ fn seeded_fixture(seed: u64) -> Simulation {
             })
             .collect();
         program.push(VmInstruction::Halt);
-        genome.nodes.push(NodeGenome::new(
+        genome.append_node(NodeGenome::new(
             vm_id,
             vec![],
             BackendDef::Vm(VmBackendDef {

@@ -24,7 +24,7 @@ fn fixture() -> CreatureGenome {
 }
 
 fn native_run(genome: &CreatureGenome) {
-    let node = &genome.nodes[0];
+    let node = &genome.nodes()[0];
     let mut energy = 10.0;
     let mut state =
         GraphRuntimeState::for_genome(genome, &crate::genome::learning::Seeds::default());
@@ -78,7 +78,11 @@ fn deleted_positions_survive_native_offspring_construction() {
     };
     let mut genome = fixture();
     let mut rng = SmallRng::seed_from_u64(29_005_002);
-    remove_edge(graph_mut(&mut genome.nodes[0]), &mut rng).unwrap();
+    remove_edge(
+        graph_mut(genome.node_mut(0).unwrap().into_backend_edit().1),
+        &mut rng,
+    )
+    .unwrap();
     let mut config = crate::config::SimulationConfig::default();
     config.population.initial_creatures = 1;
     config.mutation.per_unit_rate = 0.0;

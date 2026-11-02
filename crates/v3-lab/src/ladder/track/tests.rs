@@ -74,10 +74,10 @@ fn graph_node(id: u32, wired: Option<OutputSinkKind>) -> NodeGenome {
 fn the_founder_has_a_sensor_site_and_a_motor_site() {
     let founder = founder();
     let sites = Sites::of(Assay::FoodSeeking, &founder);
-    let ids: BTreeSet<NodeId> = founder.nodes.iter().map(|n| n.node_id).collect();
+    let ids: BTreeSet<NodeId> = founder.nodes().iter().map(|n| n.node_id).collect();
     assert_eq!(sites.sites, ids);
     assert_eq!(sites.reachable, 2);
-    assert!(motor_node(&founder.nodes[1]), "the decision node votes");
+    assert!(motor_node(&founder.nodes()[1]), "the decision node votes");
 }
 
 /// A node whose only vote edges are a bundle's members votes through them
@@ -93,15 +93,15 @@ fn a_node_voting_only_through_bundle_members_is_a_motor_node() {
         let refs = vec![InputReference::World(WorldInputKey::NeighborOccupiedRing)];
         let def = CgpGraphBackendDef::new_with_fixed_outputs();
         let mut genome = one_node(node(0, refs, BackendDef::Graph(def)));
-        add_geometric(&mut genome.nodes[0], 0, 0, kind, 4);
-        assert_eq!(motor_node(&genome.nodes[0]), motor, "{kind:?}");
+        add_geometric(&mut genome.node_mut(0).unwrap(), 0, 0, kind, 4);
+        assert_eq!(motor_node(&genome.nodes()[0]), motor, "{kind:?}");
     }
 }
 
 #[test]
 fn unconnected_vote_sinks_are_not_motor_sites_and_a_bare_start_has_no_site() {
     let bare = one_node(graph_node(0, None));
-    assert!(!motor_node(&bare.nodes[0]));
+    assert!(!motor_node(&bare.nodes()[0]));
     let sites = Sites::of(Assay::FoodSeeking, &bare);
     assert_eq!((sites.sites.len(), sites.reachable), (0, 1));
     for (kind, motor) in [
@@ -118,7 +118,7 @@ fn unconnected_vote_sinks_are_not_motor_sites_and_a_bare_start_has_no_site() {
         (OutputSinkKind::CustomOutput(0), false),
     ] {
         let genome = one_node(graph_node(0, Some(kind)));
-        assert_eq!(motor_node(&genome.nodes[0]), motor, "{kind:?}");
+        assert_eq!(motor_node(&genome.nodes()[0]), motor, "{kind:?}");
         assert_eq!(
             Sites::of(Assay::FoodSeeking, &genome).sites.len(),
             usize::from(motor)
@@ -141,7 +141,7 @@ fn a_vm_add_vote_on_eat_or_move_is_a_motor_site() {
             Vec::new(),
             vm(vec![VmInstruction::AddVote { sink, src: 0 }]),
         ));
-        assert_eq!(motor_node(&genome.nodes[0]), motor, "sink {sink}");
+        assert_eq!(motor_node(&genome.nodes()[0]), motor, "sink {sink}");
     }
 }
 
@@ -185,10 +185,10 @@ fn relevant_families_follow_the_assay() {
 #[test]
 fn an_unreachable_relevant_node_is_not_a_site() {
     let mut genome = founder();
-    let mut stray = genome.nodes[0].clone();
+    let mut stray = genome.nodes()[0].clone();
     stray.node_id = NodeId(77);
     stray.targets.clear();
-    genome.nodes.push(stray);
+    genome.append_node(stray);
     let sites = Sites::of(Assay::FoodSeeking, &genome);
     assert!(!sites.sites.contains(&NodeId(77)));
     assert_eq!(sites.reachable, 2);
@@ -221,7 +221,7 @@ fn summary(events: Vec<MutationEventRecord>) -> MutationSummary {
 fn a_birth_counts_events_on_the_parents_sites_by_operator_and_reason() {
     let parent = founder();
     let sites = Sites::of(Assay::FoodSeeking, &parent);
-    let (n0, n1) = (parent.nodes[0].node_id.0, parent.nodes[1].node_id.0);
+    let (n0, n1) = (parent.nodes()[0].node_id.0, parent.nodes()[1].node_id.0);
     let applied = MutationEventOutcome::Applied(TargetReachability::Reachable);
     let events = vec![
         event(
@@ -358,14 +358,21 @@ fn junk(id: u32, tag: u8) -> NodeGenome {
 
 fn with(genome: &CreatureGenome, node: NodeGenome) -> CreatureGenome {
     let mut genome = genome.clone();
-    genome.nodes.push(node);
+    genome.append_node(node);
     genome
 }
 
 fn without(genome: &CreatureGenome, id: u32) -> CreatureGenome {
-    let mut genome = genome.clone();
-    genome.nodes.retain(|n| n.node_id != NodeId(id));
-    genome
+    CreatureGenome::new(
+        genome.entry_node_id(),
+        genome
+            .nodes()
+            .iter()
+            .filter(|n| n.node_id != NodeId(id))
+            .cloned()
+            .collect(),
+        *genome.body(),
+    )
 }
 
 #[test]
@@ -389,11 +396,11 @@ fn a_later_edit_of_a_changed_node_or_a_moved_entry_breaks_the_carry() {
     assert_eq!(change.added, [junk(9, 1)]);
     assert!(change.carried_by(&with(&child, junk(10, 0))));
     let mut edited = child.clone();
-    *edited.nodes.last_mut().unwrap().backend_edit().1 = vm(Vec::new());
+    *edited.nodes_mut().last().unwrap().into_backend_edit().1 = vm(Vec::new());
     assert!(!change.carried_by(&edited));
 
     let mut moved = child.clone();
-    moved.entry_node_id = NodeId(9);
+    moved.set_entry_node(NodeId(9));
     let entry = Change::between(&child, &moved);
     assert_eq!(entry.entry, Some(NodeId(9)));
     assert!(entry.added.is_empty() && entry.removed.is_empty());
@@ -688,7 +695,7 @@ fn touching_children_are_classed_on_the_battery_and_viable_needs_a_behavior_chan
     let parent = founder();
     let silent = with(&parent, junk(60, 1));
     let mut dead = parent.clone();
-    for n in &mut dead.nodes {
+    for mut n in dead.nodes_mut() {
         if let BackendDef::Graph(graph) = n.backend_edit().1 {
             *graph = OutputSinkKind::catalog()
                 .filter(|kind| matches!(kind, OutputSinkKind::ActionVote(_)))
@@ -885,8 +892,8 @@ fn a_node_voting_only_through_pair_members_is_a_motor_node() {
     ] {
         let def = CgpGraphBackendDef::new_with_fixed_outputs();
         let mut genome = one_node(node(0, vec![area.clone()], BackendDef::Graph(def)));
-        add_geometric(&mut genome.nodes[0], 0, 0, kind, 6);
-        assert_eq!(motor_node(&genome.nodes[0]), motor, "{kind:?}");
+        add_geometric(&mut genome.node_mut(0).unwrap(), 0, 0, kind, 6);
+        assert_eq!(motor_node(&genome.nodes()[0]), motor, "{kind:?}");
     }
 }
 
@@ -894,7 +901,7 @@ fn a_node_voting_only_through_pair_members_is_a_motor_node() {
 /// `ref_idx`, wired into `kind` at `offset`: a ring set as `Ring`, a pair set
 /// as `DirectionPair` (a fixture through the node's `add_bundle`).
 fn add_geometric(
-    node: &mut v3_core::genome::NodeGenome,
+    node: &mut v3_core::genome::NodeMut<'_>,
     ref_idx: u16,
     field_set: u8,
     kind: v3_core::contracts::votes::DirectedVoteKind,

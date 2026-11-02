@@ -61,7 +61,7 @@ fn apply_with_config(
 #[test]
 fn add_node_increases_node_count_by_one() {
     let mut genome = v3alpha1_founder_genome();
-    let before = genome.nodes.len();
+    let before = genome.nodes().len();
     let mut r = rng(0);
     apply(
         &mut genome,
@@ -70,17 +70,17 @@ fn add_node_increases_node_count_by_one() {
         &mut r,
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), before + 1);
+    assert_eq!(genome.nodes().len(), before + 1);
 }
 
 #[test]
 fn remove_node_decreases_node_count() {
     let mut genome = v3alpha1_founder_genome();
-    let mut unused = genome.nodes[1].clone();
+    let mut unused = genome.nodes()[1].clone();
     unused.node_id = NodeId::new(99);
-    genome.nodes.push(unused);
-    assert!(genome.nodes.len() >= 2, "founder must have >=2 nodes");
-    let before = genome.nodes.len();
+    genome.append_node(unused);
+    assert!(genome.nodes().len() >= 2, "founder must have >=2 nodes");
+    let before = genome.nodes().len();
     let mut r = rng(1);
     apply(
         &mut genome,
@@ -89,15 +89,19 @@ fn remove_node_decreases_node_count() {
         &mut r,
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), before - 1);
+    assert_eq!(genome.nodes().len(), before - 1);
 }
 
 #[test]
 fn remove_node_on_single_node_genome_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
     // Reduce to single node.
-    genome.nodes.truncate(1);
-    genome.entry_node_id = genome.nodes[0].node_id;
+    genome = CreatureGenome::new(
+        genome.entry_node_id(),
+        genome.nodes()[..1].to_vec(),
+        *genome.body(),
+    );
+    genome.set_entry_node(genome.nodes()[0].node_id);
     let mut r = rng(2);
     let result = apply(
         &mut genome,
@@ -125,7 +129,7 @@ fn retarget_node_target_skips_without_local_alternative() {
 #[test]
 fn add_route_target_increases_target_count() {
     let mut genome = v3alpha1_founder_genome();
-    let before = genome.nodes[0].targets.len();
+    let before = genome.nodes()[0].targets.len();
     let mut r = rng(4);
     // Force node index 0 by using a genome with known structure.
     apply(
@@ -136,9 +140,9 @@ fn add_route_target_increases_target_count() {
     )
     .unwrap();
     // Total targets across all nodes must increase by 1.
-    let after: usize = genome.nodes.iter().map(|n| n.targets.len()).sum();
+    let after: usize = genome.nodes().iter().map(|n| n.targets.len()).sum();
     let before_total: usize = v3alpha1_founder_genome()
-        .nodes
+        .nodes()
         .iter()
         .map(|n| n.targets.len())
         .sum();
@@ -150,8 +154,8 @@ fn add_route_target_increases_target_count() {
 #[test]
 fn change_entry_node_changes_entry() {
     let mut genome = v3alpha1_founder_genome();
-    assert!(genome.nodes.len() >= 2);
-    let original_entry = genome.entry_node_id;
+    assert!(genome.nodes().len() >= 2);
+    let original_entry = genome.entry_node_id();
     let mut r = rng(5);
     apply(
         &mut genome,
@@ -161,7 +165,8 @@ fn change_entry_node_changes_entry() {
     )
     .unwrap();
     assert_ne!(
-        genome.entry_node_id, original_entry,
+        genome.entry_node_id(),
+        original_entry,
         "entry node must change"
     );
 }
@@ -211,7 +216,7 @@ fn topology_after_each_operator_passes_parseability_gate() {
 #[test]
 fn copy_node_increases_node_count_by_one() {
     let mut genome = v3alpha1_founder_genome();
-    let before = genome.nodes.len();
+    let before = genome.nodes().len();
     let mut r = rng(42);
     apply(
         &mut genome,
@@ -220,13 +225,13 @@ fn copy_node_increases_node_count_by_one() {
         &mut r,
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), before + 1);
+    assert_eq!(genome.nodes().len(), before + 1);
 }
 
 #[test]
 fn copy_node_assigns_different_node_id() {
     let mut genome = v3alpha1_founder_genome();
-    let original_ids: Vec<NodeId> = genome.nodes.iter().map(|n| n.node_id).collect();
+    let original_ids: Vec<NodeId> = genome.nodes().iter().map(|n| n.node_id).collect();
     let mut r = rng(42);
     apply(
         &mut genome,
@@ -235,7 +240,7 @@ fn copy_node_assigns_different_node_id() {
         &mut r,
     )
     .unwrap();
-    let new_node = genome.nodes.last().unwrap();
+    let new_node = genome.nodes().last().unwrap();
     assert!(
         !original_ids.contains(&new_node.node_id),
         "copied node must have a fresh NodeId"
@@ -257,11 +262,11 @@ fn copy_node_deep_copies_vm_backend() {
             &mut r,
         )
         .unwrap();
-        let new_node = genome.nodes.last().unwrap();
+        let new_node = genome.nodes().last().unwrap();
         if matches!(new_node.backend_def(), BackendDef::Vm(_)) {
             // Find which source node has matching backend.
             let has_match = genome
-                .nodes
+                .nodes()
                 .iter()
                 .rev()
                 .skip(1)
@@ -287,7 +292,7 @@ fn copy_node_deep_copies_graph_backend() {
     for seed in 0u64..100 {
         let mut genome = v3alpha1_founder_genome();
         // Swap node 1 to CGP Graph backend.
-        *genome.nodes[1].backend_edit().1 =
+        *genome.node_mut(1).unwrap().into_backend_edit().1 =
             BackendDef::Graph(CgpGraphBackendDef::new_with_fixed_outputs());
         let mut r = rng(seed);
         apply(
@@ -297,10 +302,10 @@ fn copy_node_deep_copies_graph_backend() {
             &mut r,
         )
         .unwrap();
-        let new_node = genome.nodes.last().unwrap();
+        let new_node = genome.nodes().last().unwrap();
         if matches!(new_node.backend_def(), BackendDef::Graph(_)) {
             let has_match = genome
-                .nodes
+                .nodes()
                 .iter()
                 .rev()
                 .skip(1)
@@ -355,7 +360,7 @@ fn copy_mesh_backward_slice_duplicates_feeding_pipeline() {
         ],
         crate::creature::founder::default_founder_body(),
     );
-    let before = genome.nodes.len();
+    let before = genome.nodes().len();
     let mut found_multi = false;
     for seed in 0u64..200 {
         let mut g = genome.clone();
@@ -366,9 +371,9 @@ fn copy_mesh_backward_slice_duplicates_feeding_pipeline() {
             &mut TargetSelector::reachable_only(&[], 0.0),
             &mut r,
         );
-        if result.is_ok() && g.nodes.len() > before + 1 {
+        if result.is_ok() && g.nodes().len() > before + 1 {
             found_multi = true;
-            let ids: Vec<NodeId> = g.nodes.iter().map(|n| n.node_id).collect();
+            let ids: Vec<NodeId> = g.nodes().iter().map(|n| n.node_id).collect();
             let unique: std::collections::HashSet<_> = ids.iter().collect();
             assert_eq!(ids.len(), unique.len(), "all node IDs must be unique");
             break;
@@ -414,11 +419,11 @@ fn copy_mesh_backward_slice_remaps_internal_targets() {
             &mut TargetSelector::reachable_only(&[], 0.0),
             &mut r,
         );
-        if result.is_ok() && g.nodes.len() == 4 {
+        if result.is_ok() && g.nodes().len() == 4 {
             let original_ids: std::collections::HashSet<NodeId> =
-                genome.nodes.iter().map(|n| n.node_id).collect();
+                genome.nodes().iter().map(|n| n.node_id).collect();
             let new_nodes: Vec<&NodeGenome> = g
-                .nodes
+                .nodes()
                 .iter()
                 .filter(|n| !original_ids.contains(&n.node_id))
                 .collect();
@@ -480,7 +485,7 @@ fn copy_mesh_forward_slice_duplicates_downstream_subtree() {
         ],
         crate::creature::founder::default_founder_body(),
     );
-    let before = genome.nodes.len();
+    let before = genome.nodes().len();
     let mut found_multi = false;
     for seed in 0u64..200 {
         let mut g = genome.clone();
@@ -491,9 +496,9 @@ fn copy_mesh_forward_slice_duplicates_downstream_subtree() {
             &mut TargetSelector::reachable_only(&[], 0.0),
             &mut r,
         );
-        if result.is_ok() && g.nodes.len() > before + 1 {
+        if result.is_ok() && g.nodes().len() > before + 1 {
             found_multi = true;
-            let ids: Vec<NodeId> = g.nodes.iter().map(|n| n.node_id).collect();
+            let ids: Vec<NodeId> = g.nodes().iter().map(|n| n.node_id).collect();
             let unique: std::collections::HashSet<_> = ids.iter().collect();
             assert_eq!(ids.len(), unique.len(), "all node IDs must be unique");
             break;
@@ -529,8 +534,8 @@ fn copy_mesh_operators_single_node_genome_returns_single_copy() {
         &mut r,
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), 2);
-    assert_ne!(genome.nodes[0].node_id, genome.nodes[1].node_id);
+    assert_eq!(genome.nodes().len(), 2);
+    assert_ne!(genome.nodes()[0].node_id, genome.nodes()[1].node_id);
 }
 
 // ── Gap 6: SwapRouteTargets tests ──
@@ -552,7 +557,7 @@ fn swap_route_targets_changes_target_order() {
         )],
         crate::creature::founder::default_founder_body(),
     );
-    let original_targets = genome.nodes[0].targets.clone();
+    let original_targets = genome.nodes()[0].targets.clone();
     let mut changed = false;
     for seed in 0u64..50 {
         let mut g = genome.clone();
@@ -564,7 +569,7 @@ fn swap_route_targets_changes_target_order() {
             &mut r,
         )
         .unwrap();
-        if g.nodes[0].targets != original_targets {
+        if g.nodes()[0].targets != original_targets {
             changed = true;
             break;
         }
@@ -588,7 +593,7 @@ fn swap_route_targets_preserves_target_set() {
         )],
         crate::creature::founder::default_founder_body(),
     );
-    let mut original_ids: Vec<NodeId> = genome.nodes[0]
+    let mut original_ids: Vec<NodeId> = genome.nodes()[0]
         .targets
         .iter()
         .map(|t| t.target_id)
@@ -604,7 +609,7 @@ fn swap_route_targets_preserves_target_set() {
             &mut r,
         )
         .unwrap();
-        let mut after_ids: Vec<NodeId> = g.nodes[0].targets.iter().map(|t| t.target_id).collect();
+        let mut after_ids: Vec<NodeId> = g.nodes()[0].targets.iter().map(|t| t.target_id).collect();
         after_ids.sort();
         assert_eq!(
             original_ids, after_ids,
@@ -669,7 +674,7 @@ fn splice_node_increases_node_count_by_one() {
         ],
         crate::creature::founder::default_founder_body(),
     );
-    let before = genome.nodes.len();
+    let before = genome.nodes().len();
     let mut r = rng(0);
     apply(
         &mut genome,
@@ -678,7 +683,7 @@ fn splice_node_increases_node_count_by_one() {
         &mut r,
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), before + 1);
+    assert_eq!(genome.nodes().len(), before + 1);
 }
 
 #[test]
@@ -718,18 +723,24 @@ fn splice_node_creates_a_to_c_to_b_chain() {
         &mut r,
     )
     .unwrap();
-    let c = genome.nodes.last().unwrap();
+    let c = genome.nodes().last().unwrap();
     let c_id = c.node_id;
     // C's target is B
     assert_eq!(c.targets.len(), 1, "C must have one target");
     assert_eq!(c.targets[0].target_id, b_id, "C must target B");
     // A's target is now C (not B)
     assert!(
-        genome.nodes[0].targets.iter().any(|t| t.target_id == c_id),
+        genome.nodes()[0]
+            .targets
+            .iter()
+            .any(|t| t.target_id == c_id),
         "A must now target C"
     );
     assert!(
-        !genome.nodes[0].targets.iter().any(|t| t.target_id == b_id),
+        !genome.nodes()[0]
+            .targets
+            .iter()
+            .any(|t| t.target_id == b_id),
         "A must no longer directly target B"
     );
 }
@@ -750,7 +761,7 @@ fn splice_node_new_node_is_blank() {
         )],
         crate::creature::founder::default_founder_body(),
     );
-    genome.nodes.push(crate::genome::routes::detour_node(
+    genome.append_node(crate::genome::routes::detour_node(
         NodeId::new(1),
         NodeId::new(0),
         crate::mutation::topology::birth::detour_backend(&mut rng(0)),
@@ -765,7 +776,7 @@ fn splice_node_new_node_is_blank() {
         &config,
     )
     .unwrap();
-    let c = genome.nodes.last().unwrap();
+    let c = genome.nodes().last().unwrap();
     assert!(
         c.input_refs().is_empty(),
         "spliced node must have no input_refs"
@@ -829,7 +840,7 @@ fn splice_node_passes_parseability_gate() {
 #[test]
 fn splice_node_new_node_gets_fresh_node_id() {
     let mut genome = v3alpha1_founder_genome();
-    let original_ids: Vec<NodeId> = genome.nodes.iter().map(|n| n.node_id).collect();
+    let original_ids: Vec<NodeId> = genome.nodes().iter().map(|n| n.node_id).collect();
     let mut r = rng(0);
     apply(
         &mut genome,
@@ -838,7 +849,7 @@ fn splice_node_new_node_gets_fresh_node_id() {
         &mut r,
     )
     .unwrap();
-    let c = genome.nodes.last().unwrap();
+    let c = genome.nodes().last().unwrap();
     assert!(
         !original_ids.contains(&c.node_id),
         "spliced node must have a fresh NodeId"
@@ -973,7 +984,7 @@ fn removal_prefers_unreachable_even_with_reachable_bias() {
     let mut genome = v3alpha1_founder_genome();
     // Add a third node so there's a non-reachable removable node too.
     let id2 = NodeId::new(99);
-    genome.nodes.push(NodeGenome::new(
+    genome.append_node(NodeGenome::new(
         id2,
         vec![],
         BackendDef::Vm(VmBackendDef {
@@ -1014,9 +1025,9 @@ fn removal_prefers_unreachable_even_with_reachable_bias() {
 fn removal_prefers_unreachable_at_uniform_bias() {
     for seed in 0..20 {
         let mut genome = v3alpha1_founder_genome();
-        let mut unused = genome.nodes[1].clone();
+        let mut unused = genome.nodes()[1].clone();
         unused.node_id = NodeId::new(99);
-        genome.nodes.push(unused);
+        genome.append_node(unused);
         assert_eq!(
             apply(
                 &mut genome,
@@ -1084,7 +1095,7 @@ fn mutate_gate_bias_changes_bias() {
         &mut r,
     );
     assert!(result.is_ok());
-    let bias = genome.nodes[0].targets[0].gate_bias;
+    let bias = genome.nodes()[0].targets[0].gate_bias;
     assert_ne!(bias, 0.0, "gate_bias must have changed");
     assert!(
         (-4.0..=4.0).contains(&bias),
@@ -1152,7 +1163,7 @@ fn mutate_gate_bias_clamps_to_range() {
             &mut TargetSelector::reachable_only(&[], 0.0),
             &mut r,
         );
-        let bias = g.nodes[0].targets[0].gate_bias;
+        let bias = g.nodes()[0].targets[0].gate_bias;
         assert!(
             (-4.0..=4.0).contains(&bias),
             "gate_bias {bias} out of range after seed {seed}"
@@ -1162,7 +1173,7 @@ fn mutate_gate_bias_clamps_to_range() {
         }
     }
     // Also test clamping at the low end.
-    genome.nodes[0].targets[0].gate_bias = -3.9;
+    genome.node_mut(0).unwrap().targets_mut()[0].gate_bias = -3.9;
     for seed in 0u64..200 {
         let mut g = genome.clone();
         let mut r = rng(seed);
@@ -1172,7 +1183,7 @@ fn mutate_gate_bias_clamps_to_range() {
             &mut TargetSelector::reachable_only(&[], 0.0),
             &mut r,
         );
-        let bias = g.nodes[0].targets[0].gate_bias;
+        let bias = g.nodes()[0].targets[0].gate_bias;
         assert!(
             (-4.0..=4.0).contains(&bias),
             "gate_bias {bias} out of range after seed {seed}"
@@ -1222,7 +1233,7 @@ fn ring_genome(n: u32) -> CreatureGenome {
 fn copy_mesh_backward_slice_is_reproducible_for_a_seed() {
     let genome = ring_genome(4);
     let target_count =
-        |g: &CreatureGenome| -> usize { g.nodes.iter().map(|n| n.targets.len()).sum() };
+        |g: &CreatureGenome| -> usize { g.nodes().iter().map(|n| n.targets.len()).sum() };
     let results: Vec<CreatureGenome> = (0..16)
         .map(|_| {
             let mut mutated = genome.clone();
@@ -1239,7 +1250,7 @@ fn copy_mesh_backward_slice_is_reproducible_for_a_seed() {
         .collect();
     for (i, mutated) in results.iter().enumerate() {
         assert_eq!(
-            mutated.nodes.len(),
+            mutated.nodes().len(),
             8,
             "application {i} must append the whole four-node ring"
         );
@@ -1261,7 +1272,7 @@ fn copy_mesh_backward_slice_is_reproducible_for_a_seed() {
 fn f15_inline_growth_redirects_existing_edge_through_halt() {
     for op in [TopologyOperator::AddNode, TopologyOperator::SpliceNode] {
         let mut genome = v3alpha1_founder_genome();
-        let old = genome.nodes[0].targets[0];
+        let old = genome.nodes()[0].targets[0];
         apply(
             &mut genome,
             op,
@@ -1269,10 +1280,10 @@ fn f15_inline_growth_redirects_existing_edge_through_halt() {
             &mut rng(7),
         )
         .unwrap();
-        let new = genome.nodes.last().unwrap();
-        assert_eq!(genome.nodes[0].targets[0].target_id, new.node_id);
-        assert_eq!(genome.nodes[0].targets[0].slot, old.slot);
-        assert_eq!(genome.nodes[0].targets[0].gate_bias, old.gate_bias);
+        let new = genome.nodes().last().unwrap();
+        assert_eq!(genome.nodes()[0].targets[0].target_id, new.node_id);
+        assert_eq!(genome.nodes()[0].targets[0].slot, old.slot);
+        assert_eq!(genome.nodes()[0].targets[0].gate_bias, old.gate_bias);
         assert_eq!(new.targets[0].target_id, old.target_id);
         assert!(
             *new.backend_def() == super::birth::minimal_vm_backend()
@@ -1306,7 +1317,7 @@ fn f15_founder_connection_removals_and_local_retarget_skip_atomically() {
 #[test]
 fn f15_branch_addition_pairs_a_gate_write_with_tied_detour() {
     let mut genome = v3alpha1_founder_genome();
-    let old = genome.nodes[0].targets[0];
+    let old = genome.nodes()[0].targets[0];
     apply(
         &mut genome,
         TopologyOperator::AddRouteTarget,
@@ -1314,12 +1325,12 @@ fn f15_branch_addition_pairs_a_gate_write_with_tied_detour() {
         &mut rng(7),
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), 3);
-    let branch = genome.nodes[0].targets[1];
+    assert_eq!(genome.nodes().len(), 3);
+    let branch = genome.nodes()[0].targets[1];
     assert_eq!(branch.gate_bias, old.gate_bias);
-    assert_eq!(branch.target_id, genome.nodes[2].node_id);
-    assert_eq!(genome.nodes[2].targets[0].target_id, old.target_id);
-    match genome.nodes[0].backend_def() {
+    assert_eq!(branch.target_id, genome.nodes()[2].node_id);
+    assert_eq!(genome.nodes()[2].targets[0].target_id, old.target_id);
+    match genome.nodes()[0].backend_def() {
         BackendDef::Graph(g) => assert!(g.output_sinks().iter().any(
             |s| matches!(s.kind, OutputSinkKind::RouterGate(slot) if slot == branch.slot)
                 && !s.inputs.is_empty()
@@ -1341,11 +1352,14 @@ fn f15_backend_growth_preserves_every_original_node() {
         &mut rng(7),
     )
     .unwrap();
-    assert_eq!(genome.nodes.len(), 3);
-    assert_eq!(genome.nodes[1], before.nodes[1]);
-    assert_eq!(genome.nodes[0].backend_def(), before.nodes[0].backend_def());
+    assert_eq!(genome.nodes().len(), 3);
+    assert_eq!(genome.nodes()[1], before.nodes()[1]);
     assert_eq!(
-        genome.nodes[0].targets[1].target_id,
-        genome.nodes[2].node_id
+        genome.nodes()[0].backend_def(),
+        before.nodes()[0].backend_def()
+    );
+    assert_eq!(
+        genome.nodes()[0].targets[1].target_id,
+        genome.nodes()[2].node_id
     );
 }

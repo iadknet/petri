@@ -517,11 +517,11 @@ pub fn brain_view(
     annotations: &[MeshNodeAnnotation],
     context: &SensorContext,
 ) -> BrainView {
-    debug_assert_eq!(annotations.len(), genome.nodes.len());
+    debug_assert_eq!(annotations.len(), genome.nodes().len());
     BrainView {
-        entry_node_id: genome.entry_node_id,
+        entry_node_id: genome.entry_node_id(),
         nodes: genome
-            .nodes
+            .nodes()
             .iter()
             .zip(annotations)
             .enumerate()
@@ -652,7 +652,7 @@ fn brain_edge(
 #[must_use]
 pub fn learning_view(genome: &CreatureGenome, learned: &LearnedState) -> Option<Vec<NodeLearning>> {
     let nodes: Vec<NodeLearning> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter_map(|(node_idx, node)| {

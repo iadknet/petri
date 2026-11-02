@@ -181,7 +181,10 @@ pub(crate) fn set_compute_inputs(def: &mut CgpGraphBackendDef, idx: usize, edges
 /// # Panics
 ///
 /// If a set has no admissible plan or the node rejects the edit.
-pub(crate) fn add_first_plan_sensor(node: &mut NodeGenome, reference: InputReference) -> u16 {
+pub(crate) fn add_first_plan_sensor(
+    mut node: crate::genome::NodeMut<'_>,
+    reference: InputReference,
+) -> u16 {
     let context = crate::config::test_sensor_context(1);
     let births = match &node.backend_def {
         BackendDef::Graph(_) => SensorDescriptor::of(&reference, &context)
@@ -202,7 +205,10 @@ pub(crate) fn add_first_plan_sensor(node: &mut NodeGenome, reference: InputRefer
 ///
 /// If the node is no Graph node, the source does not resolve or its set
 /// has no admissible plan.
-pub(crate) fn add_first_plan_bundle(node: &mut NodeGenome, source: BundleSource) -> BundleId {
+pub(crate) fn add_first_plan_bundle(
+    mut node: crate::genome::NodeMut<'_>,
+    source: BundleSource,
+) -> BundleId {
     let context = crate::config::test_sensor_context(1);
     let set = node
         .field_set(source, &context)

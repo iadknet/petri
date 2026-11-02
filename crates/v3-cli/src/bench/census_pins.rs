@@ -390,9 +390,8 @@ fn crafted_config() -> SimulationConfig {
 /// (2, 5, 8, 11), each on the founder's Graph node.
 fn craft(index: usize, genome: &mut CreatureGenome, config: &SimulationConfig) {
     let context = config.sensor_context(config.world.food.types.len());
-    let node = genome
-        .nodes
-        .iter_mut()
+    let mut node = genome
+        .nodes_mut()
         .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
         .expect("the founder carries a Graph node");
     let scale = 0.25 * (index as f32 + 1.0) * if index.is_multiple_of(2) { 1.0 } else { -1.0 };
@@ -695,7 +694,7 @@ fn the_bundle_census_keeps_its_pre_move_value_on_any_reachable_set() {
     let all: Vec<Vec<usize>> = sim
         .creatures
         .values()
-        .map(|c| (0..c.genome().nodes.len()).collect())
+        .map(|c| (0..c.genome().nodes().len()).collect())
         .collect();
     for (name, reachable) in [
         ("all", all.clone()),

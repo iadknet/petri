@@ -242,7 +242,7 @@ fn a_bundle_is_not_a_fanout() {
     let ring = vec![InputReference::World(WorldInputKey::NeighborBarrierRing)];
     let with_refs = |def| {
         let mut genome = graph_genome(def);
-        *genome.nodes[0].input_refs_mut() = ring.clone();
+        *genome.node_mut(0).unwrap().input_refs_mut() = ring.clone();
         genome
     };
     let moves = |def| census_of(&[with_refs(def)]).kinds[DirectedVoteKind::Move.index()];
@@ -269,7 +269,7 @@ fn pair_members_are_not_a_fanout() {
     );
     def.bundle_mut(id).set_scale(1.0);
     let mut genome = graph_genome(def);
-    *genome.nodes[0].input_refs_mut() = vec![area];
+    *genome.node_mut(0).unwrap().input_refs_mut() = vec![area];
     let moves = census_of(&[genome]).kinds[DirectedVoteKind::Move.index()];
     assert_eq!((moves.fanouts, moves.fanout_edges), (0, 0));
 }

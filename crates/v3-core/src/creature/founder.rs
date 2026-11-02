@@ -282,7 +282,7 @@ pub(crate) fn vm_decision_founder_genome() -> CreatureGenome {
         VmInstruction::Halt,
     ]);
     let mut genome = v3alpha1_founder_genome();
-    *genome.nodes[1].backend_edit().1 = BackendDef::Vm(VmBackendDef {
+    *genome.node_mut(1).unwrap().into_backend_edit().1 = BackendDef::Vm(VmBackendDef {
         register_count: 20,
         constants: vec![0.0, 1.0, 2.5, 3.5, 0.4, fraction, 0.5],
         program,
@@ -664,11 +664,14 @@ mod tests {
         );
         for (profile, ..) in PROFILES {
             let genome = founder_genome(profile, crate::creature::founder::default_founder_body());
-            assert_eq!(genome.nodes.len(), 2);
-            assert_eq!(genome.nodes[0].input_refs().len(), 5);
-            assert_eq!(genome.nodes[1].input_refs().len(), 7);
-            assert_eq!(genome.nodes[1].input_refs()[6], InputReference::ActionQueue);
-            let BackendDef::Graph(graph) = genome.nodes[0].backend_def() else {
+            assert_eq!(genome.nodes().len(), 2);
+            assert_eq!(genome.nodes()[0].input_refs().len(), 5);
+            assert_eq!(genome.nodes()[1].input_refs().len(), 7);
+            assert_eq!(
+                genome.nodes()[1].input_refs()[6],
+                InputReference::ActionQueue
+            );
+            let BackendDef::Graph(graph) = genome.nodes()[0].backend_def() else {
                 panic!("graph")
             };
             assert_eq!(graph.compute_nodes().len(), 3);
@@ -680,7 +683,7 @@ mod tests {
                     .count(),
                 6
             );
-            let BackendDef::Graph(decision) = genome.nodes[1].backend_def() else {
+            let BackendDef::Graph(decision) = genome.nodes()[1].backend_def() else {
                 panic!("graph")
             };
             // Eat, four Move, four Reproduce, Terminate, and one parameter.
@@ -692,7 +695,7 @@ mod tests {
                     .count(),
                 11
             );
-            assert!(genome.nodes[1].targets.is_empty());
+            assert!(genome.nodes()[1].targets.is_empty());
         }
     }
 

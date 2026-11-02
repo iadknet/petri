@@ -102,7 +102,7 @@ impl Sites {
             .collect();
         let sites = reachable
             .iter()
-            .filter_map(|&index| genome.nodes.get(index).map(|node| (index, node)))
+            .filter_map(|&index| genome.nodes().get(index).map(|node| (index, node)))
             .filter(|(index, node)| sensors.contains(index) || motor_node(node))
             .map(|(_, node)| node.node_id)
             .collect();
@@ -136,18 +136,19 @@ impl Change {
     #[must_use]
     pub fn between(parent: &CreatureGenome, child: &CreatureGenome) -> Self {
         let added = child
-            .nodes
+            .nodes()
             .iter()
             .filter(|node| parent.find_node(node.node_id) != Some(*node))
             .cloned()
             .collect();
         let removed = parent
-            .nodes
+            .nodes()
             .iter()
             .filter(|node| child.find_node(node.node_id).is_none())
             .cloned()
             .collect();
-        let entry = (child.entry_node_id != parent.entry_node_id).then_some(child.entry_node_id);
+        let entry =
+            (child.entry_node_id() != parent.entry_node_id()).then_some(child.entry_node_id());
         Self {
             added,
             removed,
@@ -163,7 +164,9 @@ impl Change {
         let present = |node: &NodeGenome| genome.find_node(node.node_id) == Some(node);
         self.added.iter().all(present)
             && !self.removed.iter().any(present)
-            && self.entry.is_none_or(|entry| genome.entry_node_id == entry)
+            && self
+                .entry
+                .is_none_or(|entry| genome.entry_node_id() == entry)
     }
 }
 

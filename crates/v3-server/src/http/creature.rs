@@ -257,7 +257,7 @@ fn build_creature_diagnostics(
     let mut payload_slots: BTreeSet<usize> = BTreeSet::new();
     let reachable = creature
         .genome()
-        .nodes
+        .nodes()
         .iter()
         .zip(mesh_annotations)
         .filter(|(_, annotation)| annotation.reachable);
