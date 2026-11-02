@@ -1276,8 +1276,8 @@ pub struct WorldInputCensusRow {
     /// `read` count of `neighborhood::sensor_census`, the definition
     /// `petri.tick.sensor_read` exports (T27.F02). Absent in reports stored
     /// before T27.F02.
-    #[serde(default)]
-    pub read: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<u64>,
 }
 
 /// One decision-state input's row in a checkpoint census (T19.F05).
@@ -1327,7 +1327,7 @@ impl SensorCensus {
                 .map(|(key, creatures)| WorldInputCensusRow {
                     key: key.as_key(),
                     creatures,
-                    read: read[&key],
+                    read: Some(read[&key]),
                 })
                 .collect(),
             decision_inputs: DecisionInputKey::ALL

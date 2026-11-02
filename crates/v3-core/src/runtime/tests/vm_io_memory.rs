@@ -705,7 +705,8 @@ fn run_signal_write(channel: u8, value: f32, energy: f32) -> (NodeResult, MeshSi
 }
 
 /// A committed `WriteSignal` writes the sanitized register to channel
-/// `channel % 8` and leaves every other channel unwritten.
+/// `channel % 8`, the channel `VmInstruction::signal_channel` names, and
+/// leaves every other channel unwritten.
 #[test]
 fn write_signal_commits_the_sanitized_value_to_its_wrapped_channel() {
     for (channel, value, expected_channel, expected) in [
@@ -716,6 +717,11 @@ fn write_signal_commits_the_sanitized_value_to_its_wrapped_channel() {
     ] {
         let (result, side) = run_signal_write(channel, value, 100.0);
         assert!(!result.energy_exhausted);
+        assert_eq!(
+            VmInstruction::WriteSignal { channel, src: 0 }.signal_channel(),
+            Some(expected_channel),
+            "the read API names the channel the VM writes"
+        );
         let mut written = [None; SIGNAL_CHANNEL_COUNT];
         written[expected_channel] = Some(expected);
         assert_eq!(side.surfaces.signals, written, "channel {channel}");
@@ -724,14 +730,16 @@ fn write_signal_commits_the_sanitized_value_to_its_wrapped_channel() {
 
 /// A dispatch that exhausts its energy discards its signal writes, as it
 /// discards its memory writes: `LoadConst` (0.08), `WriteSignal` (0.12) and
-/// `Halt` (0.05) commit on 0.3, and on 0.15 the write is lost.
+/// `Halt` (0.05) commit on 0.3, and on 0.22 the write executes and stages
+/// its value, `Halt` exhausts, and the staged write is lost.
 #[test]
 fn an_exhausted_dispatch_discards_its_signal_writes() {
     let (committed, side) = run_signal_write(2, 1.0, 0.3);
     assert!(!committed.energy_exhausted);
     assert_eq!(side.surfaces.signals[2], Some(1.0));
-    let (exhausted, side) = run_signal_write(2, 1.0, 0.15);
+    let (exhausted, side) = run_signal_write(2, 1.0, 0.22);
     assert!(exhausted.energy_exhausted);
+    assert_eq!(side.work_counters.vm_steps, 2, "the write executed");
     assert_eq!(side.surfaces.signals, [None; SIGNAL_CHANNEL_COUNT]);
 }
 

@@ -39,8 +39,10 @@ pub struct WiringTotals {
     pub unreachable: u64,
     /// The reachable bundles by source family key (T27.F02): `memory` or
     /// the input family a sensor source reads (`NearbyCreature`,
-    /// `AreaFoodSummary:0`, a ring).
-    pub sources: BTreeMap<String, SourceTotals>,
+    /// `AreaFoodSummary:0`, a ring); absent in reports stored before
+    /// T27.F02.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sources: Option<BTreeMap<String, SourceTotals>>,
 }
 
 /// One wiring's reachable bundles from one source family (T27.F02).
@@ -130,19 +132,21 @@ impl Bundles {
                         members: total.members,
                         own_nonzero: total.own_nonzero,
                         unreachable: total.unreachable,
-                        sources: sources
-                            .iter()
-                            .map(|(family, counts)| {
-                                (
-                                    family.clone(),
-                                    SourceTotals {
-                                        bundles: counts.bundles,
-                                        genomic_nonzero: counts.genomic_nonzero,
-                                        members: counts.members,
-                                    },
-                                )
-                            })
-                            .collect(),
+                        sources: Some(
+                            sources
+                                .iter()
+                                .map(|(family, counts)| {
+                                    (
+                                        family.clone(),
+                                        SourceTotals {
+                                            bundles: counts.bundles,
+                                            genomic_nonzero: counts.genomic_nonzero,
+                                            members: counts.members,
+                                        },
+                                    )
+                                })
+                                .collect(),
+                        ),
                     },
                 )
             })
@@ -312,7 +316,14 @@ mod tests {
         assert_eq!(ring.learned_nonzero, None, "no runtime sampled");
         let plain = &block.wirings["plain"];
         assert_eq!((plain.bundles, plain.members), (1, 16));
-        assert_eq!(block.wirings["pair"], WiringTotals::default());
+        assert_eq!(
+            block.wirings["pair"],
+            WiringTotals {
+                sources: Some(BTreeMap::new()),
+                ..WiringTotals::default()
+            },
+            "a measured wiring with no bundle has empty sources"
+        );
         assert_eq!(
             block.created["Graph.AddBundleLive"]["ring"]["randomized"],
             2

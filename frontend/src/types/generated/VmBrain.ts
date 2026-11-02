@@ -2,10 +2,16 @@
 import type { VmInstruction } from "./VmInstruction.ts";
 
 /**
- * A VM backend: its registers, constants and program.
+ * A VM backend: its registers, constants and program, with the held
+ * signal channel each `WriteSignal` writes.
  */
 export type VmBrain = {
 	register_count: number;
 	constants: Array<number>;
 	program: Array<VmInstruction>;
+	/**
+	 * The channel each `WriteSignal` writes, by program index
+	 * (`VmInstruction::signal_channel`, T27.F02); absent without one.
+	 */
+	signal_channels?: { [key in number]: number };
 };

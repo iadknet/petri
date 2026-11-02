@@ -808,6 +808,11 @@ mod tests {
         assert_same_variants::<core_mesh::MeshReadClass, MeshReadClass>();
         assert_same_variants::<core_mesh::MeshWriteClass, MeshWriteClass>();
         assert_same_variants::<CoreVmInstruction, VmInstruction>();
+        assert_eq!(
+            variant_names::<CoreVmInstruction>().len(),
+            v3_core::genome::VM_OPCODE_COUNT,
+            "VM_OPCODE_COUNT counts every VmInstruction variant"
+        );
         assert_same_variants::<core_cgp::BundleSource, BundleSource>();
         assert_same_variants::<core_cgp::Wiring, Wiring>();
 

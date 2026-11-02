@@ -145,7 +145,35 @@ fn derive_node_annotation(node: &NodeGenome, reachable: bool) -> MeshNodeAnnotat
                     super::VmInstruction::WriteRouteGate { .. } => {
                         write_classes.insert(MeshWriteClass::Route);
                     }
-                    _ => {}
+                    super::VmInstruction::WriteSignal { .. } => {
+                        write_classes.insert(MeshWriteClass::Signal);
+                    }
+                    // Exhaustive: an opcode added to `VmInstruction` fails to
+                    // compile here until it is classified.
+                    super::VmInstruction::Noop
+                    | super::VmInstruction::LoadConst { .. }
+                    | super::VmInstruction::Move { .. }
+                    | super::VmInstruction::Add { .. }
+                    | super::VmInstruction::Sub { .. }
+                    | super::VmInstruction::Mul { .. }
+                    | super::VmInstruction::Div { .. }
+                    | super::VmInstruction::Min { .. }
+                    | super::VmInstruction::Max { .. }
+                    | super::VmInstruction::Abs { .. }
+                    | super::VmInstruction::Neg { .. }
+                    | super::VmInstruction::Clamp01 { .. }
+                    | super::VmInstruction::CmpGt { .. }
+                    | super::VmInstruction::CmpLt { .. }
+                    | super::VmInstruction::CmpEq { .. }
+                    | super::VmInstruction::And { .. }
+                    | super::VmInstruction::Or { .. }
+                    | super::VmInstruction::Not { .. }
+                    | super::VmInstruction::ToI32 { .. }
+                    | super::VmInstruction::ToU8 { .. }
+                    | super::VmInstruction::ToBool { .. }
+                    | super::VmInstruction::JumpIfZero { .. }
+                    | super::VmInstruction::Jump { .. }
+                    | super::VmInstruction::Halt => {}
                 }
             }
         }
@@ -494,6 +522,35 @@ mod tests {
         let annotation = &derive_mesh_annotations(&genome)[0];
 
         assert_eq!(annotation.write_classes, vec![MeshWriteClass::Payload]);
+        assert!(!annotation.has_stateful_behavior);
+        assert_eq!(annotation.live_instruction_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn classifies_a_live_write_signal_as_a_signal_write() {
+        let node = NodeGenome::new(
+            NodeId::new(1),
+            vec![],
+            BackendDef::Vm(VmBackendDef {
+                register_count: 1,
+                constants: vec![1.0],
+                program: vec![
+                    VmInstruction::LoadConst {
+                        dst: 0,
+                        const_idx: 0,
+                    },
+                    VmInstruction::WriteSignal {
+                        channel: 11,
+                        src: 0,
+                    },
+                ],
+            }),
+            vec![],
+        );
+
+        let annotation = derive_node_annotation(&node, true);
+
+        assert_eq!(annotation.write_classes, vec![MeshWriteClass::Signal]);
         assert!(!annotation.has_stateful_behavior);
         assert_eq!(annotation.live_instruction_indices, vec![0, 1]);
     }

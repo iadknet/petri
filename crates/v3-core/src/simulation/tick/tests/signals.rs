@@ -1,6 +1,6 @@
 //! Held signals end to end (T27.F02): a creature's committed `WriteSignal`
 //! is held on it and read verbatim by its neighbour's `NearbyCreature` slot
-//! from the next tick on, until rewritten.
+//! from the next tick on, and held while unwritten.
 
 use super::super::{assemble_full_sensor_inputs, run_tick};
 use super::support::{make_sim_two_with_genomes, vm_raw_program_genome};
@@ -11,8 +11,9 @@ use crate::simulation::Simulation;
 const CHANNEL: usize = 2;
 const VALUE: f32 = -0.75;
 
-/// A one-node VM genome that writes `VALUE` to signal `CHANNEL` every tick
-/// and votes for nothing.
+/// A one-node VM genome that writes `VALUE` to signal `CHANNEL` on its
+/// first tick only and votes for nothing: shared-memory slot 0 flags the
+/// write done, and while it is set the program halts before the write.
 fn writer() -> CreatureGenome {
     CreatureGenome::new(
         NodeId::new(0),
@@ -20,9 +21,16 @@ fn writer() -> CreatureGenome {
             NodeId::new(0),
             vec![],
             BackendDef::Vm(VmBackendDef {
-                register_count: 1,
-                constants: vec![VALUE],
+                register_count: 2,
+                constants: vec![VALUE, 1.0],
                 program: vec![
+                    VmInstruction::LoadSlotImm {
+                        dst: 1,
+                        slot_idx: 0,
+                    },
+                    // Unflagged: jump to the write at 3.
+                    VmInstruction::JumpIfZero { cond: 1, offset: 1 },
+                    VmInstruction::Halt,
                     VmInstruction::LoadConst {
                         dst: 0,
                         const_idx: 0,
@@ -30,6 +38,14 @@ fn writer() -> CreatureGenome {
                     VmInstruction::WriteSignal {
                         channel: CHANNEL as u8,
                         src: 0,
+                    },
+                    VmInstruction::LoadConst {
+                        dst: 1,
+                        const_idx: 1,
+                    },
+                    VmInstruction::StoreSlotImm {
+                        slot_idx: 0,
+                        src: 1,
                     },
                     VmInstruction::Halt,
                 ],
@@ -73,8 +89,18 @@ fn a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held() {
     writes[CHANNEL] = 1;
     assert_eq!(sim.stats.signal_writes_by_channel, writes);
 
-    run_tick(&mut sim, &mut None);
-    assert_eq!(seen_signals(&sim, observer), expected, "held");
-    writes[CHANNEL] = 2;
-    assert_eq!(sim.stats.signal_writes_by_channel, writes);
+    // The writer skips its write from here on: the value is held unwritten.
+    for tick in 2..=3 {
+        run_tick(&mut sim, &mut None);
+        assert_eq!(sim.creatures[writer_id].signals(), expected, "tick {tick}");
+        assert_eq!(
+            seen_signals(&sim, observer),
+            expected,
+            "held at tick {tick}"
+        );
+        assert_eq!(
+            sim.stats.signal_writes_by_channel, writes,
+            "no write at tick {tick}"
+        );
+    }
 }

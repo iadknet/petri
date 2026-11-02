@@ -60,7 +60,7 @@ fn census_for(population: u64) -> SensorCensus {
             .map(|key| WorldInputCensusRow {
                 key: key.as_key(),
                 creatures: if key == food_here { population } else { 0 },
-                read: if key == food_here { population } else { 0 },
+                read: Some(if key == food_here { population } else { 0 }),
             })
             .collect(),
         decision_inputs: DecisionInputKey::ALL

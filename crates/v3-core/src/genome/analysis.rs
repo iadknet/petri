@@ -543,7 +543,7 @@ pub fn functional_complexity(genome: &CreatureGenome) -> u32 {
 
 /// The signal channels `genome` writes on its `reachable` node indices, by
 /// channel: a wired `WriteSignal(c)` sink of a Graph node, or a `WriteSignal`
-/// of a VM program whose `channel % SIGNAL_CHANNEL_COUNT` is `c`.
+/// of a VM program whose [`VmInstruction::signal_channel`] is `c`.
 #[must_use]
 pub fn signal_channels_written(
     genome: &CreatureGenome,
@@ -553,10 +553,8 @@ pub fn signal_channels_written(
     for &index in reachable {
         match genome.nodes()[index].backend_def() {
             BackendDef::Vm(vm) => {
-                for instruction in &vm.program {
-                    if let VmInstruction::WriteSignal { channel, .. } = instruction {
-                        written[usize::from(*channel) % SIGNAL_CHANNEL_COUNT] = true;
-                    }
+                for channel in vm.program.iter().filter_map(VmInstruction::signal_channel) {
+                    written[channel] = true;
                 }
             }
             BackendDef::Graph(def) => {

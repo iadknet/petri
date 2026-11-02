@@ -697,6 +697,111 @@ fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     );
 }
 
+/// The synthetic report with a living checkpoint carrying the readings
+/// T27.F02 added: a `sensor_census` world-input `read`, a `bundles-v3`
+/// wiring's `sources` and the `signals` block.
+fn t27_f02_source() -> Value {
+    let mut raw: Value = serde_json::from_slice(&synthetic_full_report()).unwrap();
+    let sample = &mut raw["deterministic"]["goal_indicators"]["population_persistence"]["per_seed"]
+        [1]["samples"][0];
+    sample["sensor_census"] = json!({
+        "world_inputs": [{"key": "FoodHere:0", "creatures": 1, "read": 1}],
+        "decision_inputs": [],
+        "creatures_reading_shared_memory": 0,
+        "creatures_with_stateful_node": 0,
+        "creatures_with_any_stateful_read": 0,
+    });
+    sample["bundles"] = json!({
+        "version": "bundles-v3", "creatures": 1, "carriers": 1,
+        "wirings": {"plain": {"bundles": 1, "genomic_nonzero": 1, "members": 16,
+            "own_nonzero": 0, "unreachable": 0,
+            "sources": {"NearbyCreature": {"bundles": 1, "genomic_nonzero": 1, "members": 16}}}},
+        "created": {}, "rows": [], "learning": {},
+    });
+    sample["signals"] = json!({"version": "signals-v1", "creatures": 1, "channels": [
+        {"channel": 0, "writers": 1, "nonzero": 1, "mean": "0.250000",
+         "variance": "0.000000", "writes": 3}]});
+    raw
+}
+
+/// Undoes T27.F02 on a full report's checkpoints: removing every world-input
+/// `read`, every bundle wiring's `sources` (back to `bundles-v2`) and the
+/// `signals` block recovers the report shape written before T27.F02.
+fn undo_t27_f02(mut raw: Value) -> Value {
+    for seed in raw["deterministic"]["goal_indicators"]["population_persistence"]["per_seed"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for sample in seed["samples"].as_array_mut().unwrap() {
+            let sample = sample.as_object_mut().unwrap();
+            if let Some(census) = sample.get_mut("sensor_census") {
+                for row in census["world_inputs"].as_array_mut().unwrap() {
+                    assert!(row.as_object_mut().unwrap().remove("read").is_some());
+                }
+            }
+            if let Some(bundles) = sample.get_mut("bundles") {
+                bundles["version"] = json!("bundles-v2");
+                for wiring in bundles["wirings"].as_object_mut().unwrap().values_mut() {
+                    assert!(wiring.as_object_mut().unwrap().remove("sources").is_some());
+                }
+            }
+            sample.remove("signals");
+        }
+    }
+    raw
+}
+
+/// The T27.F02 readings of the living checkpoint of `deterministic`:
+/// `read`, `sources` and `signals`, each `None` where absent.
+fn t27_f02_readings(deterministic: &Value) -> [Option<Value>; 3] {
+    let sample =
+        &deterministic["goal_indicators"]["population_persistence"]["per_seed"][1]["samples"][0];
+    [
+        sample["sensor_census"]["world_inputs"][0]
+            .get("read")
+            .cloned(),
+        sample["bundles"]["wirings"]["plain"]
+            .get("sources")
+            .cloned(),
+        sample.get("signals").cloned(),
+    ]
+}
+
+/// A report written before T27.F02 loads, compares and converts, and each
+/// of its absent T27.F02 readings stays absent through the typed report and
+/// the summary rather than becoming a default; the current shape keeps them.
+#[test]
+fn t27_f02_readings_stay_absent_in_a_report_that_predates_them() {
+    let current = t27_f02_source();
+    let historical = undo_t27_f02(current.clone());
+    for (source, present) in [(current, true), (historical, false)] {
+        let dir = Temp::new();
+        let raw_path = dir.0.join("raw.json");
+        let summary_path = dir.0.join("summary.json");
+        let raw = serde_json::to_vec(&source).unwrap();
+        std::fs::write(&raw_path, &raw).unwrap();
+        let report: bench::Report = serde_json::from_slice(&raw).unwrap();
+        let typed = serde_json::to_value(&report).unwrap();
+        artifacts::convert(&raw_path, &summary_path, &provenance()).unwrap();
+        let summary: Value =
+            serde_json::from_slice(&std::fs::read(&summary_path).unwrap()).unwrap();
+        let stored = t27_f02_readings(&source["deterministic"]);
+        assert!(stored.iter().all(|reading| reading.is_some() == present));
+        assert_eq!(t27_f02_readings(&summary["deterministic"]), stored);
+        // The typed report keeps `read` and `sources` as stored; it writes an
+        // absent `signals` as `null`, as it writes every absent sample block,
+        // which is why conversion projects the stored JSON.
+        let [read, sources, signals] = t27_f02_readings(&typed["deterministic"]);
+        assert_eq!([read, sources], [stored[0].clone(), stored[1].clone()]);
+        assert_eq!(signals, stored[2].clone().or(Some(Value::Null)));
+        assert!(assert_offline_reference_parity(
+            &report,
+            &raw_path,
+            &summary_path
+        ));
+    }
+}
+
 /// Every checked-in goal world carries grazing at the production defaults
 /// without a recipe edit (T02.F04).
 #[test]

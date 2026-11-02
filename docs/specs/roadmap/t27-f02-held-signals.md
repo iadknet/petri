@@ -127,12 +127,15 @@ are readings, zero included, and cannot.
 
 ## Verification
 
-- [ ] Focused tests -> `make check` (not yet run; the tests below pass under `cargo test -p v3-core -p v3-telemetry` and the workspace run):
-  write-to-read `simulation/tick/tests/signals.rs` (`a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held`: read at `t + 1`, held after, unwritten channel 0);
-  VM commit, wrap, last-write, exhaustion discard and cost in `runtime/tests/vm_io_memory.rs`;
+- [ ] Focused tests -> `make check` (not yet run; the tests below pass under `cargo test -p v3-core -p v3-server -p v3-cli -p v3-telemetry`):
+  write-to-read `simulation/tick/tests/signals.rs` (`a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held`: read at `t + 1`, the writer skips later writes and the value stays held with the write count unchanged, unwritten channel 0);
+  VM commit, wrap (agreeing with `VmInstruction::signal_channel`), last-write, exhaustion discard after the write executes, and cost in `runtime/tests/vm_io_memory.rs`;
+  VM write class `classifies_a_live_write_signal_as_a_signal_write` in `genome/mesh_annotations.rs`;
   graph sink and unaffordable visit in `runtime/cgp/f04_tests.rs`;
   traced/plain parity proptest `plain_and_traced_runs_return_equal_signal_writes` in `runtime/mesh.rs`;
-  layout, catalog-map and opcode-count pins in `contracts/inputs.rs`, `genome/cgp/mod.rs` and `genome/mod.rs`;
+  layout, catalog-map and opcode-count pins in `contracts/inputs.rs`, `genome/cgp/mod.rs`, `genome/mod.rs` and `VM_OPCODE_COUNT` against the variant names in `v3-server` `mirrors_serialize_as_the_core_types_do`;
+  inspector channel `a_vm_brain_carries_the_channel_each_signal_write_writes` (`v3-server` `transport/brain.rs`) and the frontend `signalLabels.test.ts` and `NodeBackendDetail.test.tsx`;
+  pre-F02 report absence `t27_f02_readings_stay_absent_in_a_report_that_predates_them` (`v3-cli` `tests/bench_artifacts.rs`, step `undo_t27_f02`);
   census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
 - [x] Viability first: `cargo test -p v3-core --test viability` -> 30 passed, unchanged from main.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
@@ -140,12 +143,12 @@ are readings, zero included, and cannot.
 
 Build checks on the feature head: `cargo check --workspace --all-targets`,
 `cargo fmt --all --check` and `make rust-clippy` clean; `cargo test -p v3-core
--p v3-telemetry` pass; at 4cf8be4c9, `cargo test --workspace --no-fail-fast`
-and `cargo test -p v3-core --features telemetry-seams --lib` pass but for
+-p v3-server -p v3-cli --no-fail-fast` passes but for
 `gate_profile_has_no_severe_regression_against_series_references` (`v3-cli`
 `tests/bench.rs`: `decided_passes` against the T29.F03 series epoch), which
-the gate run re-epochs; frontend `tsc`, `biome check` and `vitest run` (694
-tests) pass.
+the gate run re-epochs; at 4cf8be4c9 `cargo test -p v3-core --features
+telemetry-seams --lib` and `cargo test -p v3-telemetry` pass; frontend `tsc -b`,
+`biome check` and `vitest run` (695 tests) pass.
 
 ## Performance and Goal Impact
 

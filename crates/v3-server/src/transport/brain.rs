@@ -6,6 +6,8 @@
 //! scales. Neither composes a weight, a pattern or a coordinate: each
 //! number is read, never recomputed.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use v3_core::contracts::{InputReference, NodeId, SensorContext};
 use v3_core::genome::cgp::{self as core_cgp, CgpGraphBackendDef, EdgeOccurrence, EdgeSurface};
@@ -102,13 +104,19 @@ pub enum BrainBackend {
     Graph(GraphBrain),
 }
 
-/// A VM backend: its registers, constants and program.
+/// A VM backend: its registers, constants and program, with the held
+/// signal channel each `WriteSignal` writes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct VmBrain {
     pub register_count: u8,
     pub constants: Vec<f32>,
     pub program: Vec<VmInstruction>,
+    /// The channel each `WriteSignal` writes, by program index
+    /// (`VmInstruction::signal_channel`, T27.F02); absent without one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<BTreeMap<usize, usize>>", optional))]
+    pub signal_channels: BTreeMap<usize, usize>,
 }
 
 impl From<&VmBackendDef> for VmBrain {
@@ -117,6 +125,12 @@ impl From<&VmBackendDef> for VmBrain {
             register_count: vm.register_count,
             constants: vm.constants.clone(),
             program: vm.program.iter().map(VmInstruction::from).collect(),
+            signal_channels: vm
+                .program
+                .iter()
+                .enumerate()
+                .filter_map(|(index, instruction)| Some((index, instruction.signal_channel()?)))
+                .collect(),
         }
     }
 }
@@ -693,4 +707,34 @@ pub fn learning_view(genome: &CreatureGenome, learned: &LearnedState) -> Option<
         })
         .collect();
     (!nodes.is_empty()).then_some(nodes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use v3_core::genome::VmInstruction as CoreVmInstruction;
+
+    /// The view names the channel the VM writes for each `WriteSignal`, by
+    /// program index, and omits the map for a program without one.
+    #[test]
+    fn a_vm_brain_carries_the_channel_each_signal_write_writes() {
+        let vm = |program| VmBackendDef {
+            register_count: 1,
+            constants: vec![],
+            program,
+        };
+        let writer = VmBrain::from(&vm(vec![
+            CoreVmInstruction::Noop,
+            CoreVmInstruction::WriteSignal {
+                channel: 11,
+                src: 0,
+            },
+            CoreVmInstruction::WriteSignal { channel: 2, src: 0 },
+        ]));
+        assert_eq!(writer.signal_channels, BTreeMap::from([(1, 3), (2, 2)]));
+
+        let silent = serde_json::to_value(VmBrain::from(&vm(vec![CoreVmInstruction::Halt])))
+            .expect("serializes");
+        assert!(silent.get("signal_channels").is_none(), "{silent}");
+    }
 }

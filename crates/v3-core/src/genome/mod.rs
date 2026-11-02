@@ -142,6 +142,22 @@ pub enum VmInstruction {
     ClearSlot { slot_idx: u8 },
 }
 
+impl VmInstruction {
+    /// The held signal channel this instruction writes (T27.F02): a
+    /// `WriteSignal`'s `channel` operand wrapped to
+    /// [`SIGNAL_CHANNEL_COUNT`](crate::contracts::SIGNAL_CHANNEL_COUNT), the
+    /// channel the VM stages; `None` for every other opcode.
+    #[must_use]
+    pub fn signal_channel(&self) -> Option<usize> {
+        match *self {
+            Self::WriteSignal { channel, .. } => {
+                Some(usize::from(channel) % crate::contracts::SIGNAL_CHANNEL_COUNT)
+            }
+            _ => None,
+        }
+    }
+}
+
 /// VM backend definition for a mesh node.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct VmBackendDef {

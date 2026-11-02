@@ -20,9 +20,6 @@ export interface ReadableInstruction {
 	badges: RuntimeIoBadge[];
 }
 
-/** Held signal channels (T27.F02): a `WriteSignal` writes `channel % SIGNAL_CHANNEL_COUNT`. */
-const SIGNAL_CHANNEL_COUNT = 8;
-
 /** The keys of every member of a union. */
 type KeysOfUnion<T> = T extends unknown ? keyof T : never;
 
@@ -92,12 +89,15 @@ const OPCODE_LABELS: Readonly<Record<VmOpcode, string>> = {
  * jump offsets to absolute line numbers, and parameter writes to param names.
  *
  * @param index - The instruction's position in the program (for computing jump targets).
+ * @param signalChannel - The held channel a `WriteSignal` writes, as the
+ *   server's `VmBrain.signal_channels` resolves it (T27.F02).
  */
 export function formatReadableInstruction(
 	instruction: VmInstruction,
 	inputRefs: InputRef[],
 	constants: number[],
 	index: number,
+	signalChannel?: number,
 ): ReadableInstruction {
 	const semantics = classifyVmInstruction(instruction);
 	const badges = semantics.badges;
@@ -111,7 +111,7 @@ export function formatReadableInstruction(
 		rawPayload && typeof rawPayload === "object" ? (rawPayload as Record<string, number>) : {};
 
 	const label = OPCODE_LABELS[name as VmOpcode];
-	const operands = formatOperands(name, payload, inputRefs, constants, index);
+	const operands = formatOperands(name, payload, inputRefs, constants, index, signalChannel);
 	const description = describeOperands(name, payload, inputRefs);
 	return { label, operands, badges, ...(description ? { description } : {}) };
 }
@@ -159,7 +159,7 @@ function describeOperands(
 		case "WriteActionParam":
 			return actionParamDescription(f(p, "field_idx"));
 		case "WriteSignal":
-			return `Writes this held signal channel (channel mod ${SIGNAL_CHANNEL_COUNT}); neighbours read it from the next tick until it is rewritten.`;
+			return "Writes this held signal channel; neighbours read it from the next tick until it is rewritten.";
 		case "WriteRouteGate":
 			return "Score for this route slot. The next mesh node is the target with the highest bias + score.";
 		case "WriteInternalPayload":
@@ -186,6 +186,7 @@ function formatOperands(
 	inputRefs: InputRef[],
 	constants: number[],
 	index: number,
+	signalChannel: number | undefined,
 ): string {
 	switch (name) {
 		// ── Input ──
@@ -273,7 +274,7 @@ function formatOperands(
 		case "WriteActionParam":
 			return `${actionParamTargetLabel(f(p, "field_idx"))} ← ${reg(f(p, "src"))}`;
 		case "WriteSignal":
-			return `signal[${f(p, "channel") % SIGNAL_CHANNEL_COUNT}] ← ${reg(f(p, "src"))}`;
+			return `signal[${signalChannel ?? "?"}] ← ${reg(f(p, "src"))}`;
 		case "SetPriorityBid":
 			return `priority ← ${reg(f(p, "src"))}`;
 		case "ReadActionQueueLength":

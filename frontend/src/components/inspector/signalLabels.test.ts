@@ -15,10 +15,13 @@ describe("held-signal labels", () => {
 		expect(described.description).toMatch(/NearestK\.signal3/);
 	});
 
-	it("labels the WriteSignal opcode on its wrapped channel", () => {
-		const readable = formatReadableInstruction(SIGNAL_WRITE, [], [], 0);
+	it("labels the WriteSignal opcode on the channel the server resolves", () => {
+		// The server's `VmBrain.signal_channels` resolves operand 11 to 3; the
+		// formatter renders that value and never wraps the operand itself.
+		const readable = formatReadableInstruction(SIGNAL_WRITE, [], [], 0, 3);
 		expect(readable.label).toBe("signal");
 		expect(readable.operands).toBe("signal[3] ← r2");
 		expect(readable.description).toMatch(/next tick/);
+		expect(formatReadableInstruction(SIGNAL_WRITE, [], [], 0, 5).operands).toBe("signal[5] ← r2");
 	});
 });
