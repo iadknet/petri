@@ -8,8 +8,8 @@ use serde::Serialize;
 use v3_core::contracts::votes as core_vote;
 use v3_core::contracts::OutcomeChannel as CoreOutcomeChannel;
 use v3_core::contracts::{
-    Direction, DynamicIntrospectionKey, InputReference, NodeId, OrdinaryFoodTypeId,
-    StaticIntrospectionKey, WorldAction as CoreWorldAction, WorldInputKey,
+    Direction, InputKey as CoreInputKey, InputReference, NodeId, OrdinaryFoodTypeId,
+    WorldAction as CoreWorldAction,
 };
 use v3_core::genome::cgp as core_cgp;
 use v3_core::genome::mesh_annotations as core_mesh;
@@ -30,33 +30,28 @@ pub enum InputFamily {
     Decision,
 }
 
-/// An input key by its variant name, as the catalog fixtures key it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub enum InputKey {
-    FoodHere,
-    NeighborFoodRing,
-    NeighborBarrierRing,
-    NeighborOccupiedRing,
-    AreaFoodSummary,
-    AreaBarrierSummary,
-    AreaOccupancySummary,
-    NearbyCreature,
-    AgeTicks,
-    OwnRed,
-    OwnGreen,
-    OwnBlue,
-    EnergyCurrent,
-    EnergyConsumedThisTick,
-    HopsThisTick,
-    UpstreamSlot,
-    UpstreamBus,
-    ActionQueue,
-    ActionVotes,
-    PreviousPassVotes,
-    CommitCounts,
-    PreviousOutcome,
+/// The wire key: one variant per row of the core input vocabulary
+/// (T30.F20), so the server keeps no key list of its own.
+macro_rules! wire_input_key {
+    ($($variant:ident => [$($row:tt)+],)+) => {
+        /// An input key by its variant name, as the catalog fixtures key it.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+        #[cfg_attr(test, derive(ts_rs::TS))]
+        pub enum InputKey {
+            $($variant,)+
+        }
+
+        impl From<CoreInputKey> for InputKey {
+            fn from(key: CoreInputKey) -> Self {
+                match key {
+                    $(CoreInputKey::$variant => Self::$variant,)+
+                }
+            }
+        }
+    };
 }
+
+v3_core::input_keys!(wire_input_key);
 
 /// One input reference (T30.F01 invariant 6): its family, its key, the food
 /// type of a typed food sensor and the slot of an upstream reference.
@@ -73,86 +68,32 @@ pub struct InputRef {
     pub slot: Option<usize>,
 }
 
-impl InputRef {
-    const fn of(family: InputFamily, key: InputKey) -> Self {
-        Self {
-            family,
-            key,
-            food_type: None,
-            slot: None,
-        }
-    }
-
-    const fn food(key: InputKey, food_type: OrdinaryFoodTypeId) -> Self {
-        Self {
-            food_type: Some(food_type),
-            ..Self::of(InputFamily::World, key)
-        }
-    }
-}
-
 impl From<&InputReference> for InputRef {
     fn from(reference: &InputReference) -> Self {
-        match reference {
-            InputReference::World(key) => match *key {
-                WorldInputKey::FoodHere { type_idx } => Self::food(InputKey::FoodHere, type_idx),
-                WorldInputKey::NeighborFoodRing { type_idx } => {
-                    Self::food(InputKey::NeighborFoodRing, type_idx)
-                }
-                WorldInputKey::AreaFoodSummary { type_idx } => {
-                    Self::food(InputKey::AreaFoodSummary, type_idx)
-                }
-                WorldInputKey::NeighborBarrierRing => {
-                    Self::of(InputFamily::World, InputKey::NeighborBarrierRing)
-                }
-                WorldInputKey::NeighborOccupiedRing => {
-                    Self::of(InputFamily::World, InputKey::NeighborOccupiedRing)
-                }
-                WorldInputKey::AreaBarrierSummary => {
-                    Self::of(InputFamily::World, InputKey::AreaBarrierSummary)
-                }
-                WorldInputKey::AreaOccupancySummary => {
-                    Self::of(InputFamily::World, InputKey::AreaOccupancySummary)
-                }
-                WorldInputKey::NearbyCreature => {
-                    Self::of(InputFamily::World, InputKey::NearbyCreature)
-                }
-            },
-            InputReference::StaticIntrospection(key) => Self::of(
-                InputFamily::Static,
-                match key {
-                    StaticIntrospectionKey::AgeTicks => InputKey::AgeTicks,
-                    StaticIntrospectionKey::OwnRed => InputKey::OwnRed,
-                    StaticIntrospectionKey::OwnGreen => InputKey::OwnGreen,
-                    StaticIntrospectionKey::OwnBlue => InputKey::OwnBlue,
-                },
-            ),
-            InputReference::DynamicIntrospection(key) => Self::of(
-                InputFamily::Dynamic,
-                match key {
-                    DynamicIntrospectionKey::EnergyCurrent => InputKey::EnergyCurrent,
-                    DynamicIntrospectionKey::EnergyConsumedThisTick => {
-                        InputKey::EnergyConsumedThisTick
-                    }
-                    DynamicIntrospectionKey::HopsThisTick => InputKey::HopsThisTick,
-                },
-            ),
-            InputReference::UpstreamSlot(slot) => Self {
-                slot: Some(*slot),
-                ..Self::of(InputFamily::Upstream, InputKey::UpstreamSlot)
-            },
-            InputReference::UpstreamBus => Self::of(InputFamily::Upstream, InputKey::UpstreamBus),
-            InputReference::ActionQueue => {
-                Self::of(InputFamily::ActionQueue, InputKey::ActionQueue)
-            }
-            InputReference::ActionVotes => Self::of(InputFamily::Decision, InputKey::ActionVotes),
-            InputReference::PreviousPassVotes => {
-                Self::of(InputFamily::Decision, InputKey::PreviousPassVotes)
-            }
-            InputReference::CommitCounts => Self::of(InputFamily::Decision, InputKey::CommitCounts),
-            InputReference::PreviousOutcome => {
-                Self::of(InputFamily::Decision, InputKey::PreviousOutcome)
-            }
+        let family = match reference {
+            InputReference::World(_) => InputFamily::World,
+            InputReference::StaticIntrospection(_) => InputFamily::Static,
+            InputReference::DynamicIntrospection(_) => InputFamily::Dynamic,
+            InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => InputFamily::Upstream,
+            InputReference::ActionQueue => InputFamily::ActionQueue,
+            InputReference::ActionVotes
+            | InputReference::PreviousPassVotes
+            | InputReference::CommitCounts
+            | InputReference::PreviousOutcome => InputFamily::Decision,
+        };
+        let food_type = match reference {
+            InputReference::World(key) => key.food_type_idx(),
+            _ => None,
+        };
+        let slot = match reference {
+            InputReference::UpstreamSlot(slot) => Some(*slot),
+            _ => None,
+        };
+        Self {
+            family,
+            key: CoreInputKey::of(reference).into(),
+            food_type,
+            slot,
         }
     }
 }
@@ -736,6 +677,7 @@ impl From<&CoreVmInstruction> for VmInstruction {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use v3_core::contracts::{DynamicIntrospectionKey, WorldInputKey};
 
     /// A deserializer that answers nothing but records the serialized variant
     /// names a derived `Deserialize` declares for an enum.
@@ -906,6 +848,25 @@ mod tests {
         assert_eq!(
             serde_json::to_value(InputRef::from(&InputReference::ActionVotes)).unwrap(),
             serde_json::json!({"family": "decision", "key": "ActionVotes"})
+        );
+    }
+
+    /// Every wire key is its core vocabulary key's name, and a reference's
+    /// wire key is its vocabulary key (T30.F20 invariant 7).
+    #[test]
+    fn every_wire_key_is_its_vocabulary_name() {
+        for key in CoreInputKey::ALL {
+            assert_eq!(
+                serde_json::to_value(InputKey::from(key)).unwrap(),
+                serde_json::json!(key.name())
+            );
+            let reference = key.reference(OrdinaryFoodTypeId::new(0), 0);
+            assert_eq!(InputRef::from(&reference).key, InputKey::from(key));
+        }
+        let hops = InputReference::DynamicIntrospection(DynamicIntrospectionKey::HopsThisTick);
+        assert_eq!(
+            serde_json::to_value(InputRef::from(&hops)).unwrap(),
+            serde_json::json!({"family": "dynamic", "key": "HopsThisTick"})
         );
     }
 }

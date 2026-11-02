@@ -5,6 +5,7 @@ mod direction;
 mod food_type_id;
 mod hash;
 mod ids;
+mod input_key;
 mod inputs;
 mod position;
 pub mod routing;
@@ -17,6 +18,7 @@ pub use direction::{compass_x, compass_y, Direction};
 pub use food_type_id::OrdinaryFoodTypeId;
 pub use hash::splitmix64;
 pub use ids::{CreatureId, NodeId};
+pub use input_key::{InputKey, InputShape};
 pub use inputs::{
     barrier_idx, food_idx, nearby_idx, occupancy_idx, DirectionPair, DynamicIntrospectionKey,
     FieldSet, InputReference, NearbyField, PerceptionRequirements, SensorContext, SensorDescriptor,

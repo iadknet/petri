@@ -451,34 +451,17 @@ pub fn consumers(genome: &CreatureGenome) -> BTreeMap<Family, BTreeSet<usize>> {
 }
 
 /// The census key's family for decision inputs.
-fn decision_family(key: DecisionInputKey) -> Family {
-    match key {
-        DecisionInputKey::ActionVotes => Family::ActionVotes,
-        DecisionInputKey::PreviousPassVotes => Family::PreviousPassVotes,
-        DecisionInputKey::CommitCounts => Family::CommitCounts,
-        DecisionInputKey::HopsThisTick => Family::HopsThisTick,
-        DecisionInputKey::PreviousOutcome => Family::PreviousOutcome,
-    }
+const fn decision_family(key: DecisionInputKey) -> Family {
+    Family::key(key.input_key())
 }
 
 /// Whether the sensor census covers `family` (world and decision families).
 fn census_covers(family: Family) -> bool {
-    matches!(
-        family,
-        Family::FoodHere(_)
-            | Family::NeighborFoodRing(_)
-            | Family::NeighborBarrierRing
-            | Family::NeighborOccupiedRing
-            | Family::AreaFoodSummary(_)
-            | Family::AreaBarrierSummary
-            | Family::NearbyCreature
-            | Family::AreaOccupancySummary
-            | Family::ActionVotes
-            | Family::PreviousPassVotes
-            | Family::CommitCounts
-            | Family::HopsThisTick
-            | Family::PreviousOutcome
-    )
+    family.world_key().is_some()
+        || family
+            .input_key()
+            .and_then(DecisionInputKey::from_input_key)
+            .is_some()
 }
 
 /// The union over the scenes of the nodes dispatched through each scene's

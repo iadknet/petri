@@ -1,114 +1,66 @@
 use rand::Rng;
 
 use crate::config::OrdinaryFoodTypeId;
-use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{
-    DynamicIntrospectionKey, InputReference, SensorContext, StaticIntrospectionKey, WorldInputKey,
-};
+use crate::contracts::{InputKey, InputReference, InputShape, SensorContext, OUTPUT_SLOT_COUNT};
 
-/// A food-typed world family: its food type is a second draw when the
-/// world has more than one food type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum FoodFamily {
-    FoodHere,
-    NeighborFoodRing,
-    AreaFoodSummary,
-}
-
-impl FoodFamily {
-    const fn key(self, type_idx: OrdinaryFoodTypeId) -> WorldInputKey {
-        match self {
-            Self::FoodHere => WorldInputKey::food_here(type_idx),
-            Self::NeighborFoodRing => WorldInputKey::neighbor_food_ring(type_idx),
-            Self::AreaFoodSummary => WorldInputKey::area_food_summary(type_idx),
-        }
+/// A key's draw weight, its bucket count in [`INPUT_BUCKETS`]: one, except
+/// `NearbyCreature`, which keeps the three buckets its three predecessors
+/// held (T25.F05), and `UpstreamSlot`, seven whatever its slot count.
+const fn draw_weight(key: InputKey) -> u8 {
+    match key {
+        InputKey::NearbyCreature => 3,
+        InputKey::UpstreamSlot => 7,
+        _ => 1,
     }
 }
 
-/// One draw bucket of the input-reference sampler.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Bucket {
-    /// A food-typed world key, one reference per food type.
-    Food(FoodFamily),
-    /// One reference, no further draw.
-    Fixed(InputReference),
-    /// `UpstreamSlot`, its slot a second draw over `0..OUTPUT_SLOT_COUNT`.
-    Upstream,
-}
-
-const fn world(key: WorldInputKey) -> Bucket {
-    Bucket::Fixed(InputReference::World(key))
-}
-const fn own(key: StaticIntrospectionKey) -> Bucket {
-    Bucket::Fixed(InputReference::StaticIntrospection(key))
-}
-const fn dynamic(key: DynamicIntrospectionKey) -> Bucket {
-    Bucket::Fixed(InputReference::DynamicIntrospection(key))
-}
-
 /// Number of input buckets: the sampler's key draw range.
-const BUCKET_COUNT: u8 = 30;
+const BUCKET_COUNT: u8 = {
+    let mut count = 0;
+    let mut index = 0;
+    while index < InputKey::ALL.len() {
+        count += draw_weight(InputKey::ALL[index]);
+        index += 1;
+    }
+    count
+};
 
-/// The one declaration of the input-reference draw (T27.F01): the sampler
-/// is one `gen_range(0..30)` into this table, and
-/// `input_ref::input_reference_universe` is the table expanded. A
-/// reference's bucket count is its draw weight: `NearbyCreature` keeps the
-/// three buckets its three predecessors held (T25.F05), `UpstreamSlot`
-/// seven, whatever its slot count, and `UpstreamBus` one (T25.F11).
-pub(crate) static INPUT_BUCKETS: [Bucket; BUCKET_COUNT as usize] = [
-    Bucket::Food(FoodFamily::FoodHere),
-    Bucket::Food(FoodFamily::NeighborFoodRing),
-    world(WorldInputKey::NeighborBarrierRing),
-    world(WorldInputKey::NeighborOccupiedRing),
-    own(StaticIntrospectionKey::AgeTicks),
-    own(StaticIntrospectionKey::OwnRed),
-    own(StaticIntrospectionKey::OwnGreen),
-    own(StaticIntrospectionKey::OwnBlue),
-    dynamic(DynamicIntrospectionKey::EnergyCurrent),
-    dynamic(DynamicIntrospectionKey::EnergyConsumedThisTick),
-    Bucket::Fixed(InputReference::ActionQueue),
-    Bucket::Food(FoodFamily::AreaFoodSummary),
-    world(WorldInputKey::AreaBarrierSummary),
-    world(WorldInputKey::NearbyCreature),
-    world(WorldInputKey::NearbyCreature),
-    world(WorldInputKey::NearbyCreature),
-    world(WorldInputKey::AreaOccupancySummary),
-    Bucket::Fixed(InputReference::ActionVotes),
-    Bucket::Fixed(InputReference::PreviousPassVotes),
-    Bucket::Fixed(InputReference::CommitCounts),
-    dynamic(DynamicIntrospectionKey::HopsThisTick),
-    Bucket::Fixed(InputReference::PreviousOutcome),
-    Bucket::Upstream,
-    Bucket::Upstream,
-    Bucket::Upstream,
-    Bucket::Upstream,
-    Bucket::Upstream,
-    Bucket::Upstream,
-    Bucket::Upstream,
-    Bucket::Fixed(InputReference::UpstreamBus),
-];
+/// The input-reference draw (T27.F01): the sampler is one
+/// `gen_range(0..BUCKET_COUNT)` into this table, the vocabulary in catalog
+/// order with each key repeated by its [`draw_weight`]. A food-typed bucket
+/// then draws its food type, an upstream slot bucket its slot.
+pub(crate) static INPUT_BUCKETS: [InputKey; BUCKET_COUNT as usize] = {
+    let mut buckets = [InputKey::FoodHere; BUCKET_COUNT as usize];
+    let mut next = 0;
+    let mut index = 0;
+    while index < InputKey::ALL.len() {
+        let key = InputKey::ALL[index];
+        let mut copy = 0;
+        while copy < draw_weight(key) {
+            buckets[next] = key;
+            next += 1;
+            copy += 1;
+        }
+        index += 1;
+    }
+    buckets
+};
 
 /// Every reference [`INPUT_BUCKETS`] can produce with `food_type_count`
-/// food types, in table order: a bucket repeating the one before it adds
-/// nothing. Repeats are adjacent runs (`NearbyCreature`, `Upstream`); the
-/// agreement test's no-duplicate assertion pins that.
+/// food types, in catalog order (the table with its repeats collapsed).
 pub(crate) fn bucket_references(food_type_count: usize) -> Vec<InputReference> {
     let food_types = capped_food_types(food_type_count);
     let mut references =
-        Vec::with_capacity(INPUT_BUCKETS.len() + 3 * food_types + OUTPUT_SLOT_COUNT);
-    for (index, bucket) in INPUT_BUCKETS.iter().enumerate() {
-        if index > 0 && INPUT_BUCKETS[index - 1] == *bucket {
-            continue;
-        }
-        match bucket {
-            Bucket::Food(family) => {
-                references.extend((0..food_types).map(|idx| {
-                    InputReference::World(family.key(OrdinaryFoodTypeId::new(idx as u16)))
-                }))
-            }
-            Bucket::Fixed(reference) => references.push(reference.clone()),
-            Bucket::Upstream => {
-                references.extend((0..OUTPUT_SLOT_COUNT).map(InputReference::UpstreamSlot));
+        Vec::with_capacity(InputKey::ALL.len() + 3 * food_types + OUTPUT_SLOT_COUNT);
+    for key in InputKey::ALL {
+        let default = OrdinaryFoodTypeId::default();
+        match key.shape() {
+            InputShape::FoodTyped => references.extend(
+                (0..food_types).map(|idx| key.reference(OrdinaryFoodTypeId::new(idx as u16), 0)),
+            ),
+            InputShape::Fixed => references.push(key.reference(default, 0)),
+            InputShape::UpstreamSlot => {
+                references.extend((0..OUTPUT_SLOT_COUNT).map(|slot| key.reference(default, slot)));
             }
         }
     }
@@ -133,12 +85,12 @@ pub(crate) fn random_input_reference_for_food_types(
     rng: &mut impl Rng,
     food_type_count: usize,
 ) -> InputReference {
-    match &INPUT_BUCKETS[usize::from(rng.gen_range(0..BUCKET_COUNT))] {
-        Bucket::Food(family) => {
-            InputReference::World(family.key(sample_food_type_id(food_type_count, rng)))
-        }
-        Bucket::Fixed(reference) => reference.clone(),
-        Bucket::Upstream => InputReference::UpstreamSlot(rng.gen_range(0..OUTPUT_SLOT_COUNT)),
+    let key = INPUT_BUCKETS[usize::from(rng.gen_range(0..BUCKET_COUNT))];
+    let default = OrdinaryFoodTypeId::default();
+    match key.shape() {
+        InputShape::FoodTyped => key.reference(sample_food_type_id(food_type_count, rng), 0),
+        InputShape::Fixed => key.reference(default, 0),
+        InputShape::UpstreamSlot => key.reference(default, rng.gen_range(0..OUTPUT_SLOT_COUNT)),
     }
 }
 
@@ -159,6 +111,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::*;
+    use crate::contracts::{DynamicIntrospectionKey, StaticIntrospectionKey, WorldInputKey};
     use crate::mutation::input_ref::input_reference_universe;
     use crate::neighborhood::input_use::catalog::Family;
     use proptest::prelude::*;
@@ -327,6 +280,20 @@ mod tests {
         assert_eq!(draw_at(29, 1), (InputReference::UpstreamBus, 1));
     }
 
+    /// The table is the vocabulary in catalog order, each key repeated by
+    /// its weight: 30 buckets, `NearbyCreature` three, `UpstreamSlot` seven.
+    #[test]
+    fn the_bucket_table_expands_the_catalog_by_weight() {
+        assert_eq!(BUCKET_COUNT, 30);
+        let mut collapsed = INPUT_BUCKETS.to_vec();
+        collapsed.dedup();
+        assert_eq!(collapsed, InputKey::ALL);
+        let count = |key| INPUT_BUCKETS.iter().filter(|&&k| k == key).count();
+        assert_eq!(count(InputKey::NearbyCreature), 3);
+        assert_eq!(count(InputKey::UpstreamSlot), 7);
+        assert_eq!(count(InputKey::UpstreamBus), 1);
+    }
+
     /// Every reference the sampler can produce at `food_type_count` food
     /// types, by driving each table index and each of its sub-draws: the
     /// script length is the draw count the sampler must take.
@@ -334,22 +301,19 @@ mod tests {
         let mut outputs = Vec::new();
         for (index, bucket) in INPUT_BUCKETS.iter().enumerate() {
             let key = catalog_draw(index as u64);
-            let scripts: Vec<(Vec<u64>, Option<InputReference>)> = match bucket {
-                Bucket::Fixed(_) => vec![(vec![key], None)],
-                Bucket::Food(family) if food_type_count > 1 => (0..food_type_count)
+            let scripts: Vec<(Vec<u64>, Option<InputReference>)> = match bucket.shape() {
+                InputShape::Fixed => vec![(vec![key], None)],
+                InputShape::FoodTyped if food_type_count > 1 => (0..food_type_count)
                     .map(|t| {
-                        let expected =
-                            InputReference::World(family.key(OrdinaryFoodTypeId::new(t as u16)));
+                        let expected = bucket.reference(OrdinaryFoodTypeId::new(t as u16), 0);
                         (vec![key, sub_draw(t, food_type_count)], Some(expected))
                     })
                     .collect(),
-                Bucket::Food(family) => vec![(
+                InputShape::FoodTyped => vec![(
                     vec![key],
-                    Some(InputReference::World(
-                        family.key(OrdinaryFoodTypeId::default()),
-                    )),
+                    Some(bucket.reference(OrdinaryFoodTypeId::default(), 0)),
                 )],
-                Bucket::Upstream => (0..OUTPUT_SLOT_COUNT)
+                InputShape::UpstreamSlot => (0..OUTPUT_SLOT_COUNT)
                     .map(|slot| {
                         let script = vec![key, sub_draw(slot, OUTPUT_SLOT_COUNT)];
                         (script, Some(InputReference::UpstreamSlot(slot)))

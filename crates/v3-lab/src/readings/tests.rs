@@ -4,7 +4,7 @@ use crate::calibration::draw_scenes;
 use crate::scene::SceneSpec;
 use proptest::prelude::*;
 use v3_core::contracts::votes::DirectedVoteKind;
-use v3_core::contracts::WorldInputKey;
+use v3_core::contracts::{InputKey, WorldInputKey};
 use v3_core::creature::founder::founder_genome_with_age_gate;
 use v3_core::genome::cgp::{
     BundleId, CgpGraphBackendDef, ComputeNode, ComputeNodeKind, EdgeSurface, GraphEdge,
@@ -303,9 +303,12 @@ fn a_node_with_65535_references_is_refused_at_load_and_unsupported_in_a_run() {
     for vm in [false, true] {
         let wide = with_wide_node(&founder, usize::from(ABLATED_REF), vm);
         assert!(!ablation_supported(&wide));
-        assert!(ablate(&wide, Family::ActionQueue).is_none());
+        assert!(ablate(&wide, Family::key(InputKey::ActionQueue)).is_none());
         let elite = observed(&wide, &ancestry, &scenes, &run);
-        assert_eq!(causal(&setup, &elite, &[Family::ActionQueue]).0, None);
+        assert_eq!(
+            causal(&setup, &elite, &[Family::key(InputKey::ActionQueue)]).0,
+            None
+        );
         // The row's signature: causal null and labelled, mutants still read
         // (identical at rate 0, so nothing is evaluated).
         let (readings, _) = read(
@@ -477,8 +480,8 @@ fn a_node_without_sentinel_headroom_is_unsupported() {
     // sentinels are free.
     let tight = with_wide_node(&founder, usize::from(ABLATED_REF) - 1, false);
     assert!(ablation_supported(&tight));
-    assert!(ablate(&tight, Family::ActionQueue).is_none());
-    assert!(ablate(&tight, Family::AgeTicks).is_some());
+    assert!(ablate(&tight, Family::key(InputKey::ActionQueue)).is_none());
+    assert!(ablate(&tight, Family::key(InputKey::AgeTicks)).is_some());
 }
 
 /// Push a reference to `key` on the entry node: its index and the new
@@ -528,10 +531,10 @@ fn grouped_founder() -> (CreatureGenome, usize, u16, u16) {
 fn masking_a_ring_reference_zeroes_every_member_read() {
     let (genome, entry, barrier, occupied) = grouped_founder();
     let found = consumers(&genome);
-    assert!(found[&Family::NeighborBarrierRing].contains(&entry));
-    assert!(found[&Family::NeighborOccupiedRing].contains(&entry));
+    assert!(found[&Family::key(InputKey::NeighborBarrierRing)].contains(&entry));
+    assert!(found[&Family::key(InputKey::NeighborOccupiedRing)].contains(&entry));
 
-    let ablated = ablate(&genome, Family::NeighborBarrierRing).unwrap();
+    let ablated = ablate(&genome, Family::key(InputKey::NeighborBarrierRing)).unwrap();
     let len = genome.nodes()[entry].input_refs().len();
     let (before, after) = (graph(&genome, entry), graph(&ablated, entry));
     for (bundle, ring) in [(BundleId::new(0), barrier), (BundleId::new(1), occupied)] {
@@ -554,8 +557,8 @@ fn masking_a_ring_reference_zeroes_every_member_read() {
         );
     }
     let left = consumers(&ablated);
-    assert!(!left.contains_key(&Family::NeighborBarrierRing));
-    assert!(left[&Family::NeighborOccupiedRing].contains(&entry));
+    assert!(!left.contains_key(&Family::key(InputKey::NeighborBarrierRing)));
+    assert!(left[&Family::key(InputKey::NeighborOccupiedRing)].contains(&entry));
 }
 
 /// The sentinel rewrite is an observation copy: size, complexity, the bundle
@@ -565,7 +568,7 @@ fn masking_a_ring_reference_zeroes_every_member_read() {
 fn ablating_a_grouped_genome_leaves_size_complexity_bundles_memberships_and_member_weights_unchanged(
 ) {
     let (genome, entry, _, _) = grouped_founder();
-    let ablated = ablate(&genome, Family::NeighborBarrierRing).unwrap();
+    let ablated = ablate(&genome, Family::key(InputKey::NeighborBarrierRing)).unwrap();
     assert_eq!(ablated.genome_size(), genome.genome_size());
     assert_eq!(ablated.complexity(), genome.complexity());
     let refs = genome.nodes()[entry].input_refs();
@@ -652,9 +655,9 @@ fn a_ring_read_only_through_a_bundle_is_causal() {
         let mut rings = BTreeSet::new();
         let mut keep = |edge: &GraphEdge| match edge.source() {
             GraphSource::InputLeaf { ref_idx, .. }
-                if refs
-                    .get(usize::from(ref_idx))
-                    .is_some_and(|r| matches!(Family::of(r), Family::NeighborFoodRing(_))) =>
+                if refs.get(usize::from(ref_idx)).is_some_and(|r| {
+                    Family::of(r).input_key() == Some(InputKey::NeighborFoodRing)
+                }) =>
             {
                 rings.insert(ref_idx);
                 false
@@ -688,7 +691,7 @@ fn a_ring_read_only_through_a_bundle_is_causal() {
     assert!(moved > 0, "the founder reads its food ring");
     let family = *consumers(&genome)
         .keys()
-        .find(|family| matches!(family, Family::NeighborFoodRing(_)))
+        .find(|family| family.input_key() == Some(InputKey::NeighborFoodRing))
         .expect("the bundle's members consume the ring");
     let scenes = scenes(2);
     let run = observe(&setup, &genome, &scenes);
@@ -898,7 +901,7 @@ fn a_vm_node_consumes_its_read_input_and_shared_memory_families() {
         },
     ];
     let with_prev = consumers(&genome);
-    assert!(with_prev[&Family::ActionVotes].contains(&0));
+    assert!(with_prev[&Family::key(InputKey::ActionVotes)].contains(&0));
     assert!(with_prev[&Family::SharedMemoryPrevious].contains(&0));
     assert!(!with_prev.contains_key(&Family::SharedMemory));
 
@@ -1056,8 +1059,8 @@ fn pair_grouped_founder() -> (CreatureGenome, usize) {
 #[test]
 fn masking_a_pair_reference_zeroes_every_member_read_and_keeps_the_bundle() {
     let (genome, entry) = pair_grouped_founder();
-    assert!(consumers(&genome)[&Family::AreaBarrierSummary].contains(&entry));
-    let ablated = ablate(&genome, Family::AreaBarrierSummary).unwrap();
+    assert!(consumers(&genome)[&Family::key(InputKey::AreaBarrierSummary)].contains(&entry));
+    let ablated = ablate(&genome, Family::key(InputKey::AreaBarrierSummary)).unwrap();
     let len = genome.nodes()[entry].input_refs().len();
     let (before, after) = (graph(&genome, entry), graph(&ablated, entry));
     let bundle = BundleId::new(0);
@@ -1074,7 +1077,7 @@ fn masking_a_pair_reference_zeroes_every_member_read_and_keeps_the_bundle() {
         "twelve compass members and three facts"
     );
     assert!(reads.iter().all(|&ref_idx| usize::from(ref_idx) >= len));
-    assert!(!consumers(&ablated).contains_key(&Family::AreaBarrierSummary));
+    assert!(!consumers(&ablated).contains_key(&Family::key(InputKey::AreaBarrierSummary)));
 
     assert_eq!(ablated.genome_size(), genome.genome_size());
     assert_eq!(ablated.complexity(), genome.complexity());

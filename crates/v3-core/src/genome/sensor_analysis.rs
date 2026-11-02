@@ -14,9 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::contracts::{
-    DynamicIntrospectionKey, InputReference, PerceptionRequirements, WorldInputKey,
-};
+use crate::contracts::{InputKey, InputReference, PerceptionRequirements, WorldInputKey};
 use crate::genome::cgp::{CgpGraphBackendDef, GraphSource, NodeClass};
 use crate::genome::cgp_analysis::{cgp_live_compute_indices, wired_surface_edges};
 use crate::genome::mesh_annotations::{
@@ -46,31 +44,36 @@ impl DecisionInputKey {
         Self::PreviousOutcome,
     ];
 
-    /// The key of a decision-state reference; `None` for every other one.
+    /// The input vocabulary key this decision input is.
     #[must_use]
-    pub fn from_input_reference(reference: &InputReference) -> Option<Self> {
-        match reference {
-            InputReference::ActionVotes => Some(Self::ActionVotes),
-            InputReference::PreviousPassVotes => Some(Self::PreviousPassVotes),
-            InputReference::CommitCounts => Some(Self::CommitCounts),
-            InputReference::DynamicIntrospection(DynamicIntrospectionKey::HopsThisTick) => {
-                Some(Self::HopsThisTick)
-            }
-            InputReference::PreviousOutcome => Some(Self::PreviousOutcome),
-            _ => None,
+    pub const fn input_key(self) -> InputKey {
+        match self {
+            Self::ActionVotes => InputKey::ActionVotes,
+            Self::PreviousPassVotes => InputKey::PreviousPassVotes,
+            Self::CommitCounts => InputKey::CommitCounts,
+            Self::HopsThisTick => InputKey::HopsThisTick,
+            Self::PreviousOutcome => InputKey::PreviousOutcome,
         }
     }
 
-    /// Report label: the variant name.
+    /// The decision input a vocabulary key is; `None` for every other key.
+    #[must_use]
+    pub fn from_input_key(key: InputKey) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|decision| decision.input_key() == key)
+    }
+
+    /// The key of a decision-state reference; `None` for every other one.
+    #[must_use]
+    pub fn from_input_reference(reference: &InputReference) -> Option<Self> {
+        Self::from_input_key(InputKey::of(reference))
+    }
+
+    /// Report label: the vocabulary key's name.
     #[must_use]
     pub const fn as_key(self) -> &'static str {
-        match self {
-            Self::ActionVotes => "ActionVotes",
-            Self::PreviousPassVotes => "PreviousPassVotes",
-            Self::CommitCounts => "CommitCounts",
-            Self::HopsThisTick => "HopsThisTick",
-            Self::PreviousOutcome => "PreviousOutcome",
-        }
+        self.input_key().name()
     }
 }
 

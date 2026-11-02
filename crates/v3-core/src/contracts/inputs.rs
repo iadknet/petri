@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::contracts::OrdinaryFoodTypeId;
+use crate::contracts::{InputKey, InputShape, OrdinaryFoodTypeId};
 
 // ── Compound sub-field index constants ──────────────────────────────────────
 // Per v3-sensor-spec.md Section 5. Prevents magic-number indexing in assembly.
@@ -229,21 +229,25 @@ pub enum WorldInputKey {
 
 impl WorldInputKey {
     /// Every world input key a world with these ordinary food types can
-    /// present: the five unparameterized keys plus the three
-    /// food-parameterized families, once per food type.
+    /// present: each world key of the input vocabulary, a food-typed one
+    /// once per food type.
     #[must_use]
     pub fn universe(food_types: impl IntoIterator<Item = OrdinaryFoodTypeId>) -> BTreeSet<Self> {
-        let mut keys = BTreeSet::from([
-            Self::NeighborBarrierRing,
-            Self::NeighborOccupiedRing,
-            Self::AreaBarrierSummary,
-            Self::AreaOccupancySummary,
-            Self::NearbyCreature,
-        ]);
-        for type_idx in food_types {
-            keys.insert(Self::food_here(type_idx));
-            keys.insert(Self::neighbor_food_ring(type_idx));
-            keys.insert(Self::area_food_summary(type_idx));
+        let food_types: Vec<_> = food_types.into_iter().collect();
+        let mut keys = BTreeSet::new();
+        for key in InputKey::ALL {
+            match key.shape() {
+                InputShape::FoodTyped => {
+                    keys.extend(
+                        food_types
+                            .iter()
+                            .filter_map(|&type_idx| key.world_key(type_idx)),
+                    );
+                }
+                InputShape::Fixed | InputShape::UpstreamSlot => {
+                    keys.extend(key.world_key(OrdinaryFoodTypeId::default()));
+                }
+            }
         }
         keys
     }
@@ -283,16 +287,7 @@ impl WorldInputKey {
     /// `directionPairs.json` fixture names families this way).
     #[must_use]
     pub const fn family_name(self) -> &'static str {
-        match self {
-            Self::FoodHere { .. } => "FoodHere",
-            Self::NeighborFoodRing { .. } => "NeighborFoodRing",
-            Self::NeighborBarrierRing => "NeighborBarrierRing",
-            Self::NeighborOccupiedRing => "NeighborOccupiedRing",
-            Self::AreaFoodSummary { .. } => "AreaFoodSummary",
-            Self::AreaBarrierSummary => "AreaBarrierSummary",
-            Self::AreaOccupancySummary => "AreaOccupancySummary",
-            Self::NearbyCreature => "NearbyCreature",
-        }
+        InputKey::of(&InputReference::World(self)).name()
     }
 
     /// Whether this is one of the three neighbor rings: width 8, sub-value `c`
@@ -923,6 +918,24 @@ mod tests {
             }
         }
         assert_eq!(fixture, serde_json::Value::Object(declared));
+    }
+
+    /// The frontend's `ringSensors.json` is the neighbor-ring families,
+    /// as `directionPairs.json` is the pairs (T30.F20 invariant 8).
+    #[test]
+    fn the_frontend_fixture_equals_the_ring_sensors() {
+        let fixture: Vec<String> = serde_json::from_str(include_str!(
+            "../../../../frontend/src/components/inspector/ringSensors.json"
+        ))
+        .expect("fixture parses");
+        let mut declared: Vec<String> = Vec::new();
+        for key in every_world_key() {
+            let name = key.family_name().to_owned();
+            if key.is_neighbor_ring() && !declared.contains(&name) {
+                declared.push(name);
+            }
+        }
+        assert_eq!(fixture, declared);
     }
 
     /// The frontend's `nearbyFields.json` is the declared field table

@@ -6,7 +6,7 @@ use proptest::prelude::*;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
 use v3_core::contracts::votes::DirectedVoteKind;
-use v3_core::contracts::{InputReference, Position, WorldInputKey};
+use v3_core::contracts::{InputKey, InputReference, Position, WorldInputKey};
 use v3_core::creature::founder::founder_genome_with_age_gate;
 use v3_core::genome::cgp::{CgpGraphBackendDef, GraphEdge, GraphSource};
 use v3_core::genome::VmBackendDef;
@@ -148,21 +148,24 @@ fn a_vm_add_vote_on_eat_or_move_is_a_motor_site() {
 #[test]
 fn relevant_families_follow_the_assay() {
     for family in [
-        Family::FoodHere(0),
-        Family::NeighborFoodRing(2),
-        Family::AreaFoodSummary(1),
+        Family::food(InputKey::FoodHere, 0),
+        Family::food(InputKey::NeighborFoodRing, 2),
+        Family::food(InputKey::AreaFoodSummary, 1),
     ] {
         assert!(relevant_family(Assay::FoodSeeking, family));
         assert!(relevant_family(Assay::BarrierNavigation, family));
     }
-    for family in [Family::NeighborBarrierRing, Family::AreaBarrierSummary] {
+    for family in [
+        Family::key(InputKey::NeighborBarrierRing),
+        Family::key(InputKey::AreaBarrierSummary),
+    ] {
         assert!(!relevant_family(Assay::FoodSeeking, family));
         assert!(relevant_family(Assay::BarrierNavigation, family));
     }
     for family in [
-        Family::NeighborOccupiedRing,
-        Family::EnergyCurrent,
-        Family::UpstreamSlot,
+        Family::key(InputKey::NeighborOccupiedRing),
+        Family::key(InputKey::EnergyCurrent),
+        Family::key(InputKey::UpstreamSlot),
     ] {
         assert!(!relevant_family(Assay::BarrierNavigation, family));
     }

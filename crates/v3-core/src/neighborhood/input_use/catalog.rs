@@ -4,39 +4,21 @@
 //! under `runtime::inputs::resolve_input`.
 
 use crate::contracts::{
-    DynamicIntrospectionKey, InputReference, OrdinaryFoodTypeId, SensorContext, SensorDescriptor,
-    StaticIntrospectionKey, WorldInputKey,
+    InputKey, InputReference, InputShape, OrdinaryFoodTypeId, SensorContext, SensorDescriptor,
+    WorldInputKey,
 };
 
-/// One input family. Food families carry their food type. Declaration order
-/// follows `mutation::sampling::INPUT_BUCKETS`,
-/// then `UpstreamSlot`, then the two shared-memory banks.
+/// One input family: a vocabulary key, with its food type for a food-typed
+/// key, then the two shared-memory banks. The derived order is the catalog
+/// order, then the food type, then the banks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Family {
-    FoodHere(u16),
-    NeighborFoodRing(u16),
-    NeighborBarrierRing,
-    NeighborOccupiedRing,
-    AgeTicks,
-    OwnRed,
-    OwnGreen,
-    OwnBlue,
-    EnergyCurrent,
-    EnergyConsumedThisTick,
-    ActionQueue,
-    AreaFoodSummary(u16),
-    AreaBarrierSummary,
-    NearbyCreature,
-    AreaOccupancySummary,
-    ActionVotes,
-    PreviousPassVotes,
-    CommitCounts,
-    HopsThisTick,
-    PreviousOutcome,
-    /// Channel = slot.
-    UpstreamSlot,
-    /// Channel = slot, every slot in one declaration (T25.F11).
-    UpstreamBus,
+    /// An input family: channel = sub-value, or slot for `UpstreamSlot`.
+    Input {
+        key: InputKey,
+        /// The food type of a food-typed key; `None` for every other key.
+        food_type: Option<u16>,
+    },
     /// Shared memory, current tick (channel = slot); no declaration or causal stage.
     SharedMemory,
     /// Shared memory, previous tick (channel = slot); no declaration or causal stage.
@@ -44,42 +26,53 @@ pub enum Family {
 }
 
 impl Family {
+    /// The family of a key that is not food-typed.
+    ///
+    /// # Panics
+    ///
+    /// If `key` is food-typed: its family carries a food type ([`Family::food`]).
+    #[must_use]
+    pub const fn key(key: InputKey) -> Self {
+        assert!(!matches!(key.shape(), InputShape::FoodTyped));
+        Self::Input {
+            key,
+            food_type: None,
+        }
+    }
+
+    /// The family of a food-typed key at `food_type`.
+    ///
+    /// # Panics
+    ///
+    /// If `key` is not food-typed.
+    #[must_use]
+    pub const fn food(key: InputKey, food_type: u16) -> Self {
+        assert!(matches!(key.shape(), InputShape::FoodTyped));
+        Self::Input {
+            key,
+            food_type: Some(food_type),
+        }
+    }
+
     /// The family of a reference.
     #[must_use]
     pub fn of(reference: &InputReference) -> Self {
-        match reference {
-            InputReference::World(key) => match *key {
-                WorldInputKey::FoodHere { type_idx } => Self::FoodHere(type_idx.get()),
-                WorldInputKey::NeighborFoodRing { type_idx } => {
-                    Self::NeighborFoodRing(type_idx.get())
-                }
-                WorldInputKey::NeighborBarrierRing => Self::NeighborBarrierRing,
-                WorldInputKey::NeighborOccupiedRing => Self::NeighborOccupiedRing,
-                WorldInputKey::AreaFoodSummary { type_idx } => {
-                    Self::AreaFoodSummary(type_idx.get())
-                }
-                WorldInputKey::AreaBarrierSummary => Self::AreaBarrierSummary,
-                WorldInputKey::AreaOccupancySummary => Self::AreaOccupancySummary,
-                WorldInputKey::NearbyCreature => Self::NearbyCreature,
-            },
-            InputReference::StaticIntrospection(key) => match key {
-                StaticIntrospectionKey::AgeTicks => Self::AgeTicks,
-                StaticIntrospectionKey::OwnRed => Self::OwnRed,
-                StaticIntrospectionKey::OwnGreen => Self::OwnGreen,
-                StaticIntrospectionKey::OwnBlue => Self::OwnBlue,
-            },
-            InputReference::DynamicIntrospection(key) => match key {
-                DynamicIntrospectionKey::EnergyCurrent => Self::EnergyCurrent,
-                DynamicIntrospectionKey::EnergyConsumedThisTick => Self::EnergyConsumedThisTick,
-                DynamicIntrospectionKey::HopsThisTick => Self::HopsThisTick,
-            },
-            InputReference::UpstreamSlot(_) => Self::UpstreamSlot,
-            InputReference::UpstreamBus => Self::UpstreamBus,
-            InputReference::ActionQueue => Self::ActionQueue,
-            InputReference::ActionVotes => Self::ActionVotes,
-            InputReference::PreviousPassVotes => Self::PreviousPassVotes,
-            InputReference::CommitCounts => Self::CommitCounts,
-            InputReference::PreviousOutcome => Self::PreviousOutcome,
+        let food_type = match reference {
+            InputReference::World(key) => key.food_type_idx(),
+            _ => None,
+        };
+        Self::Input {
+            key: InputKey::of(reference),
+            food_type: food_type.map(OrdinaryFoodTypeId::get),
+        }
+    }
+
+    /// The vocabulary key of an input family; `None` for a shared-memory bank.
+    #[must_use]
+    pub const fn input_key(self) -> Option<InputKey> {
+        match self {
+            Self::Input { key, .. } => Some(key),
+            Self::SharedMemory | Self::SharedMemoryPrevious => None,
         }
     }
 
@@ -93,45 +86,34 @@ impl Family {
     /// on `InputReference::World`; `None` for every other family.
     #[must_use]
     pub const fn world_key(self) -> Option<WorldInputKey> {
-        Some(match self {
-            Self::FoodHere(t) => WorldInputKey::food_here(OrdinaryFoodTypeId::new(t)),
-            Self::NeighborFoodRing(t) => {
-                WorldInputKey::neighbor_food_ring(OrdinaryFoodTypeId::new(t))
+        match self {
+            Self::Input { key, food_type } => {
+                let type_idx = match food_type {
+                    Some(type_idx) => type_idx,
+                    None => 0,
+                };
+                key.world_key(OrdinaryFoodTypeId::new(type_idx))
             }
-            Self::NeighborBarrierRing => WorldInputKey::NeighborBarrierRing,
-            Self::NeighborOccupiedRing => WorldInputKey::NeighborOccupiedRing,
-            Self::AreaFoodSummary(t) => {
-                WorldInputKey::area_food_summary(OrdinaryFoodTypeId::new(t))
-            }
-            Self::AreaBarrierSummary => WorldInputKey::AreaBarrierSummary,
-            Self::AreaOccupancySummary => WorldInputKey::AreaOccupancySummary,
-            Self::NearbyCreature => WorldInputKey::NearbyCreature,
-            Self::AgeTicks
-            | Self::OwnRed
-            | Self::OwnGreen
-            | Self::OwnBlue
-            | Self::EnergyCurrent
-            | Self::EnergyConsumedThisTick
-            | Self::ActionQueue
-            | Self::ActionVotes
-            | Self::PreviousPassVotes
-            | Self::CommitCounts
-            | Self::HopsThisTick
-            | Self::PreviousOutcome
-            | Self::UpstreamSlot
-            | Self::UpstreamBus
-            | Self::SharedMemory
-            | Self::SharedMemoryPrevious => return None,
-        })
+            Self::SharedMemory | Self::SharedMemoryPrevious => None,
+        }
     }
 
-    /// Report label: a world family's `WorldInputKey::as_key`, every other
-    /// family's variant name.
+    /// Report label: the key's name, followed by `:<food type>` for a
+    /// food-typed key (a world family's `WorldInputKey::as_key`), or the
+    /// bank's name.
     #[must_use]
     pub fn label(self) -> String {
-        match self.world_key() {
-            Some(key) => key.as_key(),
-            None => format!("{self:?}"),
+        match self {
+            Self::Input {
+                key,
+                food_type: Some(food_type),
+            } => format!("{}:{food_type}", key.name()),
+            Self::Input {
+                key,
+                food_type: None,
+            } => key.name().to_owned(),
+            Self::SharedMemory => "SharedMemory".to_owned(),
+            Self::SharedMemoryPrevious => "SharedMemoryPrevious".to_owned(),
         }
     }
 }
@@ -247,14 +229,35 @@ mod tests {
 
     #[test]
     fn non_world_families_have_no_world_key_and_keep_their_variant_name() {
-        for family in [
-            Family::AgeTicks,
-            Family::UpstreamBus,
-            Family::SharedMemoryPrevious,
+        for (family, label) in [
+            (Family::key(InputKey::AgeTicks), "AgeTicks"),
+            (Family::key(InputKey::UpstreamBus), "UpstreamBus"),
+            (Family::SharedMemoryPrevious, "SharedMemoryPrevious"),
         ] {
             assert_eq!(family.world_key(), None);
-            assert_eq!(family.label(), format!("{family:?}"));
+            assert_eq!(family.label(), label);
         }
+    }
+
+    /// The family order is today's: catalog order, then food type, then
+    /// the two banks (T30.F20 invariant 4).
+    #[test]
+    fn families_order_by_catalog_then_food_type_then_bank() {
+        let ordered = [
+            Family::food(InputKey::FoodHere, 0),
+            Family::food(InputKey::FoodHere, 1),
+            Family::food(InputKey::NeighborFoodRing, 0),
+            Family::key(InputKey::NeighborBarrierRing),
+            Family::key(InputKey::AgeTicks),
+            Family::key(InputKey::ActionQueue),
+            Family::food(InputKey::AreaFoodSummary, 0),
+            Family::key(InputKey::PreviousOutcome),
+            Family::key(InputKey::UpstreamSlot),
+            Family::key(InputKey::UpstreamBus),
+            Family::SharedMemory,
+            Family::SharedMemoryPrevious,
+        ];
+        assert!(ordered.windows(2).all(|pair| pair[0] < pair[1]));
     }
 
     #[test]
@@ -265,7 +268,7 @@ mod tests {
         let Addressed::Channel(channel) = world(area, 9) else {
             panic!("a world compound always addresses a channel");
         };
-        assert_eq!(channel.family, Family::AreaFoodSummary(1));
+        assert_eq!(channel.family, Family::food(InputKey::AreaFoodSummary, 1));
         assert_eq!(channel.channel, 2);
         let here = WorldInputKey::food_here(OrdinaryFoodTypeId::new(0));
         assert_eq!(world(here, 5), world(here, 0));
@@ -281,7 +284,7 @@ mod tests {
         assert_eq!(inside.channel, 29);
         assert_eq!(
             addressed(&InputReference::ActionQueue, 30, &context),
-            Addressed::OutOfWidth(Family::ActionQueue)
+            Addressed::OutOfWidth(Family::key(InputKey::ActionQueue))
         );
         assert!(matches!(
             addressed(
@@ -317,7 +320,7 @@ mod tests {
                 width,
                 &crate::config::test_sensor_context(1)
             ),
-            Addressed::OutOfWidth(Family::CommitCounts)
+            Addressed::OutOfWidth(Family::key(InputKey::CommitCounts))
         );
     }
 

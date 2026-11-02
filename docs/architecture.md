@@ -165,4 +165,3 @@ binaries, and sensors' field access through another type. Design notes:
 
 | Debt | Today | Paid by |
 | --- | --- | --- |
-| G30 | The brain-input catalog is kept as parallel hand lists that every new key edits together: `mutation/sampling.rs` `INPUT_BUCKETS`, `neighborhood/input_use/catalog.rs` `Family` (`input-use-v5`), `v3-server/src/transport/genome_wire.rs` `InputKey` and its generated `InputKey.ts`, `frontend/src/components/inspector/inputRefUtils.ts` labels; no contracts-owned key vocabulary exists for them to derive from | T30.F20 |

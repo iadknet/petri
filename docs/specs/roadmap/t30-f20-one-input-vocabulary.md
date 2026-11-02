@@ -92,32 +92,36 @@ compute regression from the derived bucket table would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] `contracts`: the `InputKey` list, `ALL`, `name`, shape, reference and
+- [x] `contracts`: the `InputKey` list, `ALL`, `name`, shape, reference and
   `of` (invariants 1–2); `family_name`, `as_key` and `universe` read it
   (invariant 5, audit A7).
-- [ ] `mutation`: the weight rule and the derived bucket table; delete
+- [x] `mutation`: the weight rule and the derived bucket table; delete
   `FoodFamily` and the hand rows (invariant 3, audit A1).
-- [ ] Readers and genome: `Family` derived (invariant 4, A2);
+- [x] Readers and genome: `Family` derived (invariant 4, A2);
   `DecisionInputKey` maps to its key and takes its names from it (invariant 5,
   A8).
-- [ ] `v3-lab`: derived `census_covers`, `decision_family`, `relevant_family`
+- [x] `v3-lab`: derived `census_covers`, `decision_family`, `relevant_family`
   and labels (invariant 6, A6).
-- [ ] `v3-server`: generated wire `InputKey`, key conversion through
+- [x] `v3-server`: generated wire `InputKey`, key conversion through
   `InputKey::of`; regenerate `InputKey.ts` (invariant 7, A3).
-- [ ] Frontend: one typed label map; `ringSensors.json` and its `contracts`
+- [x] Frontend: one typed label map; `ringSensors.json` and its `contracts`
   pin; `isRingSensor` reads it (invariant 8, A4, A5).
-- [ ] Close: delete G30 from `docs/architecture.md` section 5; T30.F20's
-  row checked, T28.F01's dependency then satisfied.
+- [x] Close: delete G30 from `docs/architecture.md` section 5.
+- [ ] Close: T30.F20's row checked, T28.F01's dependency then satisfied.
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core -- contracts:: mutation::sampling
-      neighborhood::input_use`, `cargo test -p v3-server wire_types`,
-      `cargo test -p v3-lab` and `npm run test` / `npm run build` in
-      `frontend` -> recorded in the readings.
-- [ ] Pins unchanged: `git diff b8849ad32 -- crates/v3-cli/src/bench/census_pins.rs`
+- [x] Focused tests: `cargo test -p v3-core` (all targets; lib 2,304
+      passed, viability 30 passed), `cargo test -p v3-server` (wire_types
+      and genome_wire included, all passed), `cargo test -p v3-lab` (all
+      passed), `cargo test -p v3-cli` (all passed); in `frontend`
+      `npm run test` (693 passed), `npm run build` (passed), `npm run lint`
+      (no errors; four pre-existing `noArrayIndexKey` warnings in
+      `config-panel/startup`). `cargo fmt --all --check`, `make rust-clippy`
+      and `cargo check --workspace --all-targets` clean.
+- [x] Pins unchanged: `git diff b8849ad32 -- crates/v3-cli/src/bench/census_pins.rs`
       empty; `git diff --stat b8849ad32 -- frontend/src/types/generated`
-      lists `InputKey.ts` alone.
+      lists `InputKey.ts` alone (its 22 members in catalog order).
 - [ ] `make rust-test-slow` -> exit status in the readings.
 - [ ] Gate: summary at `docs/progress/features/t30-f20.json`, local raw
       hash and byte count checked, series entry points to it, no full
