@@ -1,6 +1,6 @@
 # T30 — Core Boundaries
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-01
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -14,9 +14,9 @@ behavior.
 
 ## Track Success Criteria
 
-- [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
-- [ ] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
-- [ ] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
+- [x] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
+- [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
+- [x] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
 
 ## Executable Features
 
@@ -52,7 +52,7 @@ behavior.
   - Goal: Mean energy, clade entropy and mean capacity each have one definition in core's readers, so the benchmark report, the server, the NDJSON stream and telemetry never disagree on the same quantity, with no simulation behavior change.
 - [x] **T30.F16 — World-Input Keys Name Their Food Type** — Depends on: T30.F13
   - Goal: Every world-input count that leaves core is keyed by its food type as well as its family, so two food types' counts never share a key or overwrite each other, with no simulation behavior change.
-- [ ] **T30.F17 — The Genome Owns Its Nodes** — Depends on: T30.F11
+- [x] **T30.F17 — The Genome Owns Its Nodes** — Depends on: T30.F11
   - Goal: Offspring inherit, mutate and run exactly as before, with a genome's brain nodes changed only through the genome's own operations, so no reader, lab probe or test can add, remove, reorder or rewrite a node behind the inheritance mapping, with no behavior change.
 - [x] **T30.F19 — The Config Panel Reads Core Defaults** — Depends on: None
   - Goal: A person resetting a config field gets the simulation's own default, and the panel's founder-size text shows the core's founder unit counts, both read from a projection the server owns, so no default or anchor is copied by hand, with no behavior change.

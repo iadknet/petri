@@ -1,6 +1,6 @@
 # T30.F17 — The Genome Owns Its Nodes
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-01
 **Feature**: T30.F17
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -172,10 +172,10 @@ wrong.
 
 ## Verification
 
-- [ ] `cargo test -p v3-core --test viability` first, then `make check` ->
-      exit 0. Viability runs first and passes (30 tests); `make check` is
-      not yet run.
-- [ ] `make rust-test-slow` -> exit 0.
+- [x] `cargo test -p v3-core --test viability` first, then `make check` ->
+      exit 0. Viability runs first and passes (30 tests); `make check` exits
+      0 at the tested commit `2fed4423e`.
+- [x] `make rust-test-slow` -> exit 0 at `2fed4423e` (6 passed).
 - [x] `make architecture-check architecture-check-test` -> exit 0; the new
       cases fail on a public owner field, test-gated or not, and a missing
       type (each red before its checker change; 24 of 24 pass).
@@ -217,13 +217,13 @@ delta). As predeclared: no compute change, no re-pin. Raw 170161 bytes, sha256
 
 ## Success Criteria
 
-- [ ] `CreatureGenome` has no public field, and no code outside `genome` adds,
+- [x] `CreatureGenome` has no public field, and no code outside `genome` adds,
       removes, reorders or replaces a node of an existing genome except
       through the genome's operations; authoring builds a new genome through
       `CreatureGenome::new`.
-- [ ] The architecture check fails on a public field of the listed owner
+- [x] The architecture check fails on a public field of the listed owner
       types, and G28 is gone from `docs/architecture.md`.
-- [ ] Every pin, deterministic block and existing assertion is identical to
+- [x] Every pin, deterministic block and existing assertion is identical to
       main's.
 
 ## Notes for AI Agents
@@ -238,3 +238,8 @@ delta). As predeclared: no compute change, no re-pin. Raw 170161 bytes, sha256
   owner-field guard covers test-gated fields); the code-health lens's P3 is
   fixed (`bundle.rs` doc links point at `NodeMut`); the design lens has no
   findings.
+- Cost: `/usage` totals not collected in this run; 3 implementer passes
+  (build, self-review, post-review remediation) with 2, 2 and 2 advisor
+  consults; 1 spec-owner resume after Plan (track rollup); 2 Codex challenge
+  rounds, final verdict `ready`; review findings: correctness 1 P1, design
+  none, code health 1 P3.
