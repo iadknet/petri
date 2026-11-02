@@ -80,7 +80,7 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T32.F01, T32.F02, T29.F04, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T32.F01, T32.F02, T32.F03, T29.F04, T27.F02, T28.F01, T28.F02, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
 
 - T32 (brain composition) was placed on 2026-11-01 at the user's direction
   from the [additive sink writes note](strategy/additive-sink-writes-research-2026-11-01.md),
@@ -92,6 +92,12 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   proposal: every later brain row, T31's learners above all, evolves on
   the composition rule, and a learned change on edges that feed only a
   write overwritten before any read adjusts a value nothing reads.
+  T32.F03 was added the same day at the user's direction ("Let's make it
+  heritable") from the
+  [stateful clock review](strategy/stateful-clock-review-2026-11-01.md):
+  a stateful node steps once per pass, so its time constant follows the
+  creature's action count; its clock becomes a heritable per-node choice.
+  Placing it after T32.F02 is an assistant proposal.
 
 - T31 (reward learning) was placed on 2026-10-29 at the user's direction
   from the [reward sources note](strategy/reward-sources-research-2026-10-29.md);

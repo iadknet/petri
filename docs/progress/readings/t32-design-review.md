@@ -47,6 +47,33 @@ the existing decay, the snapshot order and the energy proposal; founder
 retention 0, the row split, the ordering and the unchanged vote, parameter
 and gate rules remain assistant proposals.
 
+## Round 3 (T32.F03, 2026-11-01)
+
+Same job on the T32 roadmap, `docs/roadmap.md` and the
+[stateful clock review](../../strategy/stateful-clock-review-2026-11-01.md),
+with an intent export of session `c3da422f` (the F05/F06 review turns and
+the clock decision; speakers and turn order kept, tool output omitted).
+The clock review itself rests on two reports on the fixed `adhoc-plan`
+brief (Codex Sol and a Claude agent); their dispositions are in that note.
+
+| Check | Result | Examined |
+| --- | --- | --- |
+| C1 Code decomposition | clear | `ComputeNodeKind`, graph creation, copy and kind-swap operations, `GraphRuntimeState`, graph evaluation, census ownership |
+| C2 Task decomposition | finding | F01 to F03 dependencies, priority order, the D4 and E4 verification routes: F2 |
+| C3 Domain boundaries | clear | `docs/architecture.md` §§1–5; no architecture edit, no unpaid debt |
+| C4 Premises | finding | intent export, clock note, execution and observation routes, gate data, clock history: F1, F3 |
+| C5 Larger design flaw | step-back | `1709452e7`, `3b3d8f8af`, `1ae7d1c0f`, the synthetic observation boundary |
+| C6 Workarounds | clear | tick-boundary call pairs, previous-memory snapshot, VM working copies, scratch state, relaxation-era interfaces |
+
+| Finding | Disposition |
+| --- | --- |
+| F1 (P1, C4): a per-node last-stepped *age* would treat the synthetic next boundary that `observe_temporal_actions` and the battery open at the same age as already stepped, so a `Tick` node's held output would read as memory insensitivity in `temporal_memory_sensitivity` | Upheld. The F03 note now specifies a stepped-this-tick marker that `begin_tick` clears; age equality decides nothing. |
+| F2 (P2, C2): E4's module has only `Constant` and `Add`, so it cannot carry a stateful clock; D4's integrator cannot separate held output from held state | Upheld. The F03 note replaces the E4 companion with a new fixture (stateful operator on a plastic path: output holds, trace still adds per visit) and names an `Oscillator` or `AdaptiveGain` case. |
+| F3 (P2, C4): "the viability gate reads nothing" ignores the suite's real-mutation scenario, where creation draws reach descendants | Upheld. The note restricts neutrality to founder execution with mutation off and predeclares that descendant trajectories may change; the gate runs. |
+| step-back: three commits moved the graph clock (tick-start freeze, per visit, multiplied by passes) and synthetic observations open boundaries without advancing age; one documented boundary contract covering production, battery and synthetic observations, with each substrate's step and reset unit | Recorded, not acted on here. It is the clock review's step-back; the mesh execution spec is the owner and F03's spec writes the stateful row of that contract. |
+| Intent: whether "heritable" also covers eligibility traces and shared-memory fading is an assistant deferral, not a user decision | Upheld as stated: the F03 notes label the deferral and the trace clock is put to the user separately. |
+| Intent: the export lacks the earlier conversations behind "Add every time", retention, the new track, R2 and the multi-action requirement | Those decisions are owned by rounds 1 and 2 and the cited notes; this export covers F03 only. |
+
 ### Intent
 
 | Source (session `d8336a76`) | Requirement | Owner |

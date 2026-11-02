@@ -8,16 +8,19 @@
 
 What one part of a creature's brain writes is added to what other parts
 already wrote, as a neuron's inputs sum on its membrane, so a later node
-refines an earlier node's result instead of erasing it, and a memory slot
-fades at a pace each lineage evolves rather than one the world fixes.
+refines an earlier node's result instead of erasing it, a memory slot
+fades at a pace each lineage evolves rather than one the world fixes, and a
+memory neuron keeps time by the clock its lineage inherits.
 Evidence and decisions:
-[additive sink writes note](../strategy/additive-sink-writes-research-2026-11-01.md);
+[additive sink writes note](../strategy/additive-sink-writes-research-2026-11-01.md),
+[stateful clock review](../strategy/stateful-clock-review-2026-11-01.md);
 review: [T32 design review](../progress/readings/t32-design-review.md).
 
 ## Track Success Criteria
 
 - [ ] Every bus write, graph `CustomOutput` sink and VM `WriteInternalPayload` alike, adds its value to the slot on every dispatch, a revisit included, and the result is sanitized (`sanitize_f32` on the sum, in both backends), so the slot a node reads is the sanitized sum of every write made to it so far this tick; the founder is rebuilt for the rule and still passes the viability gate.
 - [ ] Every shared-memory write, graph `WriteSlot` sink and VM `StoreSlot` and `StoreSlotImm` alike, adds to the slot on every dispatch with the sum sanitized as on the bus, and each slot keeps a heritable fraction of its value across a tick boundary, reachable anywhere in `[0, 1]` by mutation; the world-level `shared_memory_decay_rate` is gone.
+- [ ] Every stateful operator (`DecayIntegrator`, `Momentum`, `Oscillator`, `AdaptiveGain`) carries a heritable step clock, `Visit` or `Tick`, drawn when the node is created and flipped by its own mutation operator; under `Tick` the node steps on its first visit of a tick and every later visit that tick reads the committed value without stepping, with no tick-start snapshot; under `Visit` it steps on every visit as today; the census reports the share of stateful nodes under each clock.
 
 ## Executable Features
 
@@ -25,6 +28,8 @@ review: [T32 design review](../progress/readings/t32-design-review.md).
   - Goal: Dendritic summation: a node's output adds to what earlier nodes put on the bus, so two nodes that each see part of a situation combine on one slot and a later node refines an earlier one instead of overwriting it.
 - [ ] **T32.F02 — Memories Fade at an Evolved Pace** — Depends on: T32.F01
   - Goal: A leaky membrane: a memory slot adds what the brain writes to what it still holds and fades between ticks at a rate each lineage inherits and mutates, from a scratch value gone next tick to a running total that never fades.
+- [ ] **T32.F03 — Each Memory Neuron Keeps Its Own Clock** — Depends on: T30.F17, T30.F19
+  - Goal: Membrane time constants belong to the cell: a stateful node inherits whether it keeps time by the world's tick or by its own firing, so a lineage can carry a memory whose fading does not depend on how many actions the creature took, or one that integrates every time it runs.
 
 ## Notes for AI Agents
 
@@ -106,6 +111,58 @@ review: [T32 design review](../progress/readings/t32-design-review.md).
   The retention gene costs as a body gene. No applied cost is added
   (assistant proposal for the design review to check against the energy
   rule).
+- F03 (user decision, 2026-11-01, "Let's make it heritable", choosing among
+  tick time, keeping today's per-visit clock and a heritable clock): the
+  evidence is the [stateful clock review](../strategy/stateful-clock-review-2026-11-01.md).
+  Every pass re-runs the routing chain from its entry
+  (`v3-mesh-execution-spec.md`), so a stateful node on the chain steps once
+  per pass, about 2.7 times per tick (T30.F17 gate: 5.42 graph visits over
+  2.69 passes per creature-tick), and the count follows how many actions
+  the creature committed. The 2026-09-20 review accepted per-visit stepping
+  on the inference that nothing changes for a lineage without loops; that
+  held with one pass per tick and fails since T19.F04. R2 (2026-09-21) holds
+  under both clocks: a `Tick` node records that it stepped this tick and a
+  later visit reads the committed value, which is the visit's own effect,
+  not a snapshot restored over it. Mesh loops still iterate within a tick
+  and multi-action ticks are untouched.
+- F03 mechanics for the spec: where the gene lives is the spec's call (a
+  field on `ComputeNode` that only stateful kinds read, or a clock inside
+  the stateful kinds); the creation draw sits where the kind is drawn
+  (`mutation/graph/operators.rs`, the `DecayIntegrator` arm) and the flip
+  beside the parameter perturbation operator there; the step happens where
+  the candidate state is computed and committed (`runtime/cgp/execute.rs`),
+  with a per-node stepped-this-tick marker in `GraphRuntimeState` beside
+  the dispatch record. The marker is boundary eligibility, not the
+  creature's age (design review round 3, F1): the synthetic observations
+  (`observe_temporal_actions` in `simulation/tick.rs`, and the neighborhood
+  battery) clone an already-executed runtime and open a next boundary with
+  `begin_tick` at the same age, so a `Tick` node must be eligible to step
+  again there or the memory-sensitivity reading would report a held output
+  as insensitivity; `begin_tick` clears the markers and age equality decides
+  nothing. The founder has no stateful node, so founder execution with
+  mutation off is unchanged; the viability suite also runs with real
+  mutations, where creation draws reach descendants and the draw sequence,
+  so the spec predeclares that descendant trajectories may change and the
+  gate is run, not skipped (F3). A uniform creation draw is an assistant
+  proposal. Energy: neither clock adds a capacity and no charge changes; a
+  `Tick` node gives up its later within-tick updates, which is its tradeoff,
+  not a granted exception. Verification: D4 (an integrator visited twice per
+  tick) gains a `Tick` companion that holds; E4 cannot, since its module has
+  no stateful operator, so a new fixture puts a stateful operator on a
+  plastic path and checks that the output holds while the eligibility trace
+  still adds per visit (F2), which keeps operator stepping from gating
+  learning; an `Oscillator` or `AdaptiveGain` case separates held output
+  from held state, which D4's integrator cannot. Stateful nodes are
+  rare today (0, 0 and 1 creatures in the three T30.F17 gate seeds; 2 to 7
+  percent in the T14.F05 goal readings); that the per-pass clock keeps them
+  rare is a hypothesis, and F03's reading predeclares the census share of
+  stateful nodes and of each clock.
+- Open on the same question, not decided by F03: eligibility traces add per
+  visit and decay per tick (`trace_decay` is per world tick), and F02's
+  memory adds per dispatch and fades per tick, so a constant writer settles
+  near `n·w/(1−r)` with `n` the pass count. F02's spec makes its fade clock
+  an explicit choice with a predeclared reading; the trace clock is put to
+  the user separately.
 - Unchanged by this track, with the reasons in the note: votes (already
   summed across nodes; revisit replacement is the 2026-09-20 review's
   adversarially tested rule), action parameters (`EatFoodType` is
