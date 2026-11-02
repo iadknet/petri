@@ -1,6 +1,6 @@
 # T27.F02 — Held Signals
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-01
 **Feature**: T27.F02
 **Track**: [T27 — Social Signals and Exchange](../../roadmaps/t27-social-signals-and-exchange.md)
@@ -123,11 +123,11 @@ are readings, zero included, and cannot.
 - [x] `NearbyCreature` signal fields, `BodyView`, pairs, contexts (8–11).
 - [x] Transport, versions and frontend (12, 13).
 - [x] Writer analysis, signals census, counter, metric family, goal `signals` block, sensor census `read`, bundle sources (14, 15, Telemetry).
-- [ ] Reference specs; predeclared re-pins (16). Reference specs, test pins, fixtures and census pins are re-pinned; the benchmark-series epochs and the `counter_definition_changes` entries wait for the gate run and the closing commit.
+- [x] Reference specs; predeclared re-pins (16). Reference specs, test pins, fixtures and census pins are re-pinned; the gate, goal-worlds and goal-worlds-long epochs point at this feature's summaries and the four `counter_definition_changes` entries are recorded (user-accepted, 3950d16b1).
 
 ## Verification
 
-- [ ] Focused tests -> `make check` (not yet run; the tests below pass under `cargo test -p v3-core -p v3-server -p v3-cli -p v3-telemetry`):
+- [x] Focused tests -> `make check` exit 0 at tested commit 3950d16b1:
   write-to-read `simulation/tick/tests/signals.rs` (`a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held`: read at `t + 1`, the writer skips later writes and the value stays held with the write count unchanged, unwritten channel 0);
   VM commit, wrap (agreeing with `VmInstruction::signal_channel`), last-write, exhaustion discard after the write executes, and cost in `runtime/tests/vm_io_memory.rs`;
   VM write class `classifies_a_live_write_signal_as_a_signal_write` in `genome/mesh_annotations.rs`;
@@ -138,8 +138,8 @@ are readings, zero included, and cannot.
   pre-F02 report absence `t27_f02_readings_stay_absent_in_a_report_that_predates_them` (`v3-cli` `tests/bench_artifacts.rs`, step `undo_t27_f02`);
   census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
 - [x] Viability first: `cargo test -p v3-core --test viability` -> 30 passed, unchanged from main.
-- [ ] Slow tier: `make rust-test-slow` -> pass.
-- [ ] Gate, goal and goal-long: summaries at `docs/progress/features/t27-f02-held-signals.json`, `-goal.json`, `-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged.
+- [x] Slow tier: `make rust-test-slow` -> exit 0 at 3950d16b1.
+- [x] Gate, goal and goal-long: summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged.
 
 Build checks on the feature head: `cargo check --workspace --all-targets`,
 `cargo fmt --all --check` and `make rust-clippy` clean; `cargo test -p v3-core
@@ -237,13 +237,14 @@ this feature's share of the 40,000-tick levels from T29.F03's.
 
 ## Success Criteria
 
-- [ ] A creature writes eight held channels through graph sinks and a VM opcode, at no cost of their own, and its neighbours read them per slot one tick later; no channel carries a meaning.
-- [ ] Signals operate in all three goal worlds, and the goal and goal-long readings report per-channel wiring, variance and use, zero included.
-- [ ] The goal-long run reports every deferred reading listed above.
+- [x] A creature writes eight held channels through graph sinks and a VM opcode, at no cost of their own, and its neighbours read them per slot one tick later; no channel carries a meaning.
+- [x] Signals operate in all three goal worlds, and the goal and goal-long readings report per-channel wiring, variance and use, zero included.
+- [x] The goal-long run reports every deferred reading listed above.
 
 ## Notes for AI Agents
 
 - Decision: the spec owner ran as Opus at effort high in place of its Fable definition (user usage override, 2026-11-01).
+- Cost: `/usage` totals not collected; 3 implementer passes (build, self-review, remediation) with 2, 2 and 2 advisor consults; 3 spec-owner resumes after Plan; 2 Codex challenge rounds, final `ready`; final review lens1 3 P1 + 2 P2, lens2 1 P1, lens3 1 P3, all remediated in one pass; goal profile rerun once after a host crash killed the first attempt before it wrote a report.
 - Decision: signals carry no energy charge of their own and no other mechanism, no sustain cost, decay or special range (user, 2026-10-21); no cost from prior art is reintroduced.
 - Decision: signals are not inherited and start at zero at every birth; they do not join T29.F03's payload (T27 Notes; T29 Notes leave it to T27).
 - Decision: audit rows R1–R6 in the readings file are in-feature: one after-mesh creature operation (R1), one write-surface argument to the graph effects pass (R2), an opcode count declared beside `VmInstruction` (R3), the slot fact list derived from the layout (R4), exhaustive inspector opcode labels and sink descriptions (R5), and an exhaustive VM output predicate (R6).
