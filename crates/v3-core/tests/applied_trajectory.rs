@@ -246,6 +246,11 @@
 //! 0bddea32...; state-only a3f0b9d0... -> 298e694a..., 289243c9... ->
 //! 62519639...; guard rate 0.0 9529a631... -> 29fc2472...); the default
 //! guard ec073f30... holds.
+//! Re-pinned by T28.F01 commit 3 after two agreeing runs: bucket draws
+//! `0..34` move all six digests (sampled c0980abf... -> 4962ec65...,
+//! gestation rate 0.0 0bddea32... -> 6ce53442...; state-only 298e694a... ->
+//! 7b9e08b4..., 62519639... -> ef6ac13c...; guard ec073f30... -> 42c8ec90...,
+//! rate 0.0 29fc2472... -> 0f0050df...).
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -257,19 +262,19 @@ use v3_core::simulation::{run_tick, seed_simulation};
 fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
     assert_eq!(
         sampled_trajectory_digest(None, true),
-        "c0980abfa7c680a11d649d0d89b2f982442fe1bebcdabeb1f05d49ab9b882698"
+        "4962ec6524dda8300d8aa05faa765acc5c624dbde8dfb2c2b589e8816ce07546"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), true),
-        "0bddea32dcfd6493a6582417c745bb5d96387af656a0b57359f0f16addad3669"
+        "6ce534428a44dd94ff83f0812566af65e45c3b9fbc5d584145808be8bd9e6367"
     );
     assert_eq!(
         sampled_trajectory_digest(None, false),
-        "298e694aa4c074687c1872f10ec10a11806e77d61b97afc1b876a9d9c9815e72"
+        "7b9e08b44fbb5f3180b01fa704f5ded2238f5d92d4ebb6c015157b69b2bdedee"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), false),
-        "62519639893dfe7c6badc7297e080b8e15915c04f6ff67eccb8785485faef198"
+        "ef6ac13c29a347901db6e7df22573f847a307a529a34c52bfe8c23174d894fc6"
     );
 }
 
@@ -346,11 +351,11 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
         applied_guard_digest(None),
-        "ec073f304f6bda577c0c527a16ac0d6532712ba1daf19b1dcfd436edd2985ecb"
+        "42c8ec90f75ee80ee76f4d0821d64bbcc79593d0e1ed0798a5899ce6f125a375"
     );
     assert_eq!(
         applied_guard_digest(Some(0.0)),
-        "29fc2472e06956788e5d595f84743de5bc00519effa89ed2693dec3f048b4ede"
+        "0f0050df7755ac46c267d4aeccf578b20adb48d1151a500977149136da3c6a20"
     );
 }
 

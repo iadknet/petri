@@ -136,6 +136,7 @@ impl CreatureState {
             colour: unit_rgb(self.genome.body().colour().channels()),
             kin_tag: self.genome.body().kin_tag(),
             previous_outcome: self.previous_outcome,
+            carried_codes: self.carried.codes(),
         }
     }
 
@@ -813,6 +814,7 @@ mod tests {
                     colour: [13.0 / 255.0, 89.0 / 255.0, 174.0 / 255.0],
                     kin_tag: 0xABCD,
                     previous_outcome: [1.0, 0.0, -2.0, 1.0],
+                    carried_codes: [0.0; 4],
                 },
                 "{scale:?}"
             );

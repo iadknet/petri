@@ -1,7 +1,7 @@
 use slotmap::SecondaryMap;
 
 use crate::config::EnergyConfig;
-use crate::contracts::{CreatureId, Direction, Position, StaticIntrospectionKey};
+use crate::contracts::{CreatureId, Direction, Position, StaticIntrospectionKey, CARRY_SLOT_COUNT};
 use crate::contracts::{OutcomeChannel, OUTCOME_CHANNEL_COUNT};
 use crate::kernel::WorldState;
 
@@ -20,6 +20,9 @@ pub struct BodyView {
     pub kin_tag: u32,
     /// The stored outcome bank, indexed by `OutcomeChannel` discriminant.
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
+    /// Each carry slot's code (`creature::carry::CarriedSlots::codes`,
+    /// T28.F01): 0 empty, 1 food.
+    pub carried_codes: [f32; CARRY_SLOT_COUNT],
 }
 
 /// One tick's body views of every living creature, which the scheduler
@@ -53,6 +56,8 @@ pub struct StaticInputs {
     /// The creature's own colour on the unit scale
     /// (`creature::colour::unit_rgb`): `OwnRed`, `OwnGreen`, `OwnBlue`.
     pub own_colour: [f32; 3],
+    /// Each carry slot's code (T28.F01): `CarriedSlot0` to `CarriedSlot3`.
+    pub carried: [f32; CARRY_SLOT_COUNT],
     /// The creature's energy sensor denominator
     /// ([`energy_scale`](crate::creature::body::energy_scale),
     /// T26.F02): the reference capacity or the creature's own, by
@@ -105,6 +110,10 @@ impl StaticInputs {
             StaticIntrospectionKey::OwnRed => self.own_colour[0],
             StaticIntrospectionKey::OwnGreen => self.own_colour[1],
             StaticIntrospectionKey::OwnBlue => self.own_colour[2],
+            StaticIntrospectionKey::CarriedSlot0 => self.carried[0],
+            StaticIntrospectionKey::CarriedSlot1 => self.carried[1],
+            StaticIntrospectionKey::CarriedSlot2 => self.carried[2],
+            StaticIntrospectionKey::CarriedSlot3 => self.carried[3],
         }
     }
 }
@@ -154,6 +163,7 @@ pub fn assemble_static_inputs(
         neighbor_occupied,
         age_ticks: age_fraction(body.age, energy.lifecycle.age_reference_ticks),
         own_colour: body.colour,
+        carried: body.carried_codes,
         energy_scale: body.energy_scale,
         previous_outcome: previous_outcome_read(&body.previous_outcome, body.energy_scale),
     }
@@ -181,6 +191,7 @@ mod tests {
             colour: [0.5, 0.25, 0.125],
             kin_tag: 0,
             previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
+            carried_codes: [0.0; 4],
         }
     }
 

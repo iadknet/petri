@@ -570,8 +570,10 @@ fn persistence_samples_carry_world_tracking_on_the_births_cadence() {
     // first six). T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
     // field draws `0..7`): seed 19 goes extinct at tick 101; seed 28 is the
     // lowest of 0..=400 that survives (28, 59, 94, 116, 118 and 122 are the
-    // first six).
-    params.seeds = vec![28];
+    // first six). T28.F01 commit 3 (bucket draws `0..34`): seed 28 goes
+    // extinct; seed 1 is the lowest of 0..=400 that survives (1, 25, 59, 79,
+    // 93 and 94 are the first six).
+    params.seeds = vec![1];
     params.ticks = SAMPLE_EVERY_TICKS + 5;
     let (report, _) = run_deterministic(&params).expect("a valid profile");
     let seed = &report.goal_indicators.population_persistence.per_seed[0];

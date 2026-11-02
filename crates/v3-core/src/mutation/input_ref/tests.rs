@@ -131,11 +131,12 @@ fn swap_alternatives_follow_the_kind_table() {
             ))),
         ]
     );
-    // The seven introspection scalars form one kind (T19.F05 adds
-    // `HopsThisTick`, T27.F01 the three own-colour keys).
+    // The eleven introspection scalars form one kind (T19.F05 adds
+    // `HopsThisTick`, T27.F01 the three own-colour keys, T28.F01 the four
+    // carry slot keys).
     let energy = InputReference::DynamicIntrospection(DynamicIntrospectionKey::EnergyCurrent);
     let others = swap_alternatives(&energy, &crate::config::test_sensor_context(1));
-    assert_eq!(others.len(), 6);
+    assert_eq!(others.len(), 10);
     assert!(others.contains(&InputReference::DynamicIntrospection(
         DynamicIntrospectionKey::HopsThisTick
     )));
@@ -493,6 +494,10 @@ fn decision_state_kinds_follow_the_swap_table() {
             InputReference::DynamicIntrospection(DynamicIntrospectionKey::EnergyConsumedThisTick),
             InputReference::DynamicIntrospection(DynamicIntrospectionKey::EnergyCurrent),
             InputReference::StaticIntrospection(StaticIntrospectionKey::AgeTicks),
+            InputReference::StaticIntrospection(StaticIntrospectionKey::CarriedSlot0),
+            InputReference::StaticIntrospection(StaticIntrospectionKey::CarriedSlot1),
+            InputReference::StaticIntrospection(StaticIntrospectionKey::CarriedSlot2),
+            InputReference::StaticIntrospection(StaticIntrospectionKey::CarriedSlot3),
             InputReference::StaticIntrospection(StaticIntrospectionKey::OwnBlue),
             InputReference::StaticIntrospection(StaticIntrospectionKey::OwnGreen),
             InputReference::StaticIntrospection(StaticIntrospectionKey::OwnRed),

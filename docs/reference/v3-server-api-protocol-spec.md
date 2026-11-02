@@ -59,7 +59,9 @@ Version contract:
   `Place`, action-log results `SlotOccupied`, `SlotEmpty` and `NoRoom` and a
   pick-up's or place's `food_type`), the creature detail's `carried` slots,
   the status payload's `pick_up` and `place` last-tick counts, and the
-  config's `energy.costs.handling_cost` and `energy.costs.load_per_slot`.
+  config's `energy.costs.handling_cost` and `energy.costs.load_per_slot`;
+  the input keys `CarriedSlot0` to `CarriedSlot3` and the sampled tick's
+  `static_inputs.carried`.
   `v3alpha19` (T29.F02) deleted the `chance` of the config's `mutation.capacity` and
   `mutation.share` blocks. `v3alpha18`
   (T25.F12) replaced the brain's member `scope` with `policy` and `credits`,
@@ -744,6 +746,8 @@ Execution-sampler rules:
   `PreviousPassVotes`), `commit_counts` (7 floats, `CommitCounts`), and
   `hops_this_tick` (`HopsThisTick`); they are what the node could read, not
   proof of a read
+- `static_inputs.carried` holds the four carry slot codes the `CarriedSlot`
+  inputs read (0 empty, 1 food; T28.F01)
 - `static_inputs.previous_outcome` holds the four scaled `PreviousOutcome`
   channels the genome reads (`EnergyDelta`, `ActionSuccess`, `DamageDelta`,
   `OffspringSuccess`)

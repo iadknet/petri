@@ -221,19 +221,23 @@ mod tests {
             (5, R::StaticIntrospection(S::OwnRed)),
             (6, R::StaticIntrospection(S::OwnGreen)),
             (7, R::StaticIntrospection(S::OwnBlue)),
-            (8, R::DynamicIntrospection(D::EnergyCurrent)),
-            (9, R::DynamicIntrospection(D::EnergyConsumedThisTick)),
-            (10, R::ActionQueue),
-            (12, R::World(WorldInputKey::AreaBarrierSummary)),
-            (13, nearby.clone()),
-            (14, nearby.clone()),
-            (15, nearby),
-            (16, R::World(WorldInputKey::AreaOccupancySummary)),
-            (17, R::ActionVotes),
-            (18, R::PreviousPassVotes),
-            (19, R::CommitCounts),
-            (20, R::DynamicIntrospection(D::HopsThisTick)),
-            (21, R::PreviousOutcome),
+            (8, R::StaticIntrospection(S::CarriedSlot0)),
+            (9, R::StaticIntrospection(S::CarriedSlot1)),
+            (10, R::StaticIntrospection(S::CarriedSlot2)),
+            (11, R::StaticIntrospection(S::CarriedSlot3)),
+            (12, R::DynamicIntrospection(D::EnergyCurrent)),
+            (13, R::DynamicIntrospection(D::EnergyConsumedThisTick)),
+            (14, R::ActionQueue),
+            (16, R::World(WorldInputKey::AreaBarrierSummary)),
+            (17, nearby.clone()),
+            (18, nearby.clone()),
+            (19, nearby),
+            (20, R::World(WorldInputKey::AreaOccupancySummary)),
+            (21, R::ActionVotes),
+            (22, R::PreviousPassVotes),
+            (23, R::CommitCounts),
+            (24, R::DynamicIntrospection(D::HopsThisTick)),
+            (25, R::PreviousOutcome),
         ] {
             for food_type_count in [1, 3] {
                 assert_eq!(
@@ -245,14 +249,14 @@ mod tests {
         }
     }
 
-    /// Indices 0, 1 and 11 are the food-typed buckets: one draw at one food
+    /// Indices 0, 1 and 15 are the food-typed buckets: one draw at one food
     /// type, a second for the type at three.
     #[test]
     fn typed_sampler_food_buckets_draw_their_type_with_more_than_one_food_type() {
         for (index, key) in [
             (0_u64, "FoodHere"),
             (1, "NeighborFoodRing"),
-            (11, "AreaFoodSummary"),
+            (15, "AreaFoodSummary"),
         ] {
             for (food_type_count, draws) in [(1, 1), (3, 2)] {
                 let (reference, taken) = draw_at(index, food_type_count);
@@ -265,11 +269,11 @@ mod tests {
         }
     }
 
-    /// Indices 22 to 28 are the upstream slot, which draws its slot; 29 is
+    /// Indices 26 to 32 are the upstream slot, which draws its slot; 33 is
     /// the upstream bus, one draw (T25.F11 invariant 1).
     #[test]
     fn typed_sampler_upstream_range_is_seven_slots_then_the_bus() {
-        for index in 22_u64..29 {
+        for index in 26_u64..33 {
             let (reference, draws) = draw_at(index, 1);
             assert!(
                 matches!(reference, InputReference::UpstreamSlot(_)),
@@ -277,14 +281,14 @@ mod tests {
             );
             assert_eq!(draws, 2);
         }
-        assert_eq!(draw_at(29, 1), (InputReference::UpstreamBus, 1));
+        assert_eq!(draw_at(33, 1), (InputReference::UpstreamBus, 1));
     }
 
     /// The table is the vocabulary in catalog order, each key repeated by
-    /// its weight: 30 buckets, `NearbyCreature` three, `UpstreamSlot` seven.
+    /// its weight: 34 buckets, `NearbyCreature` three, `UpstreamSlot` seven.
     #[test]
     fn the_bucket_table_expands_the_catalog_by_weight() {
-        assert_eq!(BUCKET_COUNT, 30);
+        assert_eq!(BUCKET_COUNT, 34);
         let mut collapsed = INPUT_BUCKETS.to_vec();
         collapsed.dedup();
         assert_eq!(collapsed, InputKey::ALL);
@@ -367,7 +371,11 @@ mod tests {
                 "one family per named reference"
             );
             if food_type_count == 1 {
-                assert_eq!(named.len(), 21, "21 named families (UpstreamBus, T25.F11)");
+                assert_eq!(
+                    named.len(),
+                    25,
+                    "25 named families (UpstreamBus, T25.F11; the four carry slots, T28.F01)"
+                );
             }
         }
     }
@@ -405,7 +413,7 @@ mod tests {
         .iter()
         .map(|r| at(r).expect("in universe"))
         .collect();
-        assert_eq!(order, [4, 5, 6, 7, 8]);
-        assert_eq!(universe.len(), 21 + OUTPUT_SLOT_COUNT);
+        assert_eq!(order, [4, 5, 6, 7, 12]);
+        assert_eq!(universe.len(), 25 + OUTPUT_SLOT_COUNT);
     }
 }

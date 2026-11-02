@@ -1295,6 +1295,7 @@ fn the_tick_census_keeps_its_pre_move_values() {
 /// T29.F04 re-pinned every field: the body default 0.1 moves the capacity
 /// gene and the living population.
 /// T28.F01 commit 2 re-pinned every field: kind draws `0..6`, sink draws
-/// 57 / 128 and field draws `0..7` move the living population.
-const LIVING_CENSUS_PIN: &str = "population=91 mean_energy=0x403f1841b389d89e mean_capacity=0x4068e6773ab9ab9b mean_genome_size=0x4055c70870870871 mean_mesh_nodes=0x4000168168168168 mean_generation=0x3fe4bf4bf4bf4bf5";
+/// 57 / 128 and field draws `0..7` move the living population; commit 3
+/// (bucket draws `0..34`) re-pinned every field again.
+const LIVING_CENSUS_PIN: &str = "population=93 mean_energy=0x403e2aa3f6cbb2ed mean_capacity=0x4068d2394e739ce7 mean_genome_size=0x4055ca5294a5294a mean_mesh_nodes=0x4000421084210842 mean_generation=0x3fe44d1344d1344d";
 const EMPTY_CENSUS_PIN: &str = "population=0 mean_energy=0x0 mean_capacity=0x0 mean_genome_size=0x0 mean_mesh_nodes=0x0 mean_generation=0x0";

@@ -459,6 +459,7 @@ fn tick_attributes(a: &mut Attributes, recorded: &RecordedTick) {
     a.doubles("petri.neighbor_barrier", &sensed.neighbor_barrier);
     a.doubles("petri.neighbor_occupied", &sensed.neighbor_occupied);
     a.double("petri.age_ticks", sensed.age_ticks);
+    a.doubles("petri.carried", &sensed.carried);
     a.doubles("petri.previous_outcome", &sensed.previous_outcome);
     let outcome = recorded.outcome.as_ref();
     let perceived = outcome.is_some_and(|outcome| outcome.uses_extended_perception);

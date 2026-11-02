@@ -73,6 +73,7 @@ const sample: ExecutionSamplePayload = {
 				neighbor_barrier: zeroRing(),
 				neighbor_occupied: zeroRing(),
 				age_ticks: 8,
+				carried: [0, 0, 0, 0],
 				previous_outcome: [0, 0, 0, 0],
 			},
 			hops: [

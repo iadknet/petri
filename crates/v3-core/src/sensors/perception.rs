@@ -203,6 +203,7 @@ mod tests {
             energy_scale: 200.0,
             age_ticks: 0.0,
             own_colour: [0.0; 3],
+            carried: [0.0; 4],
             previous_outcome: [0.0; 4],
         };
         assert_eq!(

@@ -139,20 +139,32 @@ carries its cause from invariant 13.
 
 - [x] Commit 1 (owners).
 - [x] Commit 2 (kinds).
-- [ ] Commit 3 (inputs).
+- [x] Commit 3 (inputs).
 - [ ] Verification Plan: viability first, then gate and goal through the
       benchmark specialist; the slow tier at Close; epochs re-pinned in the
       closing commit.
 
 ## Verification
 
-- [ ] `cargo test -p v3-core --test viability` -> pass, run before the gate.
+- [x] `cargo test -p v3-core --test viability` -> pass (30 tests), run first
+      after each of the three commits, before the gate.
 - [ ] Focused tests: `cargo test -p v3-core carry` (slots, transactions,
       removal, reconfigure, conservation, load, decode, sensor reads),
       `cargo test -p v3-core paint` (helpers), `cargo test -p v3-cli bench`
       (pins, `carrying` block), `cargo test -p v3-server` (wire, generated
       types), `cargo test -p v3-telemetry` (families) -> pass; names and
-      counts recorded in the readings file.
+      counts recorded in the readings file. Build pass at commit 3:
+      `carry` 50 + 1 pass, `paint` 12 pass, `cargo test -p v3-core` (and
+      `--features telemetry-seams window_seam`), `-p v3-server`,
+      `-p v3-telemetry`, `-p v3-lab` pass; `-p v3-cli` passes but
+      `tests/bench.rs` `gate_profile_has_no_severe_regression_against_series_references`,
+      which fails `vm_steps` severe against the T29.F04 series entry
+      (0.089602 vs 0.030125 per creature-tick, +197%; every other counter
+      not severe; commit 2 passed it, commit 3's bucket shift moved it)
+      pending the gate's ruling. `cargo check --workspace --all-targets`,
+      `cargo fmt --all --check`, `make rust-clippy`, frontend `tsc --noEmit`,
+      `biome check` and `vitest run` (695) clean. Readings-file names and
+      counts not yet recorded.
 - [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
 - [ ] Gate: summary at `docs/progress/features/t28-f01.json`, raw under
       `.bench-artifacts/t28-f01/`, series entry, no full report staged.

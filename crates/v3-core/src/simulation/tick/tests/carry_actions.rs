@@ -436,3 +436,31 @@ proptest::proptest! {
         assert_conserved(&sim);
     }
 }
+
+/// Invariant 12: each slot's code reaches its own `CarriedSlot` input
+/// through the body view and the static sensor snapshot: 1 for the slot that
+/// carries food, 0 for every empty one.
+#[test]
+fn each_carried_slot_input_reads_its_own_slots_code() {
+    use crate::contracts::StaticIntrospectionKey as K;
+    use crate::sensors::static_inputs::assemble_static_inputs;
+    let keys = [
+        K::CarriedSlot0,
+        K::CarriedSlot1,
+        K::CarriedSlot2,
+        K::CarriedSlot3,
+    ];
+    for slot in 0..keys.len() {
+        let (mut sim, id) = two_type_sim(50.0);
+        sim.creatures[id]
+            .carried
+            .store(slot, food(T1, 0.5))
+            .unwrap();
+        let body = sim.creatures[id].sensed_body(&sim.config.energy.capacity);
+        let sensed = assemble_static_inputs(&sim.world, &body, &sim.config.energy);
+        let read: Vec<f32> = keys.iter().map(|key| sensed.resolve_static(key)).collect();
+        let mut expected = vec![0.0; keys.len()];
+        expected[slot] = 1.0;
+        assert_eq!(read, expected, "slot {slot}");
+    }
+}

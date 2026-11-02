@@ -1321,6 +1321,7 @@ fn empty_sensor_snapshot() -> SensorSnapshot {
             energy_scale: 200.0,
             age_ticks: 0.0,
             own_colour: [0.0; 3],
+            carried: [0.0; 4],
             previous_outcome: [0.0; 4],
         },
         typed_local_food: TypedFoodLocalSnapshot::zeroed(1),

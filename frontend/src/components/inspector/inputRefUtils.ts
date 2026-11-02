@@ -151,6 +151,22 @@ const INPUT_LABELS: Record<InputKey, InputDescription> = {
 		label: "OwnBlue",
 		description: "Own blue: this creature's own blue channel (0 to 1).",
 	},
+	CarriedSlot0: {
+		label: "Carry0",
+		description: "What carry slot 0 holds: 0 empty, 1 a bite of food.",
+	},
+	CarriedSlot1: {
+		label: "Carry1",
+		description: "What carry slot 1 holds: 0 empty, 1 a bite of food.",
+	},
+	CarriedSlot2: {
+		label: "Carry2",
+		description: "What carry slot 2 holds: 0 empty, 1 a bite of food.",
+	},
+	CarriedSlot3: {
+		label: "Carry3",
+		description: "What carry slot 3 holds: 0 empty, 1 a bite of food.",
+	},
 	EnergyCurrent: { label: "Energy", description: "Current energy as a fraction of max energy." },
 	EnergyConsumedThisTick: {
 		label: "EnergySpent",

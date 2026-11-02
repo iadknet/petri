@@ -1,9 +1,9 @@
 //! Passive trace-domain data structures for the Execution Sampler.
 
 use crate::contracts::votes::{VoteSink, VoteVector, VOTE_KIND_COUNT};
-use crate::contracts::OUTCOME_CHANNEL_COUNT;
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, NodeId, WorldAction};
+use crate::contracts::{CARRY_SLOT_COUNT, OUTCOME_CHANNEL_COUNT};
 use crate::genome::cgp::ComputeNodeKind;
 use crate::sensors::perception::PerceptionSnapshot;
 use crate::sensors::static_inputs::StaticInputs;
@@ -109,6 +109,8 @@ pub struct StaticInputsSnapshot {
     pub neighbor_barrier: [f32; 8],
     pub neighbor_occupied: [f32; 8],
     pub age_ticks: f32,
+    /// The carry slots' codes (`CarriedSlot0` to `CarriedSlot3`, T28.F01).
+    pub carried: [f32; CARRY_SLOT_COUNT],
     /// The scaled previous-outcome channels the genome reads
     /// (`PreviousOutcome`, T19.F06).
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
@@ -122,6 +124,7 @@ impl From<&StaticInputs> for StaticInputsSnapshot {
             neighbor_barrier: si.neighbor_barrier,
             neighbor_occupied: si.neighbor_occupied,
             age_ticks: si.age_ticks,
+            carried: si.carried,
             previous_outcome: si.previous_outcome,
         }
     }
@@ -333,6 +336,7 @@ mod tests {
             energy_scale: 200.0,
             age_ticks: 0.084,
             own_colour: [0.0; 3],
+            carried: [0.0; 4],
             previous_outcome: [0.25, 0.5, 0.0, 1.0],
         };
         let snapshot = StaticInputsSnapshot::from(&si);

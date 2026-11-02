@@ -413,6 +413,15 @@ pub enum StaticIntrospectionKey {
     OwnGreen,
     /// Own colour, blue channel over 255.
     OwnBlue,
+    /// Carry slot 0's code (T28.F01): 0 empty, 1 food (2 a carried barrier,
+    /// T28.F02).
+    CarriedSlot0,
+    /// Carry slot 1's code.
+    CarriedSlot1,
+    /// Carry slot 2's code.
+    CarriedSlot2,
+    /// Carry slot 3's code.
+    CarriedSlot3,
 }
 
 /// Dynamic introspection values resolved live at read time (not snapshot).

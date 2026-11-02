@@ -34,6 +34,7 @@ fn assemble_tick(tick: core_trace::TickTrace) -> TickTracePayload {
             neighbor_barrier: tick.static_inputs.neighbor_barrier,
             neighbor_occupied: tick.static_inputs.neighbor_occupied,
             age_ticks: tick.static_inputs.age_ticks,
+            carried: tick.static_inputs.carried,
             previous_outcome: tick.static_inputs.previous_outcome,
         },
         debug_perception: tick
@@ -217,6 +218,7 @@ mod tests {
                     neighbor_barrier: [0.0; 8],
                     neighbor_occupied: [0.0; 8],
                     age_ticks: 0.004,
+                    carried: [0.0; 4],
                     previous_outcome: [0.0; 4],
                 },
                 debug_perception: None,
@@ -299,6 +301,7 @@ mod tests {
                     neighbor_barrier: [0.0; 8],
                     neighbor_occupied: [0.0; 8],
                     age_ticks: 0.002,
+                    carried: [0.0, 1.0, 0.0, 0.0],
                     previous_outcome: [0.25, 0.5, 0.0, 1.0],
                 },
                 debug_perception: None,

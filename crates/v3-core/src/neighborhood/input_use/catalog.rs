@@ -1,4 +1,4 @@
-//! The `input-use-v5` catalog: the 21 named input families the mutation
+//! The `input-use-v6` catalog: the 25 named input families the mutation
 //! engine draws, `UpstreamSlot` (one channel per slot), and the separate
 //! shared-memory inventory, with the channel each read actually addresses
 //! under `runtime::inputs::resolve_input`.

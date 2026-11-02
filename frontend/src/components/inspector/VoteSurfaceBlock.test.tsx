@@ -26,6 +26,7 @@ function makeTick(
 			neighbor_barrier: [0, 0, 0, 0, 0, 0, 0, 0],
 			neighbor_occupied: [0, 0, 0, 0, 0, 0, 0, 0],
 			age_ticks: 0,
+			carried: [0, 0, 0, 0],
 			previous_outcome: [0, 0, 0, 0],
 		},
 		debug_perception: null,

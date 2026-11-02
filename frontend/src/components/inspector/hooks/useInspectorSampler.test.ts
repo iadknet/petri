@@ -36,6 +36,7 @@ function buildSample(creatureId: number, tickCount = 2): ExecutionSamplePayload 
 				neighbor_barrier: zeroRing(),
 				neighbor_occupied: zeroRing(),
 				age_ticks: 5,
+				carried: [0, 0, 0, 0],
 				previous_outcome: [0, 0, 0, 0],
 			},
 			hops: [

@@ -285,11 +285,14 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// Re-pinned by T28.F01 commit 2 after two agreeing runs: kind draws
 /// `0..6`, sink draws 57 / 128 and field draws `0..7` (default
 /// 3750534670126565183 -> 4818174951894943070, rate 0.0
-/// 9752098956592506858 -> 4866556463895528940).
+/// 9752098956592506858 -> 4866556463895528940). Re-pinned by T28.F01
+/// commit 3 after two agreeing runs: bucket draws `0..34` (default
+/// 4818174951894943070 -> 7156259606678203821, rate 0.0
+/// 4866556463895528940 -> 13743449967703672344).
 #[test]
 fn legacy_default_short_run_identity() {
-    assert_eq!(short_run_identity(None), 4818174951894943070);
-    assert_eq!(short_run_identity(Some(0.0)), 4866556463895528940);
+    assert_eq!(short_run_identity(None), 7156259606678203821);
+    assert_eq!(short_run_identity(Some(0.0)), 13743449967703672344);
 }
 
 /// The short-run identity hash at the default gestation rate or `rate`.

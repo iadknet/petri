@@ -50,6 +50,7 @@ fn sensors() -> SensorSnapshot {
             energy_scale: 200.0,
             age_ticks: 10.0,
             own_colour: [0.8, 0.25, 0.375],
+            carried: [0.0; 4],
             previous_outcome: ramp(-0.5),
         },
         typed_local_food: TypedFoodLocalSnapshot {

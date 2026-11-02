@@ -485,6 +485,7 @@ mod tests {
                 neighbor_occupied: [0.0; 8],
                 age_ticks: age_fraction(age, lifecycle.age_reference_ticks),
                 own_colour: [0.0; 3],
+                carried: [0.0; 4],
                 energy_scale: crate::config::EnergyCapacityConfig::default().reference,
                 previous_outcome: [0.0; 4],
             },

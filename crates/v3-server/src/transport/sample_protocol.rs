@@ -3,6 +3,7 @@
 use serde::Serialize;
 use v3_core::contracts::votes::{VOTE_KIND_COUNT, VOTE_SINK_COUNT};
 use v3_core::contracts::Direction;
+use v3_core::contracts::CARRY_SLOT_COUNT;
 use v3_core::contracts::OUTCOME_CHANNEL_COUNT;
 use v3_core::contracts::OUTPUT_SLOT_COUNT;
 
@@ -85,6 +86,8 @@ pub struct StaticInputsSnapshotPayload {
     pub neighbor_barrier: [f32; 8],
     pub neighbor_occupied: [f32; 8],
     pub age_ticks: f32,
+    /// The carry slots' codes, 0 empty and 1 food (T28.F01).
+    pub carried: [f32; CARRY_SLOT_COUNT],
     /// The scaled previous-outcome channels the genome reads (T19.F06).
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
 }

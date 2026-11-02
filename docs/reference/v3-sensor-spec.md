@@ -36,7 +36,7 @@ pub enum InputReference {
 ```
 
 All node backends consume the same `input_refs` vector. The mutation draw
-covers 27 entries (`v3-mutation-spec.md`).
+covers 34 buckets over the 26 input keys (`v3-mutation-spec.md`).
 
 ### Compound vs Scalar Inputs
 
@@ -151,6 +151,10 @@ pub enum StaticIntrospectionKey {
     OwnRed,
     OwnGreen,
     OwnBlue,
+    CarriedSlot0,
+    CarriedSlot1,
+    CarriedSlot2,
+    CarriedSlot3,
 }
 ```
 
@@ -163,6 +167,10 @@ Resolved value (T17.F02):
   `[0.0, 1.0]`: the creature's own colour, exactly what a neighbour's
   `NearbyCreature` slot reads of it in the same tick (Section 6.5). Each is
   scalar.
+- `CarriedSlot0` to `CarriedSlot3` (T28.F01) = carry slot `i`'s code,
+  `CarriedSlots::codes()[i]` read through `BodyView.carried_codes`: `0.0` for
+  an empty slot, `1.0` for a carried bite of food (`2.0` is reserved for a
+  carried barrier, T28.F02). Each is scalar; the founder wires none.
 
 There is no generation input: a body cannot sense its ancestor count.
 
