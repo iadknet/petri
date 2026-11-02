@@ -461,6 +461,16 @@ pub enum InputReference {
 }
 
 impl InputReference {
+    /// The food type of a food-typed world reference; `None` for every
+    /// other reference.
+    #[must_use]
+    pub const fn food_type_idx(&self) -> Option<OrdinaryFoodTypeId> {
+        match self {
+            Self::World(key) => key.food_type_idx(),
+            _ => None,
+        }
+    }
+
     /// The upstream bus slot a read of this reference at `sub_idx` takes,
     /// as `resolve_input` reads it: `UpstreamSlot(k)` slot `k`, an
     /// `UpstreamBus` field slot `sub_idx`; none past the bus or for any

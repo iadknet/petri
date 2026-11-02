@@ -111,14 +111,12 @@ compute regression from the derived bucket table would show it wrong.
 
 ## Verification
 
-- [x] Focused tests: `cargo test -p v3-core` (all targets; lib 2,304
-      passed, viability 30 passed), `cargo test -p v3-server` (wire_types
-      and genome_wire included, all passed), `cargo test -p v3-lab` (all
-      passed), `cargo test -p v3-cli` (all passed); in `frontend`
-      `npm run test` (693 passed), `npm run build` (passed), `npm run lint`
-      (no errors; four pre-existing `noArrayIndexKey` warnings in
-      `config-panel/startup`). `cargo fmt --all --check`, `make rust-clippy`
-      and `cargo check --workspace --all-targets` clean.
+- [x] Focused tests pass: after the self-review pass, viability first, then
+      `cargo test` for `v3-core`, `v3-server`, `v3-lab` and `v3-cli`; the
+      frontend, untouched by that pass, `npm run test`, `build` and `lint`
+      (no errors) at build commit `8e044b77e`. Counts in the [readings](../../progress/readings/t30-f20.md#build-verification).
+- [x] `cargo fmt --all --check`, `make rust-clippy` and
+      `cargo check --workspace --all-targets` clean.
 - [x] Pins unchanged: `git diff b8849ad32 -- crates/v3-cli/src/bench/census_pins.rs`
       empty; `git diff --stat b8849ad32 -- frontend/src/types/generated`
       lists `InputKey.ts` alone (its 22 members in catalog order).

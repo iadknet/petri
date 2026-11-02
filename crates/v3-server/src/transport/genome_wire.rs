@@ -81,10 +81,6 @@ impl From<&InputReference> for InputRef {
             | InputReference::CommitCounts
             | InputReference::PreviousOutcome => InputFamily::Decision,
         };
-        let food_type = match reference {
-            InputReference::World(key) => key.food_type_idx(),
-            _ => None,
-        };
         let slot = match reference {
             InputReference::UpstreamSlot(slot) => Some(*slot),
             _ => None,
@@ -92,7 +88,7 @@ impl From<&InputReference> for InputRef {
         Self {
             family,
             key: CoreInputKey::of(reference).into(),
-            food_type,
+            food_type: reference.food_type_idx(),
             slot,
         }
     }

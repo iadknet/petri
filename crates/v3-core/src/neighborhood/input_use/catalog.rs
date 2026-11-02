@@ -57,13 +57,9 @@ impl Family {
     /// The family of a reference.
     #[must_use]
     pub fn of(reference: &InputReference) -> Self {
-        let food_type = match reference {
-            InputReference::World(key) => key.food_type_idx(),
-            _ => None,
-        };
         Self::Input {
             key: InputKey::of(reference),
-            food_type: food_type.map(OrdinaryFoodTypeId::get),
+            food_type: reference.food_type_idx().map(OrdinaryFoodTypeId::get),
         }
     }
 

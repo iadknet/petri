@@ -52,8 +52,8 @@ pub(crate) fn bucket_references(food_type_count: usize) -> Vec<InputReference> {
     let food_types = capped_food_types(food_type_count);
     let mut references =
         Vec::with_capacity(InputKey::ALL.len() + 3 * food_types + OUTPUT_SLOT_COUNT);
+    let default = OrdinaryFoodTypeId::default();
     for key in InputKey::ALL {
-        let default = OrdinaryFoodTypeId::default();
         match key.shape() {
             InputShape::FoodTyped => references.extend(
                 (0..food_types).map(|idx| key.reference(OrdinaryFoodTypeId::new(idx as u16), 0)),

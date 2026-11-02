@@ -193,10 +193,7 @@ mod tests {
             for key in InputKey::ALL {
                 let reference = key.reference(type_idx, slot);
                 prop_assert_eq!(InputKey::of(&reference), key);
-                let food = match &reference {
-                    InputReference::World(world) => world.food_type_idx(),
-                    _ => None,
-                };
+                let food = reference.food_type_idx();
                 prop_assert_eq!(food.is_some(), key.shape() == InputShape::FoodTyped);
                 if food.is_some() {
                     prop_assert_eq!(food, Some(type_idx));
