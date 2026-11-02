@@ -111,7 +111,17 @@ mod tests {
         assert_eq!(block.creatures, sim.creatures.len() as u64);
         assert_eq!((block.founder_fanouts, block.founder_fanout_edges), (4, 16));
         let kinds: Vec<_> = block.kinds.iter().map(|row| row.kind.as_str()).collect();
-        assert_eq!(kinds, ["Move", "Reproduce", "StealEnergy", "GiveEnergy"]);
+        assert_eq!(
+            kinds,
+            [
+                "Move",
+                "Reproduce",
+                "StealEnergy",
+                "GiveEnergy",
+                "PickUp",
+                "Place"
+            ]
+        );
         assert!(block.kinds.iter().all(|row| row.drive_carriers == 0));
         assert_eq!(block.kinds[0].fanout_creatures, block.creatures);
         assert_eq!(block.kinds[0].fanouts, 3 * block.creatures);

@@ -501,10 +501,26 @@ pub struct EnergyCostsConfig {
     /// Effort of a reproduce attempt, paid before any gate (T16.F02).
     #[serde(default = "default_reproduce_attempt_cost")]
     pub reproduce_attempt_cost: f32,
+    /// Effort base of a pick-up or a place (T28.F01), paid whatever the
+    /// outcome.
+    #[serde(default = "default_handling_cost")]
+    pub handling_cost: f32,
+    /// The move surcharge per occupied carry slot (T28.F01): a move's base
+    /// scales by `1 + load_per_slot × occupied`.
+    #[serde(default = "default_load_per_slot")]
+    pub load_per_slot: f32,
 }
 
 fn default_reproduce_attempt_cost() -> f32 {
     1.0
+}
+
+fn default_handling_cost() -> f32 {
+    0.05
+}
+
+fn default_load_per_slot() -> f32 {
+    0.05
 }
 
 impl Default for EnergyCostsConfig {
@@ -516,6 +532,8 @@ impl Default for EnergyCostsConfig {
             noop_cost: 0.4,
             reproduce_cost: 0.1,
             reproduce_attempt_cost: default_reproduce_attempt_cost(),
+            handling_cost: default_handling_cost(),
+            load_per_slot: default_load_per_slot(),
         }
     }
 }
@@ -1212,6 +1230,8 @@ impl SimulationConfig {
             ec.reproduce_attempt_cost,
             default_reproduce_attempt_cost(),
         );
+        ec.handling_cost = normalize_f32_finite_nonneg(ec.handling_cost, default_handling_cost());
+        ec.load_per_slot = normalize_f32_finite_nonneg(ec.load_per_slot, default_load_per_slot());
 
         let cc = &mut self.energy.complexity_cost;
         cc.scaling_factor = normalize_f32_finite_nonneg(cc.scaling_factor, 0.002);
@@ -2989,6 +3009,28 @@ mod tests {
         assert_eq!(cfg.energy.costs.noop_cost, 0.4, "noop_cost must be above 0");
         assert_eq!(cfg.energy.costs.eat_cost, 0.0);
         assert_eq!(cfg.energy.costs.reproduce_attempt_cost, 0.0);
+    }
+
+    #[test]
+    fn carrying_costs_default_to_a_twentieth_when_omitted_and_normalize_to_it() {
+        let costs: EnergyCostsConfig = serde_json::from_str(
+            r#"{"move_cost":0.2,"eat_cost":0.0,"eat_reward_per_food":5.0,"noop_cost":0.05,"reproduce_cost":0.1}"#,
+        )
+        .unwrap();
+        assert_eq!(costs.handling_cost, 0.05);
+        assert_eq!(costs.load_per_slot, 0.05);
+        for invalid in [f32::NAN, f32::INFINITY, -1.0] {
+            let mut cfg = SimulationConfig::default();
+            cfg.energy.costs.handling_cost = invalid;
+            cfg.energy.costs.load_per_slot = invalid;
+            cfg.normalize();
+            assert_eq!(cfg.energy.costs.handling_cost, 0.05, "{invalid}");
+            assert_eq!(cfg.energy.costs.load_per_slot, 0.05, "{invalid}");
+        }
+        let mut cfg = SimulationConfig::default();
+        cfg.energy.costs.load_per_slot = 0.0;
+        cfg.normalize();
+        assert_eq!(cfg.energy.costs.load_per_slot, 0.0);
     }
 
     #[test]

@@ -564,6 +564,8 @@ mod tests {
                 noop: 4,
                 steal: 5,
                 give: 0,
+                pick_up: 0,
+                place: 0,
                 predation_kills: 6,
             },
             reproduction_actions_attempted_total: 0,

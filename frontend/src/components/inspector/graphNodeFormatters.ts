@@ -166,6 +166,9 @@ const ACTION_PARAM_DESCRIPTIONS: Readonly<Record<ActionParamField, string>> = {
 		"Steal effort: scales the steal share by 2^x (x clamped to ±2); unwired steals at the share itself.",
 	GiveEffort:
 		"Give effort: scales the give share by 2^x (x clamped to ±2); unwired gives at the share itself.",
+	PickUpSlot:
+		"Carry slot PickUp fills (rounded, clamped to 0..3). An occupied slot picks up nothing.",
+	PlaceSlot: "Carry slot Place empties (rounded, clamped to 0..3). An empty slot places nothing.",
 };
 
 /** Describe an output sink: its label, subtitle and tooltip. */
@@ -222,6 +225,8 @@ const ACTION_PARAM_FIELD_LABELS: Readonly<Record<ActionParamField, string>> = {
 	ReproduceTransferFraction: "Reproduce.frac",
 	StealEffort: "StealEnergy.effort",
 	GiveEffort: "GiveEnergy.effort",
+	PickUpSlot: "PickUp.slot",
+	PlaceSlot: "Place.slot",
 };
 
 /** Target of a VM `WriteActionParam` at `field_idx`: `param <field>`, or

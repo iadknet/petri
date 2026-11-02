@@ -138,7 +138,7 @@ carries its cause from invariant 13.
 | 3 inputs | the four slot keys as four vocabulary rows, `BodyView`, the trace projections, `input-use-v6`, the four labels (12); sensor spec; re-pins, cause "bucket draws `0..34`" | a read test per slot code through the sensor pipeline; the vocabulary's own inversion and sampler/universe tests passing at 26 keys; the generated-types test; every moved pin re-pinned |
 
 - [x] Commit 1 (owners).
-- [ ] Commit 2 (kinds).
+- [x] Commit 2 (kinds).
 - [ ] Commit 3 (inputs).
 - [ ] Verification Plan: viability first, then gate and goal through the
       benchmark specialist; the slow tier at Close; epochs re-pinned in the

@@ -104,6 +104,8 @@ pub enum DirectedVoteKind {
     Reproduce,
     StealEnergy,
     GiveEnergy,
+    PickUp,
+    Place,
 }
 
 impl From<core_vote::DirectedVoteKind> for DirectedVoteKind {
@@ -113,6 +115,8 @@ impl From<core_vote::DirectedVoteKind> for DirectedVoteKind {
             core_vote::DirectedVoteKind::Reproduce => Self::Reproduce,
             core_vote::DirectedVoteKind::StealEnergy => Self::StealEnergy,
             core_vote::DirectedVoteKind::GiveEnergy => Self::GiveEnergy,
+            core_vote::DirectedVoteKind::PickUp => Self::PickUp,
+            core_vote::DirectedVoteKind::Place => Self::Place,
         }
     }
 }
@@ -149,6 +153,8 @@ pub enum ActionParamField {
     ReproduceTransferFraction,
     StealEffort,
     GiveEffort,
+    PickUpSlot,
+    PlaceSlot,
 }
 
 impl From<core_vote::ActionParamField> for ActionParamField {
@@ -161,6 +167,8 @@ impl From<core_vote::ActionParamField> for ActionParamField {
             }
             core_vote::ActionParamField::StealEffort => Self::StealEffort,
             core_vote::ActionParamField::GiveEffort => Self::GiveEffort,
+            core_vote::ActionParamField::PickUpSlot => Self::PickUpSlot,
+            core_vote::ActionParamField::PlaceSlot => Self::PlaceSlot,
         }
     }
 }
@@ -187,6 +195,14 @@ pub enum WorldAction {
         direction: Direction,
         effort: f32,
     },
+    PickUp {
+        direction: Direction,
+        slot: u8,
+    },
+    Place {
+        direction: Direction,
+        slot: u8,
+    },
 }
 
 impl From<CoreWorldAction> for WorldAction {
@@ -208,6 +224,8 @@ impl From<CoreWorldAction> for WorldAction {
             CoreWorldAction::GiveEnergy { direction, effort } => {
                 Self::GiveEnergy { direction, effort }
             }
+            CoreWorldAction::PickUp { direction, slot } => Self::PickUp { direction, slot },
+            CoreWorldAction::Place { direction, slot } => Self::Place { direction, slot },
         }
     }
 }

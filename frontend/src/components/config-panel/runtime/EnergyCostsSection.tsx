@@ -59,4 +59,23 @@ export const ENERGY_COSTS_FIELDS: FieldDef[] = [
 		testId: "config-field-energy-costs-reproduce-attempt-cost",
 		tooltip: `Energy a reproduce attempt costs, paid before any gate. ${EFFORT_RULE}; a rejected attempt pays it and nothing more`,
 	},
+	{
+		path: "energy.costs.handling_cost",
+		label: "Handling Cost",
+		min: 0,
+		max: 10,
+		step: 0.01,
+		testId: "config-field-energy-costs-handling-cost",
+		tooltip: `Energy a pick-up or a place costs. ${EFFORT_RULE}; a rejected pick-up or place pays it and nothing more`,
+	},
+	{
+		path: "energy.costs.load_per_slot",
+		label: "Load Per Slot",
+		min: 0,
+		max: 5,
+		step: 0.01,
+		testId: "config-field-energy-costs-load-per-slot",
+		tooltip:
+			"The move surcharge per occupied carry slot: a move's cost scales by 1 + load per slot × occupied slots",
+	},
 ];

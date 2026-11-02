@@ -148,10 +148,10 @@ const FIRST_CLEAR_SLOT_SINK: usize = FIRST_WRITE_SLOT_SINK + SHARED_MEMORY_SLOTS
 pub const FIRST_ACTION_VOTE_SINK: usize = FIRST_CLEAR_SLOT_SINK + SHARED_MEMORY_SLOTS as usize;
 const _: () = assert!(FIRST_ACTION_VOTE_SINK == 64);
 const FIRST_ACTION_PARAM_SINK: usize = FIRST_ACTION_VOTE_SINK + VOTE_SINK_COUNT;
-/// Total fixed sink count: the sinks before the vote catalog + 39 ActionVote +
-/// 5 ActionParam (T11.F27, T02.F08, T27.F03).
+/// Total fixed sink count: the sinks before the vote catalog + 57 ActionVote +
+/// 7 ActionParam (T11.F27, T02.F08, T27.F03, T28.F01).
 pub const FIXED_SINK_COUNT: usize = FIRST_ACTION_PARAM_SINK + ACTION_PARAM_FIELD_COUNT;
-const _: () = assert!(FIXED_SINK_COUNT == 108);
+const _: () = assert!(FIXED_SINK_COUNT == 128);
 // The constants agree with the map at both ends of the vote and parameter
 // families.
 const _: () = assert!(
@@ -339,10 +339,10 @@ mod tests {
                 OutputSinkKind::ActionVote(sink)
             );
         }
-        // The five parameter sinks occupy 103..108 in `ActionParamField::ALL`
+        // The seven parameter sinks occupy 121..128 in `ActionParamField::ALL`
         // order (T11.F27).
         let first_param = FIRST_ACTION_VOTE_SINK + VOTE_SINK_COUNT;
-        assert_eq!(first_param, 103);
+        assert_eq!(first_param, 121);
         let params: Vec<OutputSinkKind> = def.output_sinks()[first_param..]
             .iter()
             .map(|sink| sink.kind)
@@ -351,7 +351,7 @@ mod tests {
             params,
             ActionParamField::ALL.map(OutputSinkKind::ActionParam)
         );
-        assert_eq!(def.output_sinks().len(), 108);
+        assert_eq!(def.output_sinks().len(), 128);
 
         // All sinks start with empty edges
         for sink in def.output_sinks() {

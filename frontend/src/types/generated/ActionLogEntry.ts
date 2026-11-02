@@ -18,11 +18,13 @@ export type ActionLogEntry = {
 	energy_after: number;
 	/**
 	 * Food eaten, energy taken or given, or the transfer fraction of a
-	 * reproduction; 0 for a move or a no-op.
+	 * reproduction, or the food a pick-up took or a place set down; 0 for a
+	 * move or a no-op.
 	 */
 	amount: number;
 	/**
-	 * The food type an Eat selected; `null` for every other action.
+	 * The food type an Eat selected, or a successful pick-up or place
+	 * moved; `null` otherwise.
 	 */
 	food_type: OrdinaryFoodTypeId | null;
 	priority_bid: number;

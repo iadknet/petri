@@ -296,6 +296,8 @@ fn record_totals(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied) {
                 GiveActionResult::from_outcome(outcome).expect("a give outcome has a give key");
             *stats.give_actions_by_result.entry(key).or_insert(0) += 1;
         }
+        WorldAction::PickUp { slot, .. } => stats.carrying.pick_up.record(outcome, slot),
+        WorldAction::Place { slot, .. } => stats.carrying.place.record(outcome, slot),
     }
 }
 
@@ -355,7 +357,7 @@ fn push_action_log(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied)
         amount: applied.result.amount,
         food_type: match *action {
             WorldAction::Eat { type_idx, .. } => Some(type_idx),
-            _ => None,
+            _ => applied.food_type,
         },
         priority_bid: ctx.priority_bid,
     };

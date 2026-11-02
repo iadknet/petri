@@ -16,4 +16,7 @@ export type ActionOutcome =
 	| "NoRecipient"
 	| "NothingToTake"
 	| "NothingToGive"
-	| "LitterTooSmall";
+	| "LitterTooSmall"
+	| "SlotOccupied"
+	| "SlotEmpty"
+	| "NoRoom";

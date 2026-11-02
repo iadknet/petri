@@ -11,4 +11,6 @@ export type WorldAction =
 	| { Move: Direction }
 	| { Reproduce: { direction: Direction; energy_transfer_fraction: number } }
 	| { StealEnergy: { direction: Direction; effort: number } }
-	| { GiveEnergy: { direction: Direction; effort: number } };
+	| { GiveEnergy: { direction: Direction; effort: number } }
+	| { PickUp: { direction: Direction; slot: number } }
+	| { Place: { direction: Direction; slot: number } };

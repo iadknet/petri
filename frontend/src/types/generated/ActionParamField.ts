@@ -8,4 +8,6 @@ export type ActionParamField =
 	| "EatLeaveShare"
 	| "ReproduceTransferFraction"
 	| "StealEffort"
-	| "GiveEffort";
+	| "GiveEffort"
+	| "PickUpSlot"
+	| "PlaceSlot";

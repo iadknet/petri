@@ -2,7 +2,9 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::config::OrdinaryFoodTypeId;
-use crate::contracts::{ActionType, WorldInputKey, ACTION_TYPE_COUNT};
+use crate::contracts::{
+    ActionOutcome, ActionType, WorldInputKey, ACTION_TYPE_COUNT, CARRY_SLOT_COUNT,
+};
 use crate::kernel::FoodGrowthSummary;
 use crate::mutation::event::BundleCreations;
 use crate::mutation::{
@@ -252,6 +254,41 @@ impl std::ops::IndexMut<ActionType> for LastTickActions {
     }
 }
 
+/// One carrying kind's run totals (T28.F01): attempts, applied and rejected
+/// acts, the attempts by outcome, and the applied acts by carry slot (the
+/// per-slot-use reading).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KindTotals {
+    pub attempted: u64,
+    pub applied: u64,
+    pub rejected: u64,
+    pub by_result: HashMap<ActionOutcome, u64>,
+    pub by_slot: [u64; CARRY_SLOT_COUNT],
+}
+
+impl KindTotals {
+    /// Count one attempt at `slot` that ended in `outcome`.
+    pub fn record(&mut self, outcome: ActionOutcome, slot: u8) {
+        self.attempted += 1;
+        *self.by_result.entry(outcome).or_insert(0) += 1;
+        if outcome.succeeded() {
+            self.applied += 1;
+            if let Some(count) = self.by_slot.get_mut(usize::from(slot)) {
+                *count += 1;
+            }
+        } else {
+            self.rejected += 1;
+        }
+    }
+}
+
+/// The pick-up and place run totals (T28.F01).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CarryTotals {
+    pub pick_up: KindTotals,
+    pub place: KindTotals,
+}
+
 /// Observability counters for the simulation.
 ///
 /// Cumulative counters never reset. Per-tick counters are reset at the start
@@ -471,6 +508,8 @@ pub struct SimStats {
     pub give_actions_rejected_total: u64,
     /// Per-result give outcome breakdown (cumulative).
     pub give_actions_by_result: HashMap<GiveActionResult, u64>,
+    /// Pick-up and place totals (cumulative, T28.F01).
+    pub carrying: CarryTotals,
 
     // ── Per-tick (reset at start of each tick) ───────────────────────────────
     /// The actions committed this tick, by type (T28.F01).

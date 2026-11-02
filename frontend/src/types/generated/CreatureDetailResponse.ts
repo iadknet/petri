@@ -2,6 +2,7 @@
 import type { ActionLogEntry } from "./ActionLogEntry.ts";
 import type { BrainContext } from "./BrainContext.ts";
 import type { BrainView } from "./BrainView.ts";
+import type { CarriedSlotWire } from "./CarriedSlotWire.ts";
 import type { CreatureDiagnosticsResponse } from "./CreatureDiagnosticsResponse.ts";
 import type { CreaturePhenotypeResponse } from "./CreaturePhenotypeResponse.ts";
 import type { CreaturePositionResponse } from "./CreaturePositionResponse.ts";
@@ -30,6 +31,15 @@ export type CreatureDetailResponse = {
 	 * The direction of the creature's last committed `Move` (T11.F30).
 	 */
 	heading: Direction;
+	/**
+	 * The carry slots in slot order, `null` for an empty slot (T28.F01).
+	 */
+	carried: [
+		CarriedSlotWire | null,
+		CarriedSlotWire | null,
+		CarriedSlotWire | null,
+		CarriedSlotWire | null,
+	];
 	complexity: number;
 	genome_size: number;
 	phenotype: CreaturePhenotypeResponse;

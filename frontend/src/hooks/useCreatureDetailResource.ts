@@ -57,6 +57,7 @@ export function useCreatureDetailResource() {
 					age: detail.age,
 					generation: detail.generation,
 					heading: detail.heading,
+					carried: detail.carried,
 					complexity: detail.complexity,
 					genomeSize: detail.genome_size,
 					phenotype: detail.phenotype,

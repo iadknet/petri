@@ -21,11 +21,11 @@ export type MeshPassTracePayload = {
 	/**
 	 * The bars the pass started with, in `VoteKind` index order.
 	 */
-	bars: [number, number, number, number, number];
+	bars: [number, number, number, number, number, number, number];
 	/**
 	 * Effective vote per kind against the bars the pass started with.
 	 */
-	effective_votes: [number, number, number, number, number];
+	effective_votes: [number, number, number, number, number, number, number];
 	committed: WorldAction | null;
 	hops: number;
 };

@@ -240,6 +240,12 @@
 //! two guard digests (a93c0b62... -> ec073f30..., rate 0.0 389c16e6... ->
 //! 9529a631...); the sampled and state-only runs set both rates to 0.03 and
 //! hold.
+//! Re-pinned by T28.F01 commit 2 after two agreeing runs: kind draws
+//! `0..6`, sink draws 57 / 128 and field draws `0..7` move five digests
+//! (sampled 9b7fc6aa... -> c0980abf..., gestation rate 0.0 864fdf89... ->
+//! 0bddea32...; state-only a3f0b9d0... -> 298e694a..., 289243c9... ->
+//! 62519639...; guard rate 0.0 9529a631... -> 29fc2472...); the default
+//! guard ec073f30... holds.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -251,19 +257,19 @@ use v3_core::simulation::{run_tick, seed_simulation};
 fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
     assert_eq!(
         sampled_trajectory_digest(None, true),
-        "9b7fc6aaec165f3f95afb9ac54ba39a62f7cb79f17df33836ea97e51d6c854b3"
+        "c0980abfa7c680a11d649d0d89b2f982442fe1bebcdabeb1f05d49ab9b882698"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), true),
-        "864fdf890b77dc8f50e6557fbbb8317b67df43844e6522d2b6282f7274f80d5c"
+        "0bddea32dcfd6493a6582417c745bb5d96387af656a0b57359f0f16addad3669"
     );
     assert_eq!(
         sampled_trajectory_digest(None, false),
-        "a3f0b9d09c955cc9b1f23f158a5ab58a97328c77a9e93a32e26aba66eaaba4aa"
+        "298e694aa4c074687c1872f10ec10a11806e77d61b97afc1b876a9d9c9815e72"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), false),
-        "289243c95036b205673b2c56c227f7527295e1419b86b2e02e5231cbe56fb114"
+        "62519639893dfe7c6badc7297e080b8e15915c04f6ff67eccb8785485faef198"
     );
 }
 
@@ -344,7 +350,7 @@ fn mutation_on_applied_trajectory_guard_is_pinned() {
     );
     assert_eq!(
         applied_guard_digest(Some(0.0)),
-        "9529a6316a566a37cc58c6b5d1e221957597bdee752b1f678a7cb1f2ab321017"
+        "29fc2472e06956788e5d595f84743de5bc00519effa89ed2693dec3f048b4ede"
     );
 }
 

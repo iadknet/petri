@@ -115,6 +115,8 @@ describe("WsClient", () => {
 					noop: 4,
 					steal: 0,
 					give: 0,
+					pick_up: 0,
+					place: 0,
 					predation_kills: 0,
 				},
 				reproduction_actions_attempted_total: 10,

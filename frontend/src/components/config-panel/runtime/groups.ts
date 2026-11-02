@@ -137,6 +137,8 @@ export const RUNTIME_CATEGORIES: ConfigCategory[] = [
 					"energy.costs.move_cost",
 					"energy.costs.eat_cost",
 					"energy.costs.reproduce_attempt_cost",
+					"energy.costs.handling_cost",
+					"energy.costs.load_per_slot",
 				),
 			},
 			{

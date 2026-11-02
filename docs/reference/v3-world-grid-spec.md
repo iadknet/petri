@@ -245,6 +245,13 @@ v3alpha1; it only modulates regrowth through the depletion layer.
 - returns the cell's current food amount;
 - sets the cell food amount to `0.0`.
 
+`add_food(cell, type, amount)` (T28.F01) adds up to
+`max_density − food_at_type(cell, type)` and returns the applied change, the
+stored density after minus before: `0.0` on a barrier cell, for an unknown
+type, a non-positive or `NaN` amount, a full cell, or an addition `f32`
+rounding absorbs. Placement and death drops add food through it, so a caller
+never books more than the grid holds.
+
 ### Seeding
 
 World initialization food seeding:
@@ -274,6 +281,12 @@ Spatial invariants:
 
 Primitive intent:
 - `place_creature` and `remove_creature` mutate occupancy index state.
+- `place_barrier(cell)` (T28.F01) clears every food type's density on the
+  cell, evicts its occupant (returned for the caller to remove) and sets the
+  barrier; `remove_barrier(cell)` clears it and reports whether there was
+  one. The paint tool's `Barrier` and `EraseBarrier` strokes call them, so a
+  barrier stroke clears every food type. `set_barrier` stays the raw write for
+  terrain seeding, the lab and tests.
 - Callers must respect target-validity primitives from Section 7 before placing
   or moving creatures.
 

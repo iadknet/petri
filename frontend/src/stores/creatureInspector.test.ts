@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { annotation } from "../test/brainFixtures.ts";
+import { EMPTY_CARRIED } from "../test/fixtures.ts";
 import type { ActionLogEntry } from "../types/generated/ActionLogEntry.ts";
 import type { ActionType } from "../types/generated/ActionType.ts";
 import type { NodeLearning } from "../types/generated/NodeLearning.ts";
@@ -31,6 +32,7 @@ function makeDetail(overrides: Partial<Detail> = {}): Detail {
 		age: 50,
 		generation: 3,
 		heading: "N",
+		carried: EMPTY_CARRIED,
 		complexity: 5,
 		genomeSize: 12,
 		phenotype: {

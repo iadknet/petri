@@ -209,12 +209,34 @@ fn value_digest(value: &serde_json::Value) -> String {
     format!("sha256:{}", artifacts::sha256(&canonical))
 }
 
-/// Undoes T29.F04 on the resolved goal recipes: removing
-/// `mutation.body_per_unit_rate` (the sweep's 0.1) recovers the T29.F03
-/// digests, whose values it returns.
-fn undo_t29_f04(configs: [v3_core::config::SimulationConfig; 3]) -> [Value; 3] {
+/// Undoes T28.F01 on the resolved goal recipes: removing
+/// `energy.costs.handling_cost` and `energy.costs.load_per_slot` (both 0.05)
+/// recovers the T29.F04 digests, whose values it returns.
+fn undo_t28_f01(configs: [v3_core::config::SimulationConfig; 3]) -> [Value; 3] {
     let values = configs.map(|config| {
         let mut value = serde_json::to_value(config).unwrap();
+        let costs = value["energy"]["costs"].as_object_mut().unwrap();
+        for key in ["handling_cost", "load_per_slot"] {
+            assert_eq!(costs.remove(key), Some(json!(0.05_f32)), "{key}");
+        }
+        value
+    });
+    assert_eq!(
+        values.each_ref().map(value_digest),
+        [
+            "sha256:e70140ed1bf2b6e42d52722358be6f59be3434889d3ae20f0ae9fea58509f516",
+            "sha256:fd139bf653c0995248d5d653e74e07744ca51bc551852f377944a9948b7e99c5",
+            "sha256:4968edc24a08c5f184162015f4ef587145545dd8637f59b8cd8c2d83e9cffd8d",
+        ]
+    );
+    values
+}
+
+/// Undoes T29.F04 on the T29.F04 values: removing
+/// `mutation.body_per_unit_rate` (the sweep's 0.1) recovers the T29.F03
+/// digests, whose values it returns.
+fn undo_t29_f04(values: [Value; 3]) -> [Value; 3] {
+    let values = values.map(|mut value| {
         let mutation = value["mutation"].as_object_mut().unwrap();
         assert_eq!(mutation.remove("body_per_unit_rate"), Some(json!(0.1)));
         value
@@ -467,7 +489,11 @@ fn undo_t25_f02(values: [Value; 3]) -> [Value; 3] {
 /// b04e7b79...); [`undo_t29_f03`] recovers them. T29.F04 re-pinned all
 /// three: the resolved `mutation` adds `body_per_unit_rate` at the sweep's
 /// 0.1 (b608cd43... -> e70140ed..., c5102b63... -> fd139bf6..., b04e7b79... ->
-/// 4968edc2...); [`undo_t29_f04`] recovers them.
+/// 4968edc2...); [`undo_t29_f04`] recovers them. T28.F01 re-pinned all
+/// three after two agreeing runs: the resolved `energy.costs` adds
+/// `handling_cost` and `load_per_slot` at 0.05 (e70140ed... -> 01c84bac...,
+/// fd139bf6... -> ffa21337..., 4968edc2... -> 1626d626...); [`undo_t28_f01`]
+/// recovers them.
 #[test]
 fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     let configs = GOAL_RECIPE_NAMES.map(resolve_checked_in_recipe);
@@ -483,14 +509,14 @@ fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     assert_eq!(
         actual,
         [
-            "sha256:e70140ed1bf2b6e42d52722358be6f59be3434889d3ae20f0ae9fea58509f516",
-            "sha256:fd139bf653c0995248d5d653e74e07744ca51bc551852f377944a9948b7e99c5",
-            "sha256:4968edc24a08c5f184162015f4ef587145545dd8637f59b8cd8c2d83e9cffd8d",
+            "sha256:01c84bac062e29a3d54325135f54eb122d51b44981d0ed5d6cc7fee1b358e92e",
+            "sha256:ffa2133768eac62a68c0172774cb05668bd3f68ac1d8b4753752a42860f2e4f5",
+            "sha256:1626d6260cd0dc571c2f61336e0c4348d5b61385cffdd3c03f3c84697aa35ac4",
         ]
     );
 
     let input_values = undo_t25_f02(undo_t25_f08(undo_t26_f02(undo_t27_f03(undo_t25_f11(
-        undo_t29_f02(undo_t29_f03(undo_t29_f04(configs))),
+        undo_t29_f02(undo_t29_f03(undo_t29_f04(undo_t28_f01(configs)))),
     )))));
     assert_eq!(
         input_values.each_ref().map(value_digest),

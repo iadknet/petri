@@ -43,7 +43,9 @@ fn draw_stream_hash(config: &MutationConfig) -> u64 {
 
 /// The draw stream with both chromosomes at `0.485 / 87`, the T29.F03
 /// configuration.
-const T29_F03_DRAW_STREAM: u64 = 7_718_928_622_008_345_552;
+/// Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
+/// field draws `0..7`).
+const T29_F03_DRAW_STREAM: u64 = 6_580_577_481_547_434_851;
 
 #[test]
 fn the_default_draw_stream_is_pinned() {
@@ -55,9 +57,11 @@ fn the_default_draw_stream_is_pinned() {
     // 0.485 / 87 rate, the two memory-mask genes and their draws, the masks in
     // the genome JSON); re-pinned by T29.F04 (the body default 0.1, the
     // sweep's pick; at the brain's rate the stream is `T29_F03_DRAW_STREAM`).
+    // Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
+    // field draws `0..7`).
     assert_eq!(
         draw_stream_hash(&MutationConfig::default()),
-        17_677_821_742_600_004_535,
+        16_592_191_659_176_586_498,
         "the default draw stream"
     );
 }

@@ -28,5 +28,5 @@ export type TickTracePayload = {
 	/**
 	 * Final per-kind bars: commits of each kind this tick (T19.F04).
 	 */
-	commit_counts: [number, number, number, number, number];
+	commit_counts: [number, number, number, number, number, number, number];
 };

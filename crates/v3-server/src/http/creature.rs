@@ -4,8 +4,9 @@ use axum::Json;
 use slotmap::{Key, KeyData};
 use std::collections::{BTreeMap, BTreeSet};
 use v3_core::contracts::ActionOutcome;
-use v3_core::contracts::CreatureId;
+use v3_core::contracts::{CreatureId, CARRY_SLOT_COUNT};
 use v3_core::creature::action_log::{ActionLogEntry, ActionType};
+use v3_core::creature::carry::Carried;
 use v3_core::creature::colour::channels_to_rgb;
 use v3_core::genome::mesh_annotations::{
     derive_mesh_annotations_with_reachable_indices, node_bus_slots, MeshNodeAnnotation,
@@ -45,6 +46,28 @@ pub(crate) struct CreaturePhenotypeResponse {
     rgb: [u8; 3],
 }
 
+/// One occupied carry slot (T28.F01).
+#[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum CarriedSlotWire {
+    Food {
+        food_type: v3_core::contracts::OrdinaryFoodTypeId,
+        amount: f32,
+    },
+}
+
+impl From<Carried> for CarriedSlotWire {
+    fn from(item: Carried) -> Self {
+        match item {
+            Carried::Food { type_idx, amount } => Self::Food {
+                food_type: type_idx,
+                amount,
+            },
+        }
+    }
+}
+
 #[derive(serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct CreatureDetailResponse<'a> {
@@ -63,6 +86,8 @@ pub(crate) struct CreatureDetailResponse<'a> {
     generation: u64,
     /// The direction of the creature's last committed `Move` (T11.F30).
     heading: v3_core::contracts::Direction,
+    /// The carry slots in slot order, `null` for an empty slot (T28.F01).
+    carried: [Option<CarriedSlotWire>; CARRY_SLOT_COUNT],
     complexity: u32,
     genome_size: u32,
     phenotype: CreaturePhenotypeResponse,
@@ -383,6 +408,7 @@ pub async fn get_creature(
         age: creature.age,
         generation: creature.generation,
         heading: creature.heading,
+        carried: std::array::from_fn(|slot| creature.carried.get(slot).map(Into::into)),
         complexity: creature.complexity(),
         genome_size: creature.genome().genome_size(),
         phenotype: CreaturePhenotypeResponse {

@@ -10,13 +10,17 @@ use super::schema::{
 use crate::{fraction_or_undefined, six};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use v3_core::contracts::CARRY_SLOT_COUNT;
 use v3_core::creature::action_log::ActionType;
 use v3_core::genome::sensor_analysis::DecisionInputKey;
+use v3_core::ledger::MaterialFlow;
 use v3_core::neighborhood::clades::surviving_clade_profiles;
 pub(super) use v3_core::neighborhood::clades::CladeMemberReading;
 use v3_core::neighborhood::occupancy::{occupancy_grid, OCCUPANCY_CELLS_PER_AXIS};
 use v3_core::neighborhood::population::PopulationCensus;
 use v3_core::neighborhood::sensor_census::ReferenceCensus;
+use v3_core::simulation::stats::KindTotals;
+use v3_core::simulation::Simulation;
 
 /// The applied-behavior integer sums of
 /// `v3_core::simulation::stats::MutationValueTotals`: what the carriers of an
@@ -90,6 +94,76 @@ pub struct GivingTracking {
     pub actions_transferred_total: u64,
     pub actions_rejected_total: u64,
     pub actions_by_result: BTreeMap<String, u64>,
+}
+
+/// One carrying kind's run totals (T28.F01): attempts, applied and
+/// rejected acts, the attempts by outcome key, and the applied acts by carry
+/// slot.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CarryKindTracking {
+    pub actions_attempted_total: u64,
+    pub actions_applied_total: u64,
+    pub actions_rejected_total: u64,
+    pub actions_by_result: BTreeMap<String, u64>,
+    pub applied_by_slot: [u64; CARRY_SLOT_COUNT],
+}
+
+impl From<&KindTotals> for CarryKindTracking {
+    fn from(totals: &KindTotals) -> Self {
+        Self {
+            actions_attempted_total: totals.attempted,
+            actions_applied_total: totals.applied,
+            actions_rejected_total: totals.rejected,
+            actions_by_result: totals
+                .by_result
+                .iter()
+                .map(|(outcome, count)| (outcome.as_key().to_string(), *count))
+                .collect(),
+            applied_by_slot: totals.by_slot,
+        }
+    }
+}
+
+/// What the population's carrying did (T28.F01): the pick-up and place
+/// totals, the material ledger per flow key and food type index, and the
+/// food still carried at the end per type, every configured type included,
+/// each amount in density units to six decimals.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CarryingTracking {
+    pub pick_up: CarryKindTracking,
+    pub place: CarryKindTracking,
+    pub material_flows: BTreeMap<String, Vec<String>>,
+    pub food_carried_by_type: Vec<String>,
+}
+
+impl CarryingTracking {
+    fn observe(sim: &Simulation) -> Self {
+        let stats = &sim.stats;
+        let type_count = sim.config.world.food.types.len();
+        let padded = |values: &[f64]| {
+            let mut values = values.to_vec();
+            if values.len() < type_count {
+                values.resize(type_count, 0.0);
+            }
+            values.into_iter().map(six).collect::<Vec<_>>()
+        };
+        Self {
+            pick_up: (&stats.carrying.pick_up).into(),
+            place: (&stats.carrying.place).into(),
+            material_flows: MaterialFlow::ALL
+                .iter()
+                .map(|&row| {
+                    (
+                        row.as_key().to_string(),
+                        padded(stats.material_flows.row(row)),
+                    )
+                })
+                .collect(),
+            food_carried_by_type: padded(&PopulationCensus::of(sim).food_carried_by_type()),
+        }
+    }
 }
 
 /// What the population's conceptions became (T03.F12): `started` equals
@@ -380,6 +454,9 @@ pub struct WorldTracking {
     /// What the population's give attempts did (T27.F03).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub giving: Option<GivingTracking>,
+    /// What the population's pick-ups and placements did (T28.F01).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrying: Option<CarryingTracking>,
     /// How eat and reproduce attempts ended (T16.F02).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_attempts: Option<ActionAttemptsTracking>,
@@ -560,6 +637,7 @@ impl WorldTracking {
             mutation_value_totals_by_birth_edge_class: None,
             predation: None,
             giving: None,
+            carrying: None,
             action_attempts: None,
             mortality: None,
             reproductive_success_by_cognitive_class: None,
@@ -675,6 +753,7 @@ impl WorldTracking {
                     .map(|(result, count)| (result.as_key().to_string(), *count))
                     .collect(),
             }),
+            carrying: Some(CarryingTracking::observe(sim)),
             action_attempts: Some(ActionAttemptsTracking::observe(stats)),
             surviving_clade_profiles: Some(SurvivingCladeProfiles {
                 definition: "surviving-clade-profile-v1".into(),

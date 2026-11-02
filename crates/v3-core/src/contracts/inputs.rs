@@ -765,9 +765,9 @@ mod tests {
     #[test]
     fn the_descriptor_widths_follow_the_brain_io_catalog() {
         let width = |reference: InputReference| SensorDescriptor::of(&reference, &CONTEXT).width();
-        assert_eq!(width(InputReference::ActionVotes), 39);
-        assert_eq!(width(InputReference::PreviousPassVotes), 39);
-        assert_eq!(width(InputReference::CommitCounts), 5);
+        assert_eq!(width(InputReference::ActionVotes), 57);
+        assert_eq!(width(InputReference::PreviousPassVotes), 57);
+        assert_eq!(width(InputReference::CommitCounts), 7);
         assert_eq!(width(InputReference::PreviousOutcome), 4);
         assert_eq!(width(InputReference::UpstreamBus), 24);
         assert_eq!(width(InputReference::UpstreamSlot(9)), 1);

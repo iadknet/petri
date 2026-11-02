@@ -165,6 +165,8 @@ export function MechanicsTab() {
 						reproduce={lastActions?.reproduce ?? 0}
 						steal={lastActions?.steal ?? 0}
 						give={lastActions?.give ?? 0}
+						pickUp={lastActions?.pick_up ?? 0}
+						place={lastActions?.place ?? 0}
 						noop={lastActions?.noop ?? 0}
 					/>
 				</div>

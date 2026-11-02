@@ -359,6 +359,8 @@ pub(crate) fn actions(a: &mut Attributes, config: &SimulationConfig) {
         ("noop_cost", costs.noop_cost),
         ("reproduce_cost", costs.reproduce_cost),
         ("reproduce_attempt_cost", costs.reproduce_attempt_cost),
+        ("handling_cost", costs.handling_cost),
+        ("load_per_slot", costs.load_per_slot),
     ] {
         a.double(config_key(&format!("energy.costs.{field}")), value);
     }

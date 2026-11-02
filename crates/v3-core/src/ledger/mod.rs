@@ -42,6 +42,10 @@ death_causes! {
     ActionReproduce => "action_reproduce",
     ActionStealEnergy => "action_steal_energy",
     ActionGiveEnergy => "action_give_energy",
+    /// The handling effort of a pick-up (T28.F01).
+    ActionPickUp => "action_pick_up",
+    /// The handling effort of a place (T28.F01).
+    ActionPlace => "action_place",
     ParentalTransfer => "parental_transfer",
     Predation => "predation",
     /// A giver exhausted by its own gift (T27.F03).

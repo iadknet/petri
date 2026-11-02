@@ -463,7 +463,7 @@ fn the_json_and_debug_text_of_a_def_name_own_weight_and_print_bundles() {
     assert!(json.starts_with(
         r#"{"compute_nodes":[{"kind":"Add","inputs":[{"source":{"ComputeNode":0},"own_weight":0.5}]}],"output_sinks":[{"kind":{"CustomOutput":0},"inputs":[{"source":{"InputLeaf":{"ref_idx":1,"sub_idx":0}},"own_weight":1.0}]},{"kind":{"CustomOutput":1},"inputs":[]},"#
     ));
-    assert!(json.ends_with(r#"{"kind":{"ActionParam":"GiveEffort"},"inputs":[]}]}"#));
+    assert!(json.ends_with(r#"{"kind":{"ActionParam":"PlaceSlot"},"inputs":[]}]}"#));
     let debug = format!("{def:?}");
     assert!(debug.starts_with(
         "CgpGraphBackendDef { compute_nodes: [ComputeNode { kind: Add, inputs: \
@@ -473,7 +473,7 @@ fn the_json_and_debug_text_of_a_def_name_own_weight_and_print_bundles() {
          role: Lone(None) }] }, OutputSink { kind: CustomOutput(1), inputs: [] }, "
     ));
     assert!(
-        debug.ends_with("OutputSink { kind: ActionParam(GiveEffort), inputs: [] }], bundles: [] }")
+        debug.ends_with("OutputSink { kind: ActionParam(PlaceSlot), inputs: [] }], bundles: [] }")
     );
 }
 
@@ -940,8 +940,8 @@ fn plans_follow_the_set_geometry() {
     let plain = FieldSet::Plain { width: 3 };
     let pair = FieldSet::Pair(pair_layout());
     assert_eq!(plans(&plain).len(), VoteSink::all().count());
-    assert_eq!(plans(&FieldSet::Ring).len(), 4 * 8);
-    assert_eq!(plans(&pair).len(), 4 * 8);
+    assert_eq!(plans(&FieldSet::Ring).len(), 6 * 8);
+    assert_eq!(plans(&pair).len(), 6 * 8);
     // Kinds in `ALL` order, offsets ascending.
     assert_eq!(
         plans(&FieldSet::Ring)[..9],

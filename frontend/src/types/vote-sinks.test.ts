@@ -29,6 +29,8 @@ const ACTION_TYPE_WITNESS: Record<ActionType, true> = {
 	Reproduce: true,
 	StealEnergy: true,
 	GiveEnergy: true,
+	PickUp: true,
+	Place: true,
 };
 
 /** Every member of the handwritten `VoteKind`, `DirectedVoteKind` and
@@ -40,12 +42,16 @@ const VOTE_KIND_WITNESS: Record<VoteKind, true> = {
 	Reproduce: true,
 	StealEnergy: true,
 	GiveEnergy: true,
+	PickUp: true,
+	Place: true,
 };
 const DIRECTED_VOTE_KIND_WITNESS: Record<DirectedVoteKind, true> = {
 	Move: true,
 	Reproduce: true,
 	StealEnergy: true,
 	GiveEnergy: true,
+	PickUp: true,
+	Place: true,
 };
 const ACTION_PARAM_FIELD_WITNESS: Record<ActionParamField, true> = {
 	EatFoodType: true,
@@ -53,6 +59,8 @@ const ACTION_PARAM_FIELD_WITNESS: Record<ActionParamField, true> = {
 	ReproduceTransferFraction: true,
 	StealEffort: true,
 	GiveEffort: true,
+	PickUpSlot: true,
+	PlaceSlot: true,
 };
 
 /** The sorted keys of a union witness. */

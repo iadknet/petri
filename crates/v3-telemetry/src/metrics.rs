@@ -23,7 +23,7 @@ use opentelemetry_proto::tonic::metrics::v1::{
 use opentelemetry_proto::tonic::resource::v1::Resource;
 use v3_core::contracts::votes::DirectedVoteKind;
 use v3_core::contracts::ActionType;
-use v3_core::ledger::DeathCause;
+use v3_core::ledger::{DeathCause, MaterialFlow};
 use v3_core::mutation::event::{Broadcast, BundleCreations};
 use v3_core::neighborhood::distributions::capacity_distribution;
 use v3_core::neighborhood::drives::DriveCensus;
@@ -144,6 +144,10 @@ pub struct Census {
     /// Per world input key of the world's catalog: creatures declaring,
     /// wiring and reading it. Every catalog key has a row, even at extinction.
     pub sensors: Vec<SensorUseRow>,
+    /// The food carried in the population's slots per food type index
+    /// (T28.F01, `PopulationCensus::food_carried_by_type`), one row per
+    /// configured type, zero included.
+    pub food_carried_by_type: Vec<f64>,
 }
 
 impl Census {
@@ -162,9 +166,15 @@ impl Census {
                 ]
             }),
         );
+        let mut food_carried_by_type = census.food_carried_by_type();
+        let type_count = sim.world.food().food_type_count();
+        if food_carried_by_type.len() < type_count {
+            food_carried_by_type.resize(type_count, 0.0);
+        }
         if population == 0 {
             return Self {
                 sensors,
+                food_carried_by_type,
                 ..Self::default()
             };
         }
@@ -182,6 +192,7 @@ impl Census {
         Self {
             plasticity,
             sensors,
+            food_carried_by_type,
             drive_carriers: drives.kinds.map(|kind| kind.drive_carriers),
             drive_fanout_creatures: drives.kinds.map(|kind| kind.fanout_creatures),
             population,
@@ -925,6 +936,65 @@ fn outcomes(f: &mut Families, s: &SimStats) {
         &s.give_actions_by_result,
         |k| k.as_key().to_owned(),
     );
+    carrying(f, s);
+}
+
+/// The pick-up and place totals by result and by slot, and the material
+/// ledger by flow and food type (T28.F01).
+fn carrying(f: &mut Families, s: &SimStats) {
+    for (kind, totals) in [
+        ("pick_up", &s.carrying.pick_up),
+        ("place", &s.carrying.place),
+    ] {
+        for (field, value) in [
+            ("attempted", totals.attempted),
+            ("applied", totals.applied),
+            ("rejected", totals.rejected),
+        ] {
+            f.scalar(
+                run_name(&format!("{kind}_actions_{field}")),
+                Kind::Sum,
+                value,
+            );
+        }
+        f.counts(
+            run_name(&format!("{kind}_actions_by_result")),
+            "petri.result",
+            &totals.by_result,
+            |k| k.as_key().to_owned(),
+        );
+        f.push(
+            run_name(&format!("{kind}_by_slot")),
+            Kind::Sum,
+            "",
+            totals
+                .by_slot
+                .iter()
+                .enumerate()
+                .map(|(slot, &count)| (vec![("petri.slot", slot.to_string())], Value::Int(count))),
+        );
+    }
+    let flows = &s.material_flows;
+    f.push(
+        "petri.run.material_flows".to_owned(),
+        Kind::Sum,
+        "",
+        MaterialFlow::ALL.iter().flat_map(|&row| {
+            flows
+                .row(row)
+                .iter()
+                .enumerate()
+                .map(move |(index, &amount)| {
+                    (
+                        vec![
+                            ("petri.flow", row.as_key().to_owned()),
+                            ("petri.food_type", index.to_string()),
+                        ],
+                        Value::Double(amount),
+                    )
+                })
+        }),
+    );
 }
 
 /// The `petri.action` value of each action type's per-tick count, the
@@ -936,6 +1006,8 @@ pub(crate) const TICK_ACTION_KEYS: [(ActionType, &str); ActionType::ALL.len()] =
     (ActionType::Reproduce, "reproduce"),
     (ActionType::StealEnergy, "steal"),
     (ActionType::GiveEnergy, "give"),
+    (ActionType::PickUp, "pick_up"),
+    (ActionType::Place, "place"),
 ];
 
 /// The per-tick values and the census, sampled at the snapshot tick.
@@ -1064,6 +1136,18 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
             }),
         );
     }
+    f.push(
+        "petri.tick.food_carried_by_type".to_owned(),
+        sampled,
+        "",
+        census
+            .food_carried_by_type
+            .iter()
+            .enumerate()
+            .map(|(index, &carried)| {
+                (vec![("petri.food_type", index.to_string())], carried.into())
+            }),
+    );
     plasticity_values(f, &census.plasticity);
 }
 

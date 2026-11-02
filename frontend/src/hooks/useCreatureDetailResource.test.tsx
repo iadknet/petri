@@ -46,6 +46,7 @@ function buildCreatureDetail(): CreatureDetailResponse {
 		age: 8,
 		generation: 2,
 		heading: "N",
+		carried: [null, null, null, null],
 		complexity: 5,
 		genome_size: 2,
 		phenotype: {
@@ -157,6 +158,8 @@ describe("useCreatureDetailResource", () => {
 					noop: 30,
 					steal: 0,
 					give: 0,
+					pick_up: 0,
+					place: 0,
 					predation_kills: 0,
 				},
 				reproduction_actions_attempted_total: 0,

@@ -451,13 +451,13 @@ fn decision_state_kinds_follow_the_swap_table() {
     };
     let hops = InputReference::DynamicIntrospection(DynamicIntrospectionKey::HopsThisTick);
     for (reference, class, width) in [
-        (InputReference::ActionVotes, MeshReadClass::Decision, 39),
+        (InputReference::ActionVotes, MeshReadClass::Decision, 57),
         (
             InputReference::PreviousPassVotes,
             MeshReadClass::Decision,
-            39,
+            57,
         ),
-        (InputReference::CommitCounts, MeshReadClass::Decision, 5),
+        (InputReference::CommitCounts, MeshReadClass::Decision, 7),
         (hops.clone(), MeshReadClass::Introspection, 1),
         (
             InputReference::PreviousOutcome,
@@ -959,7 +959,7 @@ fn add_sensor_to_graph_node_leaves_existing_edges_untouched() {
             .collect()
     };
     let before_def = graph_def(&base.nodes()[1]).clone();
-    assert_eq!(before_def.output_sinks().len(), 108, "a full sink catalog");
+    assert_eq!(before_def.output_sinks().len(), 128, "a full sink catalog");
     for op in ADD_SENSOR {
         for seed in 0u64..32 {
             let mut genome = base.clone();
@@ -1223,7 +1223,7 @@ fn creations_reach_every_plan_and_both_signs() {
         }
     }
     assert_eq!(sinks.len(), VOTE_SINK_COUNT);
-    assert_eq!(rings.len(), 4 * 8);
+    assert_eq!(rings.len(), 6 * 8);
     assert!(
         negative > 3000 && positive > 3000,
         "{negative} negative, {positive} positive"

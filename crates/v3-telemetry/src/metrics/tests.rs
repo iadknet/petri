@@ -4,7 +4,7 @@ use v3_core::creature::action_log::ActionType;
 use proptest::prelude::*;
 use prost::Message as _;
 use v3_core::config::OrdinaryFoodTypeId;
-use v3_core::contracts::WorldInputKey;
+use v3_core::contracts::{ActionOutcome, WorldInputKey};
 use v3_core::mutation::{
     BirthEdgeClass, MutationAddedNodeInputClass, MutationDomain, MutationOperator,
     MutationOperatorFunnel, MutationSkipReason,
@@ -304,11 +304,32 @@ fn populated() -> SimStats {
     for result in v3_core::simulation::actions::GiveActionResult::ALL {
         s.give_actions_by_result.insert(result, 1);
     }
+    for (slot, outcome) in PICK_UP_RESULTS.into_iter().enumerate() {
+        s.carrying.pick_up.record(outcome, slot as u8);
+    }
+    for (slot, outcome) in PLACE_RESULTS.into_iter().enumerate() {
+        s.carrying.place.record(outcome, slot as u8);
+    }
+    s.material_flows.grow_to(2);
     s.last_tick_food_total_density_by_type = vec![0.5, 0.25];
     s.last_tick_food_grazing_modifier_mean_by_type = vec![1.0, 1.0];
     s.last_tick_food_grazed_cell_share_by_type = vec![0.0, 0.0];
     s
 }
+
+/// The outcomes a pick-up and a place can end in (T28.F01).
+const PICK_UP_RESULTS: [ActionOutcome; 4] = [
+    ActionOutcome::Success,
+    ActionOutcome::SlotOccupied,
+    ActionOutcome::Blocked,
+    ActionOutcome::NoFood,
+];
+const PLACE_RESULTS: [ActionOutcome; 4] = [
+    ActionOutcome::Success,
+    ActionOutcome::SlotEmpty,
+    ActionOutcome::Blocked,
+    ActionOutcome::NoRoom,
+];
 
 fn strings<T>(keys: impl IntoIterator<Item = T>, key: impl Fn(T) -> String) -> Vec<String> {
     keys.into_iter().map(key).collect()
@@ -416,6 +437,12 @@ fn run_families(families: &mut Vec<Family>) {
         "give_actions_attempted",
         "give_actions_transferred",
         "give_actions_rejected",
+        "pick_up_actions_attempted",
+        "pick_up_actions_applied",
+        "pick_up_actions_rejected",
+        "place_actions_attempted",
+        "place_actions_applied",
+        "place_actions_rejected",
         "deaths",
         "genome_size_creature_ticks",
     ] {
@@ -466,11 +493,15 @@ fn run_families(families: &mut Vec<Family>) {
             "action_charge.reproduce",
             "action_charge.steal_energy",
             "action_charge.give_energy",
+            "action_charge.pick_up",
+            "action_charge.place",
             "failed_action_effort.noop",
             "failed_action_effort.move",
             "failed_action_effort.eat",
             "failed_action_effort.reproduce",
             "failed_action_effort.steal_energy",
+            "failed_action_effort.pick_up",
+            "failed_action_effort.place",
             "failed_action_effort.give_energy",
             "food_intake.0",
             "food_intake.1",
@@ -751,13 +782,45 @@ fn outcome_families(families: &mut Vec<Family>) {
             ),
         )],
     ));
+    for (kind, results) in [("pick_up", PICK_UP_RESULTS), ("place", PLACE_RESULTS)] {
+        families.push((
+            format!("petri.run.{kind}_actions_by_result"),
+            MonotonicSum,
+            vec![("petri.result", strings(results, |r| r.as_key().to_owned()))],
+        ));
+        families.push((
+            format!("petri.run.{kind}_by_slot"),
+            MonotonicSum,
+            vec![("petri.slot", strings(0..4, |slot| slot.to_string()))],
+        ));
+    }
+    families.push((
+        "petri.run.material_flows".to_owned(),
+        MetricKind::Sum,
+        vec![
+            (
+                "petri.flow",
+                strings(MaterialFlow::ALL, |row| row.as_key().to_owned()),
+            ),
+            food(),
+        ],
+    ));
     families.push((
         "petri.tick.actions".to_owned(),
         Gauge,
         vec![(
             "petri.action",
             strings(
-                ["move", "eat", "noop", "reproduce", "steal", "give"],
+                [
+                    "move",
+                    "eat",
+                    "noop",
+                    "reproduce",
+                    "steal",
+                    "give",
+                    "pick_up",
+                    "place",
+                ],
                 str::to_owned,
             ),
         )],
@@ -794,6 +857,7 @@ fn tick_families(families: &mut Vec<Family>) {
         "food_total_density",
         "food_grazing_modifier_mean",
         "food_grazed_cell_share",
+        "food_carried_by_type",
     ] {
         families.push((format!("petri.tick.{field}"), Gauge, vec![food()]));
     }
@@ -804,7 +868,14 @@ fn tick_families(families: &mut Vec<Family>) {
             vec![(
                 "petri.drive_kind",
                 strings(
-                    ["move", "reproduce", "steal_energy", "give_energy"],
+                    [
+                        "move",
+                        "reproduce",
+                        "steal_energy",
+                        "give_energy",
+                        "pick_up",
+                        "place",
+                    ],
                     str::to_owned,
                 ),
             )],
@@ -956,6 +1027,7 @@ fn encoded(stats: &SimStats) -> ReceivedSnapshot {
         stats,
         &Census {
             sensors: sensor_rows(),
+            food_carried_by_type: vec![0.0, 0.5],
             ..Census::default()
         },
         Moment {
@@ -1222,5 +1294,7 @@ fn the_tick_census_keeps_its_pre_move_values() {
 /// 87-unit founder and the two memory-mask genes' draws move it again.
 /// T29.F04 re-pinned every field: the body default 0.1 moves the capacity
 /// gene and the living population.
-const LIVING_CENSUS_PIN: &str = "population=94 mean_energy=0x403e9e724befa8da mean_capacity=0x4068e747d9882b93 mean_genome_size=0x4055c6cefa8d9df5 mean_mesh_nodes=0x400015c9882b9310 mean_generation=0x3fe46cefa8d9df52";
+/// T28.F01 commit 2 re-pinned every field: kind draws `0..6`, sink draws
+/// 57 / 128 and field draws `0..7` move the living population.
+const LIVING_CENSUS_PIN: &str = "population=91 mean_energy=0x403f1841b389d89e mean_capacity=0x4068e6773ab9ab9b mean_genome_size=0x4055c70870870871 mean_mesh_nodes=0x4000168168168168 mean_generation=0x3fe4bf4bf4bf4bf5";
 const EMPTY_CENSUS_PIN: &str = "population=0 mean_energy=0x0 mean_capacity=0x0 mean_genome_size=0x0 mean_mesh_nodes=0x0 mean_generation=0x0";

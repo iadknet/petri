@@ -93,7 +93,7 @@ impl SimHandle {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LastTickActions {
     #[serde(rename = "move")]
@@ -103,6 +103,8 @@ pub struct LastTickActions {
     pub noop: u32,
     pub steal: u32,
     pub give: u32,
+    pub pick_up: u32,
+    pub place: u32,
     pub predation_kills: u32,
 }
 
@@ -365,6 +367,8 @@ pub fn build_ws_frame(handle: &SimHandle) -> WsFrame {
             noop: stats.last_tick_actions[ActionType::NoOp],
             steal: stats.last_tick_actions[ActionType::StealEnergy],
             give: stats.last_tick_actions[ActionType::GiveEnergy],
+            pick_up: stats.last_tick_actions[ActionType::PickUp],
+            place: stats.last_tick_actions[ActionType::Place],
             predation_kills: stats.last_tick_predation_kills,
         },
         reproduction_actions_attempted_total: stats.reproduction_actions_attempted_total,

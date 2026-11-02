@@ -2,7 +2,7 @@ use crate::config::OrdinaryFoodTypeId;
 use crate::contracts::votes::{
     ActionParamField, DirectedVoteKind, VoteSink, ACTION_PARAM_FIELD_COUNT,
 };
-use crate::contracts::{Direction, WorldAction};
+use crate::contracts::{Direction, WorldAction, CARRY_SLOT_COUNT};
 
 /// The parameter surface a commit reads, indexed by `ActionParamField::index`.
 pub type ActionParams = [f32; ACTION_PARAM_FIELD_COUNT];
@@ -11,8 +11,10 @@ pub type ActionParams = [f32; ACTION_PARAM_FIELD_COUNT];
 /// sink's, and the kind's parameter fields supply the rest (T11.F27): `Eat`
 /// reads `EatFoodType` and `EatLeaveShare` (T02.F08, clamped to `[0, 1]`, so
 /// an unwired field eats the whole cell), `Reproduce` `ReproduceTransferFraction`,
-/// and `StealEnergy` and `GiveEnergy` `StealEffort` and `GiveEffort` as their
-/// effort modifiers ([`effort_modifier`], T27.F03); `Move` reads nothing. A drive,
+/// `StealEnergy` and `GiveEnergy` `StealEffort` and `GiveEffort` as their
+/// effort modifiers ([`effort_modifier`], T27.F03), and `PickUp` and `Place`
+/// `PickUpSlot` and `PlaceSlot` as their carry slot ([`decode_slot`],
+/// T28.F01); `Move` reads nothing. A drive,
 /// `Terminate` and `Decide` never commit and decode to `NoOp`.
 #[must_use]
 pub fn decode_commit(sink: VoteSink, params: &ActionParams) -> WorldAction {
@@ -39,6 +41,14 @@ pub fn decode_commit(sink: VoteSink, params: &ActionParams) -> WorldAction {
                     direction,
                     effort: effort_modifier(params[ActionParamField::GiveEffort.index()]),
                 },
+                DirectedVoteKind::PickUp => WorldAction::PickUp {
+                    direction,
+                    slot: decode_slot(params[ActionParamField::PickUpSlot.index()]),
+                },
+                DirectedVoteKind::Place => WorldAction::Place {
+                    direction,
+                    slot: decode_slot(params[ActionParamField::PlaceSlot.index()]),
+                },
             }
         }
         VoteSink::Drive(_) | VoteSink::Terminate | VoteSink::Decide => WorldAction::NoOp,
@@ -50,6 +60,19 @@ pub fn decode_commit(sink: VoteSink, params: &ActionParams) -> WorldAction {
 #[inline]
 fn sink_direction(d: u8) -> Direction {
     Direction::ALL[usize::from(d).min(Direction::ALL.len() - 1)]
+}
+
+/// A carry slot (T28.F01): `round(clamp(x, 0, CARRY_SLOT_COUNT − 1))`; a
+/// non-finite `x` is slot 0.
+#[inline]
+#[must_use]
+pub fn decode_slot(x: f32) -> u8 {
+    const LAST: f32 = (CARRY_SLOT_COUNT - 1) as f32;
+    if x.is_finite() {
+        x.clamp(0.0, LAST).round() as u8
+    } else {
+        0
+    }
 }
 
 #[inline]
@@ -321,7 +344,7 @@ mod tests {
         #[test]
         fn a_field_never_changes_another_kinds_commit(
             field_index in 0..ActionParamField::ALL.len(),
-            base in prop::array::uniform5(prop::num::f32::NORMAL | prop::num::f32::SUBNORMAL | prop::num::f32::ZERO),
+            base in prop::array::uniform7(prop::num::f32::NORMAL | prop::num::f32::SUBNORMAL | prop::num::f32::ZERO),
             value in prop::num::f32::NORMAL | prop::num::f32::SUBNORMAL | prop::num::f32::ZERO,
         ) {
             let field = ActionParamField::ALL[field_index];
@@ -360,6 +383,31 @@ mod tests {
             if raw.is_finite() {
                 prop_assert_eq!(leave.to_bits(), raw.clamp(0.0, 1.0).to_bits());
             }
+        }
+
+        /// T28.F01: a pick-up's and a place's slot is a carry slot for any
+        /// `f32`, `round(clamp(x, 0, 3))` of a finite input and slot 0
+        /// otherwise, and each reads its own field in its own direction.
+        #[test]
+        fn carry_slots_always_name_a_carry_slot(raw in prop::num::f32::ANY, d in 0u8..8) {
+            let expected = if raw.is_finite() { raw.clamp(0.0, 3.0).round() as u8 } else { 0 };
+            prop_assert!(usize::from(decode_slot(raw)) < CARRY_SLOT_COUNT);
+            prop_assert_eq!(decode_slot(raw), expected);
+            let direction = Direction::ALL[usize::from(d)];
+            prop_assert_eq!(
+                decode_commit(
+                    VoteSink::Directed(DirectedVoteKind::PickUp, d),
+                    &surface(&[(ActionParamField::PickUpSlot, raw), (ActionParamField::PlaceSlot, 9.0)]),
+                ),
+                WorldAction::PickUp { direction, slot: expected }
+            );
+            prop_assert_eq!(
+                decode_commit(
+                    VoteSink::Directed(DirectedVoteKind::Place, d),
+                    &surface(&[(ActionParamField::PlaceSlot, raw), (ActionParamField::PickUpSlot, 9.0)]),
+                ),
+                WorldAction::Place { direction, slot: expected }
+            );
         }
     }
 }

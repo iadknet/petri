@@ -225,8 +225,11 @@ describe("formatInputRefWithSubIndex", () => {
 		expect(formatInputRefWithSubIndex({ family: "decision", key: "ActionVotes" }, 22)).toBe(
 			"Votes.StealEnergy[SW]",
 		);
-		expect(formatInputRefWithSubIndex({ family: "decision", key: "PreviousPassVotes" }, 33)).toBe(
+		expect(formatInputRefWithSubIndex({ family: "decision", key: "PreviousPassVotes" }, 49)).toBe(
 			"PrevVotes.Drive Move",
+		);
+		expect(formatInputRefWithSubIndex({ family: "decision", key: "CommitCounts" }, 5)).toBe(
+			"Commits.PickUp",
 		);
 		expect(formatInputRefWithSubIndex({ family: "decision", key: "CommitCounts" }, 2)).toBe(
 			"Commits.Reproduce",

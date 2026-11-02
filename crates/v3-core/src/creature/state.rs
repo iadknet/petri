@@ -651,7 +651,7 @@ mod tests {
                 .into_iter()
                 .collect();
             prop_assert_eq!(state.wired_world_inputs(), &wired);
-            prop_assert_eq!(state.lifetime_actions_attempted_by_type, [0; 6]);
+            prop_assert_eq!(state.lifetime_actions_attempted_by_type, [0; 8]);
             prop_assert!(state.lifetime_eats_applied_by_type.is_empty());
             prop_assert_eq!(state.lifetime_predation_kills_count, 0);
             prop_assert_eq!(state.lifetime_predation_hits_taken_count, 0);
@@ -669,7 +669,10 @@ mod tests {
         state.record_action_attempt(ActionType::Eat);
         state.record_action_attempt(ActionType::Eat);
         assert_eq!(state.lifetime_action_attempted_count, 3);
-        assert_eq!(state.lifetime_actions_attempted_by_type, [0, 2, 0, 0, 1, 0]);
+        assert_eq!(
+            state.lifetime_actions_attempted_by_type,
+            [0, 2, 0, 0, 1, 0, 0, 0]
+        );
         state.record_applied_eat(OrdinaryFoodTypeId::new(2));
         state.record_applied_eat(OrdinaryFoodTypeId::new(0));
         state.record_applied_eat(OrdinaryFoodTypeId::new(2));

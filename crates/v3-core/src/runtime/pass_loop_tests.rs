@@ -18,6 +18,7 @@ use crate::runtime::vote_test_support::{
 
 const N: u8 = 0;
 const E: u8 = 2;
+const S: u8 = 4;
 const W: u8 = 6;
 
 fn food_here() -> InputReference {
@@ -95,7 +96,7 @@ fn w1_founder_forage_with_food_is_eat_then_the_best_move() {
     // Pass 2: Eat's bar is 1, Move E 0.86 wins; pass 3: Move −0.14.
     assert_eq!(tick.passes[1].effective_votes[VoteKind::Eat.index()], 0.0);
     assert!((tick.passes[2].effective_votes[VoteKind::Move.index()] + 0.14).abs() < 1e-6);
-    assert_eq!(tick.output.commit_counts, [1, 1, 0, 0, 0]);
+    assert_eq!(tick.output.commit_counts, [1, 1, 0, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -706,6 +707,26 @@ fn param_commits(
     ]
 }
 
+/// The carry commits of a tick that also votes `PickUp(S)` and `Place(N)`
+/// (T28.F01), after the four exchange kinds.
+fn carry_commits(pick_up_slot: u8, place_slot: u8) -> [WorldAction; 2] {
+    [
+        WorldAction::PickUp {
+            direction: Direction::S,
+            slot: pick_up_slot,
+        },
+        WorldAction::Place {
+            direction: Direction::N,
+            slot: place_slot,
+        },
+    ]
+}
+
+/// The commits of every parameterized kind, in catalog order.
+fn all_commits(exchange: [WorldAction; 4], carry: [WorldAction; 2]) -> Vec<WorldAction> {
+    exchange.into_iter().chain(carry).collect()
+}
+
 /// The surface values and the vote each end-to-end fixture writes.
 const FIELD_VALUES: [(ActionParamField, f32); ACTION_PARAM_FIELD_COUNT] = [
     (ActionParamField::EatFoodType, 3.0),
@@ -713,12 +734,16 @@ const FIELD_VALUES: [(ActionParamField, f32); ACTION_PARAM_FIELD_COUNT] = [
     (ActionParamField::ReproduceTransferFraction, 0.25),
     (ActionParamField::StealEffort, 2.0),
     (ActionParamField::GiveEffort, -1.0),
+    (ActionParamField::PickUpSlot, 2.6),
+    (ActionParamField::PlaceSlot, 0.8),
 ];
-const FIELD_VOTES: [VoteSink; 4] = [
+const FIELD_VOTES: [VoteSink; 6] = [
     VoteSink::Eat,
     VoteSink::Directed(DirectedVoteKind::Reproduce, W),
     VoteSink::Directed(DirectedVoteKind::StealEnergy, N),
     VoteSink::Directed(DirectedVoteKind::GiveEnergy, E),
+    VoteSink::Directed(DirectedVoteKind::PickUp, S),
+    VoteSink::Directed(DirectedVoteKind::Place, N),
 ];
 
 /// A graph node wiring every `(field, value)` to a constant sink and voting
@@ -785,7 +810,8 @@ fn every_param_field_reaches_its_commit_from_either_backend() {
     for writer in [graph_param_writer, vm_param_writer] {
         let g = genome(vec![writer(0, &FIELD_VALUES, &FIELD_VOTES, &[])]);
         let tick = run_tick(&g, Senses::default(), &config(), 20.0, [0.0; 16]);
-        assert_eq!(tick.actions(), &param_commits(3, 0.5, 0.25, 4.0, 0.5));
+        let expected = all_commits(param_commits(3, 0.5, 0.25, 4.0, 0.5), carry_commits(3, 1));
+        assert_eq!(tick.actions(), expected.as_slice());
     }
 }
 
@@ -818,7 +844,8 @@ fn a_field_unwritten_in_the_mesh_run_decodes_as_zero() {
     for writer in [graph_param_writer, vm_param_writer] {
         let g = genome(vec![writer(0, &FIELD_VALUES[..1], &FIELD_VOTES, &[])]);
         let tick = run_tick(&g, Senses::default(), &config(), 20.0, [0.0; 16]);
-        assert_eq!(tick.actions(), &param_commits(3, 0.0, 0.0, 1.0, 1.0));
+        let expected = all_commits(param_commits(3, 0.0, 0.0, 1.0, 1.0), carry_commits(0, 0));
+        assert_eq!(tick.actions(), expected.as_slice());
     }
 }
 

@@ -1031,7 +1031,9 @@ fn retarget_moves_a_pair_bundles_facts_to_the_new_kinds_drive() {
             DirectedVoteKind::Reproduce,
             DirectedVoteKind::StealEnergy,
             DirectedVoteKind::GiveEnergy,
-        ][expected.gen_range(0..3)];
+            DirectedVoteKind::PickUp,
+            DirectedVoteKind::Place,
+        ][expected.gen_range(0..5)];
         let mut ring = gene(false);
         assert_eq!(
             bundle::retarget(&mut ring, &mut SmallRng::seed_from_u64(seed)).map(|_| ()),

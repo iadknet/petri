@@ -105,7 +105,17 @@ describe("StatsHistoryStore", () => {
 	it("records a sample per health message, stamped with the latest status compute cost", () => {
 		const store = useStatsHistoryStore.getState();
 		store.recordStatus(
-			{ move: 1, eat: 2, reproduce: 0, noop: 0, steal: 0, give: 0, predation_kills: 0 },
+			{
+				move: 1,
+				eat: 2,
+				reproduce: 0,
+				noop: 0,
+				steal: 0,
+				give: 0,
+				pick_up: 0,
+				place: 0,
+				predation_kills: 0,
+			},
 			0.5,
 		);
 		store.recordHealth(1, health());
@@ -177,7 +187,17 @@ describe("StatsHistoryStore", () => {
 	it("resets all state", () => {
 		const store = useStatsHistoryStore.getState();
 		store.recordStatus(
-			{ move: 1, eat: 0, reproduce: 0, noop: 0, steal: 0, give: 0, predation_kills: 0 },
+			{
+				move: 1,
+				eat: 0,
+				reproduce: 0,
+				noop: 0,
+				steal: 0,
+				give: 0,
+				pick_up: 0,
+				place: 0,
+				predation_kills: 0,
+			},
 			1,
 		);
 		store.recordHealth(1, health({ mutation_events_attempted_total: 100 }));

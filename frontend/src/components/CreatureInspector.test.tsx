@@ -8,6 +8,7 @@ import {
 import { useSamplePlaybackStore } from "../stores/samplePlayback.ts";
 import { useSampleSessionStore } from "../stores/sampleSession.ts";
 import { annotation, withAnnotations } from "../test/brainFixtures.ts";
+import { EMPTY_CARRIED } from "../test/fixtures.ts";
 import type { ActionLogEntry } from "../types/generated/ActionLogEntry.ts";
 import type { ActionType } from "../types/generated/ActionType.ts";
 import type { BrainView } from "../types/generated/BrainView.ts";
@@ -120,6 +121,7 @@ function makeDetail(id: number) {
 		age: 12,
 		generation: 3,
 		heading: "N",
+		carried: EMPTY_CARRIED,
 		complexity: 8,
 		genomeSize: 12,
 		phenotype: {

@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInspectorWorkspaceStore } from "../../stores/inspectorWorkspace.ts";
 import { annotation } from "../../test/brainFixtures.ts";
+import { EMPTY_CARRIED } from "../../test/fixtures.ts";
 import { targetSize } from "../../test/targetSize.ts";
 import type { BrainView } from "../../types/generated/BrainView.ts";
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
@@ -128,6 +129,7 @@ const defaultProps: ComponentProps<typeof UnifiedInspector> = {
 		age: 47,
 		generation: 3,
 		heading: "N",
+		carried: EMPTY_CARRIED,
 		complexity: 5,
 		genomeSize: 12,
 		position: { x: 128, y: 64 },

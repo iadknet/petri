@@ -177,9 +177,9 @@ Topology connection semantics (T11.F15, T11.F18):
 
 - `VmInstructionMutation` (insert/delete/replace opcode, mutate operands);
   the fresh-instruction draw is uniform over all 39 opcodes (T19.F04), which
-  include `AddVote { sink in 0..39, src }` (the sink drawn uniformly over the
-  vote catalog, the four kind drives included, T11.F30), `WriteActionParam { field_idx, src }`, whose `field_idx` is
-  one uniform draw over `ActionParamField::ALL` (`0..5`, T11.F27, T02.F08, T27.F03), and
+  include `AddVote { sink in 0..57, src }` (the sink drawn uniformly over the
+  vote catalog, the six kind drives included, T11.F30, T28.F01), `WriteActionParam { field_idx, src }`, whose `field_idx` is
+  one uniform draw over `ActionParamField::ALL` (`0..7`, T11.F27, T02.F08, T27.F03, T28.F01), and
   `ReadActionQueueParam`, whose `param_slot` is drawn from `0..2`, the queue
   parameter slots that carry a value (T11.F27); the operand nudge moves an
   `AddVote`'s `sink` or `src`, and the raw-field move can still step a
@@ -359,7 +359,7 @@ to zero edges. A silent bundle (T25.F11, below) is the way a whole sensor
 arrives at zero weight.
 
 Topology mutations operate on `compute_nodes` only. Fixed structural outputs
-(the 108 output sinks, vote and parameter sinks included) are never
+(the 128 output sinks, vote and parameter sinks included) are never
 added/removed/retyped — only their edges are evolvable.
 
 - `AlterGraphEdgeWeight` (both edge-bearing surfaces: compute inputs and sink
@@ -422,8 +422,8 @@ added/removed/retyped — only their edges are evolvable.
   fewer events for the same targets (the intended supply-and-target law).
 - `AddGraphEdge` (both edge-bearing surfaces, `pick_random_surface` one
   uniform draw over one surface per compute node and one per sink in vector
-  order: all 108 sinks, the 39 vote sinks and the five parameter sinks
-  included (T11.F27, T11.F30, T02.F08);
+  order: all 128 sinks, the 57 vote sinks and the seven parameter sinks
+  included (T11.F27, T11.F30, T02.F08, T28.F01);
   source sampled by
   `random_graph_source`, which draws a compound `InputLeaf` source's
   `sub_idx` uniformly across the reference's full width via
@@ -558,7 +558,7 @@ added/removed/retyped — only their edges are evolvable.
   plain set one `Plain` per present vote sink in catalog order; a `Ring` or
   `Pair` set `(kind, offset)` for every kind whose sites are present (eight
   direction sinks, and for a pair the drive), kinds in
-  `[Move, Reproduce, StealEnergy, GiveEnergy]` order, offsets `0..8`.
+  `[Move, Reproduce, StealEnergy, GiveEnergy, PickUp, Place]` order, offsets `0..8`.
 
   **The birth policy** (one function for the four creation operators): for
   each field set in order, the plan (`Plain`: `gen_range` over the set's
@@ -598,7 +598,7 @@ added/removed/retyped — only their edges are evolvable.
   | `AddBundleSilent` | 4 | as `AddBundleLive` | the same, silent | Increasing |
   | `AlterBundleScale` | 4 | a Graph node with a bundle | the bundle uniformly; `AlterGraphEdgeWeight`'s law on the scale (`\|w\| > 0.01` scales by `1 + U[−0.2, 0.2]`, else adds `U[−0.1, 0.1]`) | Neutral |
   | `ShiftBundleOffset` | 2 | a Graph node with a geometric bundle | one geometric bundle uniformly; `gen_bool(0.5)` true +1, false −1, mod 8; every member moves to its new site | Neutral |
-  | `RetargetBundle` | 2 | a Graph node with a bundle | the bundle; a `Plain` bundle moves to another present vote sink, `gen_range` over the others in catalog order (skipping before that draw when there is none); a geometric bundle to another kind, `gen_range(0..3)` over the other three, skipping after the draw when the kind lacks a site the wiring needs | Neutral |
+  | `RetargetBundle` | 2 | a Graph node with a bundle | the bundle; a `Plain` bundle moves to another present vote sink, `gen_range` over the others in catalog order (skipping before that draw when there is none); a geometric bundle to another kind, `gen_range(0..5)` over the other five, skipping after the draw when the kind lacks a site the wiring needs | Neutral |
   | `RemoveBundle` | 2 | a Graph node with a bundle | the bundle; removes the record and every member, renumbering higher `BundleId`s; `Δgenome_size` −1 | Decreasing |
   | `DetachGraphEdge` | 2 | a Graph node with a member | one member uniformly in canonical order; detaches it; `Δgenome_size` +1, or 0 when the record goes | Neutral |
 

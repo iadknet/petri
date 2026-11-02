@@ -1,6 +1,6 @@
 # V3 Server API and Protocol Spec
 
-Reference specification for canonical v3alpha19 server HTTP/WebSocket contracts,
+Reference specification for canonical v3alpha20 server HTTP/WebSocket contracts,
 lifecycle transitions, and error semantics.
 
 Status: Active
@@ -21,7 +21,7 @@ Related references:
 ## 1. Purpose and Scope
 
 This document defines:
-- v3alpha19 protocol-version posture;
+- v3alpha20 protocol-version posture;
 - canonical HTTP endpoint contracts for simulation lifecycle, status/frame, and
   config read/patch surfaces;
 - canonical WebSocket event envelope and payload mapping;
@@ -50,9 +50,17 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha19"`.
-- Breaking payload changes require protocol-version bump. `v3alpha19`
-  (T29.F02) deleted the `chance` of the config's `mutation.capacity` and
+- Canonical value: `"v3alpha20"`.
+- Breaking payload changes require protocol-version bump. `v3alpha20`
+  (T28.F01) adds the `PickUp` and `Place` kinds (`{"Directed":["PickUp",d]}`
+  and `{"Directed":["Place",d]}` sinks, the `PickUpSlot` and `PlaceSlot`
+  parameter fields, `WorldAction::PickUp { direction, slot }` and
+  `WorldAction::Place { direction, slot }`, action types `PickUp` and
+  `Place`, action-log results `SlotOccupied`, `SlotEmpty` and `NoRoom` and a
+  pick-up's or place's `food_type`), the creature detail's `carried` slots,
+  the status payload's `pick_up` and `place` last-tick counts, and the
+  config's `energy.costs.handling_cost` and `energy.costs.load_per_slot`.
+  `v3alpha19` (T29.F02) deleted the `chance` of the config's `mutation.capacity` and
   `mutation.share` blocks. `v3alpha18`
   (T25.F12) replaced the brain's member `scope` with `policy` and `credits`,
   made an edge learner carry one wire `Learning` and its `source`, and gave
@@ -147,7 +155,7 @@ Base path: `/v3`.
 
 ### 4.1 `POST /v3/simulation/startup`
 
-Request (conceptual v3alpha19 shape):
+Request (conceptual v3alpha20 shape):
 
 ```json
 {
@@ -226,7 +234,9 @@ Request (conceptual v3alpha19 shape):
       "eat_reward_per_food": 5.0,
       "noop_cost": 0.4,
       "reproduce_cost": 0.1,
-      "reproduce_attempt_cost": 1.0
+      "reproduce_attempt_cost": 1.0,
+      "handling_cost": 0.05,
+      "load_per_slot": 0.05
     }
   },
   "runtime": {
@@ -286,7 +296,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "idle",
   "tick": 0,
   "config_digest": "sha256:<hex>",
@@ -307,7 +317,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "running",
   "tick": 123
 }
@@ -322,7 +332,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "paused",
   "tick": 123
 }
@@ -351,7 +361,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "paused",
   "tick": 124,
   "steps_applied": 1
@@ -364,7 +374,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "running",
   "tick": 124,
   "population": 48,
@@ -418,7 +428,7 @@ Response (full sparse frame):
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "running",
   "tick": 124,
   "width": 1600,
@@ -467,7 +477,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "paused",
   "config": {
     "population": {
@@ -544,7 +554,9 @@ Response:
         "eat_reward_per_food": 5.0,
         "noop_cost": 0.4,
         "reproduce_cost": 0.1,
-        "reproduce_attempt_cost": 1.0
+        "reproduce_attempt_cost": 1.0,
+        "handling_cost": 0.05,
+        "load_per_slot": 0.05
       }
     },
     "runtime": {
@@ -611,7 +623,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "state": "paused",
   "config": { "...": "effective config" }
 }
@@ -642,7 +654,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "status": "recording",
   "ticks_requested": 5,
   "include_perception_debug": false
@@ -655,7 +667,7 @@ Recording response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "status": "recording",
   "ticks_completed": 2,
   "ticks_remaining": 3
@@ -666,7 +678,7 @@ Complete response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "status": "complete",
   "sample": {
     "creature_id": 7,
@@ -711,11 +723,11 @@ Execution-sampler rules:
     `applied`, `applied_value`
 - each tick carries `passes[]`, one record per pass (T19.F04): `pass_index`,
   `end_reason` (`Decided`, `PassCapReached`, `NoTargets`, `MissingNode`,
-  `EnergyExhausted`), `votes` (39 floats in `VoteSink` catalog order, the
+  `EnergyExhausted`), `votes` (57 floats in `VoteSink` catalog order, the
   pass's final vote vector), `best` (each kind's chosen sink in kind order
-  `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, a `VoteSink` such as `"Eat"` or
-  `{"Directed":["Move",3]}`; the heading tie's choice for a directed kind), `bars` (five
-  integers, the bars the pass started with), `effective_votes` (five floats,
+  `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, `PickUp`, `Place`, a `VoteSink` such as `"Eat"` or
+  `{"Directed":["Move",3]}`; the heading tie's choice for a directed kind), `bars` (seven
+  integers, the bars the pass started with), `effective_votes` (seven floats,
   kind order, `drive + best − bar` for a directed kind), `committed` (the action the pass committed, or `null`), and
   `hops`
 - each tick carries `heading`, the direction string (`"N"` to `"NW"`) the
@@ -724,12 +736,12 @@ Execution-sampler rules:
   `ActionCapReached`, `EnergyExhausted`) and `commit_counts`, the final
   per-kind bars (commits of each kind this tick)
 - each hop carries `pass_index` beside the tick-wide `hop_index`, and
-  `vote_contribution`, the 39 floats that hop committed; zeros when the
+  `vote_contribution`, the 57 floats that hop committed; zeros when the
   dispatch ended exhausted and committed nothing
 - each hop carries `decision_inputs` (T19.F06), the decision-state values
   the dispatch's inputs resolved against, each as the input read returns
-  it: `action_votes` (39, `ActionVotes`), `previous_pass_votes` (39,
-  `PreviousPassVotes`), `commit_counts` (5 floats, `CommitCounts`), and
+  it: `action_votes` (57, `ActionVotes`), `previous_pass_votes` (57,
+  `PreviousPassVotes`), `commit_counts` (7 floats, `CommitCounts`), and
   `hops_this_tick` (`HopsThisTick`); they are what the node could read, not
   proof of a read
 - `static_inputs.previous_outcome` holds the four scaled `PreviousOutcome`
@@ -764,7 +776,7 @@ Response (full, no query parameters):
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "id": 7,
   "position": { "x": 10, "y": 22 },
   "energy": 41.0,
@@ -804,7 +816,7 @@ Field definitions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `protocol_version` | string | Always `"v3alpha19"`. |
+| `protocol_version` | string | Always `"v3alpha20"`. |
 | `id` | u64 | Creature FFI ID. |
 | `position` | `{x, y}` | Current grid position. |
 | `energy` | f32 | Current energy level. |
@@ -813,6 +825,7 @@ Field definitions:
 | `age` | u64 | Ticks alive. |
 | `generation` | u64 | Reproduction generation (0 = founder). |
 | `heading` | string | Direction of the creature's last committed `Move` (`"N"` to `"NW"`); at birth the step from its parent, at seeding a drawn direction (T11.F30). |
+| `carried` | array | The four carry slots in slot order (T28.F01): `null` for an empty slot, else `{kind: "food", food_type, amount}`, a carried bite of food in density units. |
 | `complexity` | u32 | Genome complexity (node count). |
 | `phenotype` | object | Visual phenotype state. |
 | `latest_tick` | u64 | Tick of the most recent action_log entry (0 if empty). Always present, even when `action_log` is excluded. Used as cursor for `since_tick`. |
@@ -826,13 +839,13 @@ Field definitions:
 | Field | Type | Description |
 |-------|------|-------------|
 | `tick` | u64 | Simulation tick when the action was executed. |
-| `action_type` | string | One of `NoOp`, `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`. |
-| `result` | string | One of `Success`, `NoFood`, `Blocked`, `InvalidTarget`, `AgeConstraints`, `EnergyConstraints`, `PopulationCap`, `TransferredAndKilled`, `NoVictim`, `NoRecipient`. A steal with no victim or nothing to take is `NoVictim`; a give with no recipient is `NoRecipient` and one with nothing to give `EnergyConstraints`. |
+| `action_type` | string | One of `NoOp`, `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, `PickUp`, `Place`. |
+| `result` | string | One of `Success`, `NoFood`, `Blocked`, `InvalidTarget`, `AgeConstraints`, `EnergyConstraints`, `PopulationCap`, `TransferredAndKilled`, `NoVictim`, `NoRecipient`. A steal with no victim or nothing to take is `NoVictim`; a give with no recipient is `NoRecipient` and one with nothing to give `EnergyConstraints`. A pick-up or place ends in `Success`, `Blocked` (an off-world or barrier target), `SlotOccupied`, `NoFood`, `SlotEmpty` or `NoRoom` (T28.F01). |
 | `direction` | u8 | Direction parameter (0-7 cardinal+diagonal, 255 = N/A). |
 | `energy_before` | f32 | Creature energy before the action. |
 | `energy_after` | f32 | Creature energy after the action (includes costs). |
-| `amount` | f32 | Action-specific amount (food consumed, energy stolen, energy given, transfer fraction in [0, 1] for Reproduce, 0 otherwise). |
-| `food_type` | u16 or null | Selected ordinary-food type for Eat; `null` for non-Eat actions. |
+| `amount` | f32 | Action-specific amount (food consumed, energy stolen, energy given, transfer fraction in [0, 1] for Reproduce, the food a pick-up took or a place set down, 0 otherwise). |
+| `food_type` | u16 or null | Selected ordinary-food type for Eat, or the type a successful pick-up or place moved; `null` otherwise. |
 | `priority_bid` | f32 | Priority bid value for that tick. |
 
 `phenotype` sub-object:
@@ -860,7 +873,7 @@ Event envelope:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "event": "status",
   "tick": 124,
   "payload": {}
@@ -968,7 +981,7 @@ Envelope/payload consistency rules:
 Emission frequency:
 - Events are emitted once per completed tick while the simulation is `running`.
 - Implementations may throttle emission (for example emit every Nth tick) for
-  performance, but must document the throttle policy. The default v3alpha19
+  performance, but must document the throttle policy. The default v3alpha20
   behavior is per-tick emission.
 
 Ordering rules:
@@ -985,7 +998,7 @@ All non-2xx HTTP responses use:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha20",
   "error": {
     "code": "validation_rejected",
     "message": "startup request failed validation",
@@ -1011,7 +1024,7 @@ Required error codes:
 
 ---
 
-## 7. Out-of-Scope API Surfaces (v3alpha19)
+## 7. Out-of-Scope API Surfaces (v3alpha20)
 
 Not part of this version:
 - `GET /v3/simulation/snapshot`
@@ -1033,7 +1046,7 @@ Snapshot import/export contracts require a follow-up spec.
 - Required observability semantics: `v3-evolution-observability-spec.md`
 - Local runner NDJSON output contract: `v3-cli-contract-spec.md`
 
-This file remains canonical for v3alpha19 server transport/API semantics.
+This file remains canonical for v3alpha20 server transport/API semantics.
 
 ---
 

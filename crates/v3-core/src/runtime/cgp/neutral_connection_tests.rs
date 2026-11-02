@@ -76,8 +76,8 @@ fn side() -> MeshSideOutputs {
     }
     side.votes = ramp(0.0);
     side.previous_pass_votes = ramp(0.5);
-    side.commit_counts = [1, 2, 3, 4, 5];
-    side.action_params = [0.25, 0.5, 0.75, 1.0, 1.25];
+    side.commit_counts = [1, 2, 3, 4, 5, 6, 7];
+    side.action_params = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75];
     side.work_counters.mesh_hops = 6;
     side
 }
@@ -189,7 +189,7 @@ fn reference_cases() -> Vec<(InputReference, Vec<f32>)> {
         (R::ActionQueue, [4.0, 7.0, 0.75].repeat(5)),
         (R::ActionVotes, side().votes.to_vec()),
         (R::PreviousPassVotes, side().previous_pass_votes.to_vec()),
-        (R::CommitCounts, vec![1.0, 2.0, 3.0, 4.0, 5.0]),
+        (R::CommitCounts, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]),
         (R::PreviousOutcome, s.local.previous_outcome.to_vec()),
     ]);
     cases.extend((0..OUTPUT_SLOT_COUNT).map(|slot| {
@@ -269,8 +269,8 @@ fn every_vote_identity_accepts_every_excited_family_channel_and_independent_refi
     }
     assert_eq!(
         sources.len(),
-        267,
-        "235 declared channels and 32 memory slots"
+        305,
+        "273 declared channels and 32 memory slots"
     );
     let votes: Vec<_> = VoteSink::all().collect();
     assert_eq!(votes.len(), VOTE_SINK_COUNT);

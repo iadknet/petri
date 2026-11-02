@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CarriedSlots } from "../../stores/creatureInspector.ts";
 import { useInspectorWorkspaceStore } from "../../stores/inspectorWorkspace.ts";
 import type { ActionLogEntry } from "../../types/generated/ActionLogEntry.ts";
 import type { BrainView } from "../../types/generated/BrainView.ts";
@@ -32,6 +33,7 @@ interface UnifiedInspectorProps {
 		age: number;
 		generation: number;
 		heading: string;
+		carried: CarriedSlots;
 		complexity: number;
 		genomeSize: number;
 		position: { x: number; y: number };
@@ -194,6 +196,7 @@ export function UnifiedInspector({
 					rgb={stats.phenotype.rgb}
 					generation={stats.generation}
 					heading={stats.heading}
+					carried={stats.carried}
 					age={stats.age}
 					energy={stats.energy}
 					maxEnergy={stats.maxEnergy}

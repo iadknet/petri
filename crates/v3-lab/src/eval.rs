@@ -816,6 +816,7 @@ mod tests {
         // the reference, so the factor is 1.
         let per_tick = move_effort(
             actor.genome().body(),
+            0,
             &setup.config.energy,
             actor.complexity(),
             actor.age,
@@ -880,6 +881,7 @@ mod tests {
             actor.age = age;
             expected -= move_effort(
                 actor.genome().body(),
+                0,
                 energy_config,
                 actor.complexity(),
                 actor.age,

@@ -98,6 +98,8 @@ const MOCK_CONFIG: SimulationConfig = {
 			noop_cost: 0.05,
 			reproduce_cost: 0.12,
 			reproduce_attempt_cost: 0.07,
+			handling_cost: 0.05,
+			load_per_slot: 0.05,
 		},
 		complexity_cost: {
 			enabled: true,
@@ -327,12 +329,20 @@ describe("ControlBar", () => {
 			},
 			energy: { initial_energy: 20 },
 		});
-		useStatsHistoryStore
-			.getState()
-			.recordStatus(
-				{ move: 1, eat: 0, reproduce: 0, noop: 0, steal: 0, give: 0, predation_kills: 0 },
-				0.5,
-			);
+		useStatsHistoryStore.getState().recordStatus(
+			{
+				move: 1,
+				eat: 0,
+				reproduce: 0,
+				noop: 0,
+				steal: 0,
+				give: 0,
+				pick_up: 0,
+				place: 0,
+				predation_kills: 0,
+			},
+			0.5,
+		);
 
 		vi.mocked(api.startup).mockResolvedValue({
 			protocol_version: "v3alpha1",

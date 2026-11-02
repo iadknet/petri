@@ -18,6 +18,8 @@ pub enum ActionType {
     Reproduce,
     StealEnergy,
     GiveEnergy,
+    PickUp,
+    Place,
 }
 
 impl From<CoreActionType> for ActionType {
@@ -29,6 +31,8 @@ impl From<CoreActionType> for ActionType {
             CoreActionType::Reproduce => Self::Reproduce,
             CoreActionType::StealEnergy => Self::StealEnergy,
             CoreActionType::GiveEnergy => Self::GiveEnergy,
+            CoreActionType::PickUp => Self::PickUp,
+            CoreActionType::Place => Self::Place,
         }
     }
 }
@@ -50,6 +54,9 @@ pub enum ActionOutcome {
     NothingToTake,
     NothingToGive,
     LitterTooSmall,
+    SlotOccupied,
+    SlotEmpty,
+    NoRoom,
 }
 
 impl From<CoreOutcome> for ActionOutcome {
@@ -68,6 +75,9 @@ impl From<CoreOutcome> for ActionOutcome {
             CoreOutcome::NothingToTake => Self::NothingToTake,
             CoreOutcome::NothingToGive => Self::NothingToGive,
             CoreOutcome::LitterTooSmall => Self::LitterTooSmall,
+            CoreOutcome::SlotOccupied => Self::SlotOccupied,
+            CoreOutcome::SlotEmpty => Self::SlotEmpty,
+            CoreOutcome::NoRoom => Self::NoRoom,
         }
     }
 }
@@ -84,9 +94,11 @@ pub struct ActionLogEntry {
     pub energy_before: f32,
     pub energy_after: f32,
     /// Food eaten, energy taken or given, or the transfer fraction of a
-    /// reproduction; 0 for a move or a no-op.
+    /// reproduction, or the food a pick-up took or a place set down; 0 for a
+    /// move or a no-op.
     pub amount: f32,
-    /// The food type an Eat selected; `null` for every other action.
+    /// The food type an Eat selected, or a successful pick-up or place
+    /// moved; `null` otherwise.
     pub food_type: Option<OrdinaryFoodTypeId>,
     pub priority_bid: f32,
 }

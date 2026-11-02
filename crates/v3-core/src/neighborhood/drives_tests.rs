@@ -49,11 +49,13 @@ fn the_founder_carries_four_fanouts_of_sixteen_edges_and_no_drive() {
             crate::creature::founder::default_founder_body(),
         )]);
         assert_eq!(census.fanout_totals(), (4, 16), "{profile:?}");
-        let [moves, reproduce, steal, give] = census.kinds;
+        let [moves, reproduce, steal, give, pick_up, place] = census.kinds;
         assert_eq!((moves.fanouts, moves.fanout_edges), (3, 12));
         assert_eq!((reproduce.fanouts, reproduce.fanout_edges), (1, 4));
         assert_eq!((steal.fanouts, steal.fanout_edges), (0, 0));
         assert_eq!((give.fanouts, give.fanout_edges), (0, 0));
+        assert_eq!((pick_up.fanouts, pick_up.fanout_edges), (0, 0));
+        assert_eq!((place.fanouts, place.fanout_edges), (0, 0));
         for row in census.kinds {
             assert_eq!(row.drive_carriers, 0);
             assert_eq!(row.drive_edges + row.drive_vm_paths, 0);

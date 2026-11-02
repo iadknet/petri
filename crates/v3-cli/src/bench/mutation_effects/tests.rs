@@ -69,7 +69,7 @@ fn world_set_cases_carry_reconciled_mutation_effects_on_the_existing_readings() 
             .defined()
             .expect("drift runs on the world set");
         assert_eq!(effects.version, "mutation-effects-v5");
-        assert_eq!(effects.coverage.version, "neighborhood-coverage-v4");
+        assert_eq!(effects.coverage.version, "neighborhood-coverage-v5");
         for (row, checkpoint) in effects.exposure.iter().zip(&drift.readings) {
             assert_eq!(row.panel, format!("drift@{}", checkpoint.depth));
             // T29.F03: the instrument draws per chromosome on the founder's

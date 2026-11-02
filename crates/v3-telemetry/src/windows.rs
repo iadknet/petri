@@ -315,7 +315,8 @@ pub(crate) fn genome_body(genome: &CreatureGenome) -> (String, String) {
 }
 
 /// An applied or selected action as a short string: `noop`, `eat:<type>`,
-/// `move:<dir>`, `reproduce:<dir>`, `steal:<dir>`, `give:<dir>`.
+/// `move:<dir>`, `reproduce:<dir>`, `steal:<dir>`, `give:<dir>`, `pick_up:<dir>`,
+/// `place:<dir>`.
 pub(crate) fn action_label(action: &WorldAction) -> String {
     match action {
         WorldAction::NoOp => "noop".to_owned(),
@@ -324,6 +325,8 @@ pub(crate) fn action_label(action: &WorldAction) -> String {
         WorldAction::Reproduce { direction, .. } => format!("reproduce:{}", direction.to_index()),
         WorldAction::StealEnergy { direction, .. } => format!("steal:{}", direction.to_index()),
         WorldAction::GiveEnergy { direction, .. } => format!("give:{}", direction.to_index()),
+        WorldAction::PickUp { direction, .. } => format!("pick_up:{}", direction.to_index()),
+        WorldAction::Place { direction, .. } => format!("place:{}", direction.to_index()),
     }
 }
 

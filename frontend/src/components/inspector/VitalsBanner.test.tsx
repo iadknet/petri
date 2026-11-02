@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { EMPTY_CARRIED } from "../../test/fixtures.ts";
 import type { ActionLogEntry } from "../../types/generated/ActionLogEntry.ts";
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
 import { VitalsBanner } from "./VitalsBanner.tsx";
@@ -28,6 +29,7 @@ const defaultProps = {
 	rgb: [120, 200, 80] as [number, number, number],
 	generation: 5,
 	heading: "N",
+	carried: EMPTY_CARRIED,
 	age: 150,
 	energy: 62,
 	maxEnergy: 100,
@@ -47,6 +49,18 @@ function makePhenotype(): CreaturePhenotypeResponse {
 }
 
 describe("VitalsBanner", () => {
+	it("shows each carry slot, filled for carried food and hollow when empty", () => {
+		render(
+			<VitalsBanner
+				{...defaultProps}
+				carried={[null, { kind: "food", food_type: 1, amount: 0.25 }, null, null]}
+			/>,
+		);
+		expect(screen.getByTestId("vitals-carried-slot-1").title).toBe("Slot 1: food type 1, 0.250");
+		expect(screen.getByTestId("vitals-carried-slot-0").title).toBe("Slot 0: empty");
+		expect(screen.getByTestId("vitals-carried").querySelectorAll(".bg-lime-400")).toHaveLength(1);
+	});
+
 	it("renders creature ID and stats", () => {
 		render(<VitalsBanner {...defaultProps} />);
 		expect(screen.getByText(/^#42$/)).toBeDefined();

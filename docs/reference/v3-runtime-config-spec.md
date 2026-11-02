@@ -188,6 +188,8 @@ config still carrying the field fails to load until it is removed.
 | `energy.costs.noop_cost` | `f32` | `0.4` | Must be finite and `> 0.0`; invalid values fall back to `0.4`. The floor of every action's effort. |
 | `energy.costs.reproduce_cost` | `f32` | `0.1` | Must be finite and `>= 0.0`; invalid values fall back to `0.1`. The replication cost, paid only on a conception (Genome replication cost below). |
 | `energy.costs.reproduce_attempt_cost` | `f32` | `1.0` | Must be finite and `>= 0.0`; invalid values fall back to `1.0`. A missing field defaults to `1.0`. Effort base of every `Reproduce` attempt, paid before any gate (T16.F02). |
+| `energy.costs.handling_cost` | `f32` | `0.05` | Must be finite and `>= 0.0`; invalid values fall back to `0.05`. A missing field defaults to `0.05`. Effort base of every `PickUp` and `Place` attempt, paid first whatever the outcome (T28.F01). |
+| `energy.costs.load_per_slot` | `f32` | `0.05` | Must be finite and `>= 0.0`; invalid values fall back to `0.05`. A missing field defaults to `0.05`. The move surcharge per occupied carry slot: a move's base is `move_cost × move_factor × (1 + load_per_slot × occupied)` (T28.F01). |
 | `energy.complexity_cost.enabled` | `bool` | `false` | When `true`, genome complexity scales action energy costs via a linear multiplier. |
 | `energy.complexity_cost.threshold` | `u32` | `50` | Complexity at or below this value incurs no extra cost (multiplier = 1.0). |
 | `energy.complexity_cost.scaling_factor` | `f32` | `0.002` | Must be finite and `>= 0.0`; invalid values fall back to `0.002`. Linear scaling: multiplier = `1.0 + max(0, complexity - threshold) * scaling_factor`. |
@@ -330,11 +332,13 @@ Action effort (T16.F02):
 - Every committed action charges its effort on every attempt, whatever the
   outcome: `EnergyConfig::action_effort(base, complexity, age)` =
   `adjusted_action_cost(max(base, noop_cost), complexity, age)`, with base
-  `move_cost`, `eat_cost`, `noop_cost`, `reproduce_attempt_cost`, or a
-  steal's or a give's `exchange.effort_rate × intensity × max(actor energy,
-  0)` (T27.F03). The charge lands in `energy_flows.action_charges.<action>`
-  with `<action>` one of `noop`, `eat`, `move`, `reproduce`,
-  `steal_energy`, `give_energy`.
+  `move_cost` (scaled by the body's move factor and the carry load,
+  T26.F02, T28.F01), `eat_cost`, `noop_cost`, `reproduce_attempt_cost`,
+  `handling_cost` (T28.F01), or a steal's or a give's `exchange.effort_rate ×
+  intensity × max(actor energy, 0)` (T27.F03). The charge lands in
+  `energy_flows.action_charges.<action>` with `<action>` one of `noop`,
+  `eat`, `move`, `reproduce`, `steal_energy`, `give_energy`, `pick_up`,
+  `place`.
 - The actions share the multiplier, so no effort is below `NoOp`'s, and
   `NoOp`'s is above zero. A base at or above `noop_cost` is charged exactly
   `adjusted_action_cost(base, …)`.

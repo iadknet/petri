@@ -282,10 +282,14 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// body events at the body's own rate (default 12029679054993786652 ->
 /// 3750534670126565183, rate 0.0 5949151922842180451 ->
 /// 9752098956592506858).
+/// Re-pinned by T28.F01 commit 2 after two agreeing runs: kind draws
+/// `0..6`, sink draws 57 / 128 and field draws `0..7` (default
+/// 3750534670126565183 -> 4818174951894943070, rate 0.0
+/// 9752098956592506858 -> 4866556463895528940).
 #[test]
 fn legacy_default_short_run_identity() {
-    assert_eq!(short_run_identity(None), 3750534670126565183);
-    assert_eq!(short_run_identity(Some(0.0)), 9752098956592506858);
+    assert_eq!(short_run_identity(None), 4818174951894943070);
+    assert_eq!(short_run_identity(Some(0.0)), 4866556463895528940);
 }
 
 /// The short-run identity hash at the default gestation rate or `rate`.

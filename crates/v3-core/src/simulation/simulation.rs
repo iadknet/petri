@@ -134,6 +134,7 @@ impl Simulation {
             world: &mut self.world,
             config: &self.config,
             flows: &mut self.stats.energy_flows,
+            material: &mut self.stats.material_flows,
             tick: self.tick,
         }
     }

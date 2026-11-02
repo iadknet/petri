@@ -145,8 +145,13 @@ fn companion_reports_share_final_population_and_do_not_change_comparisons() {
 /// T29.F04: the body default 0.1 draws more body events per birth, and seed
 /// 156 goes extinct at tick 177; of 0..=2000 seeds 451, 568, 907, 1052, 1229
 /// and 1297 are the first to survive the horizon with more than one creature
-/// over more than one cell, and 451, the lowest, ends with three.
-const REAL_RUN_PATH_SEED: u64 = 451;
+/// over more than one cell, and 451, the lowest, ends with three. Moved
+/// from 451 to 142 by T28.F01 commit 2: kind draws `0..6`, sink draws 57 /
+/// 128 and field draws `0..7` remap every Graph draw, and seed 451 goes
+/// extinct; of 0..=2000 seeds 142, 249, 497, 594, 598 and 862 are the first
+/// to survive the horizon with more than one creature over more than one
+/// cell, and 142, the lowest, ends with two.
+const REAL_RUN_PATH_SEED: u64 = 142;
 /// See [`REAL_RUN_PATH_SEED`].
 const REAL_RUN_PATH_HORIZON: u64 = 250;
 

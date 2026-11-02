@@ -12,7 +12,7 @@ type KindCounts = DecisionInputsPayload["commit_counts"];
 
 /** A per-kind vector with every kind at zero. */
 export function zeroKindCounts(): KindCounts {
-	return [0, 0, 0, 0, 0];
+	return [0, 0, 0, 0, 0, 0, 0];
 }
 
 /** A per-kind vector in `VOTE_KINDS` order from values by kind (absent: 0). */

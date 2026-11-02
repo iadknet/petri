@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInspectorWorkspaceStore } from "../../stores/inspectorWorkspace.ts";
 import { useSamplePlaybackStore } from "../../stores/samplePlayback.ts";
 import { annotation } from "../../test/brainFixtures.ts";
+import { EMPTY_CARRIED } from "../../test/fixtures.ts";
 import {
 	zeroDecisionInputs,
 	zeroKindCounts,
@@ -133,6 +134,7 @@ describe("UnifiedInspector node view", () => {
 					age: 1,
 					generation: 0,
 					heading: "N",
+					carried: EMPTY_CARRIED,
 					complexity: 2,
 					genomeSize: 2,
 					position: { x: 0, y: 0 },
