@@ -8,6 +8,7 @@ use crate::contracts::{
 };
 use crate::creature::action_log::{ActionType, ACTION_TYPE_COUNT};
 use crate::creature::body::energy_scale;
+use crate::creature::carry::CarriedSlots;
 use crate::creature::colour::unit_rgb;
 use crate::genome::analysis::mesh_reachable_nodes;
 use crate::genome::learning::Seeds;
@@ -116,6 +117,9 @@ pub struct CreatureState {
     /// direction, `N` at every other construction. The pass end breaks a tie
     /// within a directed kind toward it. Never inherited, never sensed.
     pub heading: Direction,
+    /// The carry slots (T28.F01): world-facing state, empty at every
+    /// birth, never inherited, never in the genome.
+    pub carried: CarriedSlots,
 }
 
 impl CreatureState {
@@ -231,6 +235,7 @@ impl CreatureState {
             previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
             pending_birth: None,
             heading: Direction::N,
+            carried: CarriedSlots::default(),
         }
     }
 

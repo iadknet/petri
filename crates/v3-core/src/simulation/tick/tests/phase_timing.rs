@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use super::super::run_tick;
 use super::support::*;
+use crate::contracts::ActionType;
 use crate::simulation::stats::PhaseWallClock;
 
 /// The six timed phases, so each assertion below names the field it failed on.
@@ -67,11 +68,15 @@ fn reset_tick_counters_clears_per_tick_counters_but_not_phase_wall_clock() {
         run_tick(&mut sim, &mut None);
     }
     let before = sim.stats.phase_wall_clock;
-    sim.stats.last_tick_noop = 7;
+    sim.stats.last_tick_actions[ActionType::NoOp] = 7;
 
     sim.stats.reset_tick_counters();
 
-    assert_eq!(sim.stats.last_tick_noop, 0, "per-tick counters must reset");
+    assert_eq!(
+        sim.stats.last_tick_actions[ActionType::NoOp],
+        0,
+        "per-tick counters must reset"
+    );
     for ((name, after), (_, before)) in phases(&sim.stats.phase_wall_clock)
         .into_iter()
         .zip(phases(&before))

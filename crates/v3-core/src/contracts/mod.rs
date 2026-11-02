@@ -32,3 +32,7 @@ pub use routing::{RouteTarget, MAX_GATE_SLOTS};
 /// Number of f32 slots in a creature's shared memory, read and written by
 /// both VM and Graph backends.
 pub const SHARED_MEMORY_SLOTS: usize = 16;
+
+/// Number of carry slots on a creature's body (T28.F01): each holds at most
+/// one carried item.
+pub const CARRY_SLOT_COUNT: usize = 4;

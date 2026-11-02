@@ -739,14 +739,7 @@ impl TickComputeStats {
         stats.pass_cap_hits_total += self.pass_cap_hits;
         stats.passes_total += self.passes;
         stats.decided_passes_total += self.decided_passes;
-        stats.actions_applied_total += u64::from(
-            stats.last_tick_move
-                + stats.last_tick_eat
-                + stats.last_tick_noop
-                + stats.last_tick_reproduce
-                + stats.last_tick_steal
-                + stats.last_tick_give,
-        );
+        stats.actions_applied_total += u64::from(stats.last_tick_actions.total());
     }
 }
 

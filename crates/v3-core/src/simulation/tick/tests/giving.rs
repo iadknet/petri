@@ -79,7 +79,7 @@ fn a_give_moves_the_share_of_the_giver_store_and_books_each_side() {
             .get(&GiveActionResult::Transferred),
         Some(&1)
     );
-    assert_eq!(sim.stats.last_tick_give, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::GiveEnergy], 1);
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0].action_type, ActionType::GiveEnergy);
     assert_eq!(entries[0].outcome, ActionOutcome::Success);
@@ -215,7 +215,8 @@ fn a_giver_exhausted_by_its_gift_is_removed_after_its_dispatch() {
 
     assert_eq!(sim.stats.give_actions_transferred_total, 1);
     assert_eq!(
-        sim.stats.last_tick_move, 0,
+        sim.stats.last_tick_actions[ActionType::Move],
+        0,
         "the queue after the gift is dropped"
     );
     assert!(!sim.creatures.contains_key(giver));
@@ -321,8 +322,8 @@ fn a_tick_counts_its_gives_and_steals_among_the_applied_actions() {
 
     run_tick(&mut sim, &mut None);
 
-    assert_eq!(sim.stats.last_tick_give, 1);
-    assert_eq!(sim.stats.last_tick_steal, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::GiveEnergy], 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::StealEnergy], 1);
     assert_eq!(sim.stats.actions_applied_total, 2);
 }
 

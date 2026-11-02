@@ -95,9 +95,14 @@ fn queued_actions_stop_once_action_exhausts_creature_energy() {
 
     run_tick(&mut sim, &mut None);
 
-    assert_eq!(sim.stats.last_tick_eat, 1, "first queued Eat should run");
     assert_eq!(
-        sim.stats.last_tick_move, 0,
+        sim.stats.last_tick_actions[ActionType::Eat],
+        1,
+        "first queued Eat should run"
+    );
+    assert_eq!(
+        sim.stats.last_tick_actions[ActionType::Move],
+        0,
         "remaining queued actions should stop after fatal exhaustion"
     );
     assert!(
@@ -132,7 +137,7 @@ fn zero_transfer_reproduction_records_a_too_small_litter_in_action_log() {
         .expect("reproduce action log entry");
     assert_eq!(entry.action_type, ActionType::Reproduce);
     assert_eq!(entry.outcome, ActionOutcome::LitterTooSmall);
-    assert_eq!(sim.stats.last_tick_reproduce, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::Reproduce], 1);
 }
 
 #[test]
@@ -494,9 +499,9 @@ fn reproduction_invalid_target_helper_classifies_out_of_bounds_and_contention() 
 #[test]
 fn last_tick_steal_resets_each_tick() {
     let mut sim = seed_simulation(small_config(), 42);
-    sim.stats.last_tick_steal = 5;
+    sim.stats.last_tick_actions[ActionType::StealEnergy] = 5;
     run_tick(&mut sim, &mut None);
-    assert_eq!(sim.stats.last_tick_steal, 0);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::StealEnergy], 0);
 }
 
 #[test]
@@ -585,7 +590,8 @@ fn energy_floor_at_zero_after_action_execution() {
     // Only ONE move should have been attempted — the floor clamp ensures the
     // creature is removed before processing the second action.
     assert_eq!(
-        sim.stats.last_tick_move, 1,
+        sim.stats.last_tick_actions[ActionType::Move],
+        1,
         "only one move should execute before creature dies; second should be prevented",
     );
     // Verify no surviving creature has negative energy (global invariant).

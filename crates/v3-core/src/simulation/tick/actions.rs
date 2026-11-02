@@ -235,10 +235,10 @@ fn record_totals(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied) {
     let stats = &mut sim.stats;
     let creature = &mut sim.creatures[id];
     creature.record_action_attempt(action.action_type());
+    stats.last_tick_actions[action.action_type()] += 1;
     match *action {
-        WorldAction::NoOp => stats.last_tick_noop += 1,
+        WorldAction::NoOp => {}
         WorldAction::Eat { type_idx, .. } => {
-            stats.last_tick_eat += 1;
             if outcome == ActionOutcome::Success {
                 creature.record_applied_eat(type_idx);
                 *stats
@@ -259,7 +259,6 @@ fn record_totals(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied) {
             }
         }
         WorldAction::Move(_) => {
-            stats.last_tick_move += 1;
             stats.move_actions_attempted_total += 1;
             if outcome == ActionOutcome::Blocked {
                 creature.lifetime_blocked_move_count += 1;
@@ -267,7 +266,6 @@ fn record_totals(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied) {
         }
         WorldAction::Reproduce { .. } => {
             stats.reproduction_actions_attempted_total += 1;
-            stats.last_tick_reproduce += 1;
             if outcome.succeeded() {
                 stats.gestations_started_total += 1;
             } else {
@@ -289,7 +287,6 @@ fn record_totals(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied) {
         WorldAction::StealEnergy { .. } => record_steal(sim, ctx, applied),
         WorldAction::GiveEnergy { .. } => {
             stats.give_actions_attempted_total += 1;
-            stats.last_tick_give += 1;
             if outcome.succeeded() {
                 stats.give_actions_transferred_total += 1;
             } else {
@@ -309,7 +306,6 @@ fn record_steal(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied) {
     let outcome = applied.result.outcome;
     let stats = &mut sim.stats;
     stats.predation_actions_attempted_total += 1;
-    stats.last_tick_steal += 1;
     let key = PredationActionResult::from_outcome(outcome).expect("a steal outcome has a key");
     *stats.predation_actions_by_result.entry(key).or_insert(0) += 1;
     if !key.transferred() {

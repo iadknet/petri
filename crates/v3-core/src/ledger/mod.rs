@@ -1,6 +1,7 @@
-//! Bounded observations of applied energy arithmetic. These never drive execution.
+//! Bounded observations of applied energy and material arithmetic. These
+//! never drive execution.
 
-use crate::contracts::{ActionType, ACTION_TYPE_COUNT};
+use crate::contracts::{ActionType, OrdinaryFoodTypeId, ACTION_TYPE_COUNT};
 
 /// One row per cause: the variant and its report key. The enum, `ALL` and
 /// `as_key` are all generated from this list, so a new cause is one row.
@@ -226,10 +227,160 @@ impl EnergyFlows {
     }
 }
 
+/// One row of the material ledger (T28.F01): a stock transfer or sink of
+/// carried food, in density units.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MaterialFlow {
+    /// Food a pick-up took off a cell into a slot.
+    FoodPickedUp,
+    /// Food a placement set down from a slot onto a cell.
+    FoodPlaced,
+    /// Carried food a death dropped onto the creature's cell.
+    FoodDeathDropped,
+    /// Carried food a death could not drop: the cell was full or a barrier.
+    FoodDeathDropOverflow,
+    /// Carried food an administrative removal discarded.
+    FoodRemovalDiscarded,
+    /// Carried food of a type a catalog reconfiguration retired.
+    FoodReconfigureDiscarded,
+}
+
+impl MaterialFlow {
+    /// Every row, in report order.
+    pub const ALL: [Self; 6] = [
+        Self::FoodPickedUp,
+        Self::FoodPlaced,
+        Self::FoodDeathDropped,
+        Self::FoodDeathDropOverflow,
+        Self::FoodRemovalDiscarded,
+        Self::FoodReconfigureDiscarded,
+    ];
+
+    /// Stable report key.
+    #[must_use]
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::FoodPickedUp => "food_picked_up",
+            Self::FoodPlaced => "food_placed",
+            Self::FoodDeathDropped => "food_death_dropped",
+            Self::FoodDeathDropOverflow => "food_death_drop_overflow",
+            Self::FoodRemovalDiscarded => "food_removal_discarded",
+            Self::FoodReconfigureDiscarded => "food_reconfigure_discarded",
+        }
+    }
+}
+
+/// Cumulative carried-food transfers and sinks per food type index, in
+/// density units (T28.F01): material, not energy. Each vector grows to the
+/// highest type index booked or configured and never shrinks, so a retired
+/// type keeps its rows.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct MaterialFlows {
+    pub food_picked_up_by_type: Vec<f64>,
+    pub food_placed_by_type: Vec<f64>,
+    pub food_death_dropped_by_type: Vec<f64>,
+    pub food_death_drop_overflow_by_type: Vec<f64>,
+    pub food_removal_discarded_by_type: Vec<f64>,
+    pub food_reconfigure_discarded_by_type: Vec<f64>,
+}
+
+impl MaterialFlows {
+    /// The per-type values of `row`.
+    #[must_use]
+    pub fn row(&self, row: MaterialFlow) -> &[f64] {
+        match row {
+            MaterialFlow::FoodPickedUp => &self.food_picked_up_by_type,
+            MaterialFlow::FoodPlaced => &self.food_placed_by_type,
+            MaterialFlow::FoodDeathDropped => &self.food_death_dropped_by_type,
+            MaterialFlow::FoodDeathDropOverflow => &self.food_death_drop_overflow_by_type,
+            MaterialFlow::FoodRemovalDiscarded => &self.food_removal_discarded_by_type,
+            MaterialFlow::FoodReconfigureDiscarded => &self.food_reconfigure_discarded_by_type,
+        }
+    }
+
+    fn row_mut(&mut self, row: MaterialFlow) -> &mut Vec<f64> {
+        match row {
+            MaterialFlow::FoodPickedUp => &mut self.food_picked_up_by_type,
+            MaterialFlow::FoodPlaced => &mut self.food_placed_by_type,
+            MaterialFlow::FoodDeathDropped => &mut self.food_death_dropped_by_type,
+            MaterialFlow::FoodDeathDropOverflow => &mut self.food_death_drop_overflow_by_type,
+            MaterialFlow::FoodRemovalDiscarded => &mut self.food_removal_discarded_by_type,
+            MaterialFlow::FoodReconfigureDiscarded => &mut self.food_reconfigure_discarded_by_type,
+        }
+    }
+
+    /// Add `amount` to `row` at `type_idx`, growing the row to `type_idx + 1`
+    /// on demand.
+    pub fn book(&mut self, row: MaterialFlow, type_idx: OrdinaryFoodTypeId, amount: f32) {
+        let index = usize::from(type_idx.get());
+        let values = self.row_mut(row);
+        if values.len() <= index {
+            values.resize(index + 1, 0.0);
+        }
+        values[index] += f64::from(amount);
+    }
+
+    /// Grow every row to at least `type_count` entries; never shrinks.
+    pub fn grow_to(&mut self, type_count: usize) {
+        for row in MaterialFlow::ALL {
+            let values = self.row_mut(row);
+            if values.len() < type_count {
+                values.resize(type_count, 0.0);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use proptest::prelude::*;
+
+    #[test]
+    fn material_flow_keys_are_unique() {
+        let keys: std::collections::HashSet<_> =
+            MaterialFlow::ALL.iter().map(|row| row.as_key()).collect();
+        assert_eq!(keys.len(), MaterialFlow::ALL.len());
+    }
+
+    #[test]
+    fn material_rows_grow_to_the_type_count_and_never_shrink() {
+        let mut flows = MaterialFlows::default();
+        flows.book(MaterialFlow::FoodPlaced, OrdinaryFoodTypeId::new(2), 0.5);
+        flows.grow_to(1);
+        assert_eq!(flows.food_placed_by_type, vec![0.0, 0.0, 0.5]);
+        assert_eq!(flows.food_picked_up_by_type, vec![0.0]);
+        flows.grow_to(4);
+        for row in MaterialFlow::ALL {
+            assert_eq!(flows.row(row).len(), 4, "{row:?}");
+        }
+    }
+
+    proptest! {
+        /// Booking is grow-only and additive: every row's length is the
+        /// highest index booked into it plus one, and its sum is the total
+        /// booked into it.
+        #[test]
+        fn material_booking_is_grow_only_and_sums_the_booked_amounts(
+            bookings in prop::collection::vec((0usize..6, 0u16..8, 0.0_f32..10.0), 0..64),
+        ) {
+            let mut flows = MaterialFlows::default();
+            let mut totals = [0.0_f64; 6];
+            let mut lengths = [0_usize; 6];
+            for &(row, type_raw, amount) in &bookings {
+                let before = flows.row(MaterialFlow::ALL[row]).len();
+                flows.book(MaterialFlow::ALL[row], OrdinaryFoodTypeId::new(type_raw), amount);
+                prop_assert!(flows.row(MaterialFlow::ALL[row]).len() >= before);
+                totals[row] += f64::from(amount);
+                lengths[row] = lengths[row].max(usize::from(type_raw) + 1);
+            }
+            for (row, flow) in MaterialFlow::ALL.into_iter().enumerate() {
+                prop_assert_eq!(flows.row(flow).len(), lengths[row]);
+                let sum: f64 = flows.row(flow).iter().sum();
+                prop_assert!((sum - totals[row]).abs() <= 1e-9 * (1.0 + totals[row]));
+            }
+        }
+    }
 
     proptest! {
         #[test]

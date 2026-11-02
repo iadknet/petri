@@ -67,6 +67,22 @@ impl VoteKind {
     pub fn from_index(index: usize) -> Option<Self> {
         Self::ALL.get(index).copied()
     }
+
+    /// The action type a commit of this kind produces, whose
+    /// [`ActionType::flow_key`] is the kind's report key.
+    ///
+    /// [`ActionType::flow_key`]: crate::contracts::ActionType::flow_key
+    #[must_use]
+    pub const fn action_type(self) -> crate::contracts::ActionType {
+        use crate::contracts::ActionType;
+        match self {
+            Self::Eat => ActionType::Eat,
+            Self::Move => ActionType::Move,
+            Self::Reproduce => ActionType::Reproduce,
+            Self::StealEnergy => ActionType::StealEnergy,
+            Self::GiveEnergy => ActionType::GiveEnergy,
+        }
+    }
 }
 
 /// One action-parameter field, a value the commit decoder (`decode_commit`)
@@ -423,6 +439,22 @@ mod tests {
             assert_eq!(VoteKind::from_index(index), Some(kind));
         }
         assert_eq!(VoteKind::from_index(VOTE_KIND_COUNT), None);
+    }
+
+    #[test]
+    fn each_vote_kind_maps_to_the_action_type_its_commit_produces() {
+        use crate::contracts::ActionType;
+        let mapped = VoteKind::ALL.map(VoteKind::action_type);
+        assert_eq!(
+            mapped,
+            [
+                ActionType::Eat,
+                ActionType::Move,
+                ActionType::Reproduce,
+                ActionType::StealEnergy,
+                ActionType::GiveEnergy,
+            ]
+        );
     }
 
     #[test]

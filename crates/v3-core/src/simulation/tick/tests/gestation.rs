@@ -3,6 +3,7 @@
 use super::support::*;
 use crate::config::SimulationConfig;
 use crate::contracts::ActionOutcome;
+use crate::contracts::ActionType;
 use crate::contracts::OutcomeChannel;
 use crate::contracts::{CreatureId, Direction, Position, WorldAction};
 use crate::creature::action_log::ActionLog;
@@ -92,7 +93,7 @@ fn gestation_conception_ends_the_queue_and_holds_the_founder_one_tick() {
     assert_eq!(sim.stats.gestations_delivered_total, 0);
     assert_eq!(sim.stats.reproduction_actions_spawned_total, 0);
     // The queued NoOp after the conception is discarded with no log entry.
-    assert_eq!(sim.stats.last_tick_noop, 0);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], 0);
     assert_eq!(log_len(&sim, id), 1);
     let entry = sim.action_logs[id].entries()[0];
     assert_eq!(entry.outcome, ActionOutcome::Success);
@@ -122,12 +123,12 @@ fn gestation_conception_ends_the_queue_and_holds_the_founder_one_tick() {
         sim.stats.energy_flows.parental_transfer_debit,
         sim.stats.energy_flows.offspring_energy_credit
     );
-    assert_eq!(sim.stats.last_tick_noop, 0);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], 0);
     assert_eq!(log_len(&sim, id), 1, "a held tick writes no log entry");
 
     // Tick 2 (T + h + 1): the parent acts again.
     slot(&mut sim, id, 2, vec![WorldAction::NoOp]);
-    assert_eq!(sim.stats.last_tick_noop, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], 1);
     assert_eq!(log_len(&sim, id), 2);
     assert_eq!(sim.stats.gestation_creature_ticks_total, 1);
 }
@@ -242,7 +243,7 @@ fn gestation_rate_zero_delivers_at_conception_and_the_queue_continues() {
     assert_eq!(offspring, 1);
     assert_eq!(children(&sim, id), vec![Position::new(5, 4)]);
     assert!(sim.creatures[id].pending_birth.is_none());
-    assert_eq!(sim.stats.last_tick_noop, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], 1);
     assert_eq!(log_len(&sim, id), 2);
     assert_eq!(sim.stats.gestations_started_total, 1);
     assert_eq!(sim.stats.gestations_delivered_total, 1);

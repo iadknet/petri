@@ -19,6 +19,15 @@ pub struct WorldState {
     creature_at: Grid<Option<CreatureId>>,
 }
 
+/// What raising a barrier displaced (T28.F01).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BarrierPlaced {
+    /// The food density cleared off the cell, summed over every type.
+    pub food_cleared: f32,
+    /// The creature evicted from the cell, if any.
+    pub evicted: Option<CreatureId>,
+}
+
 /// Tick-zero passability under the world's actual eight-direction movement topology.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PassableConnectivity {
@@ -167,6 +176,15 @@ impl WorldState {
         self.food.set_food_type(pos, type_idx, value);
     }
 
+    /// Add up to `amount` of `type_idx` at `pos` and return the applied
+    /// change (T28.F01, [`FoodResource::add_food`]); 0.0 on a barrier cell.
+    pub fn add_food(&mut self, pos: Position, type_idx: OrdinaryFoodTypeId, amount: f32) -> f32 {
+        if self.is_barrier(pos) {
+            return 0.0;
+        }
+        self.food.add_food(pos, type_idx, amount)
+    }
+
     /// Replace the active food config through the food-kernel transition boundary.
     pub fn reconfigure_food(&mut self, config: FoodConfig) {
         self.food.apply_config_transition(config);
@@ -178,8 +196,39 @@ impl WorldState {
         *self.barriers.get(pos.x, pos.y)
     }
 
+    /// The raw barrier write for terrain seeding, the lab and tests; world
+    /// edits go through [`Self::place_barrier`] and [`Self::remove_barrier`].
     pub fn set_barrier(&mut self, pos: Position, value: bool) {
         self.barriers.set(pos.x, pos.y, value);
+    }
+
+    /// Raise a barrier on `pos` (T28.F01): clear every food type's density,
+    /// evict the occupant from the cell and set the barrier. The caller
+    /// removes the evicted creature from its records.
+    pub fn place_barrier(&mut self, pos: Position) -> BarrierPlaced {
+        let mut food_cleared = 0.0;
+        for index in 0..self.food.food_type_count() {
+            let Ok(raw) = u16::try_from(index) else {
+                break;
+            };
+            let type_idx = OrdinaryFoodTypeId::new(raw);
+            food_cleared += self.food.food_at_type(pos, type_idx);
+            self.food.set_food_type(pos, type_idx, 0.0);
+        }
+        let evicted = self.creature_at(pos);
+        self.remove_creature(pos);
+        self.set_barrier(pos, true);
+        BarrierPlaced {
+            food_cleared,
+            evicted,
+        }
+    }
+
+    /// Clear the barrier on `pos`; whether there was one.
+    pub fn remove_barrier(&mut self, pos: Position) -> bool {
+        let was_barrier = self.is_barrier(pos);
+        self.set_barrier(pos, false);
+        was_barrier
     }
 
     // ── Occupancy ────────────────────────────────────────────────────────────
@@ -274,6 +323,82 @@ mod tests {
         let mut w = WorldState::new(width, height, edge_mode);
         w.reconfigure_food(FoodConfig::single_type(food_cfg));
         w
+    }
+
+    fn two_type_world() -> WorldState {
+        let mut w = small_wrap_world();
+        let mut food = default_config().world.food;
+        food.types.push(FoodTypeConfig::default());
+        w.reconfigure_food(food);
+        w
+    }
+
+    #[test]
+    fn add_food_returns_the_applied_change_up_to_max_density() {
+        let mut w = two_type_world();
+        let max = w.food().full_config().shared.max_density;
+        let pos = Position::new(2, 3);
+        let second = OrdinaryFoodTypeId::new(1);
+        w.set_food_type(pos, second, max - 0.25);
+        let moved = w.add_food(pos, second, 1.0);
+        assert!((moved - 0.25).abs() < 1e-6, "{moved}");
+        assert!((w.food_at_type(pos, second) - max).abs() < 1e-6);
+        assert_eq!(w.add_food(pos, second, 1.0), 0.0, "a full cell takes none");
+        assert_eq!(w.food_at_type(pos, OrdinaryFoodTypeId::new(0)), 0.0);
+    }
+
+    #[test]
+    fn add_food_takes_nothing_on_a_barrier_an_unknown_type_or_a_nan_amount() {
+        let mut w = two_type_world();
+        let pos = Position::new(1, 1);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(9), 0.5), 0.0);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), f32::NAN), 0.0);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), -1.0), 0.0);
+        w.set_barrier(pos, true);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), 0.5), 0.0);
+        assert_eq!(w.food_at(pos), 0.0);
+    }
+
+    #[test]
+    fn place_barrier_clears_every_type_and_evicts_the_occupant() {
+        let mut w = two_type_world();
+        let mut ids: SlotMap<CreatureId, ()> = SlotMap::with_key();
+        let id = ids.insert(());
+        let pos = Position::new(4, 4);
+        w.set_food_type(pos, OrdinaryFoodTypeId::new(0), 0.5);
+        w.set_food_type(pos, OrdinaryFoodTypeId::new(1), 0.25);
+        w.place_creature(pos, id);
+        let placed = w.place_barrier(pos);
+        assert!((placed.food_cleared - 0.75).abs() < 1e-6);
+        assert_eq!(placed.evicted, Some(id));
+        assert!(w.is_barrier(pos));
+        assert_eq!(w.creature_at(pos), None);
+        assert_eq!(w.food_at(pos), 0.0);
+        assert!(w.remove_barrier(pos));
+        assert!(!w.is_barrier(pos));
+        assert!(!w.remove_barrier(pos));
+    }
+
+    proptest::proptest! {
+        /// `add_food` books exactly the stored change and never fills a cell
+        /// past `max_density`.
+        #[test]
+        fn add_food_returns_after_minus_before_and_never_exceeds_max(
+            start in 0.0_f32..2.0,
+            amount in -1.0_f32..3.0,
+        ) {
+            let mut w = two_type_world();
+            let max = w.food().full_config().shared.max_density;
+            let pos = Position::new(5, 5);
+            let food = OrdinaryFoodTypeId::new(1);
+            w.set_food_type(pos, food, start);
+            let before = w.food_at_type(pos, food);
+            let moved = w.add_food(pos, food, amount);
+            let after = w.food_at_type(pos, food);
+            proptest::prop_assert_eq!(moved, after - before);
+            proptest::prop_assert!(moved >= 0.0);
+            proptest::prop_assert!(after <= max);
+        }
     }
 
     #[test]

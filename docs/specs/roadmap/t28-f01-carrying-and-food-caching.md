@@ -137,7 +137,7 @@ carries its cause from invariant 13.
 | 2 kinds | the catalog, fixture and decoder (1); the two transactions, outcomes, `Applied.food_type` (3–5); the load term and costs (6); the drop and discard rules on filled slots (8, 9); counters, causes, records (11); telemetry, tracking's `carrying` block and pins, server and frontend surfaces (14); reference docs (15); re-pins, cause "kind draws `0..6`, sink draws 57 / 128, field draws `0..7`" | fixtures per outcome and per rule (the action-to-world path with a real `Simulation`: pick up, carry across a move, place, eat from the ground; the remainder rule and the absorbed-placement `NoRoom`; drop on death, discard on paint eviction and on a catalog shrink after a pick-up; the load factor at 0 and 4 slots); the conservation test; founder-only digests unchanged; every moved pin re-pinned |
 | 3 inputs | the four slot keys as four vocabulary rows, `BodyView`, the trace projections, `input-use-v6`, the four labels (12); sensor spec; re-pins, cause "bucket draws `0..34`" | a read test per slot code through the sensor pipeline; the vocabulary's own inversion and sampler/universe tests passing at 26 keys; the generated-types test; every moved pin re-pinned |
 
-- [ ] Commit 1 (owners).
+- [x] Commit 1 (owners).
 - [ ] Commit 2 (kinds).
 - [ ] Commit 3 (inputs).
 - [ ] Verification Plan: viability first, then gate and goal through the

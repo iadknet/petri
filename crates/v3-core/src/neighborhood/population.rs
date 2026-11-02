@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use crate::contracts::WorldInputKey;
+use crate::creature::carry::Carried;
 use crate::creature::state::CreatureState;
 use crate::genome::BackendDef;
 use crate::simulation::Simulation;
@@ -197,6 +198,25 @@ impl<'a> PopulationCensus<'a> {
         }
     }
 
+    /// The food carried in the creatures' slots (T28.F01), summed in `f64`
+    /// per food type index in population order; the vector ends at the
+    /// highest type carried, empty when nothing is carried.
+    #[must_use]
+    pub fn food_carried_by_type(&self) -> Vec<f64> {
+        let mut carried = Vec::new();
+        for creature in &self.creatures {
+            for (_, item) in creature.carried.iter() {
+                let Carried::Food { type_idx, amount } = item;
+                let index = usize::from(type_idx.get());
+                if carried.len() <= index {
+                    carried.resize(index + 1, 0.0);
+                }
+                carried[index] += f64::from(amount);
+            }
+        }
+        carried
+    }
+
     /// The creatures' lineage ids, in population order.
     pub fn lineage_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.creatures.iter().map(|c| c.lineage_id)
@@ -231,6 +251,31 @@ mod tests {
         assert_eq!(census.complexity(), ComplexityRange::default());
         assert_eq!(census.generation_max(), 0);
         assert_eq!(census.pending_births(), PendingBirths::default());
+        assert!(census.food_carried_by_type().is_empty());
+    }
+
+    #[test]
+    fn carried_food_sums_per_type_over_every_creature_and_slot() {
+        use crate::config::OrdinaryFoodTypeId;
+        let mut sim = sim(2);
+        let food = |raw, amount| Carried::Food {
+            type_idx: OrdinaryFoodTypeId::new(raw),
+            amount,
+        };
+        let mut creatures = sim.creatures.values_mut();
+        let first = creatures.next().unwrap();
+        first.carried.store(0, food(0, 0.5)).unwrap();
+        first.carried.store(3, food(2, 0.25)).unwrap();
+        creatures
+            .next()
+            .unwrap()
+            .carried
+            .store(1, food(0, 0.125))
+            .unwrap();
+        assert_eq!(
+            PopulationCensus::of(&sim).food_carried_by_type(),
+            vec![0.625, 0.0, 0.25]
+        );
     }
 
     #[test]

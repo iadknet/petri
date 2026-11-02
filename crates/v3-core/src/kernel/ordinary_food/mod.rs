@@ -108,6 +108,24 @@ impl FoodResource {
         self.state.set_food_type_density(pos, type_idx, density);
     }
 
+    /// Add up to `amount` of `type_idx` at `pos`, never past `max_density`
+    /// (T28.F01), and return the applied change: the stored density after
+    /// minus before. An unknown type, a non-positive or `NaN` amount, a full
+    /// cell, or an addition `f32` rounding absorbs changes nothing and
+    /// returns 0.0, so a caller never books more than the grid holds.
+    pub fn add_food(&mut self, pos: Position, type_idx: OrdinaryFoodTypeId, amount: f32) -> f32 {
+        if !self.catalog.is_valid(type_idx) || amount.is_nan() || amount <= 0.0 {
+            return 0.0;
+        }
+        let before = self.state.food_at_type(pos, type_idx);
+        let after = (before + amount).min(self.config.shared.max_density.max(0.0));
+        if after <= before {
+            return 0.0;
+        }
+        self.state.set_food_type_density(pos, type_idx, after);
+        after - before
+    }
+
     #[must_use]
     pub fn total_food(&self) -> f32 {
         self.state.total_food()

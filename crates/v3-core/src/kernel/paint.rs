@@ -62,18 +62,14 @@ impl WorldState {
                     }
                 }
                 PaintTool::Barrier => {
-                    // Clear food on the cell.
-                    if self.food_at(pos) > 0.0 {
-                        self.set_food(pos, 0.0);
+                    let placed = self.place_barrier(pos);
+                    if placed.food_cleared > 0.0 {
                         stats.food_cleared_cells += 1;
                     }
-                    // Evict creature if present.
-                    if let Some(id) = self.creature_at(pos) {
+                    if let Some(id) = placed.evicted {
                         evicted.push(id);
-                        self.remove_creature(pos);
                         stats.creatures_removed += 1;
                     }
-                    self.set_barrier(pos, true);
                     stats.barrier_set_cells += 1;
                 }
                 PaintTool::EraseFood => {
@@ -83,8 +79,7 @@ impl WorldState {
                     }
                 }
                 PaintTool::EraseBarrier => {
-                    if self.is_barrier(pos) {
-                        self.set_barrier(pos, false);
+                    if self.remove_barrier(pos) {
                         stats.barrier_cleared_cells += 1;
                     }
                 }
@@ -176,6 +171,25 @@ mod tests {
         assert_eq!(stats.food_cleared_cells, 1);
         assert!(w.creature_at(pos).is_none());
         assert!((w.food_at(pos)).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn barrier_tool_clears_every_food_type_and_counts_the_cell_once() {
+        let mut w = small_world();
+        let mut food = crate::config::SimulationConfig::default().world.food;
+        food.types.push(crate::config::FoodTypeConfig::default());
+        w.reconfigure_food(food);
+        let pos = Position::new(6, 6);
+        let second = crate::config::OrdinaryFoodTypeId::new(1);
+        w.set_food_type(pos, second, 0.5);
+
+        let points = vec![PaintPoint { x: 6, y: 6 }];
+        let (stats, evicted) = w.apply_paint_stroke(PaintTool::Barrier, 0, &points, 1.0);
+
+        assert!(evicted.is_empty());
+        assert_eq!(stats.food_cleared_cells, 1);
+        assert_eq!(stats.barrier_set_cells, 1);
+        assert_eq!(w.food_at_type(pos, second), 0.0);
     }
 
     #[test]

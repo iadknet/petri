@@ -302,7 +302,11 @@ fn an_exhausting_effort_removes_the_creature_with_its_sink_and_ends_the_queue() 
             0.0,
             "{cause:?}"
         );
-        assert_eq!(sim.stats.last_tick_noop, 0, "{cause:?}");
+        assert_eq!(
+            sim.stats.last_tick_actions[ActionType::NoOp],
+            0,
+            "{cause:?}"
+        );
     }
 }
 

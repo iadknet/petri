@@ -2,12 +2,14 @@ use rand::rngs::SmallRng;
 use slotmap::{SecondaryMap, SlotMap};
 
 use crate::config::SimulationConfig;
-use crate::contracts::CreatureId;
+use crate::contracts::{CreatureId, Position, CARRY_SLOT_COUNT};
 use crate::creature::action_log::ActionLog;
+use crate::creature::carry::{Carried, CarriedSlots};
 use crate::creature::state::CreatureState;
 use crate::genome::structural_companions;
 use crate::kernel::paint::{PaintPoint, PaintStats, PaintTool};
 use crate::kernel::{FoodStreamKey, WorldState};
+use crate::ledger::{DeathCause, MaterialFlow};
 use crate::simulation::actions::ActionInputs;
 use crate::simulation::reproductive_success::CognitiveClass;
 use crate::simulation::stats::{MutationOutcomeObservation, SimStats};
@@ -52,6 +54,7 @@ impl Simulation {
         world.reconfigure_food(config.world.food.clone());
         let mut stats = SimStats::default();
         stats.energy_flows.food_intake_by_type = vec![0.0; config.world.food.types.len()];
+        stats.material_flows.grow_to(world.food().food_type_count());
         Self {
             world,
             creatures,
@@ -72,6 +75,31 @@ impl Simulation {
     /// Current tick number (incremented by `run_tick`).
     pub fn tick_number(&self) -> u64 {
         self.tick
+    }
+
+    /// The one runtime reconfiguration (T28.F01): install `config`, carry
+    /// the world's food over to its food config, grow the material ledger
+    /// to the new type count (never shrinking it, so a retired type keeps
+    /// its history) and discard carried food of a type the new catalog no
+    /// longer has. A lowered `max_density` leaves carried food as it is:
+    /// placement applies the bound.
+    pub fn reconfigure(&mut self, config: SimulationConfig) {
+        self.world.reconfigure_food(config.world.food.clone());
+        self.config = config;
+        let type_count = self.world.food().food_type_count();
+        self.stats.material_flows.grow_to(type_count);
+        let flows = &mut self.stats.material_flows;
+        for creature in self.creatures.values_mut() {
+            for slot in 0..CARRY_SLOT_COUNT {
+                let Some(Carried::Food { type_idx, amount }) = creature.carried.get(slot) else {
+                    continue;
+                };
+                if usize::from(type_idx.get()) >= type_count {
+                    creature.carried.take(slot);
+                    flows.book(MaterialFlow::FoodReconfigureDiscarded, type_idx, amount);
+                }
+            }
+        }
     }
 
     /// Apply a paint stroke, mutating world grids and evicting any creatures under barriers.
@@ -113,7 +141,6 @@ impl Simulation {
     /// Remove one creature and record mortality and exit-time lifetime aggregates.
     pub fn remove_creature(&mut self, id: CreatureId) {
         if let Some(creature) = self.creatures.remove(id) {
-            use crate::ledger::DeathCause;
             let cause = if creature.energy > 0.0 {
                 self.stats.energy_flows.external_removal_loss += f64::from(creature.energy);
                 DeathCause::ExternalRemoval
@@ -123,6 +150,7 @@ impl Simulation {
                     .unwrap_or(DeathCause::Unattributed)
             };
             self.stats.mortality.record(cause);
+            self.settle_carried(creature.carried, creature.position, cause);
             // A litter dies with its parent (T03.F12): no child, no death.
             if let Some(pending) = creature.pending_birth {
                 self.stats.energy_flows.gestation_lost += f64::from(pending.litter_energy);
@@ -165,6 +193,28 @@ impl Simulation {
             self.world.remove_creature(creature.position);
         }
         self.action_logs.remove(id);
+    }
+
+    /// Settle a removed creature's carried food, exactly once (T28.F01): an
+    /// administrative removal discards it; a death drops each slot's food on
+    /// `cell`, the share that does not fit (a full cell, or one already a
+    /// barrier) booked as the failed death drop.
+    fn settle_carried(&mut self, mut carried: CarriedSlots, cell: Position, cause: DeathCause) {
+        let flows = &mut self.stats.material_flows;
+        for item in carried.drain() {
+            let Carried::Food { type_idx, amount } = item;
+            if cause == DeathCause::ExternalRemoval {
+                flows.book(MaterialFlow::FoodRemovalDiscarded, type_idx, amount);
+                continue;
+            }
+            let dropped = self.world.add_food(cell, type_idx, amount);
+            flows.book(MaterialFlow::FoodDeathDropped, type_idx, dropped);
+            flows.book(
+                MaterialFlow::FoodDeathDropOverflow,
+                type_idx,
+                amount - dropped,
+            );
+        }
     }
 }
 

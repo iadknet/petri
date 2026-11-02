@@ -248,11 +248,7 @@ pub async fn patch_config(
         });
     }
 
-    handle.sim.config = normalized_config.clone();
-    handle
-        .sim
-        .world
-        .reconfigure_food(normalized_config.world.food.clone());
+    handle.sim.reconfigure(normalized_config.clone());
     handle.cached_fertility_u8 =
         crate::query::cache::build_primary_food_fertility_u8(handle.sim.world.food());
     #[cfg(feature = "telemetry")]

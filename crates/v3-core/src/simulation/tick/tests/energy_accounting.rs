@@ -22,7 +22,7 @@ fn noop_counts_each_applied_attempt() {
             sim.creatures[id].lifetime_action_attempted_count,
             u64::from(attempts)
         );
-        assert_eq!(sim.stats.last_tick_noop, attempts);
+        assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], attempts);
         assert_eq!(
             sim.stats.energy_flows.action_charges[ActionType::NoOp],
             f64::from(attempts)

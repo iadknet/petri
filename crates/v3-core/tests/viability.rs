@@ -517,7 +517,8 @@ fn founder_does_not_attempt_reproduce_when_below_min_reproduce_age() {
 
     assert_eq!(sim.creature_count(), 1, "no child should be spawned");
     assert_eq!(
-        sim.stats.last_tick_reproduce, 0,
+        sim.stats.last_tick_actions[ActionType::Reproduce],
+        0,
         "founder should not attempt reproduce before min age"
     );
     let moved_to = sim.creatures[founder_id].position;
@@ -951,11 +952,11 @@ fn stats_last_tick_counters_reset_each_tick() {
     let mut sim = seed_simulation(viability_config(), 88);
     // Run tick 1 and capture last_tick_reproduce.
     run_tick(&mut sim, &mut None);
-    let tick1_reproduce = sim.stats.last_tick_reproduce;
+    let tick1_reproduce = sim.stats.last_tick_actions[ActionType::Reproduce];
     let tick1_attempted = sim.stats.reproduction_actions_attempted_total;
     // Run tick 2.
     run_tick(&mut sim, &mut None);
-    let tick2_reproduce = sim.stats.last_tick_reproduce;
+    let tick2_reproduce = sim.stats.last_tick_actions[ActionType::Reproduce];
     // Per-tick counter must not be cumulative from tick 1.
     // Total cumulative must have grown by tick2_reproduce.
     assert_eq!(
@@ -1037,7 +1038,7 @@ fn ordinary_food_alone_replenishes_energy_and_reproduces() {
     let mut sim = seed_simulation(config, 42);
     let initial_energy = sim.creatures.values().next().unwrap().energy;
     run_tick(&mut sim, &mut None);
-    assert!(sim.stats.last_tick_eat > 0);
+    assert!(sim.stats.last_tick_actions[ActionType::Eat] > 0);
     assert!(sim
         .creatures
         .values()

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::config::OrdinaryFoodTypeId;
-use crate::contracts::WorldInputKey;
+use crate::contracts::{ActionType, WorldInputKey, ACTION_TYPE_COUNT};
 use crate::kernel::FoodGrowthSummary;
 use crate::mutation::event::BundleCreations;
 use crate::mutation::{
@@ -227,6 +227,31 @@ pub struct FoodPassSpan {
     pub timing: PhaseTiming,
 }
 
+/// The actions committed in one tick, indexed by [`ActionType`] (T28.F01).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LastTickActions([u32; ACTION_TYPE_COUNT as usize]);
+
+impl LastTickActions {
+    /// The sum over every action type, in [`ActionType::ALL`] order.
+    #[must_use]
+    pub fn total(&self) -> u32 {
+        self.0.iter().sum()
+    }
+}
+
+impl std::ops::Index<ActionType> for LastTickActions {
+    type Output = u32;
+    fn index(&self, action: ActionType) -> &u32 {
+        &self.0[action.index()]
+    }
+}
+
+impl std::ops::IndexMut<ActionType> for LastTickActions {
+    fn index_mut(&mut self, action: ActionType) -> &mut u32 {
+        &mut self.0[action.index()]
+    }
+}
+
 /// Observability counters for the simulation.
 ///
 /// Cumulative counters never reset. Per-tick counters are reset at the start
@@ -237,6 +262,8 @@ pub struct SimStats {
     pub reproductive_success_by_cognitive_class:
         super::reproductive_success::ReproductiveSuccessByCognitiveClass,
     pub energy_flows: crate::ledger::EnergyFlows,
+    /// Carried-food transfers and sinks per food type (T28.F01).
+    pub material_flows: crate::ledger::MaterialFlows,
     /// Parent age at every delivered birth, by birth order.
     pub birth_parent_age: super::birth_age::BirthParentAge,
     // ── Cumulative (never reset) ─────────────────────────────────────────────
@@ -446,12 +473,8 @@ pub struct SimStats {
     pub give_actions_by_result: HashMap<GiveActionResult, u64>,
 
     // ── Per-tick (reset at start of each tick) ───────────────────────────────
-    pub last_tick_move: u32,
-    pub last_tick_eat: u32,
-    pub last_tick_noop: u32,
-    pub last_tick_reproduce: u32,
-    pub last_tick_steal: u32,
-    pub last_tick_give: u32,
+    /// The actions committed this tick, by type (T28.F01).
+    pub last_tick_actions: LastTickActions,
     /// Per-tick predation event buffer for frontend visualization.
     pub last_tick_predation_events: Vec<PredationEventRecord>,
     /// Per-tick kill count for time-series charting.
@@ -613,12 +636,7 @@ impl SimStats {
     ///
     /// Cumulative totals and the `*_by_*` breakdown maps are untouched.
     pub fn reset_tick_counters(&mut self) {
-        self.last_tick_move = 0;
-        self.last_tick_eat = 0;
-        self.last_tick_noop = 0;
-        self.last_tick_reproduce = 0;
-        self.last_tick_steal = 0;
-        self.last_tick_give = 0;
+        self.last_tick_actions = LastTickActions::default();
         self.last_tick_predation_events.clear();
         self.last_tick_predation_kills = 0;
         self.last_tick_compute_total_mean = 0.0;

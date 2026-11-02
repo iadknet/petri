@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use slotmap::Key;
 use tokio::sync::{broadcast, Mutex};
 use v3_core::config::SimulationConfig;
+use v3_core::contracts::ActionType;
 use v3_core::creature::colour::channels_to_rgb;
 use v3_core::ledger::DeathCause;
 use v3_core::neighborhood::clades::CladeCensus;
@@ -358,12 +359,12 @@ pub fn build_ws_frame(handle: &SimHandle) -> WsFrame {
         population: sim.creatures.len(),
         mean_energy,
         last_tick_actions: LastTickActions {
-            move_count: stats.last_tick_move,
-            eat: stats.last_tick_eat,
-            reproduce: stats.last_tick_reproduce,
-            noop: stats.last_tick_noop,
-            steal: stats.last_tick_steal,
-            give: stats.last_tick_give,
+            move_count: stats.last_tick_actions[ActionType::Move],
+            eat: stats.last_tick_actions[ActionType::Eat],
+            reproduce: stats.last_tick_actions[ActionType::Reproduce],
+            noop: stats.last_tick_actions[ActionType::NoOp],
+            steal: stats.last_tick_actions[ActionType::StealEnergy],
+            give: stats.last_tick_actions[ActionType::GiveEnergy],
             predation_kills: stats.last_tick_predation_kills,
         },
         reproduction_actions_attempted_total: stats.reproduction_actions_attempted_total,

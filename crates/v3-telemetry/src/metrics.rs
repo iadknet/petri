@@ -927,6 +927,17 @@ fn outcomes(f: &mut Families, s: &SimStats) {
     );
 }
 
+/// The `petri.action` value of each action type's per-tick count, the
+/// metric and the tick span's `petri.actions.*` keys.
+pub(crate) const TICK_ACTION_KEYS: [(ActionType, &str); ActionType::ALL.len()] = [
+    (ActionType::Move, "move"),
+    (ActionType::Eat, "eat"),
+    (ActionType::NoOp, "noop"),
+    (ActionType::Reproduce, "reproduce"),
+    (ActionType::StealEnergy, "steal"),
+    (ActionType::GiveEnergy, "give"),
+];
+
 /// The per-tick values and the census, sampled at the snapshot tick.
 fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
     let sampled = Kind::Gauge { sampled: true };
@@ -934,15 +945,12 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
         "petri.tick.actions".to_owned(),
         sampled,
         "",
-        [
-            ("move", s.last_tick_move),
-            ("eat", s.last_tick_eat),
-            ("noop", s.last_tick_noop),
-            ("reproduce", s.last_tick_reproduce),
-            ("steal", s.last_tick_steal),
-            ("give", s.last_tick_give),
-        ]
-        .map(|(action, count)| (vec![("petri.action", action.to_owned())], count.into())),
+        TICK_ACTION_KEYS.map(|(action, key)| {
+            (
+                vec![("petri.action", key.to_owned())],
+                s.last_tick_actions[action].into(),
+            )
+        }),
     );
     tick_gauges!(f, s;
         last_tick_predation_kills => "predation_kills",
@@ -1028,7 +1036,10 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
                 .zip(counts)
                 .map(|(kind, count)| {
                     (
-                        vec![("petri.drive_kind", drive_kind_key(*kind).to_owned())],
+                        vec![(
+                            "petri.drive_kind",
+                            kind.vote_kind().action_type().flow_key().to_owned(),
+                        )],
                         count.into(),
                     )
                 }),
@@ -1209,16 +1220,6 @@ fn plasticity_values(f: &mut Families, plasticity: &PlasticityCensus) {
             .surface_totals()
             .map(|(key, _, at_clamp)| (vec![("petri.surface", key.to_owned())], at_clamp.into())),
     );
-}
-
-/// The `petri.drive_kind` attribute value of a directed kind.
-fn drive_kind_key(kind: DirectedVoteKind) -> &'static str {
-    match kind {
-        DirectedVoteKind::Move => "move",
-        DirectedVoteKind::Reproduce => "reproduce",
-        DirectedVoteKind::StealEnergy => "steal_energy",
-        DirectedVoteKind::GiveEnergy => "give_energy",
-    }
 }
 
 /// Encodes one snapshot as an OTLP metrics request.

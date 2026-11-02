@@ -1,5 +1,6 @@
 use super::super::run_tick;
 use super::support::*;
+use crate::contracts::ActionType;
 use crate::contracts::NodeId;
 use crate::contracts::OutcomeChannel;
 use crate::genome::cgp::{
@@ -30,7 +31,7 @@ fn run_tick_accumulates_known_vm_work_counters_for_one_creature() {
     assert_eq!(sim.stats.plasticity_updates_total, 0);
     assert_eq!(sim.stats.creature_ticks_total, 1);
     assert_eq!(sim.stats.actions_applied_total, 1);
-    assert_eq!(sim.stats.last_tick_noop, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], 1);
 }
 
 /// Work counters accumulate cumulatively across ticks rather than resetting.
@@ -65,11 +66,11 @@ fn run_tick_sums_creature_ticks_and_actions_across_population() {
     assert_eq!(
         sim.stats.actions_applied_total,
         u64::from(
-            sim.stats.last_tick_move
-                + sim.stats.last_tick_eat
-                + sim.stats.last_tick_noop
-                + sim.stats.last_tick_reproduce
-                + sim.stats.last_tick_steal
+            sim.stats.last_tick_actions[ActionType::Move]
+                + sim.stats.last_tick_actions[ActionType::Eat]
+                + sim.stats.last_tick_actions[ActionType::NoOp]
+                + sim.stats.last_tick_actions[ActionType::Reproduce]
+                + sim.stats.last_tick_actions[ActionType::StealEnergy]
         )
     );
 }

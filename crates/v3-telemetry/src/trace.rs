@@ -186,15 +186,11 @@ fn tick_attributes(
     a.count("petri.population_start", seam.population_start);
     a.count("petri.threads", seam.threads);
     a.count("petri.population", population);
-    for (action, count) in [
-        ("move", stats.last_tick_move),
-        ("eat", stats.last_tick_eat),
-        ("noop", stats.last_tick_noop),
-        ("reproduce", stats.last_tick_reproduce),
-        ("steal", stats.last_tick_steal),
-        ("give", stats.last_tick_give),
-    ] {
-        a.int(format!("petri.actions.{action}"), count);
+    for (action, key) in crate::metrics::TICK_ACTION_KEYS {
+        a.int(
+            format!("petri.actions.{key}"),
+            stats.last_tick_actions[action],
+        );
     }
     a.int("petri.predation_kills", stats.last_tick_predation_kills);
     a.double(
