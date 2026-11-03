@@ -1,7 +1,7 @@
 # T27 — Social Signals and Exchange
 
-**Status**: Complete
-**Last updated**: 2026-11-02
+**Status**: In Progress
+**Last updated**: 2026-10-29
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -17,15 +17,15 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
 ## Track Success Criteria
 
 - [x] Each NearbyCreature slot carries the seen creature's red, green and blue, and the creature senses its own; the lineage oracle `LINEAGE_MATCH` and the genotype comparison `PHENOTYPE_SIMILARITY` are retired, and `KIN_AFFINITY` stays as the one self-referent matching sense.
-- [x] A creature holds eight signal values it writes like memory, held until rewritten, and its neighbours read them per slot one tick later; no channel carries an assigned meaning.
-- [x] Giving and stealing each move a share of the source's energy, set by a heritable per-kind share and an effort field that is neutral when unwired, through named ledger flows; a zero transfer is a failure with no kill credit, and the steal amount parameter is gone.
-- [x] Signals and giving run in all three goal worlds, and their goal readings report occurrences and use, including zero.
+- [ ] A creature holds eight signal values it writes like memory, held until rewritten, and its neighbours read them per slot one tick later; no channel carries an assigned meaning.
+- [ ] Giving and stealing each move a share of the source's energy, set by a heritable per-kind share and an effort field that is neutral when unwired, through named ledger flows; a zero transfer is a failure with no kill credit, and the steal amount parameter is gone.
+- [ ] Signals and giving run in all three goal worlds, and their goal readings report occurrences and use, including zero.
 
 ## Executable Features
 
 - [x] **T27.F01 — Colour Vision** — Depends on: None
   - Goal: Colour vision: a creature sees the red, green and blue of each nearby creature and knows its own, so a visible marking can come to mean kin, rival or prey.
-- [x] **T27.F02 — Held Signals** — Depends on: T27.F01, T25.F11, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17, T30.F19
+- [ ] **T27.F02 — Held Signals** — Depends on: T27.F01, T25.F11, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17, T30.F19
   - Goal: Song and scent: a creature writes eight held signal channels and its neighbours read them, so meaning can arise from who sends what.
 - [x] **T27.F03 — Giving Energy** — Depends on: T26.F01
   - Goal: Trophallaxis and parental feeding: a creature can pass part of its store to a neighbour, and stealing takes part of the victim's the same way; how much is inherited and pushed by effort, so care and exploitation are both possible.
