@@ -573,9 +573,9 @@ const KEPT_PERSISTENCE_FIELDS: [&str; 5] = [
 /// Case blocks the page reads, each kept whole, and `input_use` (T20.F01),
 /// `action_attempts` (T16.F02), `ring_rules` (T11.F31), and `drives` and
 /// `mutation_value_totals_by_birth_edge_class` (T11.F30), `giving`
-/// (T27.F03) and `carrying` (T28.F01), which the page does not read but the
-/// readings do.
-const KEPT_CASE_BLOCKS: [&str; 27] = [
+/// (T27.F03), `carrying` (T28.F01) and `construction` (T28.F02), which the
+/// page does not read but the readings do.
+const KEPT_CASE_BLOCKS: [&str; 28] = [
     "case",
     "cognition",
     "energy_flows",
@@ -584,6 +584,7 @@ const KEPT_CASE_BLOCKS: [&str; 27] = [
     "predation",
     "giving",
     "carrying",
+    "construction",
     "reproductive_success_by_cognitive_class",
     "surviving_clade_profiles",
     "mutation_supply",

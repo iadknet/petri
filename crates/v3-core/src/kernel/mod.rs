@@ -9,4 +9,4 @@ pub use grid::Grid;
 pub use ordinary_food::{FoodGrowthSummary, FoodPass, FoodResource, FoodStreamKey};
 #[cfg(feature = "telemetry-seams")]
 pub use ordinary_food::{FoodPassTiming, FoodPasses};
-pub use world::{BarrierPlaced, PassableConnectivity, WorldState};
+pub use world::{BarrierPlaced, PassableComponents, PassableConnectivity, WorldState};

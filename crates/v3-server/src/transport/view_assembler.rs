@@ -203,6 +203,7 @@ mod tests {
         ProjectionSnapshot::from_ws_frame(
             7,
             3,
+            3,
             WsFrame {
                 tick: 12,
                 status: StatusPayload {

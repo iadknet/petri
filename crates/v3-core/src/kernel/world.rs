@@ -39,42 +39,93 @@ pub struct PassableConnectivity {
     pub largest_component_fraction_of_passable: f64,
 }
 
-impl WorldState {
-    /// Observe barriers only, ignoring temporary creature occupancy.
+/// The open cells' components under the world's eight-direction movement
+/// topology (T28.F02): a component label per open cell and each component's
+/// size, in row-major discovery order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassableComponents {
+    width: u16,
+    /// Row-major; [`Self::BARRIER`] on a barrier cell.
+    labels: Vec<u32>,
+    sizes: Vec<u64>,
+}
+
+impl PassableComponents {
+    const BARRIER: u32 = u32::MAX;
+
+    /// The component holding `pos`; `None` on a barrier cell.
     #[must_use]
-    pub fn passable_connectivity(&self) -> PassableConnectivity {
+    pub fn component_of(&self, pos: Position) -> Option<usize> {
+        let label = self.labels[usize::from(pos.y) * usize::from(self.width) + usize::from(pos.x)];
+        (label != Self::BARRIER).then_some(label as usize)
+    }
+
+    /// Each component's size in cells, indexed by component.
+    #[must_use]
+    pub fn sizes(&self) -> &[u64] {
+        &self.sizes
+    }
+}
+
+impl WorldState {
+    /// Label the open cells' components, barriers only: temporary creature
+    /// occupancy is ignored.
+    #[must_use]
+    pub fn passable_components(&self) -> PassableComponents {
         let total = usize::from(self.width) * usize::from(self.height);
+        let index =
+            |pos: Position| usize::from(pos.y) * usize::from(self.width) + usize::from(pos.x);
+        let mut labels = vec![PassableComponents::BARRIER; total];
         let mut visited = vec![false; total];
+        let mut sizes = Vec::new();
         let mut stack = Vec::new();
-        let mut passable = 0u64;
-        let mut largest = 0u64;
         for y in 0..self.height {
             for x in 0..self.width {
-                let index = usize::from(y) * usize::from(self.width) + usize::from(x);
                 let pos = Position::new(x, y);
-                if visited[index] || self.is_barrier(pos) {
+                if visited[index(pos)] || self.is_barrier(pos) {
                     continue;
                 }
-                visited[index] = true;
+                let label = u32::try_from(sizes.len()).expect("fewer components than cells");
+                visited[index(pos)] = true;
                 stack.push(pos);
                 let mut size = 0u64;
                 while let Some(pos) = stack.pop() {
+                    labels[index(pos)] = label;
                     size += 1;
                     for dir in Direction::ALL {
                         if let Some(next) = self.resolve_neighbor(pos, dir) {
-                            let index =
-                                usize::from(next.y) * usize::from(self.width) + usize::from(next.x);
-                            if !visited[index] && !self.is_barrier(next) {
-                                visited[index] = true;
+                            if !visited[index(next)] && !self.is_barrier(next) {
+                                visited[index(next)] = true;
                                 stack.push(next);
                             }
                         }
                     }
                 }
-                passable += size;
-                largest = largest.max(size);
+                sizes.push(size);
             }
         }
+        PassableComponents {
+            width: self.width,
+            labels,
+            sizes,
+        }
+    }
+
+    /// Observe barriers only, ignoring temporary creature occupancy: the
+    /// reading [`Self::passable_components`] derives.
+    #[must_use]
+    pub fn passable_connectivity(&self) -> PassableConnectivity {
+        self.passable_components().connectivity()
+    }
+}
+
+impl PassableComponents {
+    /// The world's passability reading these components derive.
+    #[must_use]
+    pub fn connectivity(&self) -> PassableConnectivity {
+        let total = self.labels.len();
+        let passable: u64 = self.sizes.iter().sum();
+        let largest = self.sizes.iter().copied().max().unwrap_or(0);
         PassableConnectivity {
             total_cells: total as u64,
             passable_cells: passable,
@@ -91,7 +142,9 @@ impl WorldState {
             },
         }
     }
+}
 
+impl WorldState {
     /// Create an empty world with no food, no barriers, no creatures.
     pub fn new(width: u16, height: u16, edge_mode: WorldEdgeMode) -> Self {
         Self {
@@ -356,6 +409,29 @@ mod tests {
         w.set_barrier(pos, true);
         assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), 0.5), 0.0);
         assert_eq!(w.food_at(pos), 0.0);
+    }
+
+    /// A wall column splits a bounded world into two components: each open
+    /// cell is labelled with its side, a barrier with none, and the sizes
+    /// and the connectivity reading follow.
+    #[test]
+    fn passable_components_label_each_side_of_a_wall() {
+        let mut w = WorldState::new(5, 3, WorldEdgeMode::Bounded);
+        for y in 0..3 {
+            w.set_barrier(Position::new(2, y), true);
+        }
+        assert_eq!(w.barrier_count(), 3);
+        let components = w.passable_components();
+        assert_eq!(components.sizes(), [6, 6]);
+        assert_eq!(components.component_of(Position::new(0, 2)), Some(0));
+        assert_eq!(components.component_of(Position::new(4, 0)), Some(1));
+        assert_eq!(components.component_of(Position::new(2, 1)), None);
+        let reading = w.passable_connectivity();
+        assert_eq!(reading, components.connectivity());
+        assert_eq!(
+            (reading.passable_cells, reading.largest_component_cells),
+            (12, 6)
+        );
     }
 
     #[test]

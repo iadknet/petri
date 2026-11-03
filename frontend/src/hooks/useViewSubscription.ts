@@ -122,6 +122,13 @@ export function applyServerMessageToStores(message: ServerMessage): void {
 			});
 			useViewportStore.getState().setWorldSize(message.payload.width, message.payload.height);
 			return;
+		case "world_barriers":
+			useWorldViewStore.getState().applyWorldBarriers({
+				projectionRevision: message.projection_revision,
+				worldStaticRevision: message.world_static_revision,
+				barrierMask: message.barrier_mask,
+			});
+			return;
 		case "view_overview":
 			useWorldViewStore.getState().applyOverviewView({
 				requestId: message.request_id,

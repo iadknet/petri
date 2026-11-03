@@ -4,7 +4,10 @@ use std::collections::HashMap;
 
 use crate::transport::protocol::ClientMessage;
 
-use super::session::{PendingFrameDelivery, ProjectionNotice, TransportSession, ViewSubscription};
+use super::session::{
+    PendingFrameDelivery, ProjectionNotice, StaticDelivery, TransportSession, ViewSubscription,
+};
+use crate::query::projection::WorldStaticChange;
 
 pub type SessionId = u64;
 
@@ -73,6 +76,20 @@ impl SessionRegistry {
             .get_mut(&session_id)
             .and_then(|session| session.prepare_frame_delivery(notice))
     }
+
+    /// The session's static message for `change` (T28.F02); see
+    /// [`TransportSession::prepare_static_delivery`].
+    pub fn prepare_static_delivery(
+        &mut self,
+        session_id: SessionId,
+        change: WorldStaticChange,
+        revision: u64,
+        base_revision: u64,
+    ) -> Option<StaticDelivery> {
+        self.sessions
+            .get_mut(&session_id)
+            .and_then(|session| session.prepare_static_delivery(change, revision, base_revision))
+    }
 }
 
 #[cfg(test)]
@@ -80,6 +97,7 @@ mod tests {
     use crate::transport::protocol::{ClientMessage, ZoomTier};
 
     use super::SessionRegistry;
+    use crate::query::projection::WorldStaticChange;
     use crate::transport::session::ProjectionNotice;
 
     #[test]
@@ -124,7 +142,7 @@ mod tests {
                 ProjectionNotice {
                     projection_revision: 8,
                     dirty_rect: None,
-                    world_static_changed: false,
+                    world_static_change: WorldStaticChange::Unchanged,
                 },
             )
             .expect("latest subscription should yield a delivery");
@@ -163,7 +181,7 @@ mod tests {
                     ProjectionNotice {
                         projection_revision: 9,
                         dirty_rect: None,
-                        world_static_changed: false,
+                        world_static_change: WorldStaticChange::Unchanged,
                     },
                 )
                 .is_none(),

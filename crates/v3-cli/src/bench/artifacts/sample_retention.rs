@@ -151,6 +151,8 @@ mod tests {
                 "capacity",
                 "shares",
                 "body",
+                "barrier_cells",
+                "construction_counts",
             ])
         );
         assert_eq!(
@@ -174,6 +176,8 @@ mod tests {
                 "capacity",
                 "shares",
                 "body",
+                "barrier_cells",
+                "construction_counts",
             ])
         );
         assert_eq!(

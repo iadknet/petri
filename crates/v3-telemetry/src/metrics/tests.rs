@@ -311,6 +311,9 @@ fn populated() -> SimStats {
         s.carrying.place.record(outcome, slot as u8);
     }
     s.material_flows.grow_to(2);
+    s.material_flows.book_barrier(BarrierFlow::Dug);
+    s.material_flows.book_barrier(BarrierFlow::Dug);
+    s.material_flows.book_barrier(BarrierFlow::Built);
     s.last_tick_food_total_density_by_type = vec![0.5, 0.25];
     s.last_tick_food_grazing_modifier_mean_by_type = vec![1.0, 1.0];
     s.last_tick_food_grazed_cell_share_by_type = vec![0.0, 0.0];
@@ -806,6 +809,14 @@ fn outcome_families(families: &mut Vec<Family>) {
         ],
     ));
     families.push((
+        "petri.run.barrier_flows".to_owned(),
+        MonotonicSum,
+        vec![(
+            "petri.flow",
+            strings(BarrierFlow::ALL, |flow| flow.as_key().to_owned()),
+        )],
+    ));
+    families.push((
         "petri.tick.actions".to_owned(),
         Gauge,
         vec![(
@@ -850,6 +861,8 @@ fn tick_families(families: &mut Vec<Family>) {
         "mean_mesh_nodes",
         "mean_generation",
         "plasticity_carriers",
+        "barriers_carried",
+        "barrier_cells",
     ] {
         families.push((format!("petri.tick.{field}"), Gauge, vec![]));
     }
@@ -1028,6 +1041,8 @@ fn encoded(stats: &SimStats) -> ReceivedSnapshot {
         &Census {
             sensors: sensor_rows(),
             food_carried_by_type: vec![0.0, 0.5],
+            barriers_carried: 1,
+            barrier_cells: 7,
             ..Census::default()
         },
         Moment {
@@ -1106,6 +1121,23 @@ fn encoded_values_units_and_descriptions_follow_the_contract() {
     let snapshot = encoded(&populated());
     let value = |name: &str, labels: &[(&str, &str)]| snapshot.value(name, labels).unwrap();
     assert_eq!(value("petri.run.tick", &[]), PointValue::Int(42));
+    assert_eq!(
+        value("petri.run.barrier_flows", &[("petri.flow", "barrier_dug")]),
+        PointValue::Int(2)
+    );
+    assert_eq!(
+        value(
+            "petri.run.barrier_flows",
+            &[("petri.flow", "barrier_death_dropped")]
+        ),
+        PointValue::Int(0),
+        "every flow key is a series, zero included"
+    );
+    assert_eq!(
+        value("petri.tick.barriers_carried", &[]),
+        PointValue::Int(1)
+    );
+    assert_eq!(value("petri.tick.barrier_cells", &[]), PointValue::Int(7));
     assert_eq!(
         value("petri.run.elapsed_seconds", &[]),
         PointValue::Double(2.5)

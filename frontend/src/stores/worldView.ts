@@ -14,6 +14,12 @@ interface WorldStaticEvent {
 	payload: WorldStaticPayload;
 }
 
+interface WorldBarriersEvent {
+	projectionRevision: number;
+	worldStaticRevision: number;
+	barrierMask: number[];
+}
+
 interface ViewEventBase<TPayload> {
 	requestId: number;
 	projectionRevision: number;
@@ -44,6 +50,8 @@ export interface WorldViewState {
 	predationEvents: PredationEventSnapshot[];
 	applySnapshot: (snapshot: SnapshotResponse, requestIdFloor?: number) => void;
 	applyWorldStatic: (event: WorldStaticEvent) => void;
+	/** A barrier-only change (T28.F02): replaces only the mask and the revision. */
+	applyWorldBarriers: (event: WorldBarriersEvent) => void;
 	applyOverviewView: (event: ViewEventBase<ViewOverviewPayload>) => void;
 	applyDetailView: (event: ViewEventBase<ViewDetailPayload>) => void;
 	setPredationEvents: (events: PredationEventSnapshot[]) => void;
@@ -153,6 +161,24 @@ export const useWorldViewStore = create<WorldViewState>()((set) => ({
 				worldStaticRevision: event.worldStaticRevision,
 				worldStatic: event.payload,
 				frame: buildLegacyFrame(event.payload, state.currentView),
+			};
+		}),
+
+	applyWorldBarriers: (event) =>
+		set((state) => {
+			if (
+				!state.worldStatic ||
+				event.projectionRevision < state.projectionRevision ||
+				event.worldStaticRevision < state.worldStaticRevision
+			) {
+				return state;
+			}
+			const worldStatic = { ...state.worldStatic, barrier_mask: event.barrierMask };
+			return {
+				projectionRevision: event.projectionRevision,
+				worldStaticRevision: event.worldStaticRevision,
+				worldStatic,
+				frame: buildLegacyFrame(worldStatic, state.currentView),
 			};
 		}),
 

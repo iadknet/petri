@@ -198,6 +198,15 @@ pub enum ServerMessage {
         tick: u64,
         payload: WorldStaticPayload,
     },
+    /// A barrier-only static change (T28.F02): the client replaces only its
+    /// barrier mask and its `world_static_revision`.
+    WorldBarriers {
+        protocol_version: String,
+        projection_revision: u64,
+        world_static_revision: u64,
+        tick: u64,
+        barrier_mask: Vec<u8>,
+    },
     ViewOverview {
         protocol_version: String,
         request_id: u64,

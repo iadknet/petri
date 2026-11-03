@@ -3417,7 +3417,7 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
     };
     let (status, body) = do_request(router(state), get_req(&uri)).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
-    assert_eq!(body["protocol_version"], "v3alpha20");
+    assert_eq!(body["protocol_version"], "v3alpha21");
     let graph = brain_graph(&body, node_id);
 
     let gene = &graph["bundles"][bundle];
@@ -3777,6 +3777,160 @@ async fn ws_updates_require_active_subscription() {
         )),
         "subscribe should deliver an overview view event for request_id=1: {messages:?}"
     );
+
+    server_task.abort();
+}
+
+/// The bit of `pos` in a `world_static` barrier mask of a `width`-wide world.
+fn mask_bit(mask: &[u8], width: u16, pos: v3_core::contracts::Position) -> bool {
+    let index = usize::from(pos.y) * usize::from(width) + usize::from(pos.x);
+    mask[index / 8] & (1 << (index % 8)) != 0
+}
+
+/// T28.F02 (design review F1): a creature's dig and build committed in a
+/// tick reach the subscribed client as a `world_barriers` mask update at the
+/// advanced static revision: the dug cell open, the built cell walled.
+#[tokio::test]
+async fn ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update() {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::connect_async;
+    use tokio_tungstenite::tungstenite::Message;
+    use v3_core::contracts::votes::{ActionParamField, DirectedVoteKind, VoteSink};
+    use v3_core::contracts::{Direction, NodeId};
+    use v3_core::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+    use v3_server::transport::protocol::ServerMessage;
+
+    // Arrange: one creature whose brain commits a pick-up north into slot 0
+    // and a place east from slot 0 every tick, a wall on its north cell.
+    let state = test_state();
+    let (ws_url, server_task) = spawn_ws_app(state.clone()).await;
+    let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
+    let (width, dug, built) = {
+        let mut handle = state.sim.lock().await;
+        let sim = &mut handle.sim;
+        let ids: Vec<_> = sim.creatures.keys().collect();
+        let (&id, others) = ids.split_first().expect("a creature");
+        for &other in others {
+            sim.remove_creature(other);
+        }
+        let at = sim.creatures[id].position;
+        let dug = sim.world.resolve_neighbor(at, Direction::N).unwrap();
+        let built = sim.world.resolve_neighbor(at, Direction::E).unwrap();
+        sim.world.set_barrier(dug, true);
+        sim.world.set_barrier(built, false);
+        let vote = |sink: VoteSink| VmInstruction::AddVote {
+            sink: u8::try_from(sink.index()).unwrap(),
+            src: 0,
+        };
+        let slot_zero = |field: ActionParamField| VmInstruction::WriteActionParam {
+            field_idx: u8::try_from(field.index()).unwrap(),
+            src: 1,
+        };
+        let program = vec![
+            VmInstruction::LoadConst {
+                dst: 0,
+                const_idx: 0,
+            },
+            VmInstruction::LoadConst {
+                dst: 1,
+                const_idx: 1,
+            },
+            slot_zero(ActionParamField::PickUpSlot),
+            slot_zero(ActionParamField::PlaceSlot),
+            vote(VoteSink::Directed(
+                DirectedVoteKind::PickUp,
+                Direction::N.to_index() as u8,
+            )),
+            vote(VoteSink::Directed(
+                DirectedVoteKind::Place,
+                Direction::E.to_index() as u8,
+            )),
+            VmInstruction::Halt,
+        ];
+        rebuild_with(sim.creatures.get_mut(id).unwrap(), |genome| {
+            *genome = CreatureGenome::new(
+                NodeId::new(0),
+                vec![NodeGenome::new(
+                    NodeId::new(0),
+                    vec![],
+                    BackendDef::Vm(VmBackendDef {
+                        register_count: 2,
+                        constants: vec![1.0, 0.0],
+                        program,
+                    }),
+                    Vec::new(),
+                )],
+                *genome.body(),
+            );
+        });
+        (sim.world.width, dug, built)
+    };
+    {
+        let handle = state.sim.lock().await;
+        state.publish_ws_frame(build_ws_frame(&handle));
+    }
+    socket
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "subscribe_view",
+                "request_id": 1u64,
+                "x": 0u16,
+                "y": 0u16,
+                "width": 8u16,
+                "height": 8u16,
+                "canvas_width": 320u16,
+                "canvas_height": 240u16,
+                "zoom_tier": "overview"
+            })
+            .to_string(),
+        ))
+        .await
+        .expect("send subscribe message");
+    let primed = recv_server_messages(&mut socket).await;
+    let primed_revision = primed
+        .iter()
+        .find_map(|message| match message {
+            ServerMessage::WorldStatic {
+                world_static_revision,
+                payload,
+                ..
+            } => {
+                assert!(mask_bit(&payload.barrier_mask, width, dug));
+                Some(*world_static_revision)
+            }
+            _ => None,
+        })
+        .expect("subscribe primes a world_static");
+
+    // Act: one tick commits the dig and the build; its frame is published.
+    {
+        let mut handle = state.sim.lock().await;
+        v3_core::simulation::run_tick(&mut handle.sim, &mut None);
+        state.publish_ws_frame(build_ws_frame(&handle));
+    }
+
+    // Assert
+    let messages = recv_server_messages(&mut socket).await;
+    assert!(
+        !messages
+            .iter()
+            .any(|message| matches!(message, ServerMessage::WorldStatic { .. })),
+        "a barrier-only change sends no full world_static: {messages:?}"
+    );
+    let (revision, mask) = messages
+        .iter()
+        .find_map(|message| match message {
+            ServerMessage::WorldBarriers {
+                world_static_revision,
+                barrier_mask,
+                ..
+            } => Some((*world_static_revision, barrier_mask.clone())),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("a world_barriers update: {messages:?}"));
+    assert_eq!(revision, primed_revision + 1);
+    assert!(!mask_bit(&mask, width, dug), "the dug cell is open");
+    assert!(mask_bit(&mask, width, built), "the built cell is walled");
 
     server_task.abort();
 }
@@ -4156,10 +4310,10 @@ async fn ws_non_overlapping_paint_does_not_refresh_view() {
     server_task.abort();
 }
 
-// ── 39. ws_non_overlapping_barrier_paint_rebroadcasts_world_static_only ────
+// ── 39. ws_non_overlapping_barrier_paint_rebroadcasts_the_barrier_mask_only ─
 
 #[tokio::test]
-async fn ws_non_overlapping_barrier_paint_rebroadcasts_world_static_only() {
+async fn ws_non_overlapping_barrier_paint_rebroadcasts_the_barrier_mask_only() {
     use futures_util::SinkExt;
     use tokio_tungstenite::connect_async;
     use tokio_tungstenite::tungstenite::Message;
@@ -4210,8 +4364,14 @@ async fn ws_non_overlapping_barrier_paint_rebroadcasts_world_static_only() {
     assert!(
         messages
             .iter()
+            .any(|message| matches!(message, ServerMessage::WorldBarriers { .. })),
+        "barrier paint must rebroadcast the barrier mask globally: {messages:?}"
+    );
+    assert!(
+        !messages
+            .iter()
             .any(|message| matches!(message, ServerMessage::WorldStatic { .. })),
-        "barrier paint must rebroadcast world_static globally: {messages:?}"
+        "a barrier-only change sends no full world_static (T28.F02): {messages:?}"
     );
     assert!(
         !messages.iter().any(|message| matches!(

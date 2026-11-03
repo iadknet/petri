@@ -23,7 +23,7 @@ use opentelemetry_proto::tonic::metrics::v1::{
 use opentelemetry_proto::tonic::resource::v1::Resource;
 use v3_core::contracts::votes::DirectedVoteKind;
 use v3_core::contracts::ActionType;
-use v3_core::ledger::{DeathCause, MaterialFlow};
+use v3_core::ledger::{BarrierFlow, DeathCause, MaterialFlow};
 use v3_core::mutation::event::{Broadcast, BundleCreations};
 use v3_core::neighborhood::distributions::capacity_distribution;
 use v3_core::neighborhood::drives::DriveCensus;
@@ -148,6 +148,11 @@ pub struct Census {
     /// (T28.F01, `PopulationCensus::food_carried_by_type`), one row per
     /// configured type, zero included.
     pub food_carried_by_type: Vec<f64>,
+    /// The barriers carried in the population's slots (T28.F02,
+    /// `PopulationCensus::barriers_carried`).
+    pub barriers_carried: u64,
+    /// The barrier cells on the grid (T28.F02, `WorldState::barrier_count`).
+    pub barrier_cells: u64,
 }
 
 impl Census {
@@ -171,10 +176,14 @@ impl Census {
         if food_carried_by_type.len() < type_count {
             food_carried_by_type.resize(type_count, 0.0);
         }
+        let barriers_carried = census.barriers_carried();
+        let barrier_cells = sim.world.barrier_count();
         if population == 0 {
             return Self {
                 sensors,
                 food_carried_by_type,
+                barriers_carried,
+                barrier_cells,
                 ..Self::default()
             };
         }
@@ -193,6 +202,8 @@ impl Census {
             plasticity,
             sensors,
             food_carried_by_type,
+            barriers_carried,
+            barrier_cells,
             drive_carriers: drives.kinds.map(|kind| kind.drive_carriers),
             drive_fanout_creatures: drives.kinds.map(|kind| kind.fanout_creatures),
             population,
@@ -995,6 +1006,17 @@ fn carrying(f: &mut Families, s: &SimStats) {
                 })
         }),
     );
+    f.push(
+        "petri.run.barrier_flows".to_owned(),
+        Kind::Sum,
+        "",
+        BarrierFlow::ALL.iter().map(|&flow| {
+            (
+                vec![("petri.flow", flow.as_key().to_owned())],
+                Value::Int(flows.barriers(flow)),
+            )
+        }),
+    );
 }
 
 /// The `petri.action` value of each action type's per-tick count, the
@@ -1147,6 +1169,16 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
             .map(|(index, &carried)| {
                 (vec![("petri.food_type", index.to_string())], carried.into())
             }),
+    );
+    f.scalar(
+        "petri.tick.barriers_carried".to_owned(),
+        sampled,
+        census.barriers_carried,
+    );
+    f.scalar(
+        "petri.tick.barrier_cells".to_owned(),
+        sampled,
+        census.barrier_cells,
     );
     plasticity_values(f, &census.plasticity);
 }

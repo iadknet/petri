@@ -114,7 +114,7 @@ impl AppState {
         let _ = self.ws_tx.send(ProjectionNotice {
             projection_revision: publication.projection_revision,
             dirty_rect,
-            world_static_changed: publication.world_static_changed,
+            world_static_change: publication.world_static_change,
         });
     }
 }

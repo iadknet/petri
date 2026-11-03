@@ -10,8 +10,13 @@
 //! The distinct-clade count comes from a sorted `Vec` of
 //! `(cell_index, lineage_id)` pairs, so no hash iteration order can reach a
 //! stored report.
+//!
+//! [`region_reading`] is the one occupied-region count (T28.F02): the
+//! world's open components and how many of them living creatures hold.
 
 use crate::contracts::Position;
+use crate::kernel::PassableConnectivity;
+use crate::simulation::Simulation;
 
 /// Cells along each axis of the occupancy grid. A constant, not a config
 /// value: the grid is a fraction of the world, whatever the world's size.
@@ -90,6 +95,32 @@ pub fn occupancy_grid(
     grid
 }
 
+/// The world's open regions and the share the living population holds
+/// (T28.F02): the passability reading and the open components holding at
+/// least one living creature's position.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RegionReading {
+    pub connectivity: PassableConnectivity,
+    pub occupied_components: u64,
+}
+
+/// Read `sim`'s regions: one flood fill, then the distinct components under
+/// the living creatures. A creature never stands on a barrier.
+#[must_use]
+pub fn region_reading(sim: &Simulation) -> RegionReading {
+    let components = sim.world.passable_components();
+    let mut occupied = vec![false; components.sizes().len()];
+    for creature in sim.creatures.values() {
+        if let Some(component) = components.component_of(creature.position) {
+            occupied[component] = true;
+        }
+    }
+    RegionReading {
+        connectivity: components.connectivity(),
+        occupied_components: occupied.iter().filter(|&&held| held).count() as u64,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +129,31 @@ mod tests {
 
     fn at(x: u16, y: u16) -> Position {
         Position::new(x, y)
+    }
+
+    /// A wall column away from the one living creature splits a bounded
+    /// world in two: two open components, one of them occupied.
+    #[test]
+    fn region_reading_counts_the_components_living_creatures_hold() {
+        let mut config = crate::config::SimulationConfig::default();
+        config.world.width = 10;
+        config.world.height = 6;
+        config.world.edge_mode = crate::config::WorldEdgeMode::Bounded;
+        config.population.initial_creatures = 1;
+        let mut sim = crate::simulation::seeding::seed_simulation(config, 3);
+        let creature_x = sim.creatures.values().next().unwrap().position.x;
+        let wall_x = if creature_x < 5 { 7 } else { 2 };
+        for y in 0..6 {
+            sim.world.set_barrier(at(wall_x, y), true);
+        }
+
+        let reading = region_reading(&sim);
+
+        assert_eq!(reading.occupied_components, 1);
+        assert_eq!(reading.connectivity, sim.world.passable_connectivity());
+        assert_eq!(reading.connectivity.passable_cells, 54);
+        sim.creatures.clear();
+        assert_eq!(region_reading(&sim).occupied_components, 0);
     }
 
     #[test]

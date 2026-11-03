@@ -258,6 +258,8 @@ fn empty_blocks() -> SampleBlocks {
         capacity: None,
         shares: None,
         body: None,
+        barrier_cells: Some(0),
+        construction_counts: Some(ConstructionCounts::default()),
     }
 }
 
@@ -321,6 +323,8 @@ fn blocks_for(tick: u64, population: u64, energy: f64) -> SampleBlocks {
         capacity: Some(capacity_block(tick as f64)),
         shares: Some(shares_block(tick as f64 / 1000.0)),
         body: Some(body_block()),
+        barrier_cells: None,
+        construction_counts: None,
     }
 }
 
@@ -648,6 +652,8 @@ proptest! {
                 capacity: (population > 0).then(|| capacity_block(population as f64)),
                 shares: (population > 0).then(|| shares_block(population as f64 / 1000.0)),
                 body: (population > 0).then(body_block),
+                barrier_cells: None,
+                construction_counts: None,
             },
             tracking: WorldTracking::default(),
         };
@@ -698,6 +704,8 @@ proptest! {
                 capacity: None,
                 shares: None,
                 body: None,
+                barrier_cells: None,
+                construction_counts: None,
             }
         );
     }
@@ -1489,6 +1497,34 @@ fn tracking_fields_default_when_absent() {
     assert_eq!(legacy.blocks.shares, None);
 }
 
+/// The sample blocks of a living population, every block filled, for the
+/// round trip.
+fn living_blocks() -> SampleBlocks {
+    SampleBlocks {
+        mean_energy: None,
+        mean_genome_size: Some(six(111.0)),
+        mean_mesh_nodes: Some(six(8.0)),
+        mean_generation: Some(six(3.5)),
+        mean_wired_sinks: Some(six(17.0)),
+        surviving_founder_clade_count: Some(4),
+        shannon_entropy_nats: Some(six(1.25)),
+        sensor_census: Some(census_for(5)),
+        occupancy_grid: Some(grid_for(5)),
+        bundles: Some(bundles_for(100)),
+        plasticity_census: Some(plasticity_for(5)),
+        capacity: Some(capacity_block(200.0)),
+        shares: Some(shares_block(0.2)),
+        body: Some(body_block()),
+        barrier_cells: Some(12),
+        construction_counts: Some(ConstructionCounts {
+            pick_ups_applied: 5,
+            places_applied: 4,
+            barrier_dug: 2,
+            barrier_built: 1,
+        }),
+    }
+}
+
 /// A round trip of a current report keeps every tracking field flat on the
 /// wire.
 #[test]
@@ -1497,22 +1533,7 @@ fn tracking_fields_survive_a_round_trip() {
         tick: 100,
         population: 5,
         births_total: 2,
-        blocks: SampleBlocks {
-            mean_energy: None,
-            mean_genome_size: Some(six(111.0)),
-            mean_mesh_nodes: Some(six(8.0)),
-            mean_generation: Some(six(3.5)),
-            mean_wired_sinks: Some(six(17.0)),
-            surviving_founder_clade_count: Some(4),
-            shannon_entropy_nats: Some(six(1.25)),
-            sensor_census: Some(census_for(5)),
-            occupancy_grid: Some(grid_for(5)),
-            bundles: Some(bundles_for(100)),
-            plasticity_census: Some(plasticity_for(5)),
-            capacity: Some(capacity_block(200.0)),
-            shares: Some(shares_block(0.2)),
-            body: Some(body_block()),
-        },
+        blocks: living_blocks(),
         tracking: WorldTracking {
             typed_eats_total: vec![7],
             food_density_total: vec![six(2.0)],
@@ -1604,6 +1625,7 @@ fn tracking_fields_survive_a_round_trip() {
                 },
                 ..CarryingTracking::default()
             }),
+            construction: None,
             action_attempts: None,
             mortality: None,
             reproductive_success_by_cognitive_class: None,

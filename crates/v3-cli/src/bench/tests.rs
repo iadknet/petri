@@ -468,13 +468,20 @@ fn world_set_case_tracking_matches_a_replayed_run() {
     for (index, case) in report.goal_indicators.cases.iter().enumerate() {
         let (_, config) = goal_case(&params, &GOAL_RECIPES[index]);
         let mut sim = seed_simulation(config, case.case.seed);
+        let tick_zero = super::tracking::TickZeroWalls {
+            barrier_cells: sim.world.barrier_count(),
+            occupied_components: v3_core::neighborhood::occupancy::region_reading(&sim)
+                .occupied_components,
+        };
         for _ in 0..params.ticks {
             run_tick(&mut sim, &mut None);
             if sim.creatures.is_empty() {
                 break;
             }
         }
-        let expected = WorldTracking::observe(&sim).with_transferred_counters(&sim);
+        let expected = WorldTracking::observe(&sim)
+            .with_transferred_counters(&sim)
+            .with_construction(&sim, tick_zero);
         assert_eq!(case.tracking, expected, "case {}", case.case.name);
         assert_eq!(
             case.tracking.typed_eats_total.len(),

@@ -185,6 +185,32 @@ describe("WorldViewStore", () => {
 		expect(useWorldViewStore.getState().currentView?.kind).toBe("overview");
 	});
 
+	it("replaces only the barrier mask and revision on world_barriers and rejects older ones", () => {
+		const store = useWorldViewStore.getState();
+		store.applySnapshot(buildSnapshot());
+		const before = useWorldViewStore.getState().worldStatic;
+
+		store.applyWorldBarriers({
+			projectionRevision: 6,
+			worldStaticRevision: 3,
+			barrierMask: [7, 0, 0, 0, 0, 0],
+		});
+
+		const current = useWorldViewStore.getState();
+		expect(current.worldStaticRevision).toBe(3);
+		expect(current.worldStatic?.barrier_mask).toEqual([7, 0, 0, 0, 0, 0]);
+		expect(current.worldStatic?.width).toBe(before?.width);
+		expect(current.worldStatic?.food_types).toBe(before?.food_types);
+		expect(current.worldStatic?.food_fertility_u8).toBe(before?.food_fertility_u8);
+
+		store.applyWorldBarriers({
+			projectionRevision: 7,
+			worldStaticRevision: 2,
+			barrierMask: [1, 1, 1, 1, 1, 1],
+		});
+		expect(useWorldViewStore.getState().worldStatic?.barrier_mask).toEqual([7, 0, 0, 0, 0, 0]);
+	});
+
 	it("rejects stale request ids and older static revisions", () => {
 		const store = useWorldViewStore.getState();
 		store.applySnapshot(buildSnapshot());

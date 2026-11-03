@@ -13,10 +13,12 @@ use std::collections::BTreeMap;
 use v3_core::contracts::CARRY_SLOT_COUNT;
 use v3_core::creature::action_log::ActionType;
 use v3_core::genome::sensor_analysis::DecisionInputKey;
-use v3_core::ledger::MaterialFlow;
+use v3_core::ledger::{BarrierFlow, MaterialFlow};
 use v3_core::neighborhood::clades::surviving_clade_profiles;
 pub(super) use v3_core::neighborhood::clades::CladeMemberReading;
-use v3_core::neighborhood::occupancy::{occupancy_grid, OCCUPANCY_CELLS_PER_AXIS};
+use v3_core::neighborhood::occupancy::{
+    occupancy_grid, region_reading, RegionReading, OCCUPANCY_CELLS_PER_AXIS,
+};
 use v3_core::neighborhood::population::PopulationCensus;
 use v3_core::neighborhood::sensor_census::ReferenceCensus;
 use v3_core::simulation::stats::KindTotals;
@@ -162,6 +164,76 @@ impl CarryingTracking {
                 })
                 .collect(),
             food_carried_by_type: padded(&PopulationCensus::of(sim).food_carried_by_type()),
+        }
+    }
+}
+
+/// The world's regions at tick zero, read before the first tick (T28.F02):
+/// the construction block's baseline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct TickZeroWalls {
+    pub(super) barrier_cells: u64,
+    pub(super) occupied_components: u64,
+}
+
+/// What the population's digging and building did (T28.F02): the barrier
+/// ledger per flow key, the ground food buried per type to six decimals
+/// (every configured type included), the barriers still carried, the grid's
+/// barrier count at tick zero and at the end, the open components the
+/// founders held at tick zero, and the run-end region reading.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConstructionTracking {
+    pub barrier_flows: BTreeMap<String, u64>,
+    pub food_buried: Vec<String>,
+    pub barriers_carried: u64,
+    pub barrier_cells_tick_zero: u64,
+    pub barrier_cells_final: u64,
+    pub tick_zero_occupied_components: u64,
+    pub final_region: RegionReading,
+}
+
+impl ConstructionTracking {
+    fn observe(sim: &Simulation, tick_zero: TickZeroWalls) -> Self {
+        let flows = &sim.stats.material_flows;
+        let mut food_buried = flows.row(MaterialFlow::FoodBuried).to_vec();
+        let type_count = sim.config.world.food.types.len();
+        if food_buried.len() < type_count {
+            food_buried.resize(type_count, 0.0);
+        }
+        Self {
+            barrier_flows: BarrierFlow::ALL
+                .iter()
+                .map(|&flow| (flow.as_key().to_string(), flows.barriers(flow)))
+                .collect(),
+            food_buried: food_buried.into_iter().map(six).collect(),
+            barriers_carried: PopulationCensus::of(sim).barriers_carried(),
+            barrier_cells_tick_zero: tick_zero.barrier_cells,
+            barrier_cells_final: sim.world.barrier_count(),
+            tick_zero_occupied_components: tick_zero.occupied_components,
+            final_region: region_reading(sim),
+        }
+    }
+}
+
+/// The carrying and construction activity to a sample's tick (T28.F02):
+/// cumulative applied pick-ups and placements, and the barriers dug and
+/// built, so the long run reads them after the founding crash.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConstructionCounts {
+    pub pick_ups_applied: u64,
+    pub places_applied: u64,
+    pub barrier_dug: u64,
+    pub barrier_built: u64,
+}
+
+impl ConstructionCounts {
+    fn observe(sim: &Simulation) -> Self {
+        let stats = &sim.stats;
+        Self {
+            pick_ups_applied: stats.carrying.pick_up.applied,
+            places_applied: stats.carrying.place.applied,
+            barrier_dug: stats.material_flows.barriers(BarrierFlow::Dug),
+            barrier_built: stats.material_flows.barriers(BarrierFlow::Built),
         }
     }
 }
@@ -373,7 +445,7 @@ impl From<&v3_core::ledger::EnergyFlows> for EnergyFlowTracking {
 /// what the population ate, how much food stood, and how often it walked into
 /// something. Every field comes from applied simulation behavior, and every one
 /// is serde-defaulted so reports stored before T12.F04 still parse.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldTracking {
     /// Applied Eat actions by the food type they consumed.
     #[serde(default)]
@@ -457,6 +529,9 @@ pub struct WorldTracking {
     /// What the population's pick-ups and placements did (T28.F01).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub carrying: Option<CarryingTracking>,
+    /// What the population's digging and building did (T28.F02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction: Option<ConstructionTracking>,
     /// How eat and reproduce attempts ended (T16.F02).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_attempts: Option<ActionAttemptsTracking>,
@@ -638,6 +713,7 @@ impl WorldTracking {
             predation: None,
             giving: None,
             carrying: None,
+            construction: None,
             action_attempts: None,
             mortality: None,
             reproductive_success_by_cognitive_class: None,
@@ -762,6 +838,19 @@ impl WorldTracking {
                     sim.creatures.values().map(CladeMemberReading::observe),
                 ),
             }),
+            ..self
+        }
+    }
+
+    /// The run-end `construction` block against the tick-zero walls
+    /// (T28.F02), one per case like the transferred counters.
+    pub(super) fn with_construction(
+        self,
+        sim: &v3_core::simulation::Simulation,
+        tick_zero: TickZeroWalls,
+    ) -> Self {
+        Self {
+            construction: Some(ConstructionTracking::observe(sim, tick_zero)),
             ..self
         }
     }
@@ -892,6 +981,14 @@ retained_struct! {
         /// `null` at extinction and absent in reports stored before T29.F02.
         #[serde(default)]
         pub body: Option<super::body::BodyBlock> => Retention::Kept,
+        /// The grid's barrier cells (T28.F02): the wall count over time.
+        /// Absent in reports stored before T28.F02.
+        #[serde(default)]
+        pub barrier_cells: Option<u64> => Retention::Kept,
+        /// Cumulative carrying and construction activity (T28.F02). Absent
+        /// in reports stored before T28.F02.
+        #[serde(default)]
+        pub construction_counts: Option<ConstructionCounts> => Retention::Kept,
     }
 }
 
@@ -921,6 +1018,8 @@ impl SampleBlocks {
             capacity: super::capacity::CapacityDistribution::observe(sim),
             shares: super::capacity::ShareDistributions::observe(sim),
             body: super::body::BodyBlock::observe(sim),
+            barrier_cells: Some(sim.world.barrier_count()),
+            construction_counts: Some(ConstructionCounts::observe(sim)),
         }
     }
 }
