@@ -126,7 +126,8 @@ are readings, zero included.
 ## Verification
 
 - [x] Focused tests: `cargo test --no-fail-fast -p v3-core -p v3-cli` → 19 binaries, 2,749 passed; `cargo test --no-fail-fast -p v3-server -p v3-telemetry` → 7 binaries, 271 passed, the publication fixtures `ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update` and `ws::tests::a_session_behind_the_static_base_gets_a_full_world_static_for_a_barrier_edit` included; frontend `vitest run` → 696 passed (the `world_barriers` store test included), `tsc -b` and `biome check src/` clean; `cargo fmt --all --check`, `make rust-clippy` and `cargo check --workspace --all-targets` exit 0 (at `1d1691767`).
-- [x] Viability first: `cargo test -p v3-core --test viability` → 30 passed, at baseline `b33d70011`, after commit 2 and at `1d1691767`.
+- [x] Span event material and self-review: `windows::tests::an_action_event_names_the_material_it_moved` covers `petri.material` (`food` or `barrier`, absent when nothing moved) beside the food-only `petri.food_type`; on the self-review tree `cargo test -p v3-core` → 2,456 passed, `-p v3-cli` → 260, `-p v3-telemetry` → 83, `-p v3-lab` → 214; `cargo fmt --all --check`, `make rust-clippy` and `cargo check --workspace --all-targets` exit 0.
+- [x] Viability first: `cargo test -p v3-core --test viability` → 30 passed, at baseline `b33d70011`, after commit 2, at `1d1691767` and on the self-review tree.
 - [ ] Gate summary at `docs/progress/features/t28-f02-digging-and-building.json`, goal at `…-goal.json`, goal-long at `…-goal-long.json`; raw hash and bytes checked; series entries point to them; no full report staged.
 
 ## Performance and Goal Impact

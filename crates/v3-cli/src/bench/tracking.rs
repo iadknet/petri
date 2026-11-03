@@ -127,6 +127,18 @@ impl From<&KindTotals> for CarryKindTracking {
     }
 }
 
+/// Per-type density amounts to six decimals, padded with zeros to
+/// `type_count` so every configured type has an entry.
+fn per_type_six(values: &[f64], type_count: usize) -> Vec<String> {
+    let padding = type_count.saturating_sub(values.len());
+    values
+        .iter()
+        .copied()
+        .chain(std::iter::repeat_n(0.0, padding))
+        .map(six)
+        .collect()
+}
+
 /// What the population's carrying did (T28.F01): the pick-up and place
 /// totals, the material ledger per flow key and food type index, and the
 /// food still carried at the end per type, every configured type included,
@@ -144,13 +156,7 @@ impl CarryingTracking {
     fn observe(sim: &Simulation) -> Self {
         let stats = &sim.stats;
         let type_count = sim.config.world.food.types.len();
-        let padded = |values: &[f64]| {
-            let mut values = values.to_vec();
-            if values.len() < type_count {
-                values.resize(type_count, 0.0);
-            }
-            values.into_iter().map(six).collect::<Vec<_>>()
-        };
+        let padded = |values: &[f64]| per_type_six(values, type_count);
         Self {
             pick_up: (&stats.carrying.pick_up).into(),
             place: (&stats.carrying.place).into(),
@@ -195,17 +201,15 @@ pub struct ConstructionTracking {
 impl ConstructionTracking {
     fn observe(sim: &Simulation, tick_zero: TickZeroWalls) -> Self {
         let flows = &sim.stats.material_flows;
-        let mut food_buried = flows.row(MaterialFlow::FoodBuried).to_vec();
-        let type_count = sim.config.world.food.types.len();
-        if food_buried.len() < type_count {
-            food_buried.resize(type_count, 0.0);
-        }
         Self {
             barrier_flows: BarrierFlow::ALL
                 .iter()
                 .map(|&flow| (flow.as_key().to_string(), flows.barriers(flow)))
                 .collect(),
-            food_buried: food_buried.into_iter().map(six).collect(),
+            food_buried: per_type_six(
+                flows.row(MaterialFlow::FoodBuried),
+                sim.config.world.food.types.len(),
+            ),
             barriers_carried: PopulationCensus::of(sim).barriers_carried(),
             barrier_cells_tick_zero: tick_zero.barrier_cells,
             barrier_cells_final: sim.world.barrier_count(),

@@ -65,61 +65,7 @@ impl PassableComponents {
     pub fn sizes(&self) -> &[u64] {
         &self.sizes
     }
-}
 
-impl WorldState {
-    /// Label the open cells' components, barriers only: temporary creature
-    /// occupancy is ignored.
-    #[must_use]
-    pub fn passable_components(&self) -> PassableComponents {
-        let total = usize::from(self.width) * usize::from(self.height);
-        let index =
-            |pos: Position| usize::from(pos.y) * usize::from(self.width) + usize::from(pos.x);
-        let mut labels = vec![PassableComponents::BARRIER; total];
-        let mut visited = vec![false; total];
-        let mut sizes = Vec::new();
-        let mut stack = Vec::new();
-        for y in 0..self.height {
-            for x in 0..self.width {
-                let pos = Position::new(x, y);
-                if visited[index(pos)] || self.is_barrier(pos) {
-                    continue;
-                }
-                let label = u32::try_from(sizes.len()).expect("fewer components than cells");
-                visited[index(pos)] = true;
-                stack.push(pos);
-                let mut size = 0u64;
-                while let Some(pos) = stack.pop() {
-                    labels[index(pos)] = label;
-                    size += 1;
-                    for dir in Direction::ALL {
-                        if let Some(next) = self.resolve_neighbor(pos, dir) {
-                            if !visited[index(next)] && !self.is_barrier(next) {
-                                visited[index(next)] = true;
-                                stack.push(next);
-                            }
-                        }
-                    }
-                }
-                sizes.push(size);
-            }
-        }
-        PassableComponents {
-            width: self.width,
-            labels,
-            sizes,
-        }
-    }
-
-    /// Observe barriers only, ignoring temporary creature occupancy: the
-    /// reading [`Self::passable_components`] derives.
-    #[must_use]
-    pub fn passable_connectivity(&self) -> PassableConnectivity {
-        self.passable_components().connectivity()
-    }
-}
-
-impl PassableComponents {
     /// The world's passability reading these components derive.
     #[must_use]
     pub fn connectivity(&self) -> PassableConnectivity {
@@ -145,6 +91,59 @@ impl PassableComponents {
 }
 
 impl WorldState {
+    /// Label the open cells' components, barriers only: temporary creature
+    /// occupancy is ignored.
+    #[must_use]
+    pub fn passable_components(&self) -> PassableComponents {
+        let total = usize::from(self.width) * usize::from(self.height);
+        let index =
+            |pos: Position| usize::from(pos.y) * usize::from(self.width) + usize::from(pos.x);
+        // An open cell still at `BARRIER` is unvisited: a cell is labelled
+        // when it is pushed.
+        let mut labels = vec![PassableComponents::BARRIER; total];
+        let unvisited_open = |labels: &[u32], pos: Position| {
+            labels[index(pos)] == PassableComponents::BARRIER && !self.is_barrier(pos)
+        };
+        let mut sizes = Vec::new();
+        let mut stack = Vec::new();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let pos = Position::new(x, y);
+                if !unvisited_open(&labels, pos) {
+                    continue;
+                }
+                let label = u32::try_from(sizes.len()).expect("fewer components than cells");
+                labels[index(pos)] = label;
+                stack.push(pos);
+                let mut size = 0u64;
+                while let Some(pos) = stack.pop() {
+                    size += 1;
+                    for dir in Direction::ALL {
+                        if let Some(next) = self.resolve_neighbor(pos, dir) {
+                            if unvisited_open(&labels, next) {
+                                labels[index(next)] = label;
+                                stack.push(next);
+                            }
+                        }
+                    }
+                }
+                sizes.push(size);
+            }
+        }
+        PassableComponents {
+            width: self.width,
+            labels,
+            sizes,
+        }
+    }
+
+    /// Observe barriers only, ignoring temporary creature occupancy: the
+    /// reading [`Self::passable_components`] derives.
+    #[must_use]
+    pub fn passable_connectivity(&self) -> PassableConnectivity {
+        self.passable_components().connectivity()
+    }
+
     /// Create an empty world with no food, no barriers, no creatures.
     pub fn new(width: u16, height: u16, edge_mode: WorldEdgeMode) -> Self {
         Self {
