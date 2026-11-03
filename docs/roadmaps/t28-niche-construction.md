@@ -1,7 +1,7 @@
 # T28 — Niche Construction
 
-**Status**: In Progress
-**Last updated**: 2026-11-02
+**Status**: Complete
+**Last updated**: 2026-11-03
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -15,15 +15,15 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
 
 ## Track Success Criteria
 
-- [ ] A creature has four slots, picks up into and places from a named slot in a chosen direction, senses each slot's content, and pays a movement surcharge per occupied slot.
-- [ ] Food can be picked up, carried and placed, and barriers dug out and built; transfers conserve material, and every loss (overflow, failed death drop, food under a built barrier) is a recorded sink, separate from growth and consumption.
-- [ ] Both run in all three goal worlds, and the goal readings report pick-ups, placements, Canyon's remaining wall count, and the final barrier mask's largest connected open component and disconnected occupied regions, including zero.
+- [x] A creature has four slots, picks up into and places from a named slot in a chosen direction, senses each slot's content, and pays a movement surcharge per occupied slot.
+- [x] Food can be picked up, carried and placed, and barriers dug out and built; transfers conserve material, and every loss (overflow, failed death drop, food under a built barrier) is a recorded sink, separate from growth and consumption.
+- [x] Both run in all three goal worlds, and the goal readings report pick-ups, placements, Canyon's remaining wall count, and the final barrier mask's largest connected open component and disconnected occupied regions, including zero.
 
 ## Executable Features
 
 - [x] **T28.F01 — Carrying and Food Caching** — Depends on: T26.F02, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17, T30.F19, T30.F20
   - Goal: Caching and seed dispersal: a creature picks food into one of four slots, carries it at a cost and sets it down elsewhere, where it can be eaten later or grow.
-- [ ] **T28.F02 — Digging and Building** — Depends on: T28.F01
+- [x] **T28.F02 — Digging and Building** — Depends on: T28.F01
   - Goal: Burrows and walls: a creature digs a barrier out of the ground into a slot and builds it elsewhere, so walls outlast their makers and shape who comes after.
 
 ## Notes for AI Agents

@@ -1,6 +1,6 @@
 # T28.F02 — Digging and Building
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-03
 **Feature**: T28.F02
 **Track**: [T28 — Niche Construction](../../roadmaps/t28-niche-construction.md)
@@ -186,10 +186,10 @@ The 40,000-tick reading is not taken. Series entries are added to `gate.closed` 
 
 ## Success Criteria
 
-- [ ] A creature digs a barrier into a named empty slot and builds it on a free neighbour, burying and booking the food there; every failure pays the handling effort and leaves slot and world unchanged.
-- [ ] A death drops each carried barrier on the N/E/S/W rule or destroys it into its sink; an administrative removal discards; both identities close in every goal world.
-- [ ] Creature edits reach a subscribed client as a `world_barriers` update at the advanced revision.
-- [ ] All three goal worlds hold barrier material; gate and goal summaries stored; the readings report digs, builds, `barrier_cells` over time, and the final largest open component and occupied components per world, zero included; viability passes.
+- [x] A creature digs a barrier into a named empty slot and builds it on a free neighbour, burying and booking the food there; every failure pays the handling effort and leaves slot and world unchanged.
+- [x] A death drops each carried barrier on the N/E/S/W rule or destroys it into its sink; an administrative removal discards; both identities close in every goal world.
+- [x] Creature edits reach a subscribed client as a `world_barriers` update at the advanced revision.
+- [x] All three goal worlds hold barrier material; gate and goal summaries stored; the readings report digs, builds, `barrier_cells` over time, and the final largest open component and occupied components per world, zero included; viability passes.
 
 ## Notes for AI Agents
 
