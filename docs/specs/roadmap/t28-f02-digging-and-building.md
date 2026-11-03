@@ -116,16 +116,16 @@ are readings, zero included.
 
 ## Implementation Tasks
 
-- [ ] Commit 1, behavior-preserving refactors: A2 `Material` in `Applied` and the action log (wire field included), A3 the barrier count array, A4 per-type clearing; seeded outputs byte-identical.
-- [ ] Commit 2, mechanism: A5 `raise_barrier` and invariants 1–4 and 6–8 with fixtures for dig, build, the refused targets, buried food, each death-drop branch and the identities (a proptest over action sequences for (b) and (c)).
-- [ ] Commit 3, surfaces: invariants 9–12, A1's `world_barriers` publication with the server fixture and the frontend store and inspector, telemetry families with their tests and `scripts/telemetry-dashboards-check` names, census pins.
-- [ ] Commit 4, worlds and docs: invariant 13 (recipe, README, previews) and invariant 14.
+- [x] Commit 1 (`8b092f426`), behavior-preserving refactors: A2 `Material` in `Applied` and the action log (wire field included), A3 the barrier count array, A4 per-type clearing; seeded outputs byte-identical. The two sampled `applied_trajectory` digests hash the action-log JSON and move with the field rename; serializing the old field shape reproduces both, and the state-only and guard digests hold.
+- [x] Commit 2 (`ecf82b9a9`), mechanism: A5 `raise_barrier` and invariants 1–4 and 6–8 with fixtures for dig, build, the refused targets, buried food, each death-drop branch and the identities (a proptest over action sequences for (b) and (c)). `CarriedSlotWire`'s barrier variant and the inspector's barrier slot land here, since the exhaustive match needs them.
+- [x] Commit 3 (`12c37bce8`), surfaces: invariants 9–12, A1's `world_barriers` publication with the server fixture and the frontend store and inspector, telemetry families with their tests and `scripts/telemetry-dashboards-check` names, census pins.
+- [x] Commit 4 (`1d1691767`), worlds and docs: invariant 13 (recipe, README, previews) and invariant 14.
 - [ ] Viability, then gate, goal and goal-long through the benchmark specialist; readings and summaries stored.
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core` carrying, ledger and world tests; `cargo test -p v3-server` publication fixture; frontend store test → `<result>`.
-- [ ] Viability first: `cargo test -p v3-core --test viability` → `<result>`.
+- [x] Focused tests: `cargo test --no-fail-fast -p v3-core -p v3-cli` → 19 binaries, 2,749 passed; `cargo test --no-fail-fast -p v3-server -p v3-telemetry` → 7 binaries, 271 passed, the publication fixtures `ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update` and `ws::tests::a_session_behind_the_static_base_gets_a_full_world_static_for_a_barrier_edit` included; frontend `vitest run` → 696 passed (the `world_barriers` store test included), `tsc -b` and `biome check src/` clean; `cargo fmt --all --check`, `make rust-clippy` and `cargo check --workspace --all-targets` exit 0 (at `1d1691767`).
+- [x] Viability first: `cargo test -p v3-core --test viability` → 30 passed, at baseline `b33d70011`, after commit 2 and at `1d1691767`.
 - [ ] Gate summary at `docs/progress/features/t28-f02-digging-and-building.json`, goal at `…-goal.json`, goal-long at `…-goal-long.json`; raw hash and bytes checked; series entries point to them; no full report staged.
 
 ## Performance and Goal Impact
