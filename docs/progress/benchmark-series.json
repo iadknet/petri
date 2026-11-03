@@ -1,7 +1,7 @@
 {
   "gate": {
     "series": "gate-v1",
-    "epoch_baseline": "docs/progress/features/t28-f01-carrying-and-food-caching.json",
+    "epoch_baseline": "docs/progress/features/t27-f02.json",
     "closed": [
       "docs/progress/features/t10-f10-deterministic-benchmark-harness.json",
       "docs/progress/features/t01-f11-baseline-persistence-characterization.json",
@@ -110,7 +110,8 @@
       "docs/progress/features/t29-f04-body-mutation-rate.json",
       "docs/progress/features/t30-f20.json",
       "docs/progress/features/t28-f01-carrying-and-food-caching.json",
-      "docs/progress/features/t28-f02-digging-and-building.json"
+      "docs/progress/features/t28-f02-digging-and-building.json",
+      "docs/progress/features/t27-f02.json"
     ]
   },
   "goal": {
@@ -316,7 +317,7 @@
   ],
   "goal_worlds": {
     "series": "goal-worlds-v1",
-    "epoch_baseline": "docs/progress/features/t28-f01-carrying-and-food-caching-goal.json",
+    "epoch_baseline": "docs/progress/features/t27-f02-goal.json",
     "closed": [
       "docs/progress/features/t12-f04-baseline-world-set-goal.json",
       "docs/progress/features/t13-f01-module-recruitment-observability-goal.json",
@@ -383,17 +384,19 @@
       "docs/progress/features/t29-f03-heritable-memory-inheritance-goal.json",
       "docs/progress/features/t29-f04-body-mutation-rate-goal.json",
       "docs/progress/features/t28-f01-carrying-and-food-caching-goal.json",
-      "docs/progress/features/t28-f02-digging-and-building-goal.json"
+      "docs/progress/features/t28-f02-digging-and-building-goal.json",
+      "docs/progress/features/t27-f02-goal.json"
     ]
   },
   "goal_worlds_long": {
     "series": "goal-worlds-long-v1",
-    "epoch_baseline": "docs/progress/features/t26-f02-evolvable-energy-reserves-goal-long.json",
+    "epoch_baseline": "docs/progress/features/t27-f02-goal-long.json",
     "closed": [
       "docs/progress/features/t25-f02-uniform-genome-size-goal-long.json",
       "docs/progress/features/t25-f04-direction-pair-groups-goal-long.json",
       "docs/progress/features/t26-f02-evolvable-energy-reserves-goal-long.json",
-      "docs/progress/features/t29-f02-body-genes-goal-long.json"
+      "docs/progress/features/t29-f02-body-genes-goal-long.json",
+      "docs/progress/features/t27-f02-goal-long.json"
     ]
   }
 }

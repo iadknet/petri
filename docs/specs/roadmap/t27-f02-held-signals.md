@@ -136,11 +136,11 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
 - [x] Transport, versions and frontend (12, 13).
 - [x] Writer analysis, signals census, counter, metric family, goal `signals` block, sensor census `read`, bundle sources (14, 15, Telemetry).
 - [x] Reference specs; predeclared re-pins (16). Reference specs, test pins, fixtures and census pins are re-pinned on the tree rebased onto main `7f812bf5e` and again on the tree rebased onto `e7b50f368` (T28.F02, `8dc53fbc0`); the four `counter_definition_changes` entries are recorded (user-accepted).
-- [ ] Re-verify on the rebased tree (Verification Plan); the epochs move to this feature's summaries only in the closing commit, after the readings are dispositioned.
+- [ ] Re-verify on the rebased tree (Verification Plan); the epochs move to this feature's summaries only in the closing commit (readings dispositioned by the user, 2026-11-03).
 
 ## Verification
 
-- [ ] Focused tests -> `make check` on the rebased tree (pending; exit 0 at 3950d16b1 before the rebase; on the tree rebased onto `e7b50f368`, v3-core, v3-cli, v3-server, v3-telemetry and v3-lab tests pass except `v3-cli` `tests/bench.rs` `gate_profile_has_no_severe_regression_against_series_references`, which fails on `decided_passes` 0.000021 against the zero T28.F01 epoch, the gate reading below, pending the user's disposition):
+- [ ] Focused tests -> `make check` on the rebased tree (pending; exit 0 at 3950d16b1 before the rebase; on the tree rebased onto `e7b50f368`, v3-core, v3-cli, v3-server, v3-telemetry and v3-lab tests pass except `v3-cli` `tests/bench.rs` `gate_profile_has_no_severe_regression_against_series_references`, which fails on `decided_passes` 0.000021 against the zero T28.F01 epoch until the closing commit re-pins the gate epoch, as the user accepted on 2026-11-03):
   write-to-read `simulation/tick/tests/signals.rs` (`a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held`: read at `t + 1`, the writer skips later writes and the value stays held with the write count unchanged, unwritten channel 0);
   VM commit, wrap (agreeing with `VmInstruction::signal_channel`), last-write, exhaustion discard after the write executes, and cost in `runtime/tests/vm_io_memory.rs`;
   VM write class `classifies_a_live_write_signal_as_a_signal_write` in `genome/mesh_annotations.rs`;
@@ -152,7 +152,7 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
   census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
 - [x] Viability first: `cargo test -p v3-core --test viability` on the tree rebased onto `e7b50f368`: 30 passed (2026-11-03).
 - [ ] Slow tier: `make rust-test-slow` on the rebased tree (pending).
-- [ ] Gate and goal on the tree rebased onto `e7b50f368` (goal-long stays at `4b8aa9f30`, Notes): summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (gate and goal measured 2026-11-03, both severe, readings; series entries and epochs move in the closing commit after the user's disposition).
+- [ ] Gate and goal on the tree rebased onto `e7b50f368` (goal-long stays at `4b8aa9f30`, Notes): summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (gate and goal measured 2026-11-03, both severe and accepted by the user with goal-long's, Performance; series entries and epochs move in the closing commit).
 
 ## Performance and Goal Impact
 
@@ -200,7 +200,7 @@ deferred it:
 | Body genes and memory masks at `body_per_unit_rate` 0.1: `distinct_colours`, `founder_colour_fraction`, `rgb_spread`, `rgb_distance_from_founder`, `distinct_kin_tags`, kin Hamming within and across clades, both masks' bit frequencies; no direction | T29.F03, T29.F04 | `body` |
 | Signal writers, variance and reads | this feature | `signals`, `input_use` |
 
-**Measured verdict (gate and goal on the tree rebased onto `e7b50f368`, head 2b1718c13, 2026-11-03; goal-long on `7f812bf5e`, head 4b8aa9f30; dispositions pending the user).** The goal-long row is T27's long-run record and is not rerun (user, 2026-11-03).
+**Measured verdict (gate and goal on the tree rebased onto `e7b50f368`, head 2b1718c13, 2026-11-03; goal-long on `7f812bf5e`, head 4b8aa9f30; every severe level accepted and re-pinned by the user, 2026-11-03).** The goal-long row is T27's long-run record and is not rerun (user, 2026-11-03).
 
 | Profile | Command | CLI exit / make exit | severe | Threshold verdict | Report |
 | --- | --- | --- | --- | --- | --- |
@@ -210,10 +210,33 @@ deferred it:
 | Goal-long | `make bench PROFILE=goal-long FEATURE=t27-f02` | 3 / 2 | true against T26.F02, false against T29.F02 | severe `plasticity_updates` +120.46 % against T26.F02; `births` and `decided_passes` flag; all three worlds persist | `.bench-artifacts/t27-f02/goal-long.json` |
 | Mutation-off control | sweep with the gate's parameters and `per_unit_rate`, `body_per_unit_rate` 0 | 0 / 0 | n/a | this tree identical to main `7f812bf5e` on every counter; `decided_passes` 0 | scratchpad, readings |
 
-The pre-rebase runs at head 2ebd1ef11 (gate, goal and
-goal-long raw sha256 `f0ed4d16…`, `5102f647…`, `079898f1…`) and the user
-acceptances of their severe levels are superseded by the rebase; the readings
-file keeps their provenance.
+Dispositions (user, 2026-11-03: gate and goal "Accept and re-pin", goal-long
+"Accept, re-pin long epoch"):
+
+- Gate, accepted: `decided_passes` (3 of 144,726 creature-ticks, seed 11,
+  against a zero epoch) and the `plasticity_updates` flag come from the
+  widened mutation draws and the learnable signal-sink edges: mesh
+  termination code is unchanged, the predeclaration anticipated a
+  zero-reference severe level, and the mutation-off control matched main.
+- Goal, accepted: `pass_cap_hits` +50.57 % against T28.F01 (+47.47 %, not
+  severe, against T28.F02) is concentrated in Confluence's reshuffled lineage
+  under the widened catalogs, with near-zero live signal use there, so it is
+  lineage variation, not a signal-mechanism cost.
+- Goal-long, accepted: `plasticity_updates` +120.46 % against T26.F02 (not
+  severe against T29.F02) spans T29.F02–F04, T28.F01 and this feature with no
+  long run between, as predeclared, and this feature's share cannot be separated;
+  the run is at `4b8aa9f30` and predates T28.F02.
+- Observation: Canyon's founder die-off by tick 200 occurs in every reference
+  (T28.F01 minimum 14, T28.F02 10); this seed's deeper trough (2 at tick 300)
+  recovers to 1,938, and the founder economy is unchanged.
+- Predeclaration error: the "near zero" signal-channel `input_use`
+  expectation applied only to the selected cohort, which holds it (1 of 32 in
+  Confluence); the drift cohort's causal stage measures sensitivity to
+  authored nonzero signal inputs (invariant 11), so its 102–174 counts are
+  expected.
+- Epochs: the closing commit moves the gate, goal and goal-long
+  epochs to `t27-f02.json`, `t27-f02-goal.json` and
+  `t27-f02-goal-long.json`.
 
 - Summaries (rewritten by the re-run): [gate](../../progress/features/t27-f02.json),
   [goal](../../progress/features/t27-f02-goal.json),
@@ -235,6 +258,7 @@ file keeps their provenance.
 - Decision: re-review after the rebase (user, 2026-11-02, verbatim): "I feel like there have been enough changes since this feature was supposed to merge that we should do a fresh independent review to see if there is anything that should be adjusted beyond just merge conflict resolution." The review found no design flaw and four stale premises, corrected in this spec (readings "Rebase onto main").
 - Decision: profiles after the rebase onto T28.F02 (user, 2026-11-03): gate + goal rerun; the 2026-11-02/03 goal-long reading at 4b8aa9f30 stays as T27's long-run record and predates T28.F02.
 - Decision: profiles to rerun (user, 2026-11-02, verbatim): "You can skip goal-long", then "I changed my mind, let's include goal long". Gate, goal and goal-long all rerun on the rebased tree.
+- Decision: severe levels on the tree rebased onto `e7b50f368` (user, 2026-11-03, verbatim): gate and goal "Accept and re-pin (Recommended)"; goal-long "Accept, re-pin long epoch (Recommended)". Reasons: Performance "Dispositions".
 - Decision: the pre-rebase acceptances ("I accept the decided_passes reading and re-pin."; "Accept and re-pin") covered readings the rebase supersedes and do not carry over; every severe level of the re-run goes to the user.
 - Decision: re-picking the real-run-path seed (184 → 374) and widening the vote-sink coverage span (16,384 → 65,536 seeds) re-apply each fixture's stated rule to the moved draws (invariant 16), not a requirement change (readings).
 - Decision: audit rows R1–R6 in the readings file are in-feature: one after-mesh creature operation (R1), one write-surface argument to the graph effects pass (R2), an opcode count declared beside `VmInstruction` (R3), the slot fact list derived from the layout (R4), exhaustive inspector opcode labels and sink descriptions (R5), and an exhaustive VM output predicate (R6).
