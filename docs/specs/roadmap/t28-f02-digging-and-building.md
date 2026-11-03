@@ -94,6 +94,7 @@ apart. No boundary changes, section 5 lists no debt these modules carry, and
 | `petri.tick.barriers_carried` | gauge, sampled at the snapshot tick | `PopulationCensus::barriers_carried` | `petri.run_id` |
 | `petri.tick.barrier_cells` | gauge, sampled at the snapshot tick | `WorldState::barrier_count` | `petri.run_id` |
 | action-log `material`; creature detail `carried` barrier slots; `world_barriers` message | existing records and wire | `Applied.material`, the record, the publication | protocol `v3alpha21` |
+| `petri.material` (`food` or `barrier`) on the window `action` span event, beside `petri.food_type` (food only) | span event attribute, absent when no material moved | `ActionLogEntry.material` (`v3-telemetry/src/windows.rs`) | the event's existing attributes |
 | goal summary `construction` block and `barrier_cells` samples | per-world block | the flows, census, world | reported in the readings, zero included |
 
 ## Verification Plan
