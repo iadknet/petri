@@ -147,7 +147,7 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
   inspector channel `a_vm_brain_carries_the_channel_each_signal_write_writes` (`v3-server` `transport/brain.rs`) and the frontend `signalLabels.test.ts` and `NodeBackendDetail.test.tsx`;
   pre-F02 report absence `t27_f02_readings_stay_absent_in_a_report_that_predates_them` (`v3-cli` `tests/bench_artifacts.rs`, step `undo_t27_f02`);
   census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
-- [ ] Viability first: `cargo test -p v3-core --test viability` on the rebased tree (pending).
+- [x] Viability first: `cargo test -p v3-core --test viability` on the rebased tree: 30 passed (2026-11-02, readings).
 - [ ] Slow tier: `make rust-test-slow` on the rebased tree (pending).
 - [ ] Gate, goal and goal-long on the rebased tree: summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (pending; the pre-rebase runs are superseded, readings).
 
@@ -197,8 +197,17 @@ deferred it:
 | Body genes and memory masks at `body_per_unit_rate` 0.1: `distinct_colours`, `founder_colour_fraction`, `rgb_spread`, `rgb_distance_from_founder`, `distinct_kin_tags`, kin Hamming within and across clades, both masks' bit frequencies; no direction | T29.F03, T29.F04 | `body` |
 | Signal writers, variance and reads | this feature | `signals`, `input_use` |
 
-**Measured verdict.** Pending: the declared profiles run again on the
-rebased tree. The pre-rebase runs at head 2ebd1ef11 (gate, goal and
+**Measured verdict (rebased tree, head 4b8aa9f30, readings 2026-11-02/03; dispositions pending the user).**
+
+| Profile | Command | CLI exit / make exit | severe | Threshold verdict | Report |
+| --- | --- | --- | --- | --- | --- |
+| Viability | `cargo test -p v3-core --test viability` | 0 / 0 | n/a | 30 passed | n/a |
+| Gate | `make bench PROFILE=gate FEATURE=t27-f02` | 3 / 2 | true | severe `decided_passes` 0.000021 against 0; `plasticity_updates` +17.64 % flag | `.bench-artifacts/t27-f02/gate.json` |
+| Goal | `make bench PROFILE=goal FEATURE=t27-f02` | 3 / 2 | true | severe `decided_passes` 0.003884 against 0.002075 (+87.18 %); rest ok; all three worlds persist | `.bench-artifacts/t27-f02/goal.json` |
+| Goal-long | `make bench PROFILE=goal-long FEATURE=t27-f02` | 3 / 2 | true against T26.F02, false against T29.F02 | severe `plasticity_updates` +120.46 % against T26.F02; `births` and `decided_passes` flag; all three worlds persist | `.bench-artifacts/t27-f02/goal-long.json` |
+| Mutation-off control | sweep with the gate's parameters and `per_unit_rate`, `body_per_unit_rate` 0 | 0 / 0 | n/a | this tree identical to main `7f812bf5e` on every counter; `decided_passes` 0 | scratchpad, readings |
+
+The pre-rebase runs at head 2ebd1ef11 (gate, goal and
 goal-long raw sha256 `f0ed4d16…`, `5102f647…`, `079898f1…`) and the user
 acceptances of their severe levels are superseded by the rebase; the readings
 file keeps their provenance.
