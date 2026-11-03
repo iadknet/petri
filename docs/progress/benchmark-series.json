@@ -284,6 +284,34 @@
       "before": "bundles-v1: per wiring bundles, genomic_nonzero, learned_nonzero, members, own_nonzero and unreachable; created; rows",
       "after": "bundles-v2: the same, plus learning per wiring (scale_learning and member_default: bundles with the slot; members_by_policy keyed inherit, static and own; crediting), kept on each world's last checkpoint as rows are",
       "comparison": "the v1 fields are like-for-like; learning has no predecessor"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "input_use (input-use-v6 -> input-use-v7)",
+      "before": "input-use-v6: NearbyCreature slot k field f was channel 10k + f (10 fields per slot)",
+      "after": "input-use-v7: NearbyCreature slot k field f is channel 18k + f (18 fields per slot; fields 10-17 are the eight held signals)",
+      "comparison": "rows are keyed by channel number, so NearbyCreature per-channel rows are not like-for-like across the bump; other families are unchanged"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "bundles (bundles-v2 -> bundles-v3)",
+      "before": "bundles-v2: per wiring bundles, genomic_nonzero, learned_nonzero, members, own_nonzero, unreachable and learning",
+      "after": "bundles-v3: the same, plus sources per wiring (bundles, genomic_nonzero and members by source family)",
+      "comparison": "the v2 fields are like-for-like; sources has no predecessor and stays absent in earlier reports"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "sensor_census.world_inputs[].read",
+      "before": "absent: world-input rows carried declared and wired only",
+      "after": "read: the sensor_use_census count that petri.tick.sensor_read exports",
+      "comparison": "new field with no predecessor; absent in earlier reports"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "signals (signals-v1)",
+      "before": "absent",
+      "after": "signals-v1: per channel writers, nonzero, value variance and writes, kept on each world's checkpoints",
+      "comparison": "new block with no predecessor; absent in earlier reports"
     }
   ],
   "goal_worlds": {

@@ -213,6 +213,11 @@ User decision (2026-11-02, verbatim, answering the gate's severe
 `decided_passes` 0.000090 against 0): "I accept the decided_passes reading
 and re-pin." It covers the gate reading and the gate epoch re-pin.
 
+User decision (2026-11-02, verbatim, answering the three goal-long severe
+levels below, offered as accept and re-pin, a merge-base attribution run, or
+remediation): "Accept and re-pin". The goal-long levels are accepted as the
+span's cost and the goal-long epoch is re-pinned to this feature's summary.
+
 Goal-long attribution: none of its three severe levels is in the
 predeclaration, which names counter moves only for the gate (`mesh_hops`,
 `vm_steps`, `graph_relax_iters`, within the ordinary thresholds) and lists a
