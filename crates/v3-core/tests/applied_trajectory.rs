@@ -257,8 +257,11 @@
 //! 9cfdd3bb...); serializing the old field shape reproduces both, and the
 //! four state-only and guard digests hold.
 //! Re-pinned by T27.F02 after two agreeing runs: the 136-sink catalog, the
-//! 40-opcode draw and the 72-wide `NearbyCreature` family move the digests
-//! recorded below.
+//! 40-opcode draw and the 72-wide `NearbyCreature` family move five digests
+//! (sampled 4962ec65... -> c187ae3b..., gestation rate 0.0 6ce53442... ->
+//! e8cbada2...; state-only 7b9e08b4... -> 694ff5ee..., ef6ac13c... ->
+//! 00db4fc6...; guard 42c8ec90... -> f6768f78...); the guard at rate 0.0
+//! 0f0050df... holds.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -269,20 +272,18 @@ use v3_core::simulation::{run_tick, seed_simulation};
 #[test]
 fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
     assert_eq!(
-        sampled_trajectory_digest(None, true),
-        "6422d9a55b6e7bab0d968627018789a3de26d52389c97c3e57843ad8c900e85c"
-    );
-    assert_eq!(
-        sampled_trajectory_digest(Some(0.0), true),
-        "9cfdd3bb04c5a4688e698a5d36f8fd01d6e4162387422710e9e4a3caeffca14c"
-    );
-    assert_eq!(
-        sampled_trajectory_digest(None, false),
-        "7b9e08b44fbb5f3180b01fa704f5ded2238f5d92d4ebb6c015157b69b2bdedee"
-    );
-    assert_eq!(
-        sampled_trajectory_digest(Some(0.0), false),
-        "ef6ac13c29a347901db6e7df22573f847a307a529a34c52bfe8c23174d894fc6"
+        [
+            sampled_trajectory_digest(None, true),
+            sampled_trajectory_digest(Some(0.0), true),
+            sampled_trajectory_digest(None, false),
+            sampled_trajectory_digest(Some(0.0), false),
+        ],
+        [
+            "c187ae3b074e246a8d3454a176252ee240fcf8832290f74b481b046d72f8dcff",
+            "e8cbada20f5e49e1b61a6a4edb8e4401d93a915f059b663afedd89a460d99b2a",
+            "694ff5eeca6b24457a3b1600133cce21fd0c7a5f32a61123add096ea7c5bbbf0",
+            "00db4fc6961673d8db04bb0a686724165ddcefc20847596ea5fd3d7dce49c437",
+        ]
     );
 }
 
@@ -358,12 +359,11 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 #[test]
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
-        applied_guard_digest(None),
-        "42c8ec90f75ee80ee76f4d0821d64bbcc79593d0e1ed0798a5899ce6f125a375"
-    );
-    assert_eq!(
-        applied_guard_digest(Some(0.0)),
-        "0f0050df7755ac46c267d4aeccf578b20adb48d1151a500977149136da3c6a20"
+        [applied_guard_digest(None), applied_guard_digest(Some(0.0))],
+        [
+            "f6768f7813576ff0d003462300fbbff35a1193a96b939792b4a1868ca84ced2c",
+            "0f0050df7755ac46c267d4aeccf578b20adb48d1151a500977149136da3c6a20",
+        ]
     );
 }
 

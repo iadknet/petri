@@ -29,4 +29,18 @@ export type TickTracePayload = {
 	 * Final per-kind bars: commits of each kind this tick (T19.F04).
 	 */
 	commit_counts: [number, number, number, number, number, number, number];
+	/**
+	 * The tick's committed signal writes per channel (T27.F02), `null`
+	 * where nothing wrote.
+	 */
+	signal_writes: [
+		number | null,
+		number | null,
+		number | null,
+		number | null,
+		number | null,
+		number | null,
+		number | null,
+		number | null,
+	];
 };

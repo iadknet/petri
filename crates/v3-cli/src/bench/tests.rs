@@ -154,8 +154,13 @@ fn companion_reports_share_final_population_and_do_not_change_comparisons() {
 /// T28.F01 commit 3: bucket draws `0..34` remap every input draw, and seed
 /// 142 goes extinct; of 0..=2000 seeds 184, 803, 837, 1062, 1129 and 1154 are
 /// the first to survive the horizon with more than one creature over more
-/// than one cell, and 184, the lowest, ends with two.
-const REAL_RUN_PATH_SEED: u64 = 184;
+/// than one cell, and 184, the lowest, ends with two. Moved from 184 to 374
+/// by T27.F02: the 136-sink catalog, the 40-opcode draw and the 72-wide
+/// `NearbyCreature` family remap every draw, and seed 184 goes extinct at
+/// tick 117; of 0..=2000 seeds 374, 803, 837, 858, 1062 and 1129 are the
+/// first to survive the horizon with more than one creature over more than
+/// one cell, and 374, the lowest, ends with five.
+const REAL_RUN_PATH_SEED: u64 = 374;
 /// See [`REAL_RUN_PATH_SEED`].
 const REAL_RUN_PATH_HORIZON: u64 = 250;
 

@@ -582,9 +582,8 @@ fn child_body(per_unit_rate: f64, seed: u64) -> (BodyGenome, u32) {
 /// to a body draw, its order or its arithmetic moves the child. Re-pinned by
 /// T29.F03 (seven body units, each event's gene drawn over seven). Re-pinned by
 /// T28.F01 commit 2: the brain draws before the body's (kind draws `0..6`,
-/// sink draws 57 / 128, field draws `0..7`) move the body stream. Re-pinned
-/// by T27.F02: the brain events before the body draw over the 136-sink
-/// catalog and the 40-opcode sampler.
+/// sink draws 57 / 128, field draws `0..7`) move the body stream; T27.F02's
+/// 136-sink catalog and 40-opcode sampler leave this child unmoved.
 #[test]
 fn a_mutated_birth_applies_the_body_supply() {
     let parent = parent_body();

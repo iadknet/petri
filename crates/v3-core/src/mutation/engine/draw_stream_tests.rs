@@ -47,7 +47,7 @@ fn draw_stream_hash(config: &MutationConfig) -> u64 {
 /// field draws `0..7`) and commit 3 (bucket draws `0..34`), and by T27.F02
 /// (the 136-sink catalog, the 40-opcode draw and the 72-wide
 /// `NearbyCreature` family).
-const T29_F03_DRAW_STREAM: u64 = 14_570_328_609_615_089_860;
+const T29_F03_DRAW_STREAM: u64 = 3_158_044_328_213_162_098;
 
 #[test]
 fn the_default_draw_stream_is_pinned() {
@@ -65,7 +65,7 @@ fn the_default_draw_stream_is_pinned() {
     // draw and the 72-wide `NearbyCreature` family).
     assert_eq!(
         draw_stream_hash(&MutationConfig::default()),
-        18_332_362_344_120_935_861,
+        438_043_974_462_811_651,
         "the default draw stream"
     );
 }

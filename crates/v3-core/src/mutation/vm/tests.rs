@@ -538,11 +538,12 @@ fn random_vm_instruction_covers_all_families() {
 }
 
 /// T19.F04: `AddVote` is drawable, and its sink is drawn over the catalog, so
-/// every vote sink is reachable.
+/// every vote sink is reachable. The seed span covers the 57-sink catalog
+/// under the 40-opcode draw (T28.F01, T27.F02).
 #[test]
 fn random_vm_instruction_reaches_every_vote_sink() {
     let mut reached = [false; VOTE_SINK_COUNT];
-    for seed in 0u64..16_384 {
+    for seed in 0u64..65_536 {
         if let VmInstruction::AddVote { sink, .. } = random_vm_instruction(&mut rng(seed), 4, 4, 4)
         {
             reached[usize::from(sink)] = true;

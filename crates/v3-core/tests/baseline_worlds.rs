@@ -290,11 +290,15 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// 4818174951894943070 -> 7156259606678203821, rate 0.0
 /// 4866556463895528940 -> 13743449967703672344). Re-pinned by T27.F02 after
 /// two agreeing runs: the 136-sink catalog, the 40-opcode draw and the
-/// 72-wide `NearbyCreature` family move both identities.
+/// 72-wide `NearbyCreature` family (default 7156259606678203821 ->
+/// 3607961198906946240, rate 0.0 13743449967703672344 ->
+/// 6531839248842743256).
 #[test]
 fn legacy_default_short_run_identity() {
-    assert_eq!(short_run_identity(None), 7156259606678203821);
-    assert_eq!(short_run_identity(Some(0.0)), 13743449967703672344);
+    assert_eq!(
+        [short_run_identity(None), short_run_identity(Some(0.0))],
+        [3607961198906946240, 6531839248842743256]
+    );
 }
 
 /// The short-run identity hash at the default gestation rate or `rate`.
