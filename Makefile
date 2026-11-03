@@ -192,7 +192,9 @@ precommit: ## Run staged roadmap, policy, quality, dependency, skill, and secret
 project-precommit: ## Run the project-validation pre-commit entry point.
 	@scripts/project-precommit
 
-TELEMETRY_COMPOSE = docker compose -f telemetry/compose.yaml
+# The main checkout's compose file, so the stack never binds a linked worktree's
+# paths (removing that worktree would break it; see scripts/telemetry-stack.sh).
+TELEMETRY_COMPOSE = docker compose -f $(dir $(shell git rev-parse --path-format=absolute --git-common-dir))telemetry/compose.yaml
 telemetry-up: ## Start the local telemetry stack (Grafana on 127.0.0.1:3300, OTLP on 4317/4318) and print each store's disk use.
 	@volume=petri-telemetry; \
 		docker volume inspect "$$volume" >/dev/null 2>&1 || docker volume create "$$volume" >/dev/null

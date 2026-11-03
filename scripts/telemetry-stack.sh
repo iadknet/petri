@@ -9,10 +9,16 @@
 # stops, pauses, restarts, recreates or takes down the stack or removes its
 # volume.
 # The caller sets compose_file (telemetry/compose.yaml).
+# Every compose call uses the main checkout's copy of that file: the stack's
+# bind mounts follow the file it was created from and stack_up never recreates
+# it, so a stack created from a linked worktree breaks once that worktree is
+# removed.
 
 compose() {
   # shellcheck disable=SC2154 # compose_file is the caller's.
-  PETRI_TELEMETRY_VOLUME=petri-telemetry docker compose -p petri-telemetry -f "$compose_file" "$@"
+  stack_main=$(git -C "$(dirname -- "$compose_file")" rev-parse --path-format=absolute --git-common-dir) || exit 1
+  PETRI_TELEMETRY_VOLUME=petri-telemetry docker compose -p petri-telemetry \
+    -f "$(dirname -- "$stack_main")/telemetry/compose.yaml" "$@"
 }
 
 # stack_up: makes no `up` call when every service runs, so a configuration
