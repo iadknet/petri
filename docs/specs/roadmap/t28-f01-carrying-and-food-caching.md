@@ -1,6 +1,6 @@
 # T28.F01 — Carrying and Food Caching
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-02
 **Feature**: T28.F01
 **Track**: [T28 — Niche Construction](../../roadmaps/t28-niche-construction.md)
@@ -140,7 +140,7 @@ carries its cause from invariant 13.
 - [x] Commit 1 (owners).
 - [x] Commit 2 (kinds).
 - [x] Commit 3 (inputs).
-- [ ] Verification Plan: viability first, then gate and goal through the
+- [x] Verification Plan: viability first, then gate and goal through the
       benchmark specialist; the slow tier at Close; epochs re-pinned in the
       closing commit.
 
@@ -183,7 +183,8 @@ carries its cause from invariant 13.
       series is present and increasing). A pre-existing condition of the
       check's workload, outside this feature (readings, Q4 evidence); no
       panel, threshold or script change.
-- [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
+- [x] `make check` -> exit 0; `make rust-test-slow` -> exit 0 (6 passed) at
+      Close, tested commit `4a5860430`.
 - [x] Gate: summary at `docs/progress/features/t28-f01-carrying-and-food-caching.json`, raw under
       `.bench-artifacts/t28-f01-carrying-and-food-caching/` (severe `vm_steps`, accepted, Exception below), series entry and the re-pinned epoch, no full report staged.
 - [x] Goal: summary at `docs/progress/features/t28-f01-carrying-and-food-caching-goal.json`; the
@@ -276,7 +277,7 @@ the other floor-priced blind acts (Orchards give 0.50 %, steal 0.41 %) and
       the identity closes in every goal world.
 - [x] `place_barrier`/`remove_barrier` carry the paint rules, clearing every
       food type, and are tested on their own.
-- [ ] Gate and goal summaries stored; the goal readings report pick-ups,
+- [x] Gate and goal summaries stored; the goal readings report pick-ups,
       placements, per-slot use and sinks per world, zero included; viability
       and the slow tier pass.
 
@@ -304,3 +305,4 @@ the other floor-priced blind acts (Orchards give 0.50 %, steal 0.41 %) and
   and carrying-use context; a trajectory effect of the widened draws, not a
   per-pass cost (Measured verdict); gate and goal epochs re-pinned to the
   T28.F01 summaries.
+- Cost: `/usage` totals not collected in-session (a user command); implementer passes 4 (build, self-review, remediation, Q4 evidence) with advisor consults 3, 2, 2, 2; spec-owner resumes after the Plan step 6 (Q1–Q2, Q3, Q4, Q5, acceptance record, plus the re-plan after T30.F20); Codex spec challenge rounds 3, final verdict ready; final review findings: correctness 2 P1 (gate severe, accepted by the user; dashboards check, resolved as pre-existing), design 0, code health 1 P2 (fixed); one benchmark specialist pass.
