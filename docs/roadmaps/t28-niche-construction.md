@@ -1,6 +1,6 @@
 # T28 — Niche Construction
 
-**Status**: Complete
+**Status**: In Progress
 **Last updated**: 2026-11-03
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -18,6 +18,7 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
 - [x] A creature has four slots, picks up into and places from a named slot in a chosen direction, senses each slot's content, and pays a movement surcharge per occupied slot.
 - [x] Food can be picked up, carried and placed, and barriers dug out and built; transfers conserve material, and every loss (overflow, failed death drop, food under a built barrier) is a recorded sink, separate from growth and consumption.
 - [x] Both run in all three goal worlds, and the goal readings report pick-ups, placements, Canyon's remaining wall count, and the final barrier mask's largest connected open component and disconnected occupied regions, including zero.
+- [ ] A barrier edit, by a creature or the paint tool, reaches each subscribed client as the cells it changed, and the client patches its mask and barrier layer in place; a client that is behind gets the full mask or full static payload.
 
 ## Executable Features
 
@@ -25,6 +26,8 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
   - Goal: Caching and seed dispersal: a creature picks food into one of four slots, carries it at a cost and sets it down elsewhere, where it can be eaten later or grow.
 - [x] **T28.F02 — Digging and Building** — Depends on: T28.F01
   - Goal: Burrows and walls: a creature digs a barrier out of the ground into a slot and builds it elsewhere, so walls outlast their makers and shape who comes after.
+- [ ] **T28.F03 — Barrier Change Diffs** — Depends on: T28.F02
+  - Goal: A dig, build or paint stroke reaches clients as the cells that changed and is patched into the client's mask and cached barrier layer in place, so a one-cell edit no longer resends the whole mask (about 320 KB at 1600²) or redraws every wall.
 
 ## Notes for AI Agents
 
@@ -92,3 +95,31 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
 - Verification: F01 viability first, gate + goal; F02 viability first,
   gate + goal (goal-long dropped by the user, 2026-11-03). Each spec
   predeclares its expected changes by artifact.
+- F03 (user, 2026-11-03). Asked "Are we passing a diff to the frontend of
+  what changed, so it doesn't have to redraw the whole map?", the assistant
+  traced T28.F02's path: `world_barriers` carries the full barrier mask
+  (`crates/v3-server/src/transport/protocol.rs`), the frontend re-decodes
+  it (`frontend/src/adapters/worldFrame.ts`) and rebuilds the whole cached
+  barrier layer (`frontend/src/canvas/renderer.ts` `ensureBarrierLayer`).
+  The user answered "Yes, let's draft that as a feature". Scope (assistant
+  proposal): the server sends the cells added and removed since the
+  barrier revision each session last received, under the one
+  `world_static_revision`; T28.F02's per-session cursor
+  (`transport/session.rs`) records only full `world_static` deliveries, so
+  F03 extends delivery tracking to barrier revisions and keeps that cursor
+  for static-base validity. A session that is behind gets the full mask, or
+  the full `world_static` when other static content changed. The frontend
+  flips those cells in its mask and repaints only them on the cached
+  barrier layer. Paint strokes take the same path, and F03 retires the
+  painting client's unconditional full snapshot after each stroke
+  (`frontend/src/hooks/usePaintInteraction.ts` `flushStroke`) for a
+  subscribed client. The fertility layer keeps its cache across a
+  barrier-only revision instead of keying on the shared static revision
+  (`frontend/src/components/WorldViewport.tsx`, `renderer.ts`
+  `ensureFertilityLayer`). Placement in T28 and the priority position after
+  T28.F02 are planner proposals. Verification (proposal): benchmark `none`
+  (no simulation trajectory or cost change), slow tests `not run`; fixtures
+  for a creature edit reaching a subscriber as a diff, a lagged session
+  falling back to the full mask, a successful paint stroke updating the
+  painter without a full snapshot, and a renderer test that a diff repaints
+  only its cells and leaves the fertility layer cached with the overlay on.
