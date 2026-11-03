@@ -152,7 +152,7 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
   census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
 - [x] Viability first: `cargo test -p v3-core --test viability` on the tree rebased onto `e7b50f368`: 30 passed (2026-11-03).
 - [ ] Slow tier: `make rust-test-slow` on the rebased tree (pending).
-- [ ] Gate and goal on the tree rebased onto `e7b50f368` (goal-long stays at `4b8aa9f30`, Notes): summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (pending; the pre-rebase runs are superseded, readings).
+- [ ] Gate and goal on the tree rebased onto `e7b50f368` (goal-long stays at `4b8aa9f30`, Notes): summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (gate and goal measured 2026-11-03, both severe, readings; series entries and epochs move in the closing commit after the user's disposition).
 
 ## Performance and Goal Impact
 
@@ -200,13 +200,13 @@ deferred it:
 | Body genes and memory masks at `body_per_unit_rate` 0.1: `distinct_colours`, `founder_colour_fraction`, `rgb_spread`, `rgb_distance_from_founder`, `distinct_kin_tags`, kin Hamming within and across clades, both masks' bit frequencies; no direction | T29.F03, T29.F04 | `body` |
 | Signal writers, variance and reads | this feature | `signals`, `input_use` |
 
-**Measured verdict (tree rebased onto `7f812bf5e`, head 4b8aa9f30, readings 2026-11-02/03; dispositions pending the user).** The gate and goal rows predate the rebase onto T28.F02 and are superseded by its rerun; the goal-long row is T27's long-run record.
+**Measured verdict (gate and goal on the tree rebased onto `e7b50f368`, head 2b1718c13, 2026-11-03; goal-long on `7f812bf5e`, head 4b8aa9f30; dispositions pending the user).** The goal-long row is T27's long-run record and is not rerun (user, 2026-11-03).
 
 | Profile | Command | CLI exit / make exit | severe | Threshold verdict | Report |
 | --- | --- | --- | --- | --- | --- |
 | Viability | `cargo test -p v3-core --test viability` | 0 / 0 | n/a | 30 passed | n/a |
-| Gate | `make bench PROFILE=gate FEATURE=t27-f02` | 3 / 2 | true | severe `decided_passes` 0.000021 against 0; `plasticity_updates` +17.64 % flag | `.bench-artifacts/t27-f02/gate.json` |
-| Goal | `make bench PROFILE=goal FEATURE=t27-f02` | 3 / 2 | true | severe `decided_passes` 0.003884 against 0.002075 (+87.18 %); rest ok; all three worlds persist | `.bench-artifacts/t27-f02/goal.json` |
+| Gate | `make bench PROFILE=gate FEATURE=t27-f02` | 3 / 2 | true (T28.F01 epoch and T28.F02 alike) | severe `decided_passes` 0.000021 against 0 (3 of 144,726 creature-ticks, seed 11); `plasticity_updates` +17.64 % flag; the rest ok | `.bench-artifacts/t27-f02/gate.json` (sha256 `16466baa…`, 195,504 bytes) |
+| Goal | `make bench PROFILE=goal FEATURE=t27-f02` | 3 / 2 | true against the T28.F01 epoch, false against T28.F02 | severe `pass_cap_hits` 0.004228 against 0.002808 (+50.57 %; Orchards 0.003100 vs 0.002795, Canyon 0.001417 vs 0.001133, Confluence 0.006904 vs 0.003254); `decided_passes` -65.54 % ok; against T28.F02 flags on `mesh_hops`, `vm_steps`, `actions_applied`, `pass_cap_hits`; all three worlds persist (Canyon minimum 2) | `.bench-artifacts/t27-f02/goal.json` (sha256 `992e4081…`, 7,896,052 bytes) |
 | Goal-long | `make bench PROFILE=goal-long FEATURE=t27-f02` | 3 / 2 | true against T26.F02, false against T29.F02 | severe `plasticity_updates` +120.46 % against T26.F02; `births` and `decided_passes` flag; all three worlds persist | `.bench-artifacts/t27-f02/goal-long.json` |
 | Mutation-off control | sweep with the gate's parameters and `per_unit_rate`, `body_per_unit_rate` 0 | 0 / 0 | n/a | this tree identical to main `7f812bf5e` on every counter; `decided_passes` 0 | scratchpad, readings |
 
