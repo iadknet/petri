@@ -127,7 +127,7 @@ are readings, zero included.
 
 - [x] Focused tests at `dc044f829`: `cargo test --no-fail-fast -p v3-core -p v3-cli` → 19 binaries, 2,749 passed; `cargo test --no-fail-fast -p v3-telemetry -p v3-lab` → 7 binaries, 297 passed. At `a1867cfa4`: `cargo test --no-fail-fast -p v3-core -p v3-telemetry` → 14 binaries, 2,571 passed, `windows::tests::an_action_event_names_the_material_it_moved` (`petri.material` `food` or `barrier` only when a positive amount moved, so a `NoFood` eat carries none; `petri.food_type` whenever the record names a food type) included; `cargo fmt --all --check`, `make rust-clippy` and `cargo check --workspace --all-targets` exit 0. At `1d1691767` (unchanged since): `cargo test --no-fail-fast -p v3-server` with the publication fixtures `ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update` and `ws::tests::a_session_behind_the_static_base_gets_a_full_world_static_for_a_barrier_edit` passes; frontend `vitest run` → 696 passed (the `world_barriers` store test included), `tsc -b` and `biome check src/` clean.
 - [x] Viability first: `cargo test -p v3-core --test viability` → 30 passed, at baseline `b33d70011`, after commit 2, at `1d1691767`, at `dc044f829` and at `a1867cfa4`.
-- [ ] Gate summary at `docs/progress/features/t28-f02-digging-and-building.json`, goal at `…-goal.json`, goal-long at `…-goal-long.json`; raw hash and bytes checked; series entries point to them; no full report staged.
+- [ ] Gate summary at `docs/progress/features/t28-f02-digging-and-building.json`, goal at `…-goal.json`, goal-long at `…-goal-long.json`; raw hash and bytes checked; series entries point to them; no full report staged. Gate and goal ran at `cf9674617` with summaries and series entries stored (goal `severe`, see Performance and Goal Impact); goal-long not run by user decision 2026-11-03, so the item stays open for the spec owner.
 
 ## Performance and Goal Impact
 
@@ -156,11 +156,28 @@ readings name every feature closed since T29.F02.
 | 40,000 ticks | an observation: whether digs, builds and F01's caching persist past the crash, and the wall drift per world; no predeclared direction | — |
 | `food_buried`, `food_density_total` | small; no direction | — |
 
-**Measured verdict.** Not yet measured.
+**Measured verdict (2026-11-03, `cf9674617`).**
+
+| Profile | Command | Exit (make / CLI) | `severe` | Verdict | Report |
+| --- | --- | --- | --- | --- | --- |
+| gate | `make bench PROFILE=gate FEATURE=t28-f02-digging-and-building` | 0 / 0 | false | all nine counters delta 0 against T28.F01 | raw `.bench-artifacts/t28-f02-digging-and-building/gate.json`, 175,987 B, sha256 `75bd193b…b94f` |
+| goal | `make bench PROFILE=goal FEATURE=t28-f02-digging-and-building` | 2 / 3 | **true** | `decided_passes` 0.017056 vs 0.002075 (+721.98 %, severe); the other eight counters ok | raw `…/goal.json`, 7,487,851 B, sha256 `cf429058…8704` |
+| goal-long | not run | n/a | n/a | not run by user decision 2026-11-03: "We just ran a goal-long profile, I don't think we need to run one for this feature right now" | none |
+
+The goal severe is not predeclared and is unattributed here: the pooled
+`decided_passes` moved from Orchards 0.002584 to 0.015519, Canyon 0.000157 to 0.068070
+and Confluence 0.002 to 0.0009 per creature-tick, and Canyon's trajectory differs from
+T28.F01's after the early ticks (final population 1,570 to 2,239). The other predeclared
+readings fit: Canyon and Confluence `inputs_changed` false, Orchards true; digs 11 / 288 /
+61 (Orchards / Canyon / Confluence), builds 2 / 22 / 10, place slot 0 only; the
+`barrier_cells` fall equals carried + destroyed + discarded exactly in all three worlds
+(1, 96, 14); Canyon's largest open component 0.98057 to 0.98056 of passable cells.
+The 40,000-tick reading is not taken. Series entries are added to `gate.closed` and
+`goal_worlds.closed`; epoch baselines are unchanged pending the severe's disposition.
 
 - Summaries: [gate](../../progress/features/t28-f02-digging-and-building.json),
-  [goal](../../progress/features/t28-f02-digging-and-building-goal.json),
-  [goal-long](../../progress/features/t28-f02-digging-and-building-goal-long.json).
+  [goal](../../progress/features/t28-f02-digging-and-building-goal.json);
+  no goal-long summary (not run).
 - Full readings: [`docs/progress/readings/t28-f02.md`](../../progress/readings/t28-f02.md).
 
 ## Success Criteria
