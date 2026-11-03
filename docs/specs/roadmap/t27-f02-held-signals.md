@@ -1,7 +1,7 @@
 # T27.F02 — Held Signals
 
 **Status**: In Progress
-**Last updated**: 2026-11-02
+**Last updated**: 2026-11-03
 **Feature**: T27.F02
 **Track**: [T27 — Social Signals and Exchange](../../roadmaps/t27-social-signals-and-exchange.md)
 
@@ -34,13 +34,13 @@ long-run reading the closed specs name.
 | Design note | `docs/strategy/interaction-features-design-2026-10-20.md` §3 B, §7 decision 1 | Contract shape: writes travel in `MeshOutput`, no new `&mut` argument; zero use is a valid reading |
 | Heredity | `docs/roadmaps/t29-heredity.md` Notes "F03 (user, 2026-10-22)": whether signals join the payload "is T27's decision" | Signals start at zero (T27 Notes) |
 | Options and audit | [`docs/progress/readings/t27-f02.md`](../../progress/readings/t27-f02.md) | The write-path options and the refactor table behind the `Decision:` notes |
-| Main since the plan | T29.F04 (`mutation.body_per_unit_rate` default 0.1; `MutationConfig::disable_supply`, the one mutation-off operation; its `Deferred:` line hands the body genes' and masks' long-run readings to this goal-long run); T30.F20 (the input vocabulary in `contracts::inputs`); T28.F01 (128 sinks, `input-use-v6`, `neighborhood-coverage-v5`, `v3alpha20`, `GENOME_FORMAT` 14; the gate and goal epochs) | The catalog indices, version identities, attribution control, deferred readings and references below; readings "Rebase onto main" |
+| Main since the plan | T29.F04 (`mutation.body_per_unit_rate` default 0.1; `MutationConfig::disable_supply`, the one mutation-off operation; its `Deferred:` line hands the body genes' and masks' long-run readings to this goal-long run); T30.F20 (the input vocabulary in `contracts::inputs`); T28.F01 (128 sinks, `input-use-v6`, `neighborhood-coverage-v5`, `v3alpha20`, `GENOME_FORMAT` 14; the gate and goal epochs); T28.F02 (`contracts::Material` in the action log, barrier carry, dig and build, `v3alpha21`, Orchards boulder scatter; the tree is rebased onto it at `e7b50f368`) | The catalog indices, version identities, attribution control, deferred readings and references below; readings "Rebase onto main" |
 | Write rules today | `runtime/vm.rs:161-176` (`slot_copy`, `commit_slots!`: committed at every exit but exhaustion), `:487-525` (store opcodes), `:589-628` (`opcode_base_cost`); `runtime/cgp/execute.rs:109-142, 239-265` (effects only in a visit that affords its pass); `runtime/cgp/effects.rs:67-163`; `runtime/types.rs:58-110` (`MeshSideOutputs`), `:198-226` (`MeshOutput`) | The commit and charging rules signal writes reuse |
 | Catalogs | `genome/cgp/mod.rs:101-243` (`OutputSinkKind`, catalog map, `FIXED_SINK_COUNT` 128 on main); `genome/mod.rs:20-134` (`VmInstruction`); `mutation/vm/operators.rs:71-259` (sampler), `:330-420` (operand nudges); `mutation/graph/operators.rs:311` (surface pick over compute + sinks); `genome/cgp_mesh_annotations.rs:75-96`, `genome/mesh_annotations.rs:45-55` (`MeshWriteClass`) | Where the sink and opcode join |
 | Perception | `contracts/inputs.rs:41-95` (`nearby_idx`, `FIELDS`), `:164-208` (facts, pairs); `sensors/static_inputs.rs:12-23` (`BodyView`); `creature/state.rs:126-136` (`sensed_body`); `sensors/reducers.rs:349-404` (`fill_nearby_banks`); `neighborhood/mutation_effects/contexts.rs:49-59` | The slot layout and how a neighbour's state reaches it |
 | Creature and tick | `creature/state.rs:48-123` (record), `:193-235` (`new`), `:316-373` (`think*`); `simulation/tick.rs:477-560` (`run_cognition`), `:59-71` (memory decay, which signals do not take) | Where the held values live and are applied |
 | Readers | `neighborhood/sensor_census.rs` (`sensor_use_census`, `ReferenceCensus`), `neighborhood/distributions.rs` (`shares`), `v3-cli/src/bench/tracking.rs:1105-1140` (`SensorCensus`), `v3-cli/src/bench/bundles.rs` (`bundles-v2`), `bench/census_pins.rs`, `bench/artifacts.rs` keep-list | Where the census and goal blocks are built |
-| Transport | `runtime/trace/domain.rs:28-50, 132-165`; `v3-server/src/transport/sample_protocol.rs:101`, `http/creature.rs:55-95, 409`, `types.rs:5` (`v3alpha20` on main); `v3-lab/src/summary.rs` (`GENOME_FORMAT` 14 on main); `v3-telemetry/src/windows.rs` (`petri.nearby`) | Payload widths and versions |
+| Transport | `runtime/trace/domain.rs:28-50, 132-165`; `v3-server/src/transport/sample_protocol.rs:101`, `http/creature.rs:55-95, 409`, `types.rs:5` (`v3alpha21` on main); `v3-lab/src/summary.rs` (`GENOME_FORMAT` 14 on main); `v3-telemetry/src/windows.rs` (`petri.nearby`) | Payload widths and versions |
 | Pins | `tests/viability.rs` founder-only runs; every mutation-on pin (`tests/baseline_worlds.rs`, `tests/applied_trajectory.rs`, `mutation/**` tests, v3-cli deterministic fixtures, `bench/census_pins.rs`); `docs/progress/benchmark-series.json` (gate and goal-worlds epochs at T28.F01, goal-worlds-long at T26.F02, latest long run T29.F02) | The predeclared re-pins |
 | Reference specs | `docs/reference/v3-sensor-spec.md` (§1 width, §5.4 layout), `v3-vm-isa-spec.md`, `v3-graph-backend-spec.md` (sink catalog), `v3-genome-spec.md`, `v3-mutation-spec.md` (opcode draw, pair case), `v3-tick-orchestration-spec.md` (application after the mesh), `v3-server-api-protocol-spec.md` (§2, payload) | Every sentence the layout, catalogs or timing change |
 
@@ -57,7 +57,7 @@ long-run reading the closed specs name.
 | 9 | **Timing.** Sensor assembly at tick `t` reads the values held after tick `t − 1`'s cognition: a write in tick `t` is first read by neighbours at `t + 1` and is read on every later tick until rewritten. A creature born in tick `t` reads as zeros at `t + 1`. |
 | 10 | **Pairs and bundles.** The slot's fact list is derived as every field but `REL_X` and `REL_Y`, in layout order: 16 facts. A `DirectionPair` bundle on a slot has 12 direction members and 16 drive facts (28 member edges) and costs one unit (T25.F10); the founder (87 units) is unchanged. |
 | 11 | **Contexts.** In `NEARBY_SLOT` the signal fields take `Signed`; `mutation_effects::VERSION` becomes `mutation-effects-v6` and `COVERAGE_VERSION` `neighborhood-coverage-v6` (main: v5 and v5). |
-| 12 | **Transport.** `PerceptionSnapshot.nearby`, `PerceptionDebugSnapshot`, the server payload, `types/trace.ts` and the window attribute `petri.nearby` carry 72 values. `TickTrace.signal_writes` records the tick's committed writes per channel (`null` where unwritten). The creature detail gains `signals` (eight values, exclusion token `signals`). The server's `PROTOCOL_VERSION` becomes `v3alpha21` with a §2 history line, and the lab's `GENOME_FORMAT` becomes 15, so its load guard refuses every earlier format (1–14). `input_use::VERSION` becomes `input-use-v7`, since its `NearbyCreature` channel indices are remapped (slot `k` field `f` is `18k + f`). |
+| 12 | **Transport.** `PerceptionSnapshot.nearby`, `PerceptionDebugSnapshot`, the server payload, `types/trace.ts` and the window attribute `petri.nearby` carry 72 values. `TickTrace.signal_writes` records the tick's committed writes per channel (`null` where unwritten). The creature detail gains `signals` (eight values, exclusion token `signals`). The server's `PROTOCOL_VERSION` becomes `v3alpha22` (main: `v3alpha21`, T28.F02) with a §2 history line, and the lab's `GENOME_FORMAT` becomes 15, so its load guard refuses every earlier format (1–14). `input_use::VERSION` becomes `input-use-v7`, since its `NearbyCreature` channel indices are remapped (slot `k` field `f` is `18k + f`). |
 | 13 | **Frontend.** Types are regenerated; the inspector labels the sink `Signal[c]` and the opcode, whose resolved channel the server serves as `VmBrain.signal_channels` (program index → channel, from core's `VmInstruction::signal_channel()`) so the frontend holds no channel count, shows the eight held values in the creature inspector, and names slot fields from the regenerated `nearbyFields.json` (`formatInputRefWithSubIndex({World: "NearbyCreature"}, 28)` → `Nearest2.signal0`). |
 | 14 | **Readers.** The genome reports, per reachable node, which channels it writes (a wired `WriteSignal(c)` sink, or a `WriteSignal` whose `channel % 8` is `c`). A `neighborhood` signals census reads it with the held values over the living population. `SimStats.signal_writes_by_channel: [u64; 8]` counts each applied channel write once per creature-tick. The goal summary keeps the `signals` block (`bench/artifacts.rs` keep-list) and `bench/census_pins.rs` pins it. |
 | 15 | **Deferred-reading surfaces.** The bench `SensorCensus` world-input rows gain `read`, the count `sensor_use_census` gives the key (the definition `petri.tick.sensor_read` exports). The `bundles` block (`bundles-v3`) gains, per wiring, counts by source family (`NearbyCreature`, each area summary, each ring, memory): bundles, `genomic_nonzero`, members. Both new fields are optional on load, so a full report or summary written before F02 still loads, compares and converts, and its absence stays absent rather than becoming a default (`docs/benchmark-artifacts.md`). F02 adds no config key, so the config-digest `undo_*` chain in `crates/v3-cli/tests/bench_artifacts.rs` is unchanged; a report-shape replay beside it (`t27_f02_readings_stay_absent_in_a_report_that_predates_them`) removes `read`, `sources` (version back to `bundles-v2`) and the `signals` block, then loads, converts and compares, and the summary keeps each absent. |
@@ -97,7 +97,7 @@ No configuration value or switch exists: signals are always on.
 | goal summary `signals` block (`signals-v1`), per sample, retained like `shares` | per-world block | the signals census: per channel `writers`, `nonzero` (`\|value\| > 1e-3`), `mean`, `variance` over living creatures; run `writes` by channel | zero included; absent at extinction |
 | goal summary `input_use` rows, `NearbyCreature` channels `18k + 10`..`18k + 17` | existing block | declared, connected, executed and causal parents over signal channels | a row absent from an evaluated cohort is zero use for it |
 | bench `sensor_census.world_inputs[].read`; `bundles` block by source family | existing blocks, widened | invariant 15 | `bundles-v3` |
-| creature detail `signals`; `TickTrace.signal_writes`; window span `petri.nearby` | records and spans | the held values; the committed writes; the perception snapshot | protocol `v3alpha21`; 72 doubles |
+| creature detail `signals`; `TickTrace.signal_writes`; window span `petri.nearby` | records and spans | the held values; the committed writes; the perception snapshot | protocol `v3alpha22`; 72 doubles |
 
 ## Verification Plan
 
@@ -118,7 +118,10 @@ are readings, zero included, and cannot.
 Main gained T29.F04, T30.F20 and T28.F01 after the first closure run, and
 T29.F04 and T28.F01 change simulation behavior, so every declared check
 runs again on the rebased tree: viability, `make check`, the slow tier, gate, goal and
-goal-long (user, 2026-11-02, Notes). A severe level is attributed with a
+goal-long (user, 2026-11-02, Notes). The tree is rebased onto main
+`e7b50f368` (T28.F02), which changes simulation behavior, so viability,
+`make check`, the slow tier, gate and goal run again on it; goal-long does
+not (Notes). A severe level is attributed with a
 mutation-off control at the gate's parameters: the sweep profile with the
 overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
 `body_per_unit_rate` both 0), run on this tree and on main.
@@ -132,7 +135,7 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
 - [x] `NearbyCreature` signal fields, `BodyView`, pairs, contexts (8–11).
 - [x] Transport, versions and frontend (12, 13).
 - [x] Writer analysis, signals census, counter, metric family, goal `signals` block, sensor census `read`, bundle sources (14, 15, Telemetry).
-- [x] Reference specs; predeclared re-pins (16). Reference specs, test pins, fixtures and census pins are re-pinned on the tree rebased onto main `7f812bf5e` (`ba802c0b1`); the four `counter_definition_changes` entries are recorded (user-accepted).
+- [x] Reference specs; predeclared re-pins (16). Reference specs, test pins, fixtures and census pins are re-pinned on the tree rebased onto main `7f812bf5e` and again on the tree rebased onto `e7b50f368` (T28.F02, `8dc53fbc0`); the four `counter_definition_changes` entries are recorded (user-accepted).
 - [ ] Re-verify on the rebased tree (Verification Plan); the epochs move to this feature's summaries only in the closing commit, after the readings are dispositioned.
 
 ## Verification
@@ -147,9 +150,9 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
   inspector channel `a_vm_brain_carries_the_channel_each_signal_write_writes` (`v3-server` `transport/brain.rs`) and the frontend `signalLabels.test.ts` and `NodeBackendDetail.test.tsx`;
   pre-F02 report absence `t27_f02_readings_stay_absent_in_a_report_that_predates_them` (`v3-cli` `tests/bench_artifacts.rs`, step `undo_t27_f02`);
   census in `neighborhood/signals.rs`; counter family `petri.run.signal_writes` in `v3-telemetry` `metrics/tests.rs`.
-- [x] Viability first: `cargo test -p v3-core --test viability` on the rebased tree: 30 passed (2026-11-02, readings).
+- [x] Viability first: `cargo test -p v3-core --test viability` on the tree rebased onto `e7b50f368`: 30 passed (2026-11-03).
 - [ ] Slow tier: `make rust-test-slow` on the rebased tree (pending).
-- [ ] Gate, goal and goal-long on the rebased tree: summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (pending; the pre-rebase runs are superseded, readings).
+- [ ] Gate and goal on the tree rebased onto `e7b50f368` (goal-long stays at `4b8aa9f30`, Notes): summaries at `docs/progress/features/t27-f02.json`, `t27-f02-goal.json`, `t27-f02-goal-long.json`; raw hash, byte count and verification time checked; series entries point to them; no full report staged (pending; the pre-rebase runs are superseded, readings).
 
 ## Performance and Goal Impact
 
@@ -160,7 +163,7 @@ their neighbours' perception, with no world change and no constant. Compute:
 eight more empty-sink checks per graph visit, 32 more floats per assembled
 `NearbyCreature` perception and body view, one eight-channel application per
 creature-tick. References, re-declared on 2026-11-02 for the tree rebased
-onto main `7f812bf5e`: the gate epoch `t28-f01-carrying-and-food-caching.json`,
+onto main `7f812bf5e` and unchanged on `e7b50f368`: the gate epoch `t28-f01-carrying-and-food-caching.json`,
 the goal-worlds epoch `t28-f01-carrying-and-food-caching-goal.json`, and the
 goal-worlds-long epoch `t26-f02-evolvable-energy-reserves-goal-long.json`
 with `t29-f02-body-genes-goal-long.json` the latest long run. Under the
@@ -197,7 +200,7 @@ deferred it:
 | Body genes and memory masks at `body_per_unit_rate` 0.1: `distinct_colours`, `founder_colour_fraction`, `rgb_spread`, `rgb_distance_from_founder`, `distinct_kin_tags`, kin Hamming within and across clades, both masks' bit frequencies; no direction | T29.F03, T29.F04 | `body` |
 | Signal writers, variance and reads | this feature | `signals`, `input_use` |
 
-**Measured verdict (rebased tree, head 4b8aa9f30, readings 2026-11-02/03; dispositions pending the user).**
+**Measured verdict (tree rebased onto `7f812bf5e`, head 4b8aa9f30, readings 2026-11-02/03; dispositions pending the user).** The gate and goal rows predate the rebase onto T28.F02 and are superseded by its rerun; the goal-long row is T27's long-run record.
 
 | Profile | Command | CLI exit / make exit | severe | Threshold verdict | Report |
 | --- | --- | --- | --- | --- | --- |
@@ -226,10 +229,11 @@ file keeps their provenance.
 ## Notes for AI Agents
 
 - Decision: the spec owner ran as Opus at effort high in place of its Fable definition (user usage override, 2026-11-01).
-- Cost: `/usage` totals not collected; 3 implementer passes (build, self-review, remediation) with 2, 2 and 2 advisor consults; 3 spec-owner resumes after Plan; 2 Codex challenge rounds, final `ready`; final review lens1 3 P1 + 2 P2, lens2 1 P1, lens3 1 P3, all remediated in one pass; goal profile rerun once after a host crash killed the first attempt before it wrote a report; after the rebase onto main `7f812bf5e`, 1 read-only Codex design review and 1 spec-owner resume, no challenge round (readings).
+- Cost: `/usage` totals not collected; 3 implementer passes (build, self-review, remediation) with 2, 2 and 2 advisor consults; 3 spec-owner resumes after Plan; 2 Codex challenge rounds, final `ready`; final review lens1 3 P1 + 2 P2, lens2 1 P1, lens3 1 P3, all remediated in one pass; goal profile rerun once after a host crash killed the first attempt before it wrote a report; after the rebase onto main `7f812bf5e`, 1 read-only Codex design review and 1 spec-owner resume, no challenge round (readings); the rebase onto `e7b50f368` took 1 implementer pass with 2 advisor consults.
 - Decision: signals carry no energy charge of their own and no other mechanism, no sustain cost, decay or special range (user, 2026-10-21); no cost from prior art is reintroduced.
 - Decision: signals are not inherited and start at zero at every birth; they do not join T29.F03's payload (T27 Notes; T29 Notes leave it to T27).
 - Decision: re-review after the rebase (user, 2026-11-02, verbatim): "I feel like there have been enough changes since this feature was supposed to merge that we should do a fresh independent review to see if there is anything that should be adjusted beyond just merge conflict resolution." The review found no design flaw and four stale premises, corrected in this spec (readings "Rebase onto main").
+- Decision: profiles after the rebase onto T28.F02 (user, 2026-11-03): gate + goal rerun; the 2026-11-02/03 goal-long reading at 4b8aa9f30 stays as T27's long-run record and predates T28.F02.
 - Decision: profiles to rerun (user, 2026-11-02, verbatim): "You can skip goal-long", then "I changed my mind, let's include goal long". Gate, goal and goal-long all rerun on the rebased tree.
 - Decision: the pre-rebase acceptances ("I accept the decided_passes reading and re-pin."; "Accept and re-pin") covered readings the rebase supersedes and do not carry over; every severe level of the re-run goes to the user.
 - Decision: re-picking the real-run-path seed (184 → 374) and widening the vote-sink coverage span (16,384 → 65,536 seeds) re-apply each fixture's stated rule to the moved draws (invariant 16), not a requirement change (readings).
