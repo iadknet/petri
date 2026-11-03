@@ -154,44 +154,46 @@ carries its cause from invariant 13.
       (pins, `carrying` block) 155, `cargo test -p v3-server` (wire, generated
       types) 184, `cargo test -p v3-telemetry` (families) 82 -> pass; names
       and counts in the readings file.
-- [ ] Crate suites: `cargo test -p v3-core` (and `--features telemetry-seams
+- [x] Crate suites: `cargo test -p v3-core` (and `--features telemetry-seams
       window_seam`, 22), `-p v3-lab` (214) pass; `cargo test -p v3-cli
-      --no-fail-fast` passes except `tests/bench.rs`
-      `gate_profile_has_no_severe_regression_against_series_references`:
-      `vm_steps` severe against the T29.F04 series entry (0.089602 vs
-      0.030125 per creature-tick, +197 %; every other counter not severe),
-      attributed to the widened draw range (readings, `vm_steps`
-      attribution) and pending the user's acceptance at the gate.
-      `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
+      --no-fail-fast` passed except `tests/bench.rs`
+      `gate_profile_has_no_severe_regression_against_series_references`,
+      which read the `vm_steps` severe against the then-current T29.F04
+      series entry (+197 %); the severe is accepted and the gate epoch
+      re-pinned to this feature's summary (Exception below), so the test
+      reads its own epoch under `make check` at Close. `cargo check
+      --workspace --all-targets`, `cargo fmt --all --check`,
       `make rust-clippy`, frontend `tsc --noEmit`, `biome check` and
       `vitest run` (695) clean.
-- [ ] `scripts/telemetry-dashboards-check` (seed 7, T 6908, three runs) ->
-      exit 1. The workload keys `pick_up_actions_by_result` and
-      `place_actions_by_result`, both stored, so both stay in `keyed_names`.
+- [x] `scripts/telemetry-dashboards-check` (seed 7, T 6908, three runs) ->
+      exit 1 on one pre-existing panel. The workload keys
+      `pick_up_actions_by_result` and `place_actions_by_result`, both stored,
+      so both stay in `keyed_names`.
       `petri_run_mutation_added_node_world_inputs_by_operator_total` is
       unkeyed on two identical runs, a trajectory effect of the `0..34`
       bucket draws (readings, ruling Q3), so it left `keyed_names` and the
       map-families check passes on the third run (59 names), and every other
-      check and panel on that run passes. The `> 0` panel "petri-performance / Brain
-      compute per creature-tick" is empty on all three runs. Seed 7's last
-      living tick is 145 at HEAD, 185 at `f80c7ba39` and 150 at main, under
-      a second of wall time; the three runs' first snapshots land at ticks
-      695, 828 and 734 with population 0, so 0 snapshots precede
-      extinction, `creature_ticks` stays flat and the panel is empty by
-      construction, while the cognition series is present and increasing.
-      The cause is the 1,000 ms snapshot cadence against an extinction
-      inside the first second, not the feature's trajectory or exports
-      (readings, Q4 evidence); no panel, threshold or script change.
+      check and panel on that run passes. The `> 0` panel "petri-performance /
+      Brain compute per creature-tick" is empty on all three runs and
+      reproduces at main: seed 7's last living tick is 145 at HEAD, 185 at
+      `f80c7ba39` and 150 at main, under a second of wall time, while the
+      first 1,000 ms snapshot lands at ticks 695, 828 and 734 with population
+      0, so no snapshot precedes extinction at any build, `creature_ticks`
+      stays flat and the panel is empty by construction (the cognition
+      series is present and increasing). A pre-existing condition of the
+      check's workload, outside this feature (readings, Q4 evidence); no
+      panel, threshold or script change.
 - [ ] `make check` -> exit 0; `make rust-test-slow` -> exit 0 at Close.
 - [x] Gate: summary at `docs/progress/features/t28-f01-carrying-and-food-caching.json`, raw under
-      `.bench-artifacts/t28-f01-carrying-and-food-caching/` (severe `vm_steps`, pending acceptance), series entry, no full report staged.
+      `.bench-artifacts/t28-f01-carrying-and-food-caching/` (severe `vm_steps`, accepted, Exception below), series entry and the re-pinned epoch, no full report staged.
 - [x] Goal: summary at `docs/progress/features/t28-f01-carrying-and-food-caching-goal.json`; the
       readings file holds per world: pick-ups and placements by result and by
       slot, material flows, carried at the end, `food_density_total`,
       persistence, each with the effective config identity, zero included.
-- [ ] Standard baseline: the mechanism is on by default (two costs in
-      `energy.costs`, no recipe override), so the ordinary goal run exercises
-      it in Orchards, Canyon and Confluence; the fixture in commit 2 is the
+- [x] Standard baseline: the mechanism is on by default (two costs in
+      `energy.costs`, no recipe override), so the ordinary goal run exercised
+      it in Orchards, Canyon and Confluence with applied pick-ups and
+      placements in each (Measured verdict); the fixture in commit 2 is the
       action-to-world evidence.
 
 ## Performance and Goal Impact
@@ -218,23 +220,45 @@ widened catalog. The gate and goal epochs are re-pinned in the closing commit.
 | `mortality.by_cause.action_pick_up`, `action_place` | near zero: the charge is the floor | — |
 | Gate per-creature-tick counters | `actions_applied`, `passes`, `decided_passes`, `births` within the ordinary thresholds; `mesh_hops`, `vm_steps` may move by the widened draws | a severe level: attribute before accepting; a compute change beyond the widening and the draws is a defect |
 
-**Measured verdict.** Viability first: 30 passed. Gate
+**Measured verdict.** Viability first: 30 passed. Both profiles ran once at
+`d32465263` (summaries record `dirty: true`, the bench's own outputs in the
+tree, as every prior goal summary does). Gate
 (`make bench PROFILE=gate FEATURE=t28-f01-carrying-and-food-caching`, CLI exit 3,
-make exit 2): `severe=true` against the T29.F04 epoch (and T30.F20), `vm_steps` only
-(0.089602 vs 0.030125 per creature-tick, +197.43 %; every other counter ok, within 1.3 %
-or a decrease; `plasticity_updates` -35.2 %). It is attributed to the widened bucket
-draws, with seed 11 carrying the move (readings, `vm_steps` attribution), and is
-**pending the user's acceptance**; no threshold, baseline or epoch changed. Goal
-(`make bench PROFILE=goal FEATURE=t28-f01-carrying-and-food-caching`, CLI exit 3, make
-exit 2, run once): `severe=true` against the T29.F04 goal epoch on `vm_steps` (+159.64 %)
-and `plasticity_updates` (+62.47 %); the second is not named by the predeclaration and
-needs attribution before acceptance. Other goal counters ok (`mesh_hops` +9.8 %,
-`actions_applied` +9.0 %, `passes` +6.0 %, `births` +1.7 %). All three worlds persist
-(no extinction): Orchards 4,624 (epoch 6,508), Canyon 1,570 (1,537), Confluence 5,978
-(6,595). Carrying occurs in every world: pick-ups applied 2,944 / 336 / 5,569 and
-placements applied 347 / 40 / 876 (Orchards / Canyon / Confluence), all in slot 0;
-rejected acts dominate (SlotOccupied, SlotEmpty); the conservation identity closes per
-type in every world; no applied act lacks its flow. Details in the readings.
+make exit 2): `severe=true` against the T29.F04 epoch, `vm_steps` only (0.089602
+vs 0.030125 per creature-tick, +197.43 %; every other counter within 1.3 % or a
+decrease, `plasticity_updates` −35.2 %), seed 11 carrying the whole move and a
+30-bucket scratch run matching commit 2 on every counter (readings, `vm_steps`
+attribution). Goal (`make bench PROFILE=goal FEATURE=t28-f01-carrying-and-food-caching`,
+CLI exit 3, make exit 2): `severe=true` against the T29.F04 goal epoch on `vm_steps`
+(+159.64 %) and `plasticity_updates` (+62.47 %); other counters `mesh_hops` +9.8 %,
+`actions_applied` +9.0 %, `passes` +6.0 %, `births` +1.7 %, `decided_passes` −49 %.
+Per seed against the epoch the moves carry mixed signs, the lineage composition of
+reshuffled trajectories and not a per-pass cost (the mechanism adds no VM
+instruction and no plastic edge):
+
+| Seed (world) | `vm_steps` | `plasticity_updates` | `decided_passes` |
+| --- | --- | --- | --- |
+| 11 (Orchards) | 0.618 → 1.806 (+192 %) | 9.32 → 7.84 (−16 %) | −62 % |
+| 22 (Canyon) | 0.742 → 0.234 (−68 %) | 4.09 → 5.39 (+32 %) | −96 % |
+| 33 (Confluence) | 0.585 → 1.713 (+193 %) | 6.16 → 19.38 (+215 %) | +267 % |
+
+All three severes are accepted by the user as trajectory effects of the
+catalog widening (Exception below); the gate and goal epochs are re-pinned
+to this feature's summaries. All three worlds persist: Orchards 4,624 final /
+3,478 minimum (epoch 6,508 / 3,774, −29 % / −8 %), Canyon 1,570 / 14 (1,537 /
+12), Confluence 5,978 / 403 (6,595 / 475); the Orchards fall is an
+observation, attributed to the reshuffled draws and to 74,337 energy of
+pick-up and place charges, 97 % of them failed blind attempts, 3.6 × the
+world's noop spend. Carrying occurs in every world: pick-ups applied 2,944 /
+336 / 5,569 of 85,956 / 8,065 / 131,424 attempts and placements 347 / 40 /
+876 of 97,263 / 9,093 / 159,227 (Orchards / Canyon / Confluence), all in slot
+0; `SlotOccupied` and `SlotEmpty` dominate; the conservation identity closes
+within 1e-6 per type in every world; no applied act lacks its flow. Deaths by
+`action_pick_up` / `action_place`: 446 / 432, 39 / 41, 1,005 / 669, that is
+0.52 % / 0.44 %, 0.48 % / 0.45 % and 0.76 % / 0.42 % of attempts, the band of
+the other floor-priced blind acts (Orchards give 0.50 %, steal 0.41 %) and
+0.17 % of all Orchards deaths beside `action_noop`'s 724: the predeclared
+"near zero" as a share of deaths. Details in the readings.
 
 - Summaries: [gate](../../progress/features/t28-f01-carrying-and-food-caching.json),
   [goal](../../progress/features/t28-f01-carrying-and-food-caching-goal.json).
@@ -242,15 +266,15 @@ type in every world; no applied act lacks its flow. Details in the readings.
 
 ## Success Criteria
 
-- [ ] A creature picks food from a neighbouring cell into a named slot, pays
+- [x] A creature picks food from a neighbouring cell into a named slot, pays
       `1 + 0.05 × occupied` on its move base while carrying, and places it on
       another neighbouring cell, where it can be eaten or grows; the four slot
       inputs read 0 or 1; every failure pays the handling effort and keeps the
       slot as it was.
-- [ ] Material is conserved: pick-ups, placements, death drops, overflow,
+- [x] Material is conserved: pick-ups, placements, death drops, overflow,
       administrative and reconfiguration discards are named ledger rows and
       the identity closes in every goal world.
-- [ ] `place_barrier`/`remove_barrier` carry the paint rules, clearing every
+- [x] `place_barrier`/`remove_barrier` carry the paint rules, clearing every
       food type, and are tested on their own.
 - [ ] Gate and goal summaries stored; the goal readings report pick-ups,
       placements, per-slot use and sinks per world, zero included; viability
@@ -272,3 +296,11 @@ type in every world; no applied act lacks its flow. Details in the readings.
   depends on it and adds its keys through its vocabulary (invariant 12).
 - Decision: a pick-up takes the cell's densest type; a later row may make the
   type a decoded choice on per-slot-use evidence (readings, options table).
+- Exception: the gate `vm_steps` severe (+197 %, all from seed 11) and the
+  goal `vm_steps` (+160 %) and `plasticity_updates` (+62 %) severes are
+  accepted (user, 2026-11-02, "Accept all three": "Record them as accepted
+  trajectory effects, re-pin the gate and goal epochs to T28.F01, then run
+  make check and the slow tier and close."), asked with the Orchards −29 %
+  and carrying-use context; a trajectory effect of the widened draws, not a
+  per-pass cost (Measured verdict); gate and goal epochs re-pinned to the
+  T28.F01 summaries.
