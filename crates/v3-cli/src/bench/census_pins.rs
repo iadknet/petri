@@ -38,6 +38,9 @@
 //! `REPORT_PINS` `cases[i].carrying` pins. T28.F01 commit 3 (bucket draws `0..34`, the four
 //! carry slot families in `input_use`, `input-use-v6`) re-pinned the 124
 //! moved literals after two agreeing runs.
+//! T28.F02 commit 2 (the `food_buried` row in each `carrying` block's
+//! `material_flows`) re-pinned the three `REPORT_PINS`
+//! `cases[i].carrying` literals; every other pin holds.
 //!
 //! Each pin hashes a sorted-key JSON rendering (`serde_json::Value`), so a
 //! mismatch names the block and prints its JSON for a diff against the
@@ -167,7 +170,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[0].avoidable_blocked_share_of_all_moves_by_reader_state", "909adce4532a08a06a2d5d7430acbabf31b898390d50c554de192c51e2012366"),
     ("cases[0].barrier_blocked_fraction_by_reader_state", "36eaae82614253375a80d7b59562d8df5b9817d8b810c8d7dc734123d944f3c6"),
     ("cases[0].blocked_move_fraction", "134ec893e059d2380c05e49ed77ffad50690063fedb063b023c4f0026f89af68"),
-    ("cases[0].carrying", "6016223471fd67d689888e90e8fc33493e68d6f7a4402bfa364746d86ae1bd88"),
+    ("cases[0].carrying", "f446e8ce3cc8dc18283a1d6f418d8e94463d0df58f277990948862d651706c37"),
     ("cases[0].case", "85e091e8870396ec71fbe4614f35442cb0a2e4bd29bc4aafbfaefdfad07a635e"),
     ("cases[0].cognition", "de9cb26d09e6bbe45d3211b6c6020559a396350c61e8fd69e56bd6d4123a731a"),
     ("cases[0].drift_depth", "d35912a3d48e067be4b556ffe167e8f90a2405e739cd1903b1b0fc06af7ff698"),
@@ -206,7 +209,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[1].avoidable_blocked_share_of_all_moves_by_reader_state", "8ea86887c0740085892c0de7661873cd2580092c5d04a905653ddffa6f970809"),
     ("cases[1].barrier_blocked_fraction_by_reader_state", "94c14130afa92b445a66af0bb919b1301e9adbbb5b26dc4182dfc4ec937207f4"),
     ("cases[1].blocked_move_fraction", "0f95633d86cf603dd9728e33909f347f03f2bc3520f44f96f29c442deaa76d75"),
-    ("cases[1].carrying", "7e07a675544febc7e0d7b861a60f67ca5c42d4e09306a476e66413acd14ece6e"),
+    ("cases[1].carrying", "8fa3b19303103cb324a8bfc7ff3a095d9aae4c8d84e0dabc9ed10f987a477081"),
     ("cases[1].case", "cd7e25c5b928741b02eb4f7f9ea6116cfb1a1d4edf259fd103349390cc6c5f36"),
     ("cases[1].cognition", "81dd181792f1209310f9223771ba20e2afb7893330e9d8e57d781ad317f0627a"),
     ("cases[1].drift_depth", "feef28e33963dc58ac31cb082be3551129f730d0f96943b1b22b61691dfa6591"),
@@ -245,7 +248,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[2].avoidable_blocked_share_of_all_moves_by_reader_state", "7f165747c7bf2a56941b4f0183174d12ad0c6edf41d31809802486b1381ae653"),
     ("cases[2].barrier_blocked_fraction_by_reader_state", "a4aadde8545cbc42efbd6783135f5e2f83b682b08173c1ec78356160ca102900"),
     ("cases[2].blocked_move_fraction", "90ffa32aec5a69c737db0175756457510c6b48fd08d00acdccee570cc1b99e26"),
-    ("cases[2].carrying", "6016223471fd67d689888e90e8fc33493e68d6f7a4402bfa364746d86ae1bd88"),
+    ("cases[2].carrying", "f446e8ce3cc8dc18283a1d6f418d8e94463d0df58f277990948862d651706c37"),
     ("cases[2].case", "6f8461d8425706f2964d71166c217088766c4d472c544f4e0ac25fa6b56c35ef"),
     ("cases[2].cognition", "2879ed0fb32f7ba0443eaceac8298030d06584bf4f735b7fb25799e988cd26d3"),
     ("cases[2].drift_depth", "d35912a3d48e067be4b556ffe167e8f90a2405e739cd1903b1b0fc06af7ff698"),

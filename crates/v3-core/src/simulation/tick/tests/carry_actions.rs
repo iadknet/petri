@@ -15,14 +15,14 @@ use crate::neighborhood::population::PopulationCensus;
 use crate::simulation::actions::move_effort;
 use crate::simulation::Simulation;
 
-const T0: OrdinaryFoodTypeId = OrdinaryFoodTypeId::new(0);
-const T1: OrdinaryFoodTypeId = OrdinaryFoodTypeId::new(1);
+pub(super) const T0: OrdinaryFoodTypeId = OrdinaryFoodTypeId::new(0);
+pub(super) const T1: OrdinaryFoodTypeId = OrdinaryFoodTypeId::new(1);
 
-const fn pick_up(direction: Direction, slot: u8) -> WorldAction {
+pub(super) const fn pick_up(direction: Direction, slot: u8) -> WorldAction {
     WorldAction::PickUp { direction, slot }
 }
 
-const fn place(direction: Direction, slot: u8) -> WorldAction {
+pub(super) const fn place(direction: Direction, slot: u8) -> WorldAction {
     WorldAction::Place { direction, slot }
 }
 
@@ -31,7 +31,7 @@ fn food(type_idx: OrdinaryFoodTypeId, amount: f32) -> Carried {
 }
 
 /// A one-creature sim on (5, 5) with two food types.
-fn two_type_sim(energy: f32) -> (Simulation, CreatureId) {
+pub(super) fn two_type_sim(energy: f32) -> (Simulation, CreatureId) {
     let (mut sim, id) = make_sim_with_one_creature(energy);
     let mut config = sim.config.clone();
     config.world.food.types.push(FoodTypeConfig::default());
@@ -39,10 +39,21 @@ fn two_type_sim(energy: f32) -> (Simulation, CreatureId) {
     (sim, id)
 }
 
-fn neighbour(sim: &Simulation, id: CreatureId, direction: Direction) -> Position {
+pub(super) fn neighbour(sim: &Simulation, id: CreatureId, direction: Direction) -> Position {
     sim.world
         .resolve_neighbor(sim.creatures[id].position, direction)
         .unwrap()
+}
+
+/// Bound the world and move creature `id` onto its west edge, so its west
+/// neighbour is off-world.
+pub(super) fn off_world_west(sim: &mut Simulation, id: CreatureId) {
+    sim.world.edge_mode = crate::config::WorldEdgeMode::Bounded;
+    let from = sim.creatures[id].position;
+    let to = Position::new(0, from.y);
+    sim.world.remove_creature(from);
+    sim.world.place_creature(to, id);
+    sim.creatures[id].position = to;
 }
 
 /// The handling effort creature `id` pays now.
@@ -56,7 +67,11 @@ fn handling_effort(sim: &Simulation, id: CreatureId) -> f32 {
 }
 
 /// Run `actions` for `id` with a fresh action log and return its entries.
-fn logged(sim: &mut Simulation, id: CreatureId, actions: Vec<WorldAction>) -> Vec<ActionLogEntry> {
+pub(super) fn logged(
+    sim: &mut Simulation,
+    id: CreatureId,
+    actions: Vec<WorldAction>,
+) -> Vec<ActionLogEntry> {
     sim.action_logs.insert(id, ActionLog::new(8));
     run_actions(sim, id, actions);
     sim.action_logs
@@ -65,7 +80,7 @@ fn logged(sim: &mut Simulation, id: CreatureId, actions: Vec<WorldAction>) -> Ve
         .unwrap_or_default()
 }
 
-fn row(sim: &Simulation, flow: MaterialFlow, type_idx: OrdinaryFoodTypeId) -> f64 {
+pub(super) fn row(sim: &Simulation, flow: MaterialFlow, type_idx: OrdinaryFoodTypeId) -> f64 {
     sim.stats
         .material_flows
         .row(flow)
@@ -134,8 +149,7 @@ fn a_cell_under_a_creature_can_be_picked_from() {
 #[test]
 fn rejected_pick_ups_pay_their_handling_effort_as_failed_effort() {
     let (mut sim, id) = two_type_sim(50.0);
-    let barrier = neighbour(&sim, id, Direction::W);
-    sim.world.set_barrier(barrier, true);
+    off_world_west(&mut sim, id);
     sim.world
         .set_food_type(neighbour(&sim, id, Direction::N), T0, 0.5);
     sim.creatures[id].carried.store(1, food(T0, 0.1)).unwrap();
@@ -373,7 +387,7 @@ fn a_catalog_shrink_after_a_pick_up_discards_the_retired_type() {
 
 /// Invariant 10's conservation: per type, everything picked up is placed,
 /// dropped, overflowed, discarded or still carried.
-fn assert_conserved(sim: &Simulation) {
+pub(super) fn assert_conserved(sim: &Simulation) {
     let carried = PopulationCensus::of(sim).food_carried_by_type();
     let flows = &sim.stats.material_flows;
     let at = |values: &[f64], i: usize| values.get(i).copied().unwrap_or(0.0);

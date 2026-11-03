@@ -258,6 +258,10 @@ keyed_enum! {
         FoodRemovalDiscarded => "food_removal_discarded",
         /// Carried food of a type a catalog reconfiguration retired.
         FoodReconfigureDiscarded => "food_reconfigure_discarded",
+        /// Ground food a creature-raised barrier cleared off its cell
+        /// (T28.F02): a sink of ground food, outside the carried-food
+        /// identity.
+        FoodBuried => "food_buried",
     }
 }
 

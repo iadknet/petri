@@ -49,16 +49,19 @@ function makePhenotype(): CreaturePhenotypeResponse {
 }
 
 describe("VitalsBanner", () => {
-	it("shows each carry slot, filled for carried food and hollow when empty", () => {
+	it("shows each carry slot: food, a barrier apart from food, and hollow when empty", () => {
 		render(
 			<VitalsBanner
 				{...defaultProps}
-				carried={[null, { kind: "food", food_type: 1, amount: 0.25 }, null, null]}
+				carried={[null, { kind: "food", food_type: 1, amount: 0.25 }, { kind: "barrier" }, null]}
 			/>,
 		);
 		expect(screen.getByTestId("vitals-carried-slot-1").title).toBe("Slot 1: food type 1, 0.250");
+		expect(screen.getByTestId("vitals-carried-slot-2").title).toBe("Slot 2: barrier");
 		expect(screen.getByTestId("vitals-carried-slot-0").title).toBe("Slot 0: empty");
-		expect(screen.getByTestId("vitals-carried").querySelectorAll(".bg-lime-400")).toHaveLength(1);
+		const carried = screen.getByTestId("vitals-carried");
+		expect(carried.querySelectorAll(".bg-lime-400")).toHaveLength(1);
+		expect(carried.querySelectorAll(".bg-stone-400")).toHaveLength(1);
 	});
 
 	it("renders creature ID and stats", () => {

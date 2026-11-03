@@ -200,13 +200,16 @@ impl<'a> PopulationCensus<'a> {
 
     /// The food carried in the creatures' slots (T28.F01), summed in `f64`
     /// per food type index in population order; the vector ends at the
-    /// highest type carried, empty when nothing is carried.
+    /// highest type carried, empty when no food is carried. Carried barriers
+    /// are not food and are skipped.
     #[must_use]
     pub fn food_carried_by_type(&self) -> Vec<f64> {
         let mut carried = Vec::new();
         for creature in &self.creatures {
             for (_, item) in creature.carried.iter() {
-                let Carried::Food { type_idx, amount } = item;
+                let Carried::Food { type_idx, amount } = item else {
+                    continue;
+                };
                 let index = usize::from(type_idx.get());
                 if carried.len() <= index {
                     carried.resize(index + 1, 0.0);
@@ -215,6 +218,16 @@ impl<'a> PopulationCensus<'a> {
             }
         }
         carried
+    }
+
+    /// The barriers carried in the creatures' slots (T28.F02).
+    #[must_use]
+    pub fn barriers_carried(&self) -> u64 {
+        self.creatures
+            .iter()
+            .flat_map(|creature| creature.carried.iter())
+            .filter(|(_, item)| *item == Carried::Barrier)
+            .count() as u64
     }
 
     /// The creatures' lineage ids, in population order.
@@ -252,6 +265,7 @@ mod tests {
         assert_eq!(census.generation_max(), 0);
         assert_eq!(census.pending_births(), PendingBirths::default());
         assert!(census.food_carried_by_type().is_empty());
+        assert_eq!(census.barriers_carried(), 0);
     }
 
     #[test]
@@ -272,10 +286,28 @@ mod tests {
             .carried
             .store(1, food(0, 0.125))
             .unwrap();
-        assert_eq!(
-            PopulationCensus::of(&sim).food_carried_by_type(),
-            vec![0.625, 0.0, 0.25]
-        );
+        carry_two_barriers(&mut sim);
+        let census = PopulationCensus::of(&sim);
+        assert_eq!(census.food_carried_by_type(), vec![0.625, 0.0, 0.25]);
+        assert_eq!(census.barriers_carried(), 2);
+    }
+
+    /// Two barriers carried: slot 2 of the first creature, slot 0 of the
+    /// second.
+    fn carry_two_barriers(sim: &mut Simulation) {
+        let mut creatures = sim.creatures.values_mut();
+        creatures
+            .next()
+            .unwrap()
+            .carried
+            .store(2, Carried::Barrier)
+            .unwrap();
+        creatures
+            .next()
+            .unwrap()
+            .carried
+            .store(0, Carried::Barrier)
+            .unwrap();
     }
 
     #[test]

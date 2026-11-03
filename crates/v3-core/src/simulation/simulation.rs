@@ -2,15 +2,15 @@ use rand::rngs::SmallRng;
 use slotmap::{SecondaryMap, SlotMap};
 
 use crate::config::SimulationConfig;
-use crate::contracts::{CreatureId, Position, CARRY_SLOT_COUNT};
+use crate::contracts::{CreatureId, Direction, Position, CARRY_SLOT_COUNT};
 use crate::creature::action_log::ActionLog;
 use crate::creature::carry::{Carried, CarriedSlots};
 use crate::creature::state::CreatureState;
 use crate::genome::structural_companions;
 use crate::kernel::paint::{PaintPoint, PaintStats, PaintTool};
 use crate::kernel::{FoodStreamKey, WorldState};
-use crate::ledger::{DeathCause, MaterialFlow};
-use crate::simulation::actions::ActionInputs;
+use crate::ledger::{BarrierFlow, DeathCause, MaterialFlow};
+use crate::simulation::actions::{raise_barrier, ActionInputs};
 use crate::simulation::reproductive_success::CognitiveClass;
 use crate::simulation::stats::{MutationOutcomeObservation, SimStats};
 
@@ -196,14 +196,35 @@ impl Simulation {
         self.action_logs.remove(id);
     }
 
-    /// Settle a removed creature's carried food, exactly once (T28.F01): an
-    /// administrative removal discards it; a death drops each slot's food on
-    /// `cell`, the share that does not fit (a full cell, or one already a
-    /// barrier) booked as the failed death drop.
-    fn settle_carried(&mut self, mut carried: CarriedSlots, cell: Position, cause: DeathCause) {
+    /// Settle a removed creature's carried items, exactly once (T28.F01,
+    /// T28.F02), slot by slot in index order against the current world: an
+    /// administrative removal discards them. A death drops each slot's food
+    /// on `cell`, the share that does not fit (a full cell, or one already a
+    /// barrier) booked as the failed death drop, and raises slot `i`'s
+    /// barrier on `cell`'s neighbour in `[N, E, S, W][i]` by
+    /// [`raise_barrier`], destroying it when that cell is off-world or
+    /// refused. The dying creature still occupies `cell`, so a neighbour that
+    /// wraps onto it is refused.
+    fn settle_carried(&mut self, carried: CarriedSlots, cell: Position, cause: DeathCause) {
+        const DROP_DIRECTIONS: [Direction; CARRY_SLOT_COUNT] =
+            [Direction::N, Direction::E, Direction::S, Direction::W];
         let flows = &mut self.stats.material_flows;
-        for item in carried.drain() {
-            let Carried::Food { type_idx, amount } = item;
+        for (slot, item) in carried.iter() {
+            let Carried::Food { type_idx, amount } = item else {
+                let flow = if cause == DeathCause::ExternalRemoval {
+                    BarrierFlow::RemovalDiscarded
+                } else if self
+                    .world
+                    .resolve_neighbor(cell, DROP_DIRECTIONS[slot])
+                    .is_some_and(|target| raise_barrier(&mut self.world, flows, target))
+                {
+                    BarrierFlow::DeathDropped
+                } else {
+                    BarrierFlow::DeathDropDestroyed
+                };
+                flows.book_barrier(flow);
+                continue;
+            };
             if cause == DeathCause::ExternalRemoval {
                 flows.book(MaterialFlow::FoodRemovalDiscarded, type_idx, amount);
                 continue;

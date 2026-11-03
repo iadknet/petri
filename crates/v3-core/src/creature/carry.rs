@@ -13,14 +13,18 @@ pub enum Carried {
         type_idx: OrdinaryFoodTypeId,
         amount: f32,
     },
+    /// One barrier unit dug out of the ground (T28.F02).
+    Barrier,
 }
 
 impl Carried {
-    /// The slot's sensed code: 1 for food (0 is an empty slot).
+    /// The slot's sensed code: 1 for food, 2 for a barrier (0 is an empty
+    /// slot).
     #[must_use]
     pub const fn code(self) -> f32 {
         match self {
             Self::Food { .. } => 1.0,
+            Self::Barrier => 2.0,
         }
     }
 }
@@ -73,8 +77,8 @@ impl CarriedSlots {
         self.0.iter_mut().filter_map(Option::take)
     }
 
-    /// Each slot's sensed code: 0 empty, 1 food (2 is a carried barrier,
-    /// T28.F02).
+    /// Each slot's sensed code: 0 empty, 1 food, 2 a carried barrier
+    /// (T28.F02).
     #[must_use]
     pub fn codes(&self) -> [f32; CARRY_SLOT_COUNT] {
         self.0.map(|slot| slot.map_or(0.0, Carried::code))
@@ -119,6 +123,17 @@ mod tests {
         );
         assert_eq!(slots.get(CARRY_SLOT_COUNT), None);
         assert_eq!(slots.take(CARRY_SLOT_COUNT), None);
+    }
+
+    #[test]
+    fn a_carried_barrier_occupies_its_slot_and_reads_code_two() {
+        let mut slots = CarriedSlots::default();
+        slots.store(2, Carried::Barrier).unwrap();
+        slots.store(0, food(0, 0.5)).unwrap();
+        assert_eq!(slots.occupied(), 2);
+        assert_eq!(slots.codes(), [1.0, 0.0, 2.0, 0.0]);
+        assert_eq!(slots.store(2, food(0, 0.5)), Err(food(0, 0.5)));
+        assert_eq!(slots.take(2), Some(Carried::Barrier));
     }
 
     #[test]

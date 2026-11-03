@@ -1,5 +1,6 @@
 mod actions;
 mod carry_actions;
+mod carry_barriers;
 mod carrying;
 mod clade_profile;
 mod dispatch_record;

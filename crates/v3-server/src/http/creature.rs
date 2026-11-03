@@ -55,6 +55,8 @@ pub(crate) enum CarriedSlotWire {
         food_type: v3_core::contracts::OrdinaryFoodTypeId,
         amount: f32,
     },
+    /// One carried barrier unit (T28.F02).
+    Barrier,
 }
 
 impl From<Carried> for CarriedSlotWire {
@@ -64,6 +66,7 @@ impl From<Carried> for CarriedSlotWire {
                 food_type: type_idx,
                 amount,
             },
+            Carried::Barrier => Self::Barrier,
         }
     }
 }

@@ -81,7 +81,8 @@ pub enum ActionOutcome {
     /// An eat found no food of its type on the cell.
     NoFood = 1,
     /// A move's target cell was off-world, a barrier or occupied; a pick-up's
-    /// or place's target cell was off-world or a barrier (T28.F01).
+    /// target cell was off-world; a place's target cell was off-world or a
+    /// barrier (T28.F01), or, for a carried barrier, occupied (T28.F02).
     Blocked = 2,
     /// A reproduce's target cell was off-world, a barrier or occupied.
     InvalidTarget = 3,

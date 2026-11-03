@@ -217,6 +217,12 @@ impl WorldState {
         }
     }
 
+    /// The number of barrier cells on the grid (T28.F02).
+    #[must_use]
+    pub fn barrier_count(&self) -> u64 {
+        self.barriers.as_slice().iter().filter(|&&b| b).count() as u64
+    }
+
     /// Clear the barrier on `pos`; whether there was one.
     pub fn remove_barrier(&mut self, pos: Position) -> bool {
         let was_barrier = self.is_barrier(pos);

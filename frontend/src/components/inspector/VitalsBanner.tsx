@@ -15,8 +15,23 @@ const ACTION_COLORS: Record<string, string> = {
 	Place: "#2dd4bf",
 };
 
-/** The carry slots as four squares: filled for a carried bite of food,
- * hollow for an empty slot (T28.F01). */
+type CarriedItem = NonNullable<CarriedSlots[number]>;
+
+/** A carried item's square colour: lime for food, stone grey for a barrier. */
+function carriedClass(item: CarriedItem | null): string {
+	if (!item) return "border-slate-600";
+	return item.kind === "food" ? "bg-lime-400 border-lime-400" : "bg-stone-400 border-stone-400";
+}
+
+function carriedTitle(slot: number, item: CarriedItem | null): string {
+	if (!item) return `Slot ${slot}: empty`;
+	return item.kind === "food"
+		? `Slot ${slot}: food type ${item.food_type}, ${item.amount.toFixed(3)}`
+		: `Slot ${slot}: barrier`;
+}
+
+/** The carry slots as four squares: lime for a carried bite of food, grey
+ * for a carried barrier, hollow for an empty slot (T28.F01, T28.F02). */
 function CarriedSlotsView({ carried }: { carried: CarriedSlots }) {
 	return (
 		<span data-testid="vitals-carried" className="flex items-center gap-0.5 text-slate-400">
@@ -26,12 +41,8 @@ function CarriedSlotsView({ carried }: { carried: CarriedSlots }) {
 					// biome-ignore lint/suspicious/noArrayIndexKey: the slot index is the slot's identity
 					key={slot}
 					data-testid={`vitals-carried-slot-${slot}`}
-					className={`w-2 h-2 rounded-sm border ${item ? "bg-lime-400 border-lime-400" : "border-slate-600"}`}
-					title={
-						item
-							? `Slot ${slot}: food type ${item.food_type}, ${item.amount.toFixed(3)}`
-							: `Slot ${slot}: empty`
-					}
+					className={`w-2 h-2 rounded-sm border ${carriedClass(item)}`}
+					title={carriedTitle(slot, item)}
 				/>
 			))}
 		</span>

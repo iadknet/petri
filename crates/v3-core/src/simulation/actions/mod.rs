@@ -5,7 +5,7 @@ mod reproduction;
 mod transaction;
 
 use crate::creature::action_log::ActionType;
-pub(crate) use carrying::{apply_pick_up, apply_place};
+pub(crate) use carrying::{apply_pick_up, apply_place, raise_barrier};
 pub(crate) use giving::apply_give_energy;
 pub use giving::GiveActionResult;
 pub(crate) use predation::apply_steal_energy;
