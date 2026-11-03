@@ -163,7 +163,12 @@ readings name every feature closed since T29.F02.
 | goal | `make bench PROFILE=goal FEATURE=t28-f02-digging-and-building` | 2 / 3 | **true** | `decided_passes` 0.017056 vs 0.002075 (+721.98 %, severe); the other eight counters ok | raw `…/goal.json`, 7,487,851 B, sha256 `cf429058…8704` |
 | goal-long | not run | n/a | n/a | not run by user decision 2026-11-03: "We just ran a goal-long profile, I don't think we need to run one for this feature right now" | none |
 
-The goal severe is not predeclared and is unattributed here: the pooled
+The goal severe is not predeclared; the user accepted it on 2026-11-03 ("Accept it") as a
+trajectory effect: the counter counts passes a genome ends with a guarded Decide vote, a
+heritable trait whose share follows lineage composition; F02 changes no runtime or mesh
+code (gate counters identical to T28.F01, early trajectories identical until creatures act
+on barriers), and per-pass work fell (passes −6.5 %, mesh_hops −7.6 %, vm_steps −46.7 %),
+so it is not a compute cost. The pooled
 `decided_passes` moved from Orchards 0.002584 to 0.015519, Canyon 0.000157 to 0.068070
 and Confluence 0.002 to 0.0009 per creature-tick, and Canyon's trajectory differs from
 T28.F01's after the early ticks (final population 1,570 to 2,239). The other predeclared
@@ -172,7 +177,7 @@ readings fit: Canyon and Confluence `inputs_changed` false, Orchards true; digs 
 `barrier_cells` fall equals carried + destroyed + discarded exactly in all three worlds
 (1, 96, 14); Canyon's largest open component 0.98057 to 0.98056 of passable cells.
 The 40,000-tick reading is not taken. Series entries are added to `gate.closed` and
-`goal_worlds.closed`; epoch baselines are unchanged pending the severe's disposition.
+`goal_worlds.closed`; epoch baselines are unchanged.
 
 - Summaries: [gate](../../progress/features/t28-f02-digging-and-building.json),
   [goal](../../progress/features/t28-f02-digging-and-building-goal.json);

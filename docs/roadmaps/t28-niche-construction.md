@@ -90,5 +90,5 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
 - Both are creature-authored pressures under the
   [shared baseline contract](../workflow.md#environmental-pressures-in-the-standard-baseline).
 - Verification: F01 viability first, gate + goal; F02 viability first,
-  gate + goal + goal-long (the track's one goal-long carrier). Each spec
+  gate + goal (goal-long dropped by the user, 2026-11-03). Each spec
   predeclares its expected changes by artifact.
