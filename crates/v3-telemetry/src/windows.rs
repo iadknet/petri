@@ -431,8 +431,13 @@ fn action_event(index: usize, applied: &AppliedAction, time: u64) -> Event {
         a.int("petri.direction", entry.direction);
     }
     a.double("petri.amount", entry.amount);
-    if let Some(Material::Food(food_type)) = entry.material {
-        a.int("petri.food_type", food_type.get());
+    match entry.material {
+        Some(Material::Food(food_type)) => {
+            a.text("petri.material", "food");
+            a.int("petri.food_type", food_type.get());
+        }
+        Some(Material::Barrier) => a.text("petri.material", "barrier"),
+        None => {}
     }
     a.double("petri.energy_before", entry.energy_before);
     a.double("petri.energy_after", entry.energy_after);
