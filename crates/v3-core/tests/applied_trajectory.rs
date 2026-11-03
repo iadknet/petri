@@ -262,6 +262,10 @@
 //! e8cbada2...; state-only 7b9e08b4... -> 694ff5ee..., ef6ac13c... ->
 //! 00db4fc6...; guard 42c8ec90... -> f6768f78...); the guard at rate 0.0
 //! 0f0050df... holds.
+//! Re-pinned on the rebase onto T28.F02 (`e7b50f368`) after two agreeing
+//! runs: the action log's `material` field moves the two sampled digests
+//! (c187ae3b... -> 07efa67a..., gestation rate 0.0 e8cbada2... ->
+//! 5e5d22de...); the two state-only digests and both guards hold.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -279,8 +283,8 @@ fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
             sampled_trajectory_digest(Some(0.0), false),
         ],
         [
-            "c187ae3b074e246a8d3454a176252ee240fcf8832290f74b481b046d72f8dcff",
-            "e8cbada20f5e49e1b61a6a4edb8e4401d93a915f059b663afedd89a460d99b2a",
+            "07efa67ad07d98c1ec61a0721b5db404b43935cf9a201f7e4022a9b3bd0d68d3",
+            "5e5d22de89b6ddb1dd89b4e2b210497cf28a1708d9265af914b7a5b0fc0838cd",
             "694ff5eeca6b24457a3b1600133cce21fd0c7a5f32a61123add096ea7c5bbbf0",
             "00db4fc6961673d8db04bb0a686724165ddcefc20847596ea5fd3d7dce49c437",
         ]
