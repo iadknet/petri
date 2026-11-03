@@ -25,8 +25,9 @@ pub struct ActionLogEntry {
     pub energy_after: f32,
     /// Action-specific amount (food consumed, energy stolen, transfer fraction in [0, 1] for Reproduce, 0.0 for Move/NoOp).
     pub amount: f32,
-    /// The material an action moved: an eat's food type, a successful pick-up's
-    /// or place's applied material; `None` for every other action.
+    /// The material an action named: an eat's selected food type whatever its
+    /// outcome, a successful pick-up's or place's applied material; `None`
+    /// for every other action.
     pub material: Option<Material>,
     /// Priority bid value for this tick.
     pub priority_bid: f32,

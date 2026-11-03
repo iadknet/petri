@@ -431,13 +431,17 @@ fn action_event(index: usize, applied: &AppliedAction, time: u64) -> Event {
         a.int("petri.direction", entry.direction);
     }
     a.double("petri.amount", entry.amount);
-    match entry.material {
-        Some(Material::Food(food_type)) => {
-            a.text("petri.material", "food");
-            a.int("petri.food_type", food_type.get());
-        }
-        Some(Material::Barrier) => a.text("petri.material", "barrier"),
-        None => {}
+    // The record names an eat's selected type whatever its outcome; the
+    // event's material is what moved, so a zero amount carries none.
+    if let Some(material) = entry.material.filter(|_| entry.amount > 0.0) {
+        let label = match material {
+            Material::Food(_) => "food",
+            Material::Barrier => "barrier",
+        };
+        a.text("petri.material", label);
+    }
+    if let Some(Material::Food(food_type)) = entry.material {
+        a.int("petri.food_type", food_type.get());
     }
     a.double("petri.energy_before", entry.energy_before);
     a.double("petri.energy_after", entry.energy_after);

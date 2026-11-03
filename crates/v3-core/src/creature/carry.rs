@@ -72,11 +72,6 @@ impl CarriedSlots {
             .filter_map(|(i, slot)| slot.map(|item| (i, item)))
     }
 
-    /// Empty every slot and return the items, in slot order.
-    pub fn drain(&mut self) -> impl Iterator<Item = Carried> + '_ {
-        self.0.iter_mut().filter_map(Option::take)
-    }
-
     /// Each slot's sensed code: 0 empty, 1 food, 2 a carried barrier
     /// (T28.F02).
     #[must_use]
@@ -134,16 +129,6 @@ mod tests {
         assert_eq!(slots.codes(), [1.0, 0.0, 2.0, 0.0]);
         assert_eq!(slots.store(2, food(0, 0.5)), Err(food(0, 0.5)));
         assert_eq!(slots.take(2), Some(Carried::Barrier));
-    }
-
-    #[test]
-    fn drain_empties_every_slot_in_slot_order() {
-        let mut slots = CarriedSlots::default();
-        slots.store(3, food(2, 0.75)).unwrap();
-        slots.store(0, food(0, 0.5)).unwrap();
-        let drained: Vec<_> = slots.drain().collect();
-        assert_eq!(drained, vec![food(0, 0.5), food(2, 0.75)]);
-        assert_eq!(slots, CarriedSlots::default());
     }
 
     proptest! {

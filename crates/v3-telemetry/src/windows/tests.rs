@@ -1007,15 +1007,15 @@ fn an_action_event_names_the_material_it_moved() {
             .find(|kv| kv.key == key)
             .and_then(|kv| kv.value.as_ref()?.value.as_ref())
     }
-    let applied = |action_type, material| AppliedAction {
+    let applied = |action_type, outcome, amount, material| AppliedAction {
         entry: ActionLogEntry {
             tick: 4,
             action_type,
-            outcome: ActionOutcome::Success,
+            outcome,
             direction: NO_DIRECTION,
             energy_before: 10.0,
             energy_after: 9.0,
-            amount: 1.0,
+            amount,
             material,
             priority_bid: 0.0,
         },
@@ -1023,34 +1023,32 @@ fn an_action_event_names_the_material_it_moved() {
         reward: 0.0,
     };
     let food = Some(Material::Food(OrdinaryFoodTypeId::new(1)));
+    let barrier = Some(Material::Barrier);
+    let moved = |action_type, material| (action_type, ActionOutcome::Success, 1.0, material);
     let cases = [
-        (ActionType::Eat, food, Some("food"), Some(1)),
-        (ActionType::PickUp, food, Some("food"), Some(1)),
+        (moved(ActionType::Eat, food), Some("food"), Some(1)),
+        (moved(ActionType::PickUp, food), Some("food"), Some(1)),
+        (moved(ActionType::PickUp, barrier), Some("barrier"), None),
+        (moved(ActionType::Place, barrier), Some("barrier"), None),
+        (moved(ActionType::Move, None), None, None),
+        // A failed eat names its selected type but moved nothing.
         (
-            ActionType::PickUp,
-            Some(Material::Barrier),
-            Some("barrier"),
+            (ActionType::Eat, ActionOutcome::NoFood, 0.0, food),
             None,
+            Some(1),
         ),
-        (
-            ActionType::Place,
-            Some(Material::Barrier),
-            Some("barrier"),
-            None,
-        ),
-        (ActionType::Move, None, None, None),
     ];
-    for (action_type, material, label, food_type) in cases {
-        let event = action_event(0, &applied(action_type, material), 0);
+    for ((action_type, outcome, amount, material), label, food_type) in cases {
+        let event = action_event(0, &applied(action_type, outcome, amount, material), 0);
         assert_eq!(
             value_of(&event, "petri.material"),
             label.map(|l| Value::StringValue(l.to_owned())).as_ref(),
-            "{action_type:?} {material:?}"
+            "{action_type:?} {outcome:?} {material:?}"
         );
         assert_eq!(
             value_of(&event, "petri.food_type"),
             food_type.map(Value::IntValue).as_ref(),
-            "{action_type:?} {material:?}"
+            "{action_type:?} {outcome:?} {material:?}"
         );
     }
 }
