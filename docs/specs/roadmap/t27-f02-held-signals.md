@@ -140,7 +140,7 @@ overlay `MutationConfig::disable_supply` resolves to (`per_unit_rate` and
 
 ## Verification
 
-- [ ] Focused tests -> `make check` on the rebased tree (pending; exit 0 at 3950d16b1 before the rebase):
+- [ ] Focused tests -> `make check` on the rebased tree (pending; exit 0 at 3950d16b1 before the rebase; on the tree rebased onto `e7b50f368`, v3-core, v3-cli, v3-server, v3-telemetry and v3-lab tests pass except `v3-cli` `tests/bench.rs` `gate_profile_has_no_severe_regression_against_series_references`, which fails on `decided_passes` 0.000021 against the zero T28.F01 epoch, the gate reading below, pending the user's disposition):
   write-to-read `simulation/tick/tests/signals.rs` (`a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held`: read at `t + 1`, the writer skips later writes and the value stays held with the write count unchanged, unwritten channel 0);
   VM commit, wrap (agreeing with `VmInstruction::signal_channel`), last-write, exhaustion discard after the write executes, and cost in `runtime/tests/vm_io_memory.rs`;
   VM write class `classifies_a_live_write_signal_as_a_signal_write` in `genome/mesh_annotations.rs`;
