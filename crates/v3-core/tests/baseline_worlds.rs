@@ -912,11 +912,12 @@ fn seeded_map_digest(sim: &v3_core::simulation::Simulation) -> u64 {
 /// pinned on the code before the terrain schema moved into `config`. A moved
 /// value is a changed world. The digests are computed over `RECIPES`, so a
 /// recipe added there without a pinned entry fails here.
+/// T28.F02 re-pinned Orchards: its recipe gained the boulder scatter.
 #[test]
 fn recipe_seed_time_maps_are_pinned() {
     const PINNED: [(&str, u64); RECIPES.len()] = [
         ("plains", 14_775_210_727_583_933_416),
-        ("orchards-in-grassland", 3_471_738_112_455_463_929),
+        ("orchards-in-grassland", 8_041_247_693_606_315_281),
         ("canyon-country", 7_111_894_697_302_656_956),
         ("confluence", 13_834_098_584_569_698_020),
     ];

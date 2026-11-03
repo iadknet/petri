@@ -293,30 +293,42 @@ subset `energy_flows.failed_action_effort.<action>`.
   `Transferred` gift. A giver left at or below zero is removed right after
   this dispatch (below).
 
-### PickUp and Place (T28.F01)
+### PickUp and Place (T28.F01, T28.F02)
 
 - Each deducts the effort of base `energy.costs.handling_cost` first,
   whatever the outcome (death cause `ActionPickUp` or `ActionPlace`).
-- A pick-up fails `SlotOccupied` on an occupied slot, `Blocked` on an
-  off-world or barrier target, `NoFood` when no type on the target is above
-  zero; otherwise it eats the densest type's whole bite off the target
-  (ties to the lowest index; grazing bites as for an eat) into the slot.
-  Occupancy is not read.
-- A place fails `SlotEmpty` on an empty slot, `Blocked` on an off-world or
-  barrier target, `NoRoom` when the target holds `max_density` of the food's
-  type or the addition rounds away; otherwise it adds the food up to the
-  bound, keeps any remainder in the slot, and changes neither grazing nor
-  fertility.
+- A pick-up fails `SlotOccupied` on an occupied slot and `Blocked` on an
+  off-world target. A barrier target is dug out into the slot (`Success`,
+  amount 1, material `Barrier`). Otherwise it fails `NoFood` when no type on
+  the target is above zero, and else eats the densest type's whole bite off
+  the target (ties to the lowest index; grazing bites as for an eat) into
+  the slot. Occupancy is not read.
+- A place fails `SlotEmpty` on an empty slot and `Blocked` on an off-world
+  target. A barrier slot raises its barrier through
+  `carrying::raise_barrier`: a barrier or occupied target is `Blocked` with
+  the slot unchanged, otherwise the slot empties (`Success`, amount 1) and
+  the food the barrier buries is booked per type. A food slot fails
+  `Blocked` on a barrier target and `NoRoom` when the target holds
+  `max_density` of the food's type or the addition rounds away; otherwise it
+  adds the food up to the bound, keeps any remainder in the slot, and
+  changes neither grazing nor fertility.
 - Each pick-up, placement, death drop and discard is booked in the material
-  ledger (`SimStats.material_flows`), apart from energy.
+  ledger (`SimStats.material_flows`), apart from energy: food in density
+  units per type, barriers as `BarrierFlow` counts. The action log records
+  the applied `material`: an eat's food type, a successful carry act's food
+  type or barrier, `None` otherwise.
 
-### Carried food at removal (T28.F01)
+### Carried items at removal (T28.F01, T28.F02)
 
-`Simulation::remove_creature`, the one removal path, settles carried food
-exactly once: an administrative removal (`ExternalRemoval`) discards every
-slot's food; any other death drops it on the creature's cell through
-`WorldState::add_food`, the share that does not fit (a full cell, or a cell
-already a barrier) booked as the failed death drop.
+`Simulation::remove_creature`, the one removal path, settles carried items
+exactly once, slot by slot in index order, while the creature still holds
+its cell: an administrative removal (`ExternalRemoval`) discards every
+slot's item; any other death drops each slot's food on the creature's cell
+through `WorldState::add_food`, the share that does not fit (a full cell, or
+a cell already a barrier) booked as the failed death drop, and raises slot
+`i`'s barrier on the cell's `[N, E, S, W][i]` neighbour through
+`raise_barrier`, destroying it when that cell is off-world, a barrier or
+occupied (the dying creature's own cell included, by wrap).
 
 ### Energy after action
 

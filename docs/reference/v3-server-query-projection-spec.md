@@ -55,6 +55,7 @@ pub struct ProjectionSnapshot {
     pub status: StatusProjection,
     pub health: HealthProjection,
     pub world_static_revision: u64,
+    pub static_base_revision: u64,
     pub barrier_mask: Box<[u8]>,
     pub food_density_u8: Box<[u8]>,
     pub creatures: Box<[CreatureVizRecord]>,
@@ -92,7 +93,19 @@ Freshness rules:
 - minimum invalidators:
   - startup
   - barrier paint add/remove
+  - a creature's dig, build or death drop (T28.F02)
   - world-width/height/edge-mode changes
+
+`ProjectionStore::publish_ws_frame` tells a barrier-only change (the mask
+alone differs) apart from a full static change (dimensions, food types,
+fertility, or a forced invalidation); both advance the one
+`world_static_revision`. `static_base_revision` is the revision of the last
+full change. Each WebSocket session records the revision of the last full
+`world_static` it was sent (the subscribe priming sends one): on a
+barrier-only change it is sent `world_barriers` when that revision is at or
+past the base, and a full `world_static` otherwise. A lagged session resumes
+from a primed batch, so a dropped notice never leaves a client on a stale
+base.
 
 Non-invalidators:
 - food growth/consumption

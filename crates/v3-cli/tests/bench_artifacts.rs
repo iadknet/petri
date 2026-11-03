@@ -209,6 +209,26 @@ fn value_digest(value: &serde_json::Value) -> String {
     format!("sha256:{}", artifacts::sha256(&canonical))
 }
 
+/// Undoes T28.F02 on the resolved goal recipes: removing Orchards' one
+/// terrain entry, the boulder scatter, recovers the T28.F01 identities,
+/// whose configs it returns.
+fn undo_t28_f02(
+    mut configs: [v3_core::config::SimulationConfig; 3],
+) -> [v3_core::config::SimulationConfig; 3] {
+    let orchards = &mut configs[0].world.terrain;
+    assert_eq!(orchards.len(), 1, "Orchards' boulder scatter");
+    orchards.clear();
+    assert_eq!(
+        configs.each_ref().map(v3_core::config::config_digest),
+        [
+            "sha256:01c84bac062e29a3d54325135f54eb122d51b44981d0ed5d6cc7fee1b358e92e",
+            "sha256:ffa2133768eac62a68c0172774cb05668bd3f68ac1d8b4753752a42860f2e4f5",
+            "sha256:1626d6260cd0dc571c2f61336e0c4348d5b61385cffdd3c03f3c84697aa35ac4",
+        ]
+    );
+    configs
+}
+
 /// Undoes T28.F01 on the resolved goal recipes: removing
 /// `energy.costs.handling_cost` and `energy.costs.load_per_slot` (both 0.05)
 /// recovers the T29.F04 digests, whose values it returns.
@@ -493,7 +513,9 @@ fn undo_t25_f02(values: [Value; 3]) -> [Value; 3] {
 /// three after two agreeing runs: the resolved `energy.costs` adds
 /// `handling_cost` and `load_per_slot` at 0.05 (e70140ed... -> 01c84bac...,
 /// fd139bf6... -> ffa21337..., 4968edc2... -> 1626d626...); [`undo_t28_f01`]
-/// recovers them.
+/// recovers them. T28.F02 re-pinned Orchards alone: its recipe gains one
+/// terrain entry, the boulder scatter (01c84bac... -> 9b558be3...); Canyon
+/// and Confluence hold. [`undo_t28_f02`] recovers it.
 #[test]
 fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     let configs = GOAL_RECIPE_NAMES.map(resolve_checked_in_recipe);
@@ -509,14 +531,16 @@ fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     assert_eq!(
         actual,
         [
-            "sha256:01c84bac062e29a3d54325135f54eb122d51b44981d0ed5d6cc7fee1b358e92e",
+            "sha256:9b558be3585807f225c88df1a2fc9d3dd9ffb7b09c17d3b3720322cd582dc591",
             "sha256:ffa2133768eac62a68c0172774cb05668bd3f68ac1d8b4753752a42860f2e4f5",
             "sha256:1626d6260cd0dc571c2f61336e0c4348d5b61385cffdd3c03f3c84697aa35ac4",
         ]
     );
 
     let input_values = undo_t25_f02(undo_t25_f08(undo_t26_f02(undo_t27_f03(undo_t25_f11(
-        undo_t29_f02(undo_t29_f03(undo_t29_f04(undo_t28_f01(configs)))),
+        undo_t29_f02(undo_t29_f03(undo_t29_f04(undo_t28_f01(undo_t28_f02(
+            configs,
+        ))))),
     )))));
     assert_eq!(
         input_values.each_ref().map(value_digest),

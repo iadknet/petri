@@ -1,6 +1,6 @@
 # V3 Server API and Protocol Spec
 
-Reference specification for canonical v3alpha20 server HTTP/WebSocket contracts,
+Reference specification for canonical v3alpha21 server HTTP/WebSocket contracts,
 lifecycle transitions, and error semantics.
 
 Status: Active
@@ -21,7 +21,7 @@ Related references:
 ## 1. Purpose and Scope
 
 This document defines:
-- v3alpha20 protocol-version posture;
+- v3alpha21 protocol-version posture;
 - canonical HTTP endpoint contracts for simulation lifecycle, status/frame, and
   config read/patch surfaces;
 - canonical WebSocket event envelope and payload mapping;
@@ -50,8 +50,12 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha20"`.
-- Breaking payload changes require protocol-version bump. `v3alpha20`
+- Canonical value: `"v3alpha21"`.
+- Breaking payload changes require protocol-version bump. `v3alpha21`
+  (T28.F02) replaces the action log's `food_type` with `material`
+  (`{kind: "food", food_type}`, `{kind: "barrier"}` or `null`), adds the
+  `{kind: "barrier"}` carry slot and adds the `world_barriers` WebSocket
+  event for a barrier-only static change. `v3alpha20`
   (T28.F01) adds the `PickUp` and `Place` kinds (`{"Directed":["PickUp",d]}`
   and `{"Directed":["Place",d]}` sinks, the `PickUpSlot` and `PlaceSlot`
   parameter fields, `WorldAction::PickUp { direction, slot }` and
@@ -157,7 +161,7 @@ Base path: `/v3`.
 
 ### 4.1 `POST /v3/simulation/startup`
 
-Request (conceptual v3alpha20 shape):
+Request (conceptual v3alpha21 shape):
 
 ```json
 {
@@ -298,7 +302,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "idle",
   "tick": 0,
   "config_digest": "sha256:<hex>",
@@ -319,7 +323,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "running",
   "tick": 123
 }
@@ -334,7 +338,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "paused",
   "tick": 123
 }
@@ -363,7 +367,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "paused",
   "tick": 124,
   "steps_applied": 1
@@ -376,7 +380,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "running",
   "tick": 124,
   "population": 48,
@@ -430,7 +434,7 @@ Response (full sparse frame):
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "running",
   "tick": 124,
   "width": 1600,
@@ -479,7 +483,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "paused",
   "config": {
     "population": {
@@ -625,7 +629,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "state": "paused",
   "config": { "...": "effective config" }
 }
@@ -656,7 +660,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "status": "recording",
   "ticks_requested": 5,
   "include_perception_debug": false
@@ -669,7 +673,7 @@ Recording response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "status": "recording",
   "ticks_completed": 2,
   "ticks_remaining": 3
@@ -680,7 +684,7 @@ Complete response:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "status": "complete",
   "sample": {
     "creature_id": 7,
@@ -780,7 +784,7 @@ Response (full, no query parameters):
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "id": 7,
   "position": { "x": 10, "y": 22 },
   "energy": 41.0,
@@ -809,7 +813,7 @@ Response (full, no query parameters):
       "energy_before": 35.5,
       "energy_after": 41.0,
       "amount": 6.0,
-      "food_type": 0,
+      "material": { "kind": "food", "food_type": 0 },
       "priority_bid": 0.5
     }
   ]
@@ -820,7 +824,7 @@ Field definitions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `protocol_version` | string | Always `"v3alpha20"`. |
+| `protocol_version` | string | Always `"v3alpha21"`. |
 | `id` | u64 | Creature FFI ID. |
 | `position` | `{x, y}` | Current grid position. |
 | `energy` | f32 | Current energy level. |
@@ -829,7 +833,7 @@ Field definitions:
 | `age` | u64 | Ticks alive. |
 | `generation` | u64 | Reproduction generation (0 = founder). |
 | `heading` | string | Direction of the creature's last committed `Move` (`"N"` to `"NW"`); at birth the step from its parent, at seeding a drawn direction (T11.F30). |
-| `carried` | array | The four carry slots in slot order (T28.F01): `null` for an empty slot, else `{kind: "food", food_type, amount}`, a carried bite of food in density units. |
+| `carried` | array | The four carry slots in slot order (T28.F01): `null` for an empty slot, `{kind: "food", food_type, amount}` for a carried bite of food in density units, or `{kind: "barrier"}` for a carried barrier (T28.F02). |
 | `complexity` | u32 | Genome complexity (node count). |
 | `phenotype` | object | Visual phenotype state. |
 | `latest_tick` | u64 | Tick of the most recent action_log entry (0 if empty). Always present, even when `action_log` is excluded. Used as cursor for `since_tick`. |
@@ -848,8 +852,8 @@ Field definitions:
 | `direction` | u8 | Direction parameter (0-7 cardinal+diagonal, 255 = N/A). |
 | `energy_before` | f32 | Creature energy before the action. |
 | `energy_after` | f32 | Creature energy after the action (includes costs). |
-| `amount` | f32 | Action-specific amount (food consumed, energy stolen, energy given, transfer fraction in [0, 1] for Reproduce, the food a pick-up took or a place set down, 0 otherwise). |
-| `food_type` | u16 or null | Selected ordinary-food type for Eat, or the type a successful pick-up or place moved; `null` otherwise. |
+| `amount` | f32 | Action-specific amount (food consumed, energy stolen, energy given, transfer fraction in [0, 1] for Reproduce, the food a pick-up took or a place set down, 1 for a barrier dug or built, 0 otherwise). |
+| `material` | object or null | What the action moved (T28.F02): `{kind: "food", food_type}` for an Eat's selected type or a successful pick-up's or place's food, `{kind: "barrier"}` for a barrier dug or built; `null` otherwise. |
 | `priority_bid` | f32 | Priority bid value for that tick. |
 
 `phenotype` sub-object:
@@ -877,7 +881,7 @@ Event envelope:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "event": "status",
   "tick": 124,
   "payload": {}
@@ -888,6 +892,15 @@ Allowed events:
 - `status`
 - `frame`
 - `health`
+- `world_static`: the full static payload (dimensions, barrier mask, food
+  types, fertility), sent by the subscribe priming and on a full static
+  change.
+- `world_barriers` (T28.F02): `{world_static_revision, barrier_mask}` for a
+  barrier-only static change (a creature's dig, build or death drop, or a
+  barrier stroke), sent to a session whose last full `world_static` is at or
+  past the last non-barrier change; a session behind it gets a full
+  `world_static` instead (`v3-server-query-projection-spec.md` Section 5).
+  The client replaces only its mask and revision.
 
 Payload mapping:
 - `status` payload is the compact status payload (`state`, `population`,
@@ -985,7 +998,7 @@ Envelope/payload consistency rules:
 Emission frequency:
 - Events are emitted once per completed tick while the simulation is `running`.
 - Implementations may throttle emission (for example emit every Nth tick) for
-  performance, but must document the throttle policy. The default v3alpha20
+  performance, but must document the throttle policy. The default v3alpha21
   behavior is per-tick emission.
 
 Ordering rules:
@@ -1002,7 +1015,7 @@ All non-2xx HTTP responses use:
 
 ```json
 {
-  "protocol_version": "v3alpha20",
+  "protocol_version": "v3alpha21",
   "error": {
     "code": "validation_rejected",
     "message": "startup request failed validation",
@@ -1028,7 +1041,7 @@ Required error codes:
 
 ---
 
-## 7. Out-of-Scope API Surfaces (v3alpha20)
+## 7. Out-of-Scope API Surfaces (v3alpha21)
 
 Not part of this version:
 - `GET /v3/simulation/snapshot`
@@ -1050,7 +1063,7 @@ Snapshot import/export contracts require a follow-up spec.
 - Required observability semantics: `v3-evolution-observability-spec.md`
 - Local runner NDJSON output contract: `v3-cli-contract-spec.md`
 
-This file remains canonical for v3alpha20 server transport/API semantics.
+This file remains canonical for v3alpha21 server transport/API semantics.
 
 ---
 

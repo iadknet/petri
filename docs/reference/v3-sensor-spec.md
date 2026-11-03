@@ -169,8 +169,8 @@ Resolved value (T17.F02):
   scalar.
 - `CarriedSlot0` to `CarriedSlot3` (T28.F01) = carry slot `i`'s code,
   `CarriedSlots::codes()[i]` read through `BodyView.carried_codes`: `0.0` for
-  an empty slot, `1.0` for a carried bite of food (`2.0` is reserved for a
-  carried barrier, T28.F02). Each is scalar; the founder wires none.
+  an empty slot, `1.0` for a carried bite of food, `2.0` for a carried
+  barrier (T28.F02). Each is scalar; the founder wires none.
 
 There is no generation input: a body cannot sense its ancestor count.
 
