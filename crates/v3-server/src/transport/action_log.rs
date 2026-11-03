@@ -4,7 +4,8 @@
 
 use serde::Serialize;
 use v3_core::contracts::{
-    ActionOutcome as CoreOutcome, ActionType as CoreActionType, OrdinaryFoodTypeId,
+    ActionOutcome as CoreOutcome, ActionType as CoreActionType, Material as CoreMaterial,
+    OrdinaryFoodTypeId,
 };
 use v3_core::creature::action_log::ActionLogEntry as CoreEntry;
 
@@ -82,6 +83,24 @@ impl From<CoreOutcome> for ActionOutcome {
     }
 }
 
+/// The material an action moved (T28.F02).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum MaterialWire {
+    Food { food_type: OrdinaryFoodTypeId },
+    Barrier,
+}
+
+impl From<CoreMaterial> for MaterialWire {
+    fn from(material: CoreMaterial) -> Self {
+        match material {
+            CoreMaterial::Food(food_type) => Self::Food { food_type },
+            CoreMaterial::Barrier => Self::Barrier,
+        }
+    }
+}
+
 /// One action-log record.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -97,9 +116,9 @@ pub struct ActionLogEntry {
     /// reproduction, or the food a pick-up took or a place set down; 0 for a
     /// move or a no-op.
     pub amount: f32,
-    /// The food type an Eat selected, or a successful pick-up or place
-    /// moved; `null` otherwise.
-    pub food_type: Option<OrdinaryFoodTypeId>,
+    /// The food type an Eat selected, or the material a successful pick-up
+    /// or place moved; `null` otherwise.
+    pub material: Option<MaterialWire>,
     pub priority_bid: f32,
 }
 
@@ -113,7 +132,7 @@ impl From<&CoreEntry> for ActionLogEntry {
             energy_before: entry.energy_before,
             energy_after: entry.energy_after,
             amount: entry.amount,
-            food_type: entry.food_type,
+            material: entry.material.map(MaterialWire::from),
             priority_bid: entry.priority_bid,
         }
     }
@@ -153,5 +172,23 @@ mod tests {
                 / 2,
             CoreOutcome::ALL.len()
         );
+    }
+
+    /// The applied material serializes as a tagged food type, a tagged
+    /// barrier, or `null`.
+    #[test]
+    fn material_serializes_tagged_or_null() {
+        let wire = |material: Option<CoreMaterial>| {
+            serde_json::to_value(material.map(MaterialWire::from)).unwrap()
+        };
+        assert_eq!(
+            wire(Some(CoreMaterial::Food(OrdinaryFoodTypeId::new(2)))),
+            serde_json::json!({ "kind": "food", "food_type": 2 })
+        );
+        assert_eq!(
+            wire(Some(CoreMaterial::Barrier)),
+            serde_json::json!({ "kind": "barrier" })
+        );
+        assert_eq!(wire(None), serde_json::Value::Null);
     }
 }

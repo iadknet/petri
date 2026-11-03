@@ -251,6 +251,11 @@
 //! gestation rate 0.0 0bddea32... -> 6ce53442...; state-only 298e694a... ->
 //! 7b9e08b4..., 62519639... -> ef6ac13c...; guard ec073f30... -> 42c8ec90...,
 //! rate 0.0 29fc2472... -> 0f0050df...).
+//! Re-pinned by T28.F02 commit 1: the action-log entry's `food_type` field
+//! becomes `material`, so the two sampled digests, which hash the entries'
+//! JSON, move (4962ec65... -> 6422d9a5..., gestation rate 0.0 6ce53442... ->
+//! 9cfdd3bb...); serializing the old field shape reproduces both, and the
+//! four state-only and guard digests hold.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -262,11 +267,11 @@ use v3_core::simulation::{run_tick, seed_simulation};
 fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
     assert_eq!(
         sampled_trajectory_digest(None, true),
-        "4962ec6524dda8300d8aa05faa765acc5c624dbde8dfb2c2b589e8816ce07546"
+        "6422d9a55b6e7bab0d968627018789a3de26d52389c97c3e57843ad8c900e85c"
     );
     assert_eq!(
         sampled_trajectory_digest(Some(0.0), true),
-        "6ce534428a44dd94ff83f0812566af65e45c3b9fbc5d584145808be8bd9e6367"
+        "9cfdd3bb04c5a4688e698a5d36f8fd01d6e4162387422710e9e4a3caeffca14c"
     );
     assert_eq!(
         sampled_trajectory_digest(None, false),

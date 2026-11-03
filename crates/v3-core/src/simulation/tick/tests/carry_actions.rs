@@ -4,7 +4,9 @@
 
 use super::support::*;
 use crate::config::{FoodTypeConfig, OrdinaryFoodTypeId};
-use crate::contracts::{ActionOutcome, ActionType, CreatureId, Direction, Position, WorldAction};
+use crate::contracts::{
+    ActionOutcome, ActionType, CreatureId, Direction, Material, Position, WorldAction,
+};
 use crate::creature::action_log::{ActionLog, ActionLogEntry};
 use crate::creature::carry::Carried;
 use crate::kernel::paint::{PaintPoint, PaintTool};
@@ -104,7 +106,7 @@ fn a_pick_up_takes_the_densest_types_whole_bite_into_its_slot() {
     assert_eq!(entries[0].action_type, ActionType::PickUp);
     assert_eq!(entries[0].outcome, ActionOutcome::Success);
     assert_eq!(entries[0].amount, 0.5);
-    assert_eq!(entries[0].food_type, Some(T1));
+    assert_eq!(entries[0].material, Some(Material::Food(T1)));
     assert_eq!(entries[0].direction, Direction::N.to_index() as u8);
 }
 
@@ -158,7 +160,7 @@ fn rejected_pick_ups_pay_their_handling_effort_as_failed_effort() {
             ActionOutcome::NoFood
         ]
     );
-    assert!(entries.iter().all(|entry| entry.food_type.is_none()));
+    assert!(entries.iter().all(|entry| entry.material.is_none()));
     let flows = &sim.stats.energy_flows;
     let paid = 3.0 * f64::from(effort);
     assert!((flows.failed_action_effort[ActionType::PickUp] - paid).abs() < 1e-5);
@@ -193,7 +195,7 @@ fn a_place_sets_its_food_down_and_empties_the_slot() {
     );
     assert_eq!(sim.stats.carrying.place.by_slot, [0, 0, 0, 1]);
     assert_eq!(entries[0].outcome, ActionOutcome::Success);
-    assert_eq!(entries[0].food_type, Some(T1));
+    assert_eq!(entries[0].material, Some(Material::Food(T1)));
     assert_eq!(entries[0].amount, 0.5);
 }
 

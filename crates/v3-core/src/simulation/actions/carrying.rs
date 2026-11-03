@@ -6,7 +6,9 @@
 
 use super::ActionInputs;
 use crate::config::OrdinaryFoodTypeId;
-use crate::contracts::{ActionOutcome, ActionResult, ActionType, CreatureId, Direction, Position};
+use crate::contracts::{
+    ActionOutcome, ActionResult, ActionType, CreatureId, Direction, Material, Position,
+};
 use crate::creature::carry::Carried;
 use crate::kernel::WorldState;
 use crate::ledger::{DeathCause, MaterialFlow};
@@ -68,7 +70,7 @@ pub(crate) fn apply_pick_up(
     id: CreatureId,
     dir: Direction,
     slot: u8,
-) -> (ActionResult, Option<OrdinaryFoodTypeId>) {
+) -> (ActionResult, Option<Material>) {
     let effort = pay_handling(inputs, id, ActionType::PickUp, DeathCause::ActionPickUp);
     let rejected = |outcome| (ActionResult::new(outcome, effort), None);
     let slot = usize::from(slot);
@@ -91,7 +93,7 @@ pub(crate) fn apply_pick_up(
         .book(MaterialFlow::FoodPickedUp, type_idx, amount);
     (
         ActionResult::new(ActionOutcome::Success, effort).with_amount(amount),
-        Some(type_idx),
+        Some(Material::Food(type_idx)),
     )
 }
 
@@ -111,7 +113,7 @@ pub(crate) fn apply_place(
     id: CreatureId,
     dir: Direction,
     slot: u8,
-) -> (ActionResult, Option<OrdinaryFoodTypeId>) {
+) -> (ActionResult, Option<Material>) {
     let effort = pay_handling(inputs, id, ActionType::Place, DeathCause::ActionPlace);
     let rejected = |outcome| (ActionResult::new(outcome, effort), None);
     let slot = usize::from(slot);
@@ -143,6 +145,6 @@ pub(crate) fn apply_place(
         .book(MaterialFlow::FoodPlaced, type_idx, moved);
     (
         ActionResult::new(ActionOutcome::Success, effort).with_amount(moved),
-        Some(type_idx),
+        Some(Material::Food(type_idx)),
     )
 }

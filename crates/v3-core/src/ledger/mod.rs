@@ -261,22 +261,44 @@ keyed_enum! {
     }
 }
 
-/// Cumulative carried-food transfers and sinks per food type index, in
-/// density units (T28.F01): material, not energy. Each vector grows to the
-/// highest type index booked or configured and never shrinks, so a retired
-/// type keeps its rows.
+keyed_enum! {
+    /// One row of the barrier ledger (T28.F02): a count of barrier units a
+    /// creature moved or a death settled. `ALL` is report order.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum BarrierFlow {
+        /// A barrier a pick-up dug out of the ground into a slot.
+        Dug => "barrier_dug",
+        /// A carried barrier a placement raised on a free cell.
+        Built => "barrier_built",
+        /// A carried barrier a death raised on its slot's neighbour cell.
+        DeathDropped => "barrier_death_dropped",
+        /// A carried barrier a death could not raise: the neighbour cell was
+        /// off-world, a barrier or occupied.
+        DeathDropDestroyed => "barrier_death_drop_destroyed",
+        /// A carried barrier an administrative removal discarded.
+        RemovalDiscarded => "barrier_removal_discarded",
+    }
+}
+
+/// The material ledger (T28.F01, T28.F02): cumulative carried-food transfers
+/// and sinks per food type index, in density units, and barrier unit counts
+/// per [`BarrierFlow`]. Each food vector grows to the highest type index
+/// booked or configured and never shrinks, so a retired type keeps its rows.
 #[derive(Debug, Clone, Default, PartialEq)]
-pub struct MaterialFlows([Vec<f64>; MaterialFlow::ALL.len()]);
+pub struct MaterialFlows {
+    food: [Vec<f64>; MaterialFlow::ALL.len()],
+    barriers: [u64; BarrierFlow::ALL.len()],
+}
 
 impl MaterialFlows {
     /// The per-type values of `row`.
     #[must_use]
     pub fn row(&self, row: MaterialFlow) -> &[f64] {
-        &self.0[row as usize]
+        &self.food[row as usize]
     }
 
     fn row_mut(&mut self, row: MaterialFlow) -> &mut Vec<f64> {
-        &mut self.0[row as usize]
+        &mut self.food[row as usize]
     }
 
     /// Add `amount` to `row` at `type_idx`, growing the row to `type_idx + 1`
@@ -290,9 +312,20 @@ impl MaterialFlows {
         values[index] += f64::from(amount);
     }
 
+    /// Count one barrier unit in `flow`.
+    pub fn book_barrier(&mut self, flow: BarrierFlow) {
+        self.barriers[flow as usize] += 1;
+    }
+
+    /// The barrier units counted in `flow`.
+    #[must_use]
+    pub fn barriers(&self, flow: BarrierFlow) -> u64 {
+        self.barriers[flow as usize]
+    }
+
     /// Grow every row to at least `type_count` entries; never shrinks.
     pub fn grow_to(&mut self, type_count: usize) {
-        for values in &mut self.0 {
+        for values in &mut self.food {
             if values.len() < type_count {
                 values.resize(type_count, 0.0);
             }
@@ -363,6 +396,29 @@ mod tests {
             let key = flow.as_key();
             prop_assert!(!key.is_empty() && key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
             prop_assert_eq!(MaterialFlow::ALL.iter().filter(|other| other.as_key() == key).count(), 1);
+        }
+
+        #[test]
+        fn every_barrier_flow_sits_at_its_discriminant_with_a_unique_key(index in 0usize..BarrierFlow::ALL.len()) {
+            // `MaterialFlows::barriers` indexes by discriminant and reports by key.
+            let flow = BarrierFlow::ALL[index];
+            prop_assert_eq!(flow as usize, index);
+            let key = flow.as_key();
+            prop_assert!(key.starts_with("barrier_") && key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
+            prop_assert_eq!(BarrierFlow::ALL.iter().filter(|other| other.as_key() == key).count(), 1);
+        }
+
+        /// Barrier booking counts each flow apart: every flow's count is the
+        /// number of bookings into it.
+        #[test]
+        fn barrier_booking_counts_each_flow(bookings in prop::collection::vec(0usize..BarrierFlow::ALL.len(), 0..64)) {
+            let mut flows = MaterialFlows::default();
+            for &flow in &bookings {
+                flows.book_barrier(BarrierFlow::ALL[flow]);
+            }
+            for (index, flow) in BarrierFlow::ALL.into_iter().enumerate() {
+                prop_assert_eq!(flows.barriers(flow), bookings.iter().filter(|&&b| b == index).count() as u64);
+            }
         }
 
         #[test]

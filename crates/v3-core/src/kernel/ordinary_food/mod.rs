@@ -108,12 +108,16 @@ impl FoodResource {
         self.state.set_food_type_density(pos, type_idx, density);
     }
 
-    /// Clear every food type's density at `pos` and return the cleared sum
-    /// (T28.F01).
-    pub fn clear_cell(&mut self, pos: Position) -> f32 {
-        let mut cleared = 0.0;
+    /// Clear every food type's density at `pos` and return the cleared
+    /// density per type, in catalog order, nonzero types only (T28.F01,
+    /// T28.F02).
+    pub fn clear_cell(&mut self, pos: Position) -> Vec<(OrdinaryFoodTypeId, f32)> {
+        let mut cleared = Vec::new();
         for entry in self.catalog.entries() {
-            cleared += self.state.food_at_type(pos, entry.id);
+            let density = self.state.food_at_type(pos, entry.id);
+            if density != 0.0 {
+                cleared.push((entry.id, density));
+            }
             self.state.set_food_type_density(pos, entry.id, 0.0);
         }
         cleared

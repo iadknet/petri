@@ -20,10 +20,11 @@ pub struct WorldState {
 }
 
 /// What raising a barrier displaced (T28.F01).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BarrierPlaced {
-    /// The food density cleared off the cell, summed over every type.
-    pub food_cleared: f32,
+    /// The food density cleared off the cell per type, nonzero types only
+    /// (T28.F02).
+    pub food_cleared: Vec<(OrdinaryFoodTypeId, f32)>,
     /// The creature evicted from the cell, if any.
     pub evicted: Option<CreatureId>,
 }
@@ -361,7 +362,13 @@ mod tests {
         w.set_food_type(pos, OrdinaryFoodTypeId::new(1), 0.25);
         w.place_creature(pos, id);
         let placed = w.place_barrier(pos);
-        assert!((placed.food_cleared - 0.75).abs() < 1e-6);
+        assert_eq!(
+            placed.food_cleared,
+            vec![
+                (OrdinaryFoodTypeId::new(0), 0.5),
+                (OrdinaryFoodTypeId::new(1), 0.25)
+            ]
+        );
         assert_eq!(placed.evicted, Some(id));
         assert!(w.is_barrier(pos));
         assert_eq!(w.creature_at(pos), None);

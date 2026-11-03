@@ -14,7 +14,7 @@ use super::helpers::remove_creature_if_dead;
 #[cfg(feature = "telemetry-seams")]
 use super::window_seam::FlowMarks;
 use super::TickComputeStats;
-use crate::contracts::{ActionOutcome, CreatureId, Direction, Position, WorldAction};
+use crate::contracts::{ActionOutcome, CreatureId, Direction, Material, Position, WorldAction};
 use crate::creature::action_log::{ActionLogEntry, NO_DIRECTION};
 use crate::creature::state::CreatureState;
 use crate::kernel::WorldState;
@@ -355,9 +355,9 @@ fn push_action_log(sim: &mut Simulation, ctx: &ActionContext, applied: &Applied)
         energy_before: ctx.energy_before,
         energy_after: applied.energy_after,
         amount: applied.result.amount,
-        food_type: match *action {
-            WorldAction::Eat { type_idx, .. } => Some(type_idx),
-            _ => applied.food_type,
+        material: match *action {
+            WorldAction::Eat { type_idx, .. } => Some(Material::Food(type_idx)),
+            _ => applied.material,
         },
         priority_bid: ctx.priority_bid,
     };

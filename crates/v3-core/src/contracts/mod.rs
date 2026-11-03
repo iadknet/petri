@@ -7,6 +7,7 @@ mod hash;
 mod ids;
 mod input_key;
 mod inputs;
+mod material;
 mod position;
 pub mod routing;
 pub mod votes;
@@ -26,6 +27,7 @@ pub use inputs::{
 };
 #[cfg(test)]
 pub(crate) use inputs::{pair_layout, world_key_strategy};
+pub use material::Material;
 pub use position::Position;
 pub use routing::{RouteTarget, MAX_GATE_SLOTS};
 

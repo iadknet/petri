@@ -63,7 +63,7 @@ impl WorldState {
                 }
                 PaintTool::Barrier => {
                     let placed = self.place_barrier(pos);
-                    if placed.food_cleared > 0.0 {
+                    if !placed.food_cleared.is_empty() {
                         stats.food_cleared_cells += 1;
                     }
                     if let Some(id) = placed.evicted {

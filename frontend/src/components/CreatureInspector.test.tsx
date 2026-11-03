@@ -43,7 +43,7 @@ function makeActionEntry(tick: number, actionType: ActionType = "Move"): ActionL
 		energy_before: 20,
 		energy_after: 18,
 		amount: 0,
-		food_type: null,
+		material: null,
 		priority_bid: 0,
 	};
 }

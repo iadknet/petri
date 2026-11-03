@@ -27,7 +27,7 @@ use opentelemetry_proto::tonic::trace::v1::Span;
 use prost::Message as _;
 use sha2::{Digest as _, Sha256};
 use slotmap::Key as _;
-use v3_core::contracts::{splitmix64, CreatureId, WorldAction};
+use v3_core::contracts::{splitmix64, CreatureId, Material, WorldAction};
 use v3_core::creature::action_log::NO_DIRECTION;
 use v3_core::genome::CreatureGenome;
 use v3_core::ledger::DeathCause;
@@ -431,7 +431,7 @@ fn action_event(index: usize, applied: &AppliedAction, time: u64) -> Event {
         a.int("petri.direction", entry.direction);
     }
     a.double("petri.amount", entry.amount);
-    if let Some(food_type) = entry.food_type {
+    if let Some(Material::Food(food_type)) = entry.material {
         a.int("petri.food_type", food_type.get());
     }
     a.double("petri.energy_before", entry.energy_before);

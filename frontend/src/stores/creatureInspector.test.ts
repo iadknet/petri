@@ -15,7 +15,7 @@ function makeEntry(tick: number, actionType: ActionType = "Move"): ActionLogEntr
 		energy_before: 100,
 		energy_after: 95,
 		amount: 0,
-		food_type: null,
+		material: null,
 		priority_bid: 0.5,
 	};
 }

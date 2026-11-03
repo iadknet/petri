@@ -122,7 +122,7 @@ describe("useCreatureDetailResource", () => {
 					energy_before: 42,
 					energy_after: 35,
 					amount: 0,
-					food_type: null,
+					material: null,
 					priority_bid: 0.5,
 				},
 			],

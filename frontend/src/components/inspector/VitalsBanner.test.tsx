@@ -18,7 +18,7 @@ function makeEntry(overrides: Partial<ActionLogEntry> = {}): ActionLogEntry {
 		energy_before: 100,
 		energy_after: 95,
 		amount: 0,
-		food_type: null,
+		material: null,
 		priority_bid: 0.5,
 		...overrides,
 	};

@@ -1,6 +1,6 @@
 use super::super::run_tick;
 use super::support::*;
-use crate::contracts::ActionOutcome;
+use crate::contracts::{ActionOutcome, Material};
 use crate::contracts::{Direction, InputReference, NodeId, Position, WorldInputKey};
 use crate::creature::action_log::ActionType;
 use crate::creature::founder::{v3alpha1_founder_genome, FOUNDER_GENOME_SIZE_UNITS};
@@ -195,8 +195,8 @@ fn tick_action_log_records_applied_food_type_amount_and_result() {
         .expect("eat action log entry");
     assert_eq!(entry.action_type, ActionType::Eat);
     assert_eq!(
-        entry.food_type,
-        Some(crate::config::OrdinaryFoodTypeId::new(1))
+        entry.material,
+        Some(Material::Food(crate::config::OrdinaryFoodTypeId::new(1)))
     );
     assert!((entry.amount - 0.35).abs() < 1e-6);
     assert_eq!(entry.outcome, ActionOutcome::Success);
@@ -997,7 +997,7 @@ fn partial_eat_retains_density_credits_the_eaten_amount_and_counts_partial() {
         .expect("eat action log entry");
     assert_eq!(entry.outcome, ActionOutcome::Success);
     assert_eq!(entry.amount, 0.25);
-    assert_eq!(entry.food_type, Some(staple));
+    assert_eq!(entry.material, Some(Material::Food(staple)));
     assert_eq!(
         sim.stats.eat_actions_applied_total_by_type.get(&staple),
         Some(&1)
