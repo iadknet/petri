@@ -16,7 +16,7 @@ N/E/S/W rule. Every barrier move is one mechanics transaction whose counts
 sit in the material ledger beside food, food a built barrier buries is a
 named sink, and both conservation identities close. Creature edits reach
 clients as barrier-mask updates. All three goal worlds hold barrier material,
-and the goal and goal-long readings report digs, builds, the wall count over
+and the goal readings report digs, builds, the wall count over
 time, and the final mask's largest open component and occupied regions,
 zero included.
 
@@ -104,15 +104,14 @@ into the named empty slot, a committed place from a barrier slot raises it on
 a free neighbour and books the food it buries, a death drops each carried
 barrier by the N/E/S/W rule or destroys it, both identities close, the
 founder-only trajectory of an unchanged world is unchanged, the founder
-population still lives, and digging and building persist or fade over the
-long run with Canyon's walls drifting by a measured amount. A failing
+population still lives. A failing
 fixture, an identity residual, a changed founder-only trajectory in Canyon or
 Confluence, or a viability failure shows it wrong; the counts and the drift
 are readings, zero included.
 
 | Check | Declared | Reason |
 | --- | --- | --- |
-| Benchmark profiles | `gate + goal + goal-long`, viability first (`cargo test -p v3-core --test viability` before the gate) | the track note names F02 "viability first, gate + goal + goal-long (the track's one goal-long carrier)": a creature-authored pressure the baseline contract reads in the three worlds at 2,000 ticks, whose question (does construction or caching persist past the founding crash, how far Canyon drifts) only the 40,000-tick series answers. |
+| Benchmark profiles | `gate + goal`, viability first (`cargo test -p v3-core --test viability` before the gate) | a creature-authored pressure the baseline contract reads in the three worlds at 2,000 ticks, and a carry-act widening whose cost the gate reads. The track note named F02 "gate + goal + goal-long (the track's one goal-long carrier)"; the user set this line on 2026-11-03: "We just ran a goal-long profile, I don't think we need to run one for this feature right now" (`Deferred:` below). |
 | Slow tests (`make rust-test-slow`) | `not run` | no `crates/v3-lab` change: the lab's slow tests check determinism and rendering, not barrier trajectories. |
 
 ## Implementation Tasks
@@ -121,13 +120,13 @@ are readings, zero included.
 - [x] Commit 2 (`ecf82b9a9`), mechanism: A5 `raise_barrier` and invariants 1–4 and 6–8 with fixtures for dig, build, the refused targets, buried food, each death-drop branch and the identities (a proptest over action sequences for (b) and (c)). `CarriedSlotWire`'s barrier variant and the inspector's barrier slot land here, since the exhaustive match needs them.
 - [x] Commit 3 (`12c37bce8`), surfaces: invariants 9–12, A1's `world_barriers` publication with the server fixture and the frontend store and inspector, telemetry families with their tests and `scripts/telemetry-dashboards-check` names, census pins.
 - [x] Commit 4 (`1d1691767`), worlds and docs: invariant 13 (recipe, README, previews) and invariant 14.
-- [ ] Viability, then gate, goal and goal-long through the benchmark specialist; readings and summaries stored.
+- [x] Viability, then gate and goal through the benchmark specialist at `cf9674617`; readings and summaries stored (`0b9fc498f`).
 
 ## Verification
 
 - [x] Focused tests at `dc044f829`: `cargo test --no-fail-fast -p v3-core -p v3-cli` → 19 binaries, 2,749 passed; `cargo test --no-fail-fast -p v3-telemetry -p v3-lab` → 7 binaries, 297 passed. At `a1867cfa4`: `cargo test --no-fail-fast -p v3-core -p v3-telemetry` → 14 binaries, 2,571 passed, `windows::tests::an_action_event_names_the_material_it_moved` (`petri.material` `food` or `barrier` only when a positive amount moved, so a `NoFood` eat carries none; `petri.food_type` whenever the record names a food type) included; `cargo fmt --all --check`, `make rust-clippy` and `cargo check --workspace --all-targets` exit 0. At `1d1691767` (unchanged since): `cargo test --no-fail-fast -p v3-server` with the publication fixtures `ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update` and `ws::tests::a_session_behind_the_static_base_gets_a_full_world_static_for_a_barrier_edit` passes; frontend `vitest run` → 696 passed (the `world_barriers` store test included), `tsc -b` and `biome check src/` clean.
 - [x] Viability first: `cargo test -p v3-core --test viability` → 30 passed, at baseline `b33d70011`, after commit 2, at `1d1691767`, at `dc044f829` and at `a1867cfa4`.
-- [ ] Gate summary at `docs/progress/features/t28-f02-digging-and-building.json`, goal at `…-goal.json`, goal-long at `…-goal-long.json`; raw hash and bytes checked; series entries point to them; no full report staged. Gate and goal ran at `cf9674617` with summaries and series entries stored (goal `severe`, see Performance and Goal Impact); goal-long not run by user decision 2026-11-03, so the item stays open for the spec owner.
+- [x] Gate summary at `docs/progress/features/t28-f02-digging-and-building.json`, goal at `…-goal.json`; raw hash and bytes checked; series entries point to them; no full report staged. Both ran at `cf9674617` (goal `severe`, see Performance and Goal Impact). Goal-long: `Not run: Verification Plan` (user, 2026-11-03).
 
 ## Performance and Goal Impact
 
@@ -185,12 +184,13 @@ The 40,000-tick reading is not taken. Series entries are added to `gate.closed` 
 - [ ] A creature digs a barrier into a named empty slot and builds it on a free neighbour, burying and booking the food there; every failure pays the handling effort and leaves slot and world unchanged.
 - [ ] A death drops each carried barrier on the N/E/S/W rule or destroys it into its sink; an administrative removal discards; both identities close in every goal world.
 - [ ] Creature edits reach a subscribed client as a `world_barriers` update at the advanced revision.
-- [ ] All three goal worlds hold barrier material; gate, goal and goal-long summaries stored; the readings report digs, builds, `barrier_cells` over time, and the final largest open component and occupied components per world, zero included; viability passes.
+- [ ] All three goal worlds hold barrier material; gate and goal summaries stored; the readings report digs, builds, `barrier_cells` over time, and the final largest open component and occupied components per world, zero included; viability passes.
 
 ## Notes for AI Agents
 
 - Decision: audit A1–A5 are in-feature (readings).
 - Decision: Orchards gains a 0.5 % boulder scatter so the baseline contract's three-world requirement holds; the bench reports it as `inputs_changed`.
-- Deferred: unpaid accept, F01's "whether placed food is returned to" reading: it needs placement-site attribution, which neither this row nor any other carries; F02's goal-long reports whether pick-ups and placements persist (`construction_counts` per sample), not returns; payer proposed to the user at closure (rounds 1 and 2).
+- Deferred: unpaid accept, F01's "whether placed food is returned to" reading: it needs placement-site attribution, which neither this row nor any other carries; F02 reports whether pick-ups and placements persist over 2,000 ticks (`construction_counts` per sample), not returns; payer proposed to the user at closure (rounds 1 and 2).
 - Decision: the final review's correctness-lens P2 (`petri.material` on an eat that moved nothing) and code-health-lens P3 (`CarriedSlots::drain` left unused) are fixed: the span event gates `petri.material` on a positive amount in `v3-telemetry`, since `ActionLogEntry.material` deliberately names an eat's selected type whatever its outcome (the creature-detail wire documents it and `petri.food_type` reads it); `drain` and its test are deleted.
 - Deferred: review step-back (design lens): crates/v3-cli/tests/bench_artifacts.rs:219 grows the inverse-feature recipe reconstruction (undo_t28_f02, ten stages); separate fixed precision-regression inputs from evolving goal-recipe identity pins. Reported to the user at closure; no row yet.
+- Deferred: T28's goal-long reading, which the track Notes assign to F02 as the track's one carrier (whether digging, building and caching persist past the founding crash; each world's wall drift at 40,000 ticks), is not taken (user, 2026-11-03: "We just ran a goal-long profile, I don't think we need to run one for this feature right now"); the `construction_counts` and `barrier_cells` samples carry it whenever a goal-long next runs on this code; no T28 row remains to carry it.
