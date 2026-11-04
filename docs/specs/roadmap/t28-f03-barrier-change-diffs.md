@@ -1,6 +1,6 @@
 # T28.F03 — Barrier Change Diffs
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-04
 **Feature**: T28.F03
 **Track**: [T28 — Niche Construction](../../roadmaps/t28-niche-construction.md)
@@ -140,7 +140,7 @@ the grid's `patches` cover would show it wrong.
       `make rust-clippy`, `npx tsc -b` and `npm run lint` (four existing
       `noArrayIndexKey` warnings in untouched files, no errors): clean
       2026-11-04.
-- [ ] `make check` in the worktree.
+- [x] `make check` in the worktree: exit 0 at tested commit 0a1116ebe.
 - [x] Benchmark profiles: Not run: Verification Plan.
 
 ## Performance and Goal Impact
@@ -178,3 +178,12 @@ otherwise.
   without `barrier_mask`) and the barrier mask lives only in the store's
   `barriers` `BarrierGrid`; code reading barriers reads the grid, never the
   static payload.
+- Decision: the final review raised three P1s (lens 1: a failed subscribe
+  send skipped session cleanup; lens 2: a protocol/barrierGrid type cycle and
+  renderer-side mask decoding), all fixed in 0a1116ebe; lens 3 raised none,
+  and no review raised a P2 or P3.
+- Cost: `/usage` totals not recorded; implementer passes 3 (build,
+  self-review, remediation) with 2, 2 and 2 advisor consults; 3 spec-owner
+  resumes after the Plan step; 4 Codex challenge rounds (the fourth
+  user-authorized), final verdict `ready`; review findings lens 1 P1×1,
+  lens 2 P1×2, lens 3 none.

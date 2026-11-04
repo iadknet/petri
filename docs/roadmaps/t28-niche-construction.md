@@ -1,7 +1,7 @@
 # T28 — Niche Construction
 
-**Status**: In Progress
-**Last updated**: 2026-11-03
+**Status**: Complete
+**Last updated**: 2026-11-04
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -18,7 +18,7 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
 - [x] A creature has four slots, picks up into and places from a named slot in a chosen direction, senses each slot's content, and pays a movement surcharge per occupied slot.
 - [x] Food can be picked up, carried and placed, and barriers dug out and built; transfers conserve material, and every loss (overflow, failed death drop, food under a built barrier) is a recorded sink, separate from growth and consumption.
 - [x] Both run in all three goal worlds, and the goal readings report pick-ups, placements, Canyon's remaining wall count, and the final barrier mask's largest connected open component and disconnected occupied regions, including zero.
-- [ ] A barrier edit, by a creature or the paint tool, reaches each subscribed client as the cells it changed, and the client patches its mask and barrier layer in place; a client that is behind gets the full mask or full static payload.
+- [x] A barrier edit, by a creature or the paint tool, reaches each subscribed client as the cells it changed, and the client patches its mask and barrier layer in place; a client that is behind gets the full mask or full static payload.
 
 ## Executable Features
 
@@ -26,7 +26,7 @@ reviews: [T26–T28 design review](../progress/readings/t26-t28-design-review.md
   - Goal: Caching and seed dispersal: a creature picks food into one of four slots, carries it at a cost and sets it down elsewhere, where it can be eaten later or grow.
 - [x] **T28.F02 — Digging and Building** — Depends on: T28.F01
   - Goal: Burrows and walls: a creature digs a barrier out of the ground into a slot and builds it elsewhere, so walls outlast their makers and shape who comes after.
-- [ ] **T28.F03 — Barrier Change Diffs** — Depends on: T28.F02
+- [x] **T28.F03 — Barrier Change Diffs** — Depends on: T28.F02
   - Goal: A dig, build or paint stroke reaches clients as the cells that changed and is patched into the client's mask and cached barrier layer in place, so a one-cell edit no longer resends the whole mask (about 320 KB at 1600²) or redraws every wall.
 
 ## Notes for AI Agents
