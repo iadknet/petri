@@ -143,10 +143,10 @@ changes). No mutation gate and no lab.
       [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
 - [ ] `make check` -> exit 0.
 - [ ] `make rust-test-slow` on the final code, at Close beside `make check` -> exit 0.
-- [ ] Gate and goal summaries stored at `docs/progress/features/t33-f02.json`
+- [x] Gate and goal summaries stored at `docs/progress/features/t33-f02.json`
       and `t33-f02-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
-- [ ] Memory reading per goal world at both commits: `heap -s <pid>` total
+- [x] Memory reading per goal world at both commits: `heap -s <pid>` total
       bytes in use, `vmmap --summary <pid>` malloc resident and swapped
       sizes, `ps -o rss= -p <pid>`, and the harness census line, in
       [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
@@ -183,7 +183,17 @@ with no bound: they also count freed pages the allocator keeps and the world
 grids, and the parent reading on these populations, not the live world's
 51%, sets any later ratio.
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** Gate (`make bench PROFILE=gate FEATURE=t33-f02`, exit 0) and goal
+(`make bench PROFILE=goal FEATURE=t33-f02`, exit 0) ran at the feature head against the
+`t27-f02` epoch baselines: `severe` false on both, no counter flagged, every deterministic
+block identical (all nine counters and every goal-world reading delta 0.000000%, digests equal,
+no re-pin). Memory at tick 2,000, instrument `4d944a4bf` against head: population 6,597 / 1,938 /
+3,892 equals the goal summary's `final_population` and both census totals are identical on both
+builds; malloc bytes in use fall by 49,162,528 (Orchards, floor 38,099,936), 17,886,096 (Canyon,
+floor 13,785,696) and 30,428,688 (Confluence, floor 23,620,864): all three clear the floor.
+Exception: `vmmap --summary` showed swapped malloc pages in every process in both attempts
+(host swap pressure), so the residency condition is not established; heap bytes in use are
+unaffected and RSS/resident figures are noise-dominated. Details in the readings file.
 
 - Summaries of the declared profiles: [gate](../../progress/features/t33-f02.json),
   [goal](../../progress/features/t33-f02-goal.json).
