@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildBarrierGrid } from "../adapters/barrierGrid.ts";
 import {
 	creatureInspectorSelectors,
 	useCreatureInspectorStore,
@@ -91,7 +92,13 @@ vi.mock("../canvas/renderer.ts", () => ({
 }));
 
 function frame(width: number, height: number): Frame {
-	return { width, height, creatures: [], food: [], barriers: [] };
+	return {
+		width,
+		height,
+		creatures: [],
+		food: [],
+		barriers: buildBarrierGrid([], width, height, 1),
+	};
 }
 
 describe("WorldViewport frame sizing", () => {

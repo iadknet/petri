@@ -100,20 +100,20 @@ the grid's `patches` cover would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] Server: shared mask (inv. 1), `barrier_mask_diff` (inv. 4), the
+- [x] Server: shared mask (inv. 1), `barrier_mask_diff` (inv. 4), the
       session's delivered barrier state and delivery rule (inv. 2–3), the
       diff or full-mask choice in `ws.rs`, `WorldBarrierDiff` and
       `v3alpha23` (inv. 5); regenerate the frontend's generated types.
-- [ ] Frontend: `barrierGrid.ts` and the `Frame` change (inv. 6), the store
+- [x] Frontend: `barrierGrid.ts` and the `Frame` change (inv. 6), the store
       and the gap re-subscribe (inv. 7), the patched barrier layer and the
       visible-cell hatch (inv. 8), the fertility cache key (inv. 9), the
       paint and pattern edits (inv. 10).
-- [ ] Reference docs (inv. 11).
-- [ ] Tests (Verification below), written first.
+- [x] Reference docs (inv. 11).
+- [x] Tests (Verification below), written first.
 
 ## Verification
 
-- [ ] `cargo test -p v3-server`: `barrier_mask_diff` round-trips (applying
+- [x] `cargo test -p v3-server`: `barrier_mask_diff` round-trips (applying
       the diff to `previous` gives `next`) and returns `None` above the cap;
       a creature's dig and build committed in a tick reach the subscribed
       client as one `world_barrier_diff` with exactly those cells and the
@@ -124,13 +124,22 @@ the grid's `patches` cover would show it wrong.
       (indices above 65,535, an all-zero next mask) the encoded diff message
       is no larger than the encoded `world_barriers` message; a session behind the base
       gets `world_static`; a `Lagged` receiver gets the primed batch.
-- [ ] `npm run test` in `frontend/`: grid build and patch, gap detection and
+      Passed 2026-11-04: lib 72, `server` 111, other targets 14; the diff
+      properties are proptests in `query::cache`, the delivery rule is
+      `transport::session`'s and `ws.rs`'s unit tests, the dig/build and
+      paint fixtures are in `tests/server.rs`.
+- [x] `npm run test` in `frontend/`: grid build and patch, gap detection and
       the re-subscribe; a renderer test that a one-cell diff repaints only
       that cell on the cached barrier layer and leaves the fertility layer
       cached with the overlay on; a stroke and a pattern apply call no
-      snapshot when subscribed and one when not.
+      snapshot when subscribed and one when not. Passed 2026-11-04: 109
+      files, 713 tests (`barrierGrid.test.ts`, `worldView.test.ts`,
+      `renderer.render.test.ts`, `useViewSubscription.test.ts`).
+- [x] `cargo fmt --all --check`, `cargo check --workspace --all-targets`,
+      `make rust-clippy`, `npx tsc -b` and `npm run lint` (four existing
+      `noArrayIndexKey` warnings, no errors): clean 2026-11-04.
 - [ ] `make check` in the worktree.
-- [ ] Benchmark profiles: Not run: Verification Plan.
+- [x] Benchmark profiles: Not run: Verification Plan.
 
 ## Performance and Goal Impact
 
@@ -149,12 +158,12 @@ otherwise.
 
 ## Success Criteria
 
-- [ ] A creature or paint barrier edit reaches each current subscriber as a
+- [x] A creature or paint barrier edit reaches each current subscriber as a
       `world_barrier_diff` of the cells it changed, and the client patches
       its grid and barrier layer cell by cell.
-- [ ] A session whose change exceeds the mask gets the full mask; one behind
+- [x] A session whose change exceeds the mask gets the full mask; one behind
       the static base gets the full `world_static`.
-- [ ] The fertility layer survives a barrier-only revision with the overlay
+- [x] The fertility layer survives a barrier-only revision with the overlay
       on, and a subscribed painter fetches no snapshot after an edit.
 
 ## Notes for AI Agents

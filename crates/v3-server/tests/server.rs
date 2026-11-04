@@ -3438,7 +3438,7 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
     };
     let (status, body) = do_request(router(state), get_req(&uri)).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
-    assert_eq!(body["protocol_version"], "v3alpha22");
+    assert_eq!(body["protocol_version"], "v3alpha23");
     let graph = brain_graph(&body, node_id);
 
     let gene = &graph["bundles"][bundle];
@@ -3808,11 +3808,17 @@ fn mask_bit(mask: &[u8], width: u16, pos: v3_core::contracts::Position) -> bool 
     mask[index / 8] & (1 << (index % 8)) != 0
 }
 
-/// T28.F02 (design review F1): a creature's dig and build committed in a
-/// tick reach the subscribed client as a `world_barriers` mask update at the
-/// advanced static revision: the dug cell open, the built cell walled.
+/// The barrier-mask cell index of `pos` in a `width`-wide world.
+fn cell_index(width: u16, pos: v3_core::contracts::Position) -> u32 {
+    u32::from(pos.y) * u32::from(width) + u32::from(pos.x)
+}
+
+/// T28.F02 (design review F1), T28.F03: a creature's dig and build
+/// committed in a tick reach the subscribed client as one
+/// `world_barrier_diff` from the primed revision to the next: the dug cell
+/// removed, the built cell added, and nothing else.
 #[tokio::test]
-async fn ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update() {
+async fn ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_diff() {
     use futures_util::SinkExt;
     use tokio_tungstenite::connect_async;
     use tokio_tungstenite::tungstenite::Message;
@@ -3938,20 +3944,40 @@ async fn ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_update()
             .any(|message| matches!(message, ServerMessage::WorldStatic { .. })),
         "a barrier-only change sends no full world_static: {messages:?}"
     );
-    let (revision, mask) = messages
+    let diffs: Vec<_> = messages
         .iter()
-        .find_map(|message| match message {
-            ServerMessage::WorldBarriers {
+        .filter_map(|message| match message {
+            ServerMessage::WorldBarrierDiff {
+                from_world_static_revision,
                 world_static_revision,
-                barrier_mask,
+                added,
+                removed,
                 ..
-            } => Some((*world_static_revision, barrier_mask.clone())),
+            } => Some((
+                *from_world_static_revision,
+                *world_static_revision,
+                added.clone(),
+                removed.clone(),
+            )),
             _ => None,
         })
-        .unwrap_or_else(|| panic!("a world_barriers update: {messages:?}"));
-    assert_eq!(revision, primed_revision + 1);
-    assert!(!mask_bit(&mask, width, dug), "the dug cell is open");
-    assert!(mask_bit(&mask, width, built), "the built cell is walled");
+        .collect();
+    assert_eq!(
+        diffs,
+        [(
+            primed_revision,
+            primed_revision + 1,
+            vec![cell_index(width, built)],
+            vec![cell_index(width, dug)],
+        )],
+        "one diff: {messages:?}"
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|message| matches!(message, ServerMessage::WorldBarriers { .. })),
+        "a one-cell change sends no full mask: {messages:?}"
+    );
 
     server_task.abort();
 }
@@ -4383,10 +4409,12 @@ async fn ws_non_overlapping_barrier_paint_rebroadcasts_the_barrier_mask_only() {
 
     let messages = recv_server_messages(&mut socket).await;
     assert!(
-        messages
-            .iter()
-            .any(|message| matches!(message, ServerMessage::WorldBarriers { .. })),
-        "barrier paint must rebroadcast the barrier mask globally: {messages:?}"
+        messages.iter().any(|message| matches!(
+            message,
+            ServerMessage::WorldBarrierDiff { added, removed, .. }
+                if added == &[65] && removed.is_empty()
+        )),
+        "barrier paint must reach every subscriber as the painted cell (T28.F03): {messages:?}"
     );
     assert!(
         !messages

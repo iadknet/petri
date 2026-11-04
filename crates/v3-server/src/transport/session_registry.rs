@@ -7,7 +7,7 @@ use crate::transport::protocol::ClientMessage;
 use super::session::{
     PendingFrameDelivery, ProjectionNotice, StaticDelivery, TransportSession, ViewSubscription,
 };
-use crate::query::projection::WorldStaticChange;
+use crate::query::projection::{ProjectionSnapshot, WorldStaticChange};
 
 pub type SessionId = u64;
 
@@ -77,18 +77,17 @@ impl SessionRegistry {
             .and_then(|session| session.prepare_frame_delivery(notice))
     }
 
-    /// The session's static message for `change` (T28.F02); see
+    /// The session's static message for `snapshot` (T28.F03); see
     /// [`TransportSession::prepare_static_delivery`].
     pub fn prepare_static_delivery(
         &mut self,
         session_id: SessionId,
         change: WorldStaticChange,
-        revision: u64,
-        base_revision: u64,
+        snapshot: &ProjectionSnapshot,
     ) -> Option<StaticDelivery> {
         self.sessions
             .get_mut(&session_id)
-            .and_then(|session| session.prepare_static_delivery(change, revision, base_revision))
+            .and_then(|session| session.prepare_static_delivery(change, snapshot))
     }
 }
 

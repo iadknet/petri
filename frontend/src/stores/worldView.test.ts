@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { isBarrierCell } from "../adapters/barrierGrid.ts";
 import { MOCK_HEALTH_CENSUS, MOCK_STATUS } from "../test/fixtures.ts";
 import type { HealthPayload } from "../types/generated/HealthPayload.ts";
 import type { SnapshotResponse } from "../types/generated/SnapshotResponse.ts";
@@ -185,7 +186,7 @@ describe("WorldViewStore", () => {
 		expect(useWorldViewStore.getState().currentView?.kind).toBe("overview");
 	});
 
-	it("replaces only the barrier mask and revision on world_barriers and rejects older ones", () => {
+	it("rebuilds only the barrier grid on world_barriers and rejects older ones", () => {
 		const store = useWorldViewStore.getState();
 		store.applySnapshot(buildSnapshot());
 		const before = useWorldViewStore.getState().worldStatic;
@@ -198,17 +199,71 @@ describe("WorldViewStore", () => {
 
 		const current = useWorldViewStore.getState();
 		expect(current.worldStaticRevision).toBe(3);
-		expect(current.worldStatic?.barrier_mask).toEqual([7, 0, 0, 0, 0, 0]);
-		expect(current.worldStatic?.width).toBe(before?.width);
-		expect(current.worldStatic?.food_types).toBe(before?.food_types);
-		expect(current.worldStatic?.food_fertility_u8).toBe(before?.food_fertility_u8);
+		expect(Array.from(current.barriers?.bits ?? [])).toEqual([7, 0, 0, 0, 0, 0]);
+		expect(current.barriers?.revision).toBe(3);
+		expect(current.frame?.barriers).toBe(current.barriers);
+		expect(current.worldStatic).toBe(before);
 
 		store.applyWorldBarriers({
 			projectionRevision: 7,
 			worldStaticRevision: 2,
 			barrierMask: [1, 1, 1, 1, 1, 1],
 		});
-		expect(useWorldViewStore.getState().worldStatic?.barrier_mask).toEqual([7, 0, 0, 0, 0, 0]);
+		expect(Array.from(useWorldViewStore.getState().barriers?.bits ?? [])).toEqual([
+			7, 0, 0, 0, 0, 0,
+		]);
+	});
+
+	it("patches the grid with a diff from its revision and keeps the static base", () => {
+		const store = useWorldViewStore.getState();
+		store.applySnapshot(buildSnapshot());
+		const before = useWorldViewStore.getState();
+
+		const applied = store.applyWorldBarrierDiff({
+			projectionRevision: 6,
+			fromRevision: 2,
+			revision: 4,
+			added: [3],
+			removed: [8],
+		});
+
+		const current = useWorldViewStore.getState();
+		expect(applied).toBe(true);
+		expect(current.barriers?.revision).toBe(4);
+		expect(current.barriers?.bits).toBe(before.barriers?.bits);
+		expect(current.barriers && isBarrierCell(current.barriers, 3)).toBe(true);
+		expect(current.barriers && isBarrierCell(current.barriers, 8)).toBe(false);
+		expect(current.frame?.barriers).toBe(current.barriers);
+		expect(current.worldStatic).toBe(before.worldStatic);
+		expect(current.worldStaticRevision).toBe(4);
+	});
+
+	it("ignores a diff at or below the grid's revision and reports a gap from any other", () => {
+		const store = useWorldViewStore.getState();
+		store.applySnapshot(buildSnapshot());
+		const grid = useWorldViewStore.getState().barriers;
+
+		expect(
+			store.applyWorldBarrierDiff({
+				projectionRevision: 6,
+				fromRevision: 1,
+				revision: 2,
+				added: [3],
+				removed: [],
+			}),
+		).toBe(true);
+		expect(useWorldViewStore.getState().barriers).toBe(grid);
+
+		expect(
+			store.applyWorldBarrierDiff({
+				projectionRevision: 6,
+				fromRevision: 3,
+				revision: 4,
+				added: [3],
+				removed: [],
+			}),
+		).toBe(false);
+		expect(useWorldViewStore.getState().barriers).toBe(grid);
 	});
 
 	it("rejects stale request ids and older static revisions", () => {
@@ -256,7 +311,7 @@ describe("WorldViewStore", () => {
 			throw new Error("expected detail view");
 		}
 		expect(current.currentView.payload.creatures[0]?.id).toBe(77);
-		expect(current.worldStatic?.barrier_mask).toEqual([0, 1, 2, 3, 4, 5]);
+		expect(Array.from(current.barriers?.bits ?? [])).toEqual([0, 1, 2, 3, 4, 5]);
 	});
 
 	it("uses the snapshot request floor to reject delayed views from an older websocket session", () => {

@@ -2198,6 +2198,7 @@ dependencies = [
  "criterion",
  "futures-util",
  "http-body-util",
+ "proptest",
  "rmp-serde",
  "serde",
  "serde_json",

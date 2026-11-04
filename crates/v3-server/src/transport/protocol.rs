@@ -207,6 +207,18 @@ pub enum ServerMessage {
         tick: u64,
         barrier_mask: Vec<u8>,
     },
+    /// A barrier-only static change as the cells that changed since the
+    /// mask the session was last sent, at `from_world_static_revision`
+    /// (T28.F03). Cell indices are `y * width + x`, ascending.
+    WorldBarrierDiff {
+        protocol_version: String,
+        projection_revision: u64,
+        from_world_static_revision: u64,
+        world_static_revision: u64,
+        tick: u64,
+        added: Vec<u32>,
+        removed: Vec<u32>,
+    },
     ViewOverview {
         protocol_version: String,
         request_id: u64,

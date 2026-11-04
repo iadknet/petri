@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { buildBarrierGrid } from "../adapters/barrierGrid.ts";
 import { buildRenderModel } from "./renderModel.ts";
+
+function emptyGrid() {
+	return buildBarrierGrid([], 2, 2, 1);
+}
 
 describe("buildRenderModel", () => {
 	it("returns null when no frame is available", () => {
@@ -12,7 +17,6 @@ describe("buildRenderModel", () => {
 				predationEvents: [],
 				camera: { x: 0, y: 0, zoom: 1 },
 				fertilityGrid: null,
-				fertilityRevision: 0,
 				showFertilityOverlay: false,
 			}),
 		).toBeNull();
@@ -26,7 +30,7 @@ describe("buildRenderModel", () => {
 					height: 10,
 					creatures: [],
 					food: [],
-					barriers: [],
+					barriers: emptyGrid(),
 				},
 				overviewView: {
 					rect: { x: 0, y: 0, width: 20, height: 10 },
@@ -42,7 +46,6 @@ describe("buildRenderModel", () => {
 				worldStatic: {
 					width: 20,
 					height: 10,
-					barrier_mask: [],
 					food_fertility_u8: [],
 					food_types: [
 						{
@@ -63,7 +66,6 @@ describe("buildRenderModel", () => {
 				predationEvents: [],
 				camera: { x: 8, y: 4, zoom: 3 },
 				fertilityGrid: null,
-				fertilityRevision: 0,
 				showFertilityOverlay: false,
 			}),
 		).toEqual({
@@ -73,7 +75,7 @@ describe("buildRenderModel", () => {
 				height: 10,
 				creatures: [],
 				food: [],
-				barriers: [],
+				barriers: emptyGrid(),
 			},
 			foodTypes: [
 				{
@@ -124,14 +126,13 @@ describe("buildRenderModel", () => {
 
 	it("passes the configured max energy through for energy bars", () => {
 		const result = buildRenderModel({
-			frame: { width: 2, height: 2, creatures: [], food: [], barriers: [] },
+			frame: { width: 2, height: 2, creatures: [], food: [], barriers: emptyGrid() },
 			overviewView: null,
 			worldStatic: null,
 			tick: 1,
 			predationEvents: [],
 			camera: { x: 0, y: 0, zoom: 1 },
 			fertilityGrid: null,
-			fertilityRevision: 0,
 			showFertilityOverlay: false,
 			maxEnergy: 200,
 		});
@@ -147,7 +148,7 @@ describe("buildRenderModel", () => {
 				height: 2,
 				creatures: [],
 				food: [],
-				barriers: [],
+				barriers: emptyGrid(),
 			},
 			overviewView: null,
 			worldStatic: null,
@@ -155,7 +156,6 @@ describe("buildRenderModel", () => {
 			predationEvents: [],
 			camera: { x: 0, y: 0, zoom: 1 },
 			fertilityGrid: grid,
-			fertilityRevision: 7,
 			showFertilityOverlay: true,
 		});
 
@@ -163,7 +163,6 @@ describe("buildRenderModel", () => {
 			worldGrid: [0, 64, 128, 255],
 			worldWidth: 2,
 			worldHeight: 2,
-			worldStaticRevision: 7,
 		});
 		expect(result?.fertilityOverlay?.worldGrid).toBe(grid);
 	});
@@ -180,7 +179,7 @@ describe("buildRenderModel", () => {
 				height: 2,
 				creatures: [],
 				food: [],
-				barriers: [],
+				barriers: emptyGrid(),
 			},
 			overviewView: {
 				rect: { x: 0, y: 0, width: 2, height: 2 },
@@ -192,7 +191,6 @@ describe("buildRenderModel", () => {
 			worldStatic: {
 				width: 2,
 				height: 2,
-				barrier_mask: [],
 				food_fertility_u8: [],
 				food_types: [
 					{
@@ -213,7 +211,6 @@ describe("buildRenderModel", () => {
 			predationEvents: [],
 			camera: { x: 0, y: 0, zoom: 1 },
 			fertilityGrid: null,
-			fertilityRevision: 0,
 			showFertilityOverlay: false,
 		});
 
@@ -228,7 +225,7 @@ describe("buildRenderModel", () => {
 				height: 2,
 				creatures: [],
 				food: [],
-				barriers: [],
+				barriers: emptyGrid(),
 			},
 			overviewView: null,
 			worldStatic: null,
@@ -236,7 +233,6 @@ describe("buildRenderModel", () => {
 			predationEvents: [],
 			camera: { x: 0, y: 0, zoom: 1 },
 			fertilityGrid: [0, 64, 128, 255],
-			fertilityRevision: 0,
 			showFertilityOverlay: false,
 		});
 
@@ -250,7 +246,7 @@ describe("buildRenderModel", () => {
 				height: 2,
 				creatures: [],
 				food: [],
-				barriers: [],
+				barriers: emptyGrid(),
 			},
 			overviewView: null,
 			worldStatic: null,
@@ -258,7 +254,6 @@ describe("buildRenderModel", () => {
 			predationEvents: [],
 			camera: { x: 0, y: 0, zoom: 1 },
 			fertilityGrid: null,
-			fertilityRevision: 0,
 			showFertilityOverlay: true,
 		});
 
@@ -268,7 +263,7 @@ describe("buildRenderModel", () => {
 	it("carries the detail view rect so the renderer can place its food layer", () => {
 		const rect = { x: 3, y: 4, width: 5, height: 6 };
 		const result = buildRenderModel({
-			frame: { width: 20, height: 20, creatures: [], food: [], barriers: [] },
+			frame: { width: 20, height: 20, creatures: [], food: [], barriers: emptyGrid() },
 			overviewView: null,
 			detailView: {
 				rect,
@@ -283,7 +278,6 @@ describe("buildRenderModel", () => {
 			predationEvents: [],
 			camera: { x: 0, y: 0, zoom: 4 },
 			fertilityGrid: null,
-			fertilityRevision: 0,
 			showFertilityOverlay: false,
 		});
 

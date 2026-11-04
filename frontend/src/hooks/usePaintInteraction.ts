@@ -7,7 +7,7 @@ import { useViewportStore } from "../stores/viewport.ts";
 import { useWorldViewStore } from "../stores/worldView.ts";
 import type { PaintPointDto } from "../types/generated/PaintPointDto.ts";
 import type { PaintToolRequest } from "../types/generated/PaintToolRequest.ts";
-import { applySnapshotToStores } from "./useViewSubscription.ts";
+import { applySnapshotToStores, holdsLiveViewSubscription } from "./useViewSubscription.ts";
 
 type SnapshotQuery = Parameters<typeof api.getSnapshot>[0];
 
@@ -159,12 +159,16 @@ export function usePaintInteraction(
 				points: unique,
 			});
 
-			const snapshot = await api.getSnapshot(
-				buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
-			);
-			// Paint refreshes are local invalidation repairs, not websocket reconnects, so
-			// the snapshot should apply immediately without borrowing a request-id floor.
-			applySnapshotToStores(snapshot);
+			// A live subscription takes the stroke from the publication it
+			// triggers (T28.F03); without one the client repairs from a snapshot.
+			if (!holdsLiveViewSubscription()) {
+				const snapshot = await api.getSnapshot(
+					buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
+				);
+				// Paint refreshes are local invalidation repairs, not websocket reconnects, so
+				// the snapshot should apply immediately without borrowing a request-id floor.
+				applySnapshotToStores(snapshot);
+			}
 
 			// Force re-render since tick may not change
 			rendererRef.current?.invalidate();

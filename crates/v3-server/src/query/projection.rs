@@ -17,7 +17,9 @@ pub struct ProjectionSnapshot {
     pub ws_frame: WsFrame,
     pub food_density_planes: Box<[f32]>,
     pub food_fertility_u8: std::sync::Arc<[u8]>,
-    pub barrier_mask: Box<[u8]>,
+    /// Shared with the previous snapshot while no barrier changes (T28.F03),
+    /// so retained snapshots and sessions holding it share one mask.
+    pub barrier_mask: std::sync::Arc<[u8]>,
     pub creature_tile_index: CreatureTileIndex,
 }
 
@@ -84,11 +86,15 @@ impl ProjectionStore {
             self.static_base_revision,
             frame,
         );
+        let same_barriers = self.snapshot.barrier_mask == next_snapshot.barrier_mask;
+        if same_barriers {
+            next_snapshot.barrier_mask = std::sync::Arc::clone(&self.snapshot.barrier_mask);
+        }
         let world_static_change = if force_world_static_invalidation
             || !same_static_base(&self.snapshot, &next_snapshot)
         {
             WorldStaticChange::Full
-        } else if self.snapshot.barrier_mask != next_snapshot.barrier_mask {
+        } else if !same_barriers {
             WorldStaticChange::Barriers
         } else {
             WorldStaticChange::Unchanged
@@ -126,7 +132,7 @@ impl ProjectionSnapshot {
     ) -> Self {
         let food_density_planes = build_food_density_planes(&ws_frame.frame);
         let food_fertility_u8 = ws_frame.frame.food_fertility_u8.clone();
-        let barrier_mask = build_barrier_mask(&ws_frame.frame);
+        let barrier_mask = build_barrier_mask(&ws_frame.frame).into();
         let creature_tile_index =
             CreatureTileIndex::build(DEFAULT_TILE_SIZE, &ws_frame.frame.creatures);
 
@@ -363,9 +369,14 @@ mod tests {
         assert_eq!(store.current().world_static_revision, 2);
         assert_eq!(store.current().static_base_revision, 1);
 
+        let walled_mask = std::sync::Arc::clone(&store.current().barrier_mask);
         let unchanged = store.publish_ws_frame(walled.clone(), false);
         assert_eq!(unchanged.world_static_change, WorldStaticChange::Unchanged);
         assert_eq!(store.current().world_static_revision, 2);
+        assert!(
+            std::sync::Arc::ptr_eq(&walled_mask, &store.current().barrier_mask),
+            "a publication changing no barrier shares the previous mask (T28.F03)"
+        );
 
         walled.frame.food_types[1].growth_inhibitor = 0.6;
         let full = store.publish_ws_frame(walled, false);

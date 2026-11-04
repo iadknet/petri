@@ -105,14 +105,31 @@ export function applySnapshotToStores(snapshot: SnapshotResponse, requestIdFloor
 		.setWorldSize(snapshot.world_static.width, snapshot.world_static.height);
 }
 
-export function applyServerMessageToStores(message: ServerMessage): void {
+/**
+ * Whether this client holds an active view subscription on a connected
+ * socket (T28.F03): the publication an edit triggers then reaches it, so an
+ * edit needs no snapshot.
+ */
+let viewSubscriptionLive = false;
+
+export function holdsLiveViewSubscription(): boolean {
+	return viewSubscriptionLive && useSimulationStore.getState().connectionStatus === "connected";
+}
+
+/**
+ * Route one server message into the stores. Returns `false` when the message
+ * cannot be applied to the state the client holds — a barrier diff from a
+ * revision other than the grid's — and the view must be re-subscribed, whose
+ * priming sends a full `world_static`.
+ */
+export function applyServerMessageToStores(message: ServerMessage): boolean {
 	switch (message.type) {
 		case "status":
 			applyStatusToStores(message.projection_revision, message.tick, message.payload);
-			return;
+			return true;
 		case "health":
 			applyHealthToStores(message.projection_revision, message.tick, message.payload);
-			return;
+			return true;
 		case "world_static":
 			useWorldViewStore.getState().applyWorldStatic({
 				projectionRevision: message.projection_revision,
@@ -121,14 +138,22 @@ export function applyServerMessageToStores(message: ServerMessage): void {
 				payload: message.payload,
 			});
 			useViewportStore.getState().setWorldSize(message.payload.width, message.payload.height);
-			return;
+			return true;
 		case "world_barriers":
 			useWorldViewStore.getState().applyWorldBarriers({
 				projectionRevision: message.projection_revision,
 				worldStaticRevision: message.world_static_revision,
 				barrierMask: message.barrier_mask,
 			});
-			return;
+			return true;
+		case "world_barrier_diff":
+			return useWorldViewStore.getState().applyWorldBarrierDiff({
+				projectionRevision: message.projection_revision,
+				fromRevision: message.from_world_static_revision,
+				revision: message.world_static_revision,
+				added: message.added,
+				removed: message.removed,
+			});
 		case "view_overview":
 			useWorldViewStore.getState().applyOverviewView({
 				requestId: message.request_id,
@@ -137,7 +162,7 @@ export function applyServerMessageToStores(message: ServerMessage): void {
 				tick: message.tick,
 				payload: message.payload,
 			});
-			return;
+			return true;
 		case "view_detail":
 			useWorldViewStore.getState().applyDetailView({
 				requestId: message.request_id,
@@ -146,7 +171,7 @@ export function applyServerMessageToStores(message: ServerMessage): void {
 				tick: message.tick,
 				payload: message.payload,
 			});
-			return;
+			return true;
 	}
 }
 
@@ -156,9 +181,12 @@ function setConnectionStatus(status: WsConnectionStatus): void {
 
 export function useViewSubscription(client: WsClient = wsClient): void {
 	const nextRequestIdRef = useRef(1);
+	const activeRequestRef = useRef<ViewRequest | null>(null);
 
 	const sendViewRequest = useEffectEvent((request: ViewRequest | null, requestId?: number) => {
+		activeRequestRef.current = request;
 		if (!request) {
+			viewSubscriptionLive = false;
 			client.send({ type: "unsubscribe_view" });
 			return;
 		}
@@ -176,6 +204,7 @@ export function useViewSubscription(client: WsClient = wsClient): void {
 			zoom_tier: request.zoomTier,
 		});
 
+		viewSubscriptionLive = didSend;
 		if (didSend) {
 			nextRequestIdRef.current = Math.max(nextRequestIdRef.current, nextRequestId + 1);
 		}
@@ -201,11 +230,15 @@ export function useViewSubscription(client: WsClient = wsClient): void {
 			if (event.status === "connected") {
 				void bootstrapSnapshot();
 				void loadMissingConfigSources();
+			} else {
+				viewSubscriptionLive = false;
 			}
 			return;
 		}
 
-		applyServerMessageToStores(event.message);
+		if (!applyServerMessageToStores(event.message) && activeRequestRef.current) {
+			sendViewRequest(activeRequestRef.current);
+		}
 	});
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: useEffectEvent returns stable callbacks by contract.
@@ -243,6 +276,7 @@ export function useViewSubscription(client: WsClient = wsClient): void {
 			if (pending !== null) clearTimeout(pending);
 			unsubscribeViewport();
 			unsubscribeClient();
+			viewSubscriptionLive = false;
 			client.disconnect();
 		};
 	}, [client]);

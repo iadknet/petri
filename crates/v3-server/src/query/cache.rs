@@ -127,6 +127,52 @@ pub fn build_barrier_mask(frame: &FramePayload) -> Box<[u8]> {
     mask.into_boxed_slice()
 }
 
+/// The barrier cells that differ between two masks of one world
+/// (T28.F03), as ascending cell indices in `build_barrier_mask`'s encoding.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct BarrierMaskDiff {
+    /// Cells set in the next mask and clear in the previous one.
+    pub added: Vec<u32>,
+    /// Cells clear in the next mask and set in the previous one.
+    pub removed: Vec<u32>,
+}
+
+/// The cells `next` changes from `previous`; `None` when more than
+/// `max_cells` cells differ or the masks are not of one length.
+#[must_use]
+pub fn barrier_mask_diff(
+    previous: &[u8],
+    next: &[u8],
+    max_cells: usize,
+) -> Option<BarrierMaskDiff> {
+    if previous.len() != next.len() {
+        return None;
+    }
+    let mut diff = BarrierMaskDiff::default();
+    let mut changed = 0usize;
+    for (byte_index, (&old, &new)) in previous.iter().zip(next).enumerate() {
+        let mut flipped = old ^ new;
+        if flipped == 0 {
+            continue;
+        }
+        changed += flipped.count_ones() as usize;
+        if changed > max_cells {
+            return None;
+        }
+        while flipped != 0 {
+            let bit = flipped.trailing_zeros();
+            flipped &= flipped - 1;
+            let cell = u32::try_from(byte_index * 8).ok()? + bit;
+            if new & (1 << bit) != 0 {
+                diff.added.push(cell);
+            } else {
+                diff.removed.push(cell);
+            }
+        }
+    }
+    Some(diff)
+}
+
 /// Quantize fertility for primary food type (`type_idx = 0`): raw [-1,1] ->
 /// effective `[min, max]` range to the `u8` range `[0, 255]`.
 ///
@@ -177,10 +223,74 @@ mod tests {
     use crate::transport::protocol::ZoomTier;
     use crate::transport::session::ViewSubscription;
 
+    use proptest::prelude::*;
+
     use super::{
-        build_food_density_planes, build_food_fertility_u8, paint_dirty_rect,
-        view_intersects_dirty_rect, world_static_changed, DirtyRect,
+        barrier_mask_diff, build_food_density_planes, build_food_fertility_u8, paint_dirty_rect,
+        view_intersects_dirty_rect, world_static_changed, BarrierMaskDiff, DirtyRect,
     };
+
+    /// `previous` with `diff`'s cells set and cleared: the client's patch.
+    fn apply_diff(previous: &[u8], diff: &BarrierMaskDiff) -> Vec<u8> {
+        let mut mask = previous.to_vec();
+        for &cell in &diff.added {
+            mask[cell as usize / 8] |= 1 << (cell % 8);
+        }
+        for &cell in &diff.removed {
+            mask[cell as usize / 8] &= !(1 << (cell % 8));
+        }
+        mask
+    }
+
+    fn changed_cells(previous: &[u8], next: &[u8]) -> usize {
+        previous
+            .iter()
+            .zip(next)
+            .map(|(a, b)| (a ^ b).count_ones() as usize)
+            .sum()
+    }
+
+    /// Two masks of one world's length.
+    fn mask_pair() -> impl Strategy<Value = (Vec<u8>, Vec<u8>)> {
+        (0usize..64).prop_flat_map(|len| {
+            (
+                proptest::collection::vec(any::<u8>(), len),
+                proptest::collection::vec(any::<u8>(), len),
+            )
+        })
+    }
+
+    proptest! {
+        /// Applying the diff to `previous` gives `next`, with ascending,
+        /// disjoint cell lists exactly the cells that differ.
+        #[test]
+        fn barrier_mask_diff_round_trips((previous, next) in mask_pair()) {
+            let diff = barrier_mask_diff(&previous, &next, usize::MAX)
+                .expect("an uncapped diff of equal lengths");
+            prop_assert_eq!(apply_diff(&previous, &diff), next.clone());
+            prop_assert!(diff.added.windows(2).all(|pair| pair[0] < pair[1]));
+            prop_assert!(diff.removed.windows(2).all(|pair| pair[0] < pair[1]));
+            prop_assert_eq!(
+                diff.added.len() + diff.removed.len(),
+                changed_cells(&previous, &next)
+            );
+        }
+
+        /// The diff exists exactly when at most `max_cells` cells differ.
+        #[test]
+        fn barrier_mask_diff_is_none_above_the_cap(
+            (previous, next) in mask_pair(),
+            max_cells in 0usize..64,
+        ) {
+            let diff = barrier_mask_diff(&previous, &next, max_cells);
+            prop_assert_eq!(diff.is_some(), changed_cells(&previous, &next) <= max_cells);
+        }
+    }
+
+    #[test]
+    fn barrier_mask_diff_is_none_for_masks_of_different_lengths() {
+        assert_eq!(barrier_mask_diff(&[0, 1], &[0], usize::MAX), None);
+    }
 
     #[test]
     fn paint_dirty_rect_expands_and_clamps_to_world() {

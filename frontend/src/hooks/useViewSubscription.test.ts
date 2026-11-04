@@ -1,9 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { WsClientEvent } from "../api/protocol.ts";
+import { api } from "../api/rest.ts";
+import type { WsClient } from "../api/websocket.ts";
+import type { WorldRenderer } from "../canvas/renderer.ts";
+import { usePatternStore } from "../stores/pattern.ts";
 import { useSimulationStore } from "../stores/simulation.ts";
 import { useStatsHistoryStore } from "../stores/stats.ts";
 import { useViewportStore } from "../stores/viewport.ts";
 import { useWorldViewStore } from "../stores/worldView.ts";
 import { MOCK_HEALTH_CENSUS, MOCK_STATUS } from "../test/fixtures.ts";
+import type { ClientMessage } from "../types/generated/ClientMessage.ts";
 import type { HealthPayload } from "../types/generated/HealthPayload.ts";
 import type { ServerMessage } from "../types/generated/ServerMessage.ts";
 import type { SnapshotResponse } from "../types/generated/SnapshotResponse.ts";
@@ -11,11 +18,19 @@ import type { StatusEventPayload } from "../types/generated/StatusEventPayload.t
 import type { ViewDetailPayload } from "../types/generated/ViewDetailPayload.ts";
 import type { ViewOverviewPayload } from "../types/generated/ViewOverviewPayload.ts";
 import type { WorldStaticPayload } from "../types/generated/WorldStaticPayload.ts";
+import { usePaintInteraction } from "./usePaintInteraction.ts";
+import { usePatternPreview } from "./usePatternPreview.ts";
 import {
 	applyServerMessageToStores,
 	applySnapshotToStores,
 	defaultRequestFromSnapshot,
+	holdsLiveViewSubscription,
+	useViewSubscription,
 } from "./useViewSubscription.ts";
+
+vi.mock("../stores/configDefaults.ts", () => ({
+	loadMissingConfigSources: () => Promise.resolve(),
+}));
 
 function buildStatusPayload(): StatusEventPayload {
 	return {
@@ -255,5 +270,135 @@ describe("useViewSubscription store helpers", () => {
 		expect(simulation.projectionRevision).toBe(8);
 		expect(simulation.tick).toBe(0);
 		expect(simulation.simState).toBe("idle");
+	});
+});
+
+describe("useViewSubscription live subscription", () => {
+	/** A socket that records sends and lets the test emit events. */
+	function fakeClient() {
+		const listeners = new Set<(event: WsClientEvent) => void>();
+		const send = vi.fn((_message: ClientMessage) => true);
+		const client = {
+			subscribe(listener: (event: WsClientEvent) => void) {
+				listeners.add(listener);
+				return () => listeners.delete(listener);
+			},
+			connect() {},
+			disconnect() {},
+			send,
+		} as unknown as WsClient;
+		const emit = (event: WsClientEvent) => {
+			for (const listener of listeners) listener(event);
+		};
+		const subscribes = () =>
+			send.mock.calls.filter(([message]) => message.type === "subscribe_view").length;
+		return { client, emit, subscribes };
+	}
+
+	/** Mount the hook on a connected socket whose bootstrap has subscribed. */
+	async function subscribed() {
+		const socket = fakeClient();
+		renderHook(() => useViewSubscription(socket.client));
+		act(() => socket.emit({ type: "connection", status: "connected" }));
+		await vi.waitFor(() => expect(socket.subscribes()).toBe(1));
+		return socket;
+	}
+
+	beforeEach(() => {
+		useSimulationStore.getState().reset();
+		useViewportStore.getState().reset();
+		useWorldViewStore.getState().reset();
+		usePatternStore.getState().clearPattern();
+		vi.spyOn(api, "getSnapshot").mockResolvedValue(buildSnapshot());
+		vi.spyOn(api, "paint").mockResolvedValue({} as never);
+		vi.spyOn(api, "patternApply").mockResolvedValue({} as never);
+	});
+
+	afterEach(() => {
+		cleanup();
+		vi.restoreAllMocks();
+	});
+
+	it("holds a live subscription once the bootstrap subscribes on a connected socket", async () => {
+		const socket = await subscribed();
+		expect(holdsLiveViewSubscription()).toBe(true);
+
+		act(() => socket.emit({ type: "connection", status: "disconnected" }));
+		expect(holdsLiveViewSubscription()).toBe(false);
+	});
+
+	it("re-sends the active view request on a barrier diff gap", async () => {
+		const socket = await subscribed();
+		const diff = (from: number, to: number): WsClientEvent => ({
+			type: "message",
+			message: {
+				type: "world_barrier_diff",
+				protocol_version: "v3alpha23",
+				projection_revision: 6,
+				from_world_static_revision: from,
+				world_static_revision: to,
+				tick: 12,
+				added: [0],
+				removed: [],
+			},
+		});
+
+		act(() => socket.emit(diff(2, 3)));
+		expect(socket.subscribes()).toBe(1);
+		expect(useWorldViewStore.getState().barriers?.revision).toBe(3);
+
+		act(() => socket.emit(diff(5, 6)));
+		expect(socket.subscribes()).toBe(2);
+		expect(useWorldViewStore.getState().barriers?.revision).toBe(3);
+	});
+
+	/** The renderer surface the edit hooks touch. */
+	const rendererRef = {
+		current: {
+			canvasToWorld: () => ({ x: 1, y: 1 }),
+			setPreview() {},
+			invalidate() {},
+		} as unknown as WorldRenderer,
+	};
+
+	async function stroke() {
+		const paint = renderHook(() => usePaintInteraction(rendererRef));
+		act(() => {
+			paint.result.current.handleMouseDown({ button: 0, clientX: 0, clientY: 0 } as never);
+			paint.result.current.handleMouseUp();
+		});
+		await vi.waitFor(() => expect(api.paint).toHaveBeenCalledTimes(1));
+		await act(async () => {
+			await Promise.resolve();
+		});
+	}
+
+	async function applyPattern() {
+		usePatternStore.getState().setAreaBounds({ x: 0, y: 0, width: 2, height: 2 });
+		const pattern = renderHook(() => usePatternPreview(rendererRef));
+		await act(async () => {
+			await pattern.result.current.applyPattern();
+		});
+		expect(api.patternApply).toHaveBeenCalledTimes(1);
+	}
+
+	it("takes a stroke and a pattern apply from the socket when subscribed", async () => {
+		await subscribed();
+		const bootstrapFetches = vi.mocked(api.getSnapshot).mock.calls.length;
+
+		await stroke();
+		await applyPattern();
+
+		expect(api.getSnapshot).toHaveBeenCalledTimes(bootstrapFetches);
+	});
+
+	it("fetches a snapshot after a stroke and after a pattern apply when not subscribed", async () => {
+		applySnapshotToStores(buildSnapshot());
+
+		await stroke();
+		await vi.waitFor(() => expect(api.getSnapshot).toHaveBeenCalledTimes(1));
+		await applyPattern();
+
+		expect(api.getSnapshot).toHaveBeenCalledTimes(2);
 	});
 });

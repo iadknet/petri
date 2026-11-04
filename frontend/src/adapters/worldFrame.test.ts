@@ -1,19 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ViewDetailPayload } from "../types/generated/ViewDetailPayload.ts";
-import type { WorldStaticPayload } from "../types/generated/WorldStaticPayload.ts";
+import { buildBarrierGrid } from "./barrierGrid.ts";
 import { buildFrameFromTransport } from "./worldFrame.ts";
-
-function worldStatic(partial?: Partial<WorldStaticPayload>): WorldStaticPayload {
-	return {
-		width: 4,
-		height: 2,
-		// bits 0 and 5 set: cells (0,0) and (1,1)
-		barrier_mask: [0b0010_0001],
-		food_types: [],
-		food_fertility_u8: [],
-		...partial,
-	};
-}
 
 function detail(partial?: Partial<ViewDetailPayload>): ViewDetailPayload {
 	return {
@@ -28,29 +16,31 @@ function detail(partial?: Partial<ViewDetailPayload>): ViewDetailPayload {
 }
 
 describe("buildFrameFromTransport", () => {
-	it("decodes the barrier bitmask into cell coordinates", () => {
-		const frame = buildFrameFromTransport(worldStatic(), detail());
+	it("carries the barrier grid and its dimensions", () => {
+		const grid = buildBarrierGrid([0b0010_0001], 4, 2, 1);
 
-		expect(frame?.barriers).toEqual([
-			{ x: 0, y: 0 },
-			{ x: 1, y: 1 },
-		]);
+		const frame = buildFrameFromTransport(grid, detail());
+
+		expect(frame?.barriers).toBe(grid);
+		expect(frame?.width).toBe(4);
+		expect(frame?.height).toBe(2);
 	});
 
-	it("reuses the decoded barriers across view updates for the same world", () => {
-		const statics = worldStatic();
-
-		const first = buildFrameFromTransport(statics, detail());
-		const second = buildFrameFromTransport(statics, detail({ creatures: [] }));
-
-		expect(second?.barriers).toBe(first?.barriers);
+	it("has no frame before the world's barriers are known", () => {
+		expect(buildFrameFromTransport(null, detail())).toBeNull();
 	});
 
-	it("decodes again when the world static payload is replaced", () => {
-		const first = buildFrameFromTransport(worldStatic(), detail());
-		const second = buildFrameFromTransport(worldStatic({ barrier_mask: [0b0000_0010] }), detail());
+	it("keeps only food cells with density", () => {
+		const frame = buildFrameFromTransport(
+			buildBarrierGrid([0], 4, 2, 1),
+			detail({
+				food: [
+					{ x: 0, y: 0, type_idx: 0, density: 0.5 },
+					{ x: 1, y: 0, type_idx: 0, density: 0 },
+				],
+			}),
+		);
 
-		expect(second?.barriers).not.toBe(first?.barriers);
-		expect(second?.barriers).toEqual([{ x: 1, y: 0 }]);
+		expect(frame?.food).toEqual([{ x: 0, y: 0, type_idx: 0, density: 0.5 }]);
 	});
 });

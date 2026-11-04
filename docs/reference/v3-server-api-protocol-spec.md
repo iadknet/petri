@@ -1,6 +1,6 @@
 # V3 Server API and Protocol Spec
 
-Reference specification for canonical v3alpha22 server HTTP/WebSocket contracts,
+Reference specification for canonical v3alpha23 server HTTP/WebSocket contracts,
 lifecycle transitions, and error semantics.
 
 Status: Active
@@ -21,7 +21,7 @@ Related references:
 ## 1. Purpose and Scope
 
 This document defines:
-- v3alpha22 protocol-version posture;
+- v3alpha23 protocol-version posture;
 - canonical HTTP endpoint contracts for simulation lifecycle, status/frame, and
   config read/patch surfaces;
 - canonical WebSocket event envelope and payload mapping;
@@ -50,8 +50,9 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha22"`.
-- Breaking payload changes require protocol-version bump. `v3alpha22`
+- Canonical value: `"v3alpha23"`.
+- Breaking payload changes require protocol-version bump. `v3alpha23`
+  (T28.F03) adds the `world_barrier_diff` WebSocket event. `v3alpha22`
   (T27.F02) adds the `WriteSignal` sink and opcode, the `signal` write
   class, the creature detail's `signals`, a VM brain's `signal_channels`,
   each tick's `signal_writes`, and widens the `debug_perception` `nearby`
@@ -165,7 +166,7 @@ Base path: `/v3`.
 
 ### 4.1 `POST /v3/simulation/startup`
 
-Request (conceptual v3alpha22 shape):
+Request (conceptual v3alpha23 shape):
 
 ```json
 {
@@ -306,7 +307,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "idle",
   "tick": 0,
   "config_digest": "sha256:<hex>",
@@ -327,7 +328,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "running",
   "tick": 123
 }
@@ -342,7 +343,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "paused",
   "tick": 123
 }
@@ -371,7 +372,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "paused",
   "tick": 124,
   "steps_applied": 1
@@ -384,7 +385,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "running",
   "tick": 124,
   "population": 48,
@@ -438,7 +439,7 @@ Response (full sparse frame):
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "running",
   "tick": 124,
   "width": 1600,
@@ -487,7 +488,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "paused",
   "config": {
     "population": {
@@ -633,7 +634,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "state": "paused",
   "config": { "...": "effective config" }
 }
@@ -664,7 +665,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "status": "recording",
   "ticks_requested": 5,
   "include_perception_debug": false
@@ -677,7 +678,7 @@ Recording response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "status": "recording",
   "ticks_completed": 2,
   "ticks_remaining": 3
@@ -688,7 +689,7 @@ Complete response:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "status": "complete",
   "sample": {
     "creature_id": 7,
@@ -790,7 +791,7 @@ Response (full, no query parameters):
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "id": 7,
   "position": { "x": 10, "y": 22 },
   "energy": 41.0,
@@ -831,7 +832,7 @@ Field definitions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `protocol_version` | string | Always `"v3alpha22"`. |
+| `protocol_version` | string | Always `"v3alpha23"`. |
 | `id` | u64 | Creature FFI ID. |
 | `position` | `{x, y}` | Current grid position. |
 | `energy` | f32 | Current energy level. |
@@ -889,7 +890,7 @@ Event envelope:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "event": "status",
   "tick": 124,
   "payload": {}
@@ -903,12 +904,21 @@ Allowed events:
 - `world_static`: the full static payload (dimensions, barrier mask, food
   types, fertility), sent by the subscribe priming and on a full static
   change.
-- `world_barriers` (T28.F02): `{world_static_revision, barrier_mask}` for a
-  barrier-only static change (a creature's dig, build or death drop, or a
-  barrier stroke), sent to a session whose last full `world_static` is at or
-  past the last non-barrier change; a session behind it gets a full
-  `world_static` instead (`v3-server-query-projection-spec.md` Section 5).
-  The client replaces only its mask and revision.
+- `world_barrier_diff` (T28.F03): `{projection_revision,
+  from_world_static_revision, world_static_revision, tick, added, removed}`
+  for a barrier-only static change (a creature's dig, build or death drop, a
+  barrier stroke or a pattern apply): the cells, as ascending indices
+  `y * width + x`, set (`added`) and cleared (`removed`) since the mask the
+  session was last sent at `from_world_static_revision`. A client whose
+  barrier state is at `from_world_static_revision` applies it; one past
+  `world_static_revision` ignores it; any other has a gap and re-sends its
+  `subscribe_view`, whose priming sends a full `world_static`.
+- `world_barriers` (T28.F02): `{world_static_revision, barrier_mask}`, the
+  full mask, for a barrier-only change whose diff would encode larger than
+  the mask. A session whose last full `world_static` is behind the last
+  non-barrier change gets a full `world_static` instead of either
+  (`v3-server-query-projection-spec.md` Section 5). The client replaces only
+  its mask and revision.
 
 Payload mapping:
 - `status` payload is the compact status payload (`state`, `population`,
@@ -1006,7 +1016,7 @@ Envelope/payload consistency rules:
 Emission frequency:
 - Events are emitted once per completed tick while the simulation is `running`.
 - Implementations may throttle emission (for example emit every Nth tick) for
-  performance, but must document the throttle policy. The default v3alpha22
+  performance, but must document the throttle policy. The default v3alpha23
   behavior is per-tick emission.
 
 Ordering rules:
@@ -1023,7 +1033,7 @@ All non-2xx HTTP responses use:
 
 ```json
 {
-  "protocol_version": "v3alpha22",
+  "protocol_version": "v3alpha23",
   "error": {
     "code": "validation_rejected",
     "message": "startup request failed validation",
@@ -1049,7 +1059,7 @@ Required error codes:
 
 ---
 
-## 7. Out-of-Scope API Surfaces (v3alpha22)
+## 7. Out-of-Scope API Surfaces (v3alpha23)
 
 Not part of this version:
 - `GET /v3/simulation/snapshot`
@@ -1071,7 +1081,7 @@ Snapshot import/export contracts require a follow-up spec.
 - Required observability semantics: `v3-evolution-observability-spec.md`
 - Local runner NDJSON output contract: `v3-cli-contract-spec.md`
 
-This file remains canonical for v3alpha22 server transport/API semantics.
+This file remains canonical for v3alpha23 server transport/API semantics.
 
 ---
 

@@ -115,7 +115,6 @@ export function WorldViewport() {
 				predationEvents: worldView.predationEvents,
 				camera: viewport.camera,
 				fertilityGrid: worldView.worldStatic?.food_fertility_u8 ?? null,
-				fertilityRevision: worldView.worldStaticRevision,
 				showFertilityOverlay: viewport.showFertilityOverlay,
 				// The energy bar's scale is the reference capacity (T26.F02),
 				// the same for every creature.

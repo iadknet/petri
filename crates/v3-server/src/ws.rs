@@ -4,8 +4,8 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::broadcast;
 use tracing::warn;
 
-use crate::query::cache::view_intersects_dirty_rect;
-use crate::query::projection::WorldStaticChange;
+use crate::query::cache::{barrier_mask_diff, view_intersects_dirty_rect};
+use crate::query::projection::{ProjectionSnapshot, WorldStaticChange};
 use crate::state::AppState;
 use crate::transport::protocol::{
     build_status_event_payload, build_world_static_payload, decode_client_message_binary,
@@ -54,14 +54,7 @@ async fn handle_socket(socket: WebSocket, app: AppState) {
                 }
             }
             notice = rx.recv() => {
-                // A lagged receiver dropped notices, a static change among
-                // them perhaps: it resumes from a primed batch (T28.F02).
-                let notice = match notice {
-                    Ok(notice) => Ok(notice),
-                    Err(broadcast::error::RecvError::Lagged(_)) => Ok(PRIMED_NOTICE),
-                    Err(closed) => Err(closed),
-                };
-                match notice {
+                match resume_lagged(notice) {
                     Ok(notice) => {
                         let Some(batch) = build_server_message_batch(&app, session_id, notice) else {
                             continue;
@@ -89,6 +82,60 @@ async fn handle_socket(socket: WebSocket, app: AppState) {
         .write()
         .expect("session registry lock poisoned")
         .remove(session_id);
+}
+
+/// A lagged receiver dropped notices, a static change among them perhaps:
+/// it resumes from a primed batch (T28.F02).
+fn resume_lagged(
+    notice: Result<ProjectionNotice, broadcast::error::RecvError>,
+) -> Result<ProjectionNotice, broadcast::error::RecvError> {
+    match notice {
+        Err(broadcast::error::RecvError::Lagged(_)) => Ok(PRIMED_NOTICE),
+        other => other,
+    }
+}
+
+/// At least the encoded bytes a `world_barrier_diff` adds over a
+/// `world_barriers` message of the same revisions: its extra field names,
+/// the `from` revision and the two array headers (T28.F03).
+const DIFF_OVERHEAD_BYTES: usize = 64;
+
+/// The most encoded bytes one cell index takes in a diff: MessagePack
+/// writes an index above 65,535 as a five-byte `uint32`.
+const DIFF_CELL_BYTES: usize = 5;
+
+/// The barrier message for a session last sent `previous` at
+/// `from_revision`: a diff when its encoding is no larger than the full
+/// mask's (each mask byte takes at least one encoded byte), and the full
+/// mask as `world_barriers` otherwise (T28.F03).
+fn barrier_message(
+    snapshot: &ProjectionSnapshot,
+    from_revision: u64,
+    previous: &[u8],
+) -> ServerMessage {
+    let next = &snapshot.barrier_mask;
+    let diff = next
+        .len()
+        .checked_sub(DIFF_OVERHEAD_BYTES)
+        .and_then(|budget| barrier_mask_diff(previous, next, budget / DIFF_CELL_BYTES));
+    match diff {
+        Some(diff) => ServerMessage::WorldBarrierDiff {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            projection_revision: snapshot.projection_revision,
+            from_world_static_revision: from_revision,
+            world_static_revision: snapshot.world_static_revision,
+            tick: snapshot.ws_frame.tick,
+            added: diff.added,
+            removed: diff.removed,
+        },
+        None => ServerMessage::WorldBarriers {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            projection_revision: snapshot.projection_revision,
+            world_static_revision: snapshot.world_static_revision,
+            tick: snapshot.ws_frame.tick,
+            barrier_mask: next.to_vec(),
+        },
+    }
 }
 
 /// The notice a primed batch answers: the full view and a full
@@ -177,12 +224,8 @@ fn build_server_message_batch(
         } else {
             None
         };
-        let static_delivery = sessions.prepare_static_delivery(
-            session_id,
-            notice.world_static_change,
-            snapshot.world_static_revision,
-            snapshot.static_base_revision,
-        );
+        let static_delivery =
+            sessions.prepare_static_delivery(session_id, notice.world_static_change, &snapshot);
         (delivery, static_delivery)
     };
     let mut messages = Vec::new();
@@ -229,13 +272,10 @@ fn build_server_message_batch(
             tick: snapshot.ws_frame.tick,
             payload: build_world_static_payload(&snapshot),
         }),
-        Some(StaticDelivery::Barriers) => messages.push(ServerMessage::WorldBarriers {
-            protocol_version: PROTOCOL_VERSION.to_string(),
-            projection_revision: snapshot.projection_revision,
-            world_static_revision: snapshot.world_static_revision,
-            tick: snapshot.ws_frame.tick,
-            barrier_mask: snapshot.barrier_mask.to_vec(),
-        }),
+        Some(StaticDelivery::Barriers {
+            from_revision,
+            previous,
+        }) => messages.push(barrier_message(&snapshot, from_revision, &previous)),
         None => {}
     }
     if messages.is_empty() {
@@ -263,15 +303,44 @@ fn build_server_message_batch(
 
 #[cfg(test)]
 mod tests {
+    use tokio::sync::broadcast;
     use v3_core::config::SimulationConfig;
     use v3_core::contracts::Position;
 
-    use super::{build_server_message_batch, PRIMED_NOTICE};
+    use super::{
+        build_server_message_batch, resume_lagged, DIFF_CELL_BYTES, DIFF_OVERHEAD_BYTES,
+        PRIMED_NOTICE,
+    };
+    use crate::query::cache::barrier_mask_diff;
     use crate::query::projection::WorldStaticChange;
     use crate::state::{build_ws_frame, AppState};
-    use crate::transport::protocol::{ClientMessage, ServerMessage, ZoomTier};
+    use crate::transport::protocol::{
+        encode_server_message, ClientMessage, ServerMessage, ZoomTier, PROTOCOL_VERSION,
+    };
     use crate::transport::session::ProjectionNotice;
     use crate::transport::session_registry::SessionId;
+
+    /// The static message of a batch.
+    #[derive(Debug, PartialEq, Eq)]
+    enum Static {
+        Full,
+        Mask,
+        Diff {
+            from: u64,
+            to: u64,
+            added: Vec<u32>,
+            removed: Vec<u32>,
+        },
+    }
+
+    /// A `width`-square world with no creatures.
+    fn app(width: u16) -> AppState {
+        let mut config = SimulationConfig::default();
+        config.world.width = width;
+        config.world.height = width;
+        config.population.initial_creatures = 0;
+        AppState::from_config(config, 0)
+    }
 
     fn subscribed_session(app: &AppState) -> SessionId {
         let mut sessions = app.sessions.write().unwrap();
@@ -294,30 +363,51 @@ mod tests {
         session_id
     }
 
-    /// The static messages of the batch `notice` builds for `session_id`:
-    /// `true` for a full `world_static`, `false` for `world_barriers`.
+    /// The static messages of the batch `notice` builds for `session_id`.
     fn static_messages(
         app: &AppState,
         session_id: SessionId,
         notice: ProjectionNotice,
-    ) -> Vec<bool> {
+    ) -> Vec<Static> {
         build_server_message_batch(app, session_id, notice)
             .unwrap_or_default()
             .iter()
             .filter_map(|bytes| match rmp_serde::from_slice(bytes).unwrap() {
-                ServerMessage::WorldStatic { .. } => Some(true),
-                ServerMessage::WorldBarriers { .. } => Some(false),
+                ServerMessage::WorldStatic { .. } => Some(Static::Full),
+                ServerMessage::WorldBarriers { .. } => Some(Static::Mask),
+                ServerMessage::WorldBarrierDiff {
+                    from_world_static_revision,
+                    world_static_revision,
+                    added,
+                    removed,
+                    ..
+                } => Some(Static::Diff {
+                    from: from_world_static_revision,
+                    to: world_static_revision,
+                    added,
+                    removed,
+                }),
                 _ => None,
             })
             .collect()
     }
 
-    /// Flip the barrier on `pos`, publish the frame and return the notice it
-    /// broadcast.
-    async fn toggle_barrier(app: &AppState, pos: Position) -> ProjectionNotice {
+    fn static_revision(app: &AppState) -> u64 {
+        app.projection
+            .read()
+            .unwrap()
+            .current()
+            .world_static_revision
+    }
+
+    /// Flip the barrier on each of `cells`, publish one frame and return the
+    /// notice it broadcast.
+    async fn toggle_barriers(app: &AppState, cells: &[Position]) -> ProjectionNotice {
         let mut handle = app.sim.lock().await;
-        let walled = handle.sim.world.is_barrier(pos);
-        handle.sim.world.set_barrier(pos, !walled);
+        for &pos in cells {
+            let walled = handle.sim.world.is_barrier(pos);
+            handle.sim.world.set_barrier(pos, !walled);
+        }
         app.publish_ws_frame(build_ws_frame(&handle));
         ProjectionNotice {
             projection_revision: app.projection.read().unwrap().current().projection_revision,
@@ -328,30 +418,154 @@ mod tests {
 
     /// T28.F02: a session that missed a full static change and then sees a
     /// barrier edit is sent a full `world_static`; one current with the base
-    /// is sent the mask alone.
+    /// is sent the change alone.
     #[tokio::test]
     async fn a_session_behind_the_static_base_gets_a_full_world_static_for_a_barrier_edit() {
-        let mut config = SimulationConfig::default();
-        config.world.width = 16;
-        config.world.height = 16;
-        config.population.initial_creatures = 0;
-        let app = AppState::from_config(config, 0);
+        let app = app(32);
         let session_id = subscribed_session(&app);
-        assert_eq!(static_messages(&app, session_id, PRIMED_NOTICE), [true]);
+        assert_eq!(
+            static_messages(&app, session_id, PRIMED_NOTICE),
+            [Static::Full]
+        );
         let cell = Position::new(3, 3);
 
-        let barriers = toggle_barrier(&app, cell).await;
-        assert_eq!(static_messages(&app, session_id, barriers), [false]);
+        let barriers = toggle_barriers(&app, &[cell]).await;
+        assert!(matches!(
+            static_messages(&app, session_id, barriers)[..],
+            [Static::Diff { .. }]
+        ));
 
         // A forced full change this session never receives.
         {
             let handle = app.sim.lock().await;
             app.publish_startup_ws_frame(build_ws_frame(&handle));
         }
-        let barriers = toggle_barrier(&app, cell).await;
-        assert_eq!(static_messages(&app, session_id, barriers), [true]);
+        let barriers = toggle_barriers(&app, &[cell]).await;
+        assert_eq!(static_messages(&app, session_id, barriers), [Static::Full]);
 
-        let barriers = toggle_barrier(&app, cell).await;
-        assert_eq!(static_messages(&app, session_id, barriers), [false]);
+        let barriers = toggle_barriers(&app, &[cell]).await;
+        assert!(matches!(
+            static_messages(&app, session_id, barriers)[..],
+            [Static::Diff { .. }]
+        ));
+    }
+
+    /// T28.F03: two barrier publications before the session reads reach it
+    /// as one diff from the revision it holds, and a repeated notice sends no
+    /// static message.
+    #[tokio::test]
+    async fn two_barrier_publications_reach_a_session_as_one_diff_from_its_revision() {
+        let app = app(32);
+        let session_id = subscribed_session(&app);
+        assert_eq!(
+            static_messages(&app, session_id, PRIMED_NOTICE),
+            [Static::Full]
+        );
+        let held = static_revision(&app);
+
+        let first = toggle_barriers(&app, &[Position::new(1, 0)]).await;
+        let second = toggle_barriers(&app, &[Position::new(2, 1)]).await;
+        assert_eq!(
+            static_messages(&app, session_id, second),
+            [Static::Diff {
+                from: held,
+                to: held + 2,
+                added: vec![1, 32 + 2],
+                removed: vec![],
+            }]
+        );
+        assert_eq!(static_messages(&app, session_id, first), []);
+        assert_eq!(static_messages(&app, session_id, second), []);
+    }
+
+    /// T28.F03: a change of more cells than a diff can carry under the full
+    /// mask's size, or on a world whose mask is smaller than the diff's
+    /// overhead, is sent as the full mask.
+    #[tokio::test]
+    async fn a_change_above_the_cap_sends_the_full_mask() {
+        // A 32² mask is 128 bytes: at most (128 - 64) / 5 = 12 cells.
+        let app = app(32);
+        let session_id = subscribed_session(&app);
+        static_messages(&app, session_id, PRIMED_NOTICE);
+        let cells: Vec<_> = (0..13).map(|x| Position::new(x, 5)).collect();
+        let barriers = toggle_barriers(&app, &cells).await;
+        assert_eq!(static_messages(&app, session_id, barriers), [Static::Mask]);
+        let barriers = toggle_barriers(&app, &cells[..12]).await;
+        assert!(matches!(
+            static_messages(&app, session_id, barriers)[..],
+            [Static::Diff { .. }]
+        ));
+
+        // A 16² mask (32 bytes) is under the overhead.
+        let tiny = self::app(16);
+        let session_id = subscribed_session(&tiny);
+        static_messages(&tiny, session_id, PRIMED_NOTICE);
+        let barriers = toggle_barriers(&tiny, &[Position::new(1, 1)]).await;
+        assert_eq!(static_messages(&tiny, session_id, barriers), [Static::Mask]);
+    }
+
+    /// T28.F03: at the cap's worst case — every index above 65,535 and an
+    /// all-zero next mask — the encoded diff is no larger than the encoded
+    /// `world_barriers` message.
+    #[test]
+    fn a_diff_at_the_cap_encodes_no_larger_than_the_full_mask() {
+        let cell_count = 300 * 300;
+        let mask_len = cell_count / 8 + 1;
+        let max_cells = (mask_len - DIFF_OVERHEAD_BYTES) / DIFF_CELL_BYTES;
+        let mut previous = vec![0u8; mask_len];
+        for cell in (cell_count - max_cells)..cell_count {
+            previous[cell / 8] |= 1 << (cell % 8);
+        }
+        let next = vec![0u8; mask_len];
+        let diff = barrier_mask_diff(&previous, &next, max_cells).expect("a diff at the cap");
+        assert_eq!(diff.removed.len(), max_cells);
+        assert!(diff.removed.iter().all(|&cell| cell > 65_535));
+
+        let diff = encode_server_message(&ServerMessage::WorldBarrierDiff {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            projection_revision: u64::MAX,
+            from_world_static_revision: u64::MAX,
+            world_static_revision: u64::MAX,
+            tick: u64::MAX,
+            added: diff.added,
+            removed: diff.removed,
+        })
+        .unwrap();
+        let full = encode_server_message(&ServerMessage::WorldBarriers {
+            protocol_version: PROTOCOL_VERSION.to_string(),
+            projection_revision: u64::MAX,
+            world_static_revision: u64::MAX,
+            tick: u64::MAX,
+            barrier_mask: next,
+        })
+        .unwrap();
+        assert!(
+            diff.len() <= full.len(),
+            "diff {} bytes, full mask {} bytes",
+            diff.len(),
+            full.len()
+        );
+    }
+
+    /// T28.F02: a lagged receiver resumes from the primed notice, whose batch
+    /// carries a full `world_static` even for a session current with the
+    /// base.
+    #[tokio::test]
+    async fn a_lagged_receiver_gets_the_primed_batch() {
+        let (tx, mut rx) = broadcast::channel(1);
+        let notice = ProjectionNotice {
+            projection_revision: 9,
+            dirty_rect: None,
+            world_static_change: WorldStaticChange::Barriers,
+        };
+        tx.send(notice).unwrap();
+        tx.send(notice).unwrap();
+        let resumed = resume_lagged(rx.recv().await).expect("a lagged receiver resumes");
+        assert_eq!(resumed, PRIMED_NOTICE);
+
+        let app = app(32);
+        let session_id = subscribed_session(&app);
+        static_messages(&app, session_id, PRIMED_NOTICE);
+        assert_eq!(static_messages(&app, session_id, resumed), [Static::Full]);
     }
 }

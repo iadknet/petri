@@ -100,12 +100,31 @@ Freshness rules:
 alone differs) apart from a full static change (dimensions, food types,
 fertility, or a forced invalidation); both advance the one
 `world_static_revision`. `static_base_revision` is the revision of the last
-full change. Each WebSocket session records the revision of the last full
-`world_static` it was sent (the subscribe priming sends one): on a
-barrier-only change it is sent `world_barriers` when that revision is at or
-past the base, and a full `world_static` otherwise. A lagged session resumes
-from a primed batch, so a dropped notice never leaves a client on a stale
-base.
+full change. A snapshot that changes no barrier shares the previous
+snapshot's `barrier_mask` (`Arc<[u8]>`).
+
+Each WebSocket session records the revision of the last full `world_static`
+it was sent (the subscribe priming sends one), and the mask it was last sent
+with that mask's `world_static_revision`; every `world_static`,
+`world_barriers` and `world_barrier_diff` updates the latter (T28.F03).
+`TransportSession::prepare_static_delivery` is the one decision, made against
+the snapshot `ws.rs` read:
+
+- a `Full` notice (a full static change or the primed notice), or a session
+  with no full `world_static` or one below `static_base_revision`: a full
+  `world_static`;
+- a session already holding the snapshot's `world_static_revision`: nothing,
+  so a repeated notice sends no static message;
+- otherwise: the barrier change from the mask the session holds, answered
+  from its own state however many publications it skipped.
+
+`ws.rs` compares the two masks outside the session lock with
+`query::cache::barrier_mask_diff`, capped at `(mask bytes − 64) / 5` cells:
+a diff within the cap is sent as `world_barrier_diff` (its encoding is then
+no larger than the full mask's, since an index above 65,535 takes five
+encoded bytes and a mask byte at least one), and a larger change, or a mask
+under 64 bytes, as `world_barriers`. A lagged session resumes from a primed
+batch, so a dropped notice never leaves a client on a stale base.
 
 Non-invalidators:
 - food growth/consumption

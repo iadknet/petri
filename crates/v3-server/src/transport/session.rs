@@ -1,7 +1,9 @@
 //! WebSocket session state and projection notifications.
 
+use std::sync::Arc;
+
 use crate::query::cache::DirtyRect;
-use crate::query::projection::WorldStaticChange;
+use crate::query::projection::{ProjectionSnapshot, WorldStaticChange};
 use crate::transport::protocol::{ClientMessage, ZoomTier};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,22 +32,39 @@ pub struct PendingFrameDelivery {
     pub subscription: ViewSubscription,
 }
 
-/// The world-static message a session is sent for a static change
-/// (T28.F02).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The world-static message a session is sent (T28.F02, T28.F03).
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StaticDelivery {
     /// The full `world_static` payload.
     Full,
-    /// Only the barrier mask, as `world_barriers`.
-    Barriers,
+    /// The barrier mask changed since the one the session was last sent:
+    /// a `world_barrier_diff` from `previous`, or the full mask as
+    /// `world_barriers`.
+    Barriers {
+        /// The `world_static_revision` of `previous`.
+        from_revision: u64,
+        /// The mask the session was last sent.
+        previous: Arc<[u8]>,
+    },
+}
+
+/// The static state a session was last sent (T28.F03).
+#[derive(Clone, Debug)]
+struct DeliveredStatic {
+    /// The `world_static_revision` of the last full `world_static` sent,
+    /// which keeps the session's static base valid.
+    full_revision: u64,
+    /// The `world_static_revision` of the last mask sent, full or as a diff.
+    barrier_revision: u64,
+    /// The last mask sent.
+    barrier_mask: Arc<[u8]>,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct TransportSession {
     active_subscription: Option<ViewSubscription>,
     last_delivery: Option<PendingFrameDelivery>,
-    /// The `world_static_revision` of the last full `world_static` sent.
-    full_static_revision: Option<u64>,
+    delivered_static: Option<DeliveredStatic>,
 }
 
 impl TransportSession {
@@ -118,32 +137,42 @@ impl TransportSession {
         Some(delivery)
     }
 
-    /// The static message `change` calls for at `revision`: a barrier-only
-    /// change is a mask update when the last full `world_static` this
-    /// session was sent is at or past `base_revision`, the revision of the
-    /// last non-barrier change, and a full `world_static` otherwise. Records
-    /// a full delivery's revision.
+    /// The static message `snapshot` calls for (T28.F03): a full
+    /// `world_static` for a `Full` notice (a full static change or the primed
+    /// notice) or a session whose last full `world_static` is absent or
+    /// below the snapshot's `static_base_revision`; nothing when the session
+    /// already holds the snapshot's `world_static_revision`; otherwise the
+    /// barrier change from the mask it was last sent. Records what it
+    /// decides to send, so a repeated notice sends nothing and a session
+    /// that skipped publications is answered from its own state.
     pub fn prepare_static_delivery(
         &mut self,
         change: WorldStaticChange,
-        revision: u64,
-        base_revision: u64,
+        snapshot: &ProjectionSnapshot,
     ) -> Option<StaticDelivery> {
-        let delivery = match change {
-            WorldStaticChange::Unchanged => return None,
-            WorldStaticChange::Barriers
-                if self
-                    .full_static_revision
-                    .is_some_and(|full| full >= base_revision) =>
-            {
-                StaticDelivery::Barriers
+        let revision = snapshot.world_static_revision;
+        let current = self.delivered_static.as_mut().filter(|delivered| {
+            change != WorldStaticChange::Full
+                && delivered.full_revision >= snapshot.static_base_revision
+        });
+        match current {
+            None => {
+                self.delivered_static = Some(DeliveredStatic {
+                    full_revision: revision,
+                    barrier_revision: revision,
+                    barrier_mask: Arc::clone(&snapshot.barrier_mask),
+                });
+                Some(StaticDelivery::Full)
             }
-            WorldStaticChange::Barriers | WorldStaticChange::Full => StaticDelivery::Full,
-        };
-        if delivery == StaticDelivery::Full {
-            self.full_static_revision = Some(revision);
+            Some(delivered) if delivered.barrier_revision == revision => None,
+            Some(delivered) => Some(StaticDelivery::Barriers {
+                from_revision: std::mem::replace(&mut delivered.barrier_revision, revision),
+                previous: std::mem::replace(
+                    &mut delivered.barrier_mask,
+                    Arc::clone(&snapshot.barrier_mask),
+                ),
+            }),
         }
-        Some(delivery)
     }
 }
 
@@ -151,7 +180,9 @@ impl TransportSession {
 mod tests {
     use crate::transport::protocol::{ClientMessage, ZoomTier};
 
-    use super::{ProjectionNotice, StaticDelivery, TransportSession, WorldStaticChange};
+    use super::{
+        ProjectionNotice, ProjectionSnapshot, StaticDelivery, TransportSession, WorldStaticChange,
+    };
 
     #[test]
     fn latest_subscribe_request_wins() {
@@ -189,38 +220,69 @@ mod tests {
         assert_eq!(active.zoom_tier, ZoomTier::Overview);
     }
 
-    /// A barrier-only change is a mask update once the session holds a full
-    /// `world_static` at or past the base, and a full `world_static` for a
-    /// session that missed the last full change.
+    /// A snapshot of a tiny world at `revision` over `base`, its mask `mask`.
+    fn snapshot(revision: u64, base: u64, mask: &[u8]) -> ProjectionSnapshot {
+        let mut config = v3_core::config::SimulationConfig::default();
+        config.world.width = 4;
+        config.world.height = 4;
+        config.population.initial_creatures = 0;
+        let app = crate::state::AppState::from_config(config, 0);
+        let mut snapshot = app.projection.read().unwrap().current().clone();
+        snapshot.world_static_revision = revision;
+        snapshot.static_base_revision = base;
+        snapshot.barrier_mask = mask.into();
+        snapshot
+    }
+
+    /// The delivery rule (T28.F03): a full `world_static` until the session
+    /// holds one at or past the base, then the barrier change from the mask
+    /// it was last sent, and nothing for a revision it already holds.
     #[test]
-    fn a_barrier_change_is_a_mask_update_only_over_a_current_full_static() {
+    fn a_barrier_change_is_sent_from_the_sessions_last_mask() {
         let mut session = TransportSession::default();
         assert_eq!(
-            session.prepare_static_delivery(WorldStaticChange::Barriers, 2, 1),
+            session.prepare_static_delivery(WorldStaticChange::Barriers, &snapshot(2, 1, &[1, 0])),
             Some(StaticDelivery::Full),
             "a session holding no full static gets one"
         );
         assert_eq!(
-            session.prepare_static_delivery(WorldStaticChange::Barriers, 3, 1),
-            Some(StaticDelivery::Barriers)
+            session.prepare_static_delivery(WorldStaticChange::Barriers, &snapshot(2, 1, &[1, 0])),
+            None,
+            "a notice the session already answered sends nothing"
+        );
+        // Two publications (3, 4) the session reads once: one change from 2.
+        assert_eq!(
+            session.prepare_static_delivery(WorldStaticChange::Unchanged, &snapshot(4, 1, &[3, 1])),
+            Some(StaticDelivery::Barriers {
+                from_revision: 2,
+                previous: [1, 0].into(),
+            }),
+            "a session that skipped publications is answered from its own state"
         );
         assert_eq!(
-            session.prepare_static_delivery(WorldStaticChange::Unchanged, 3, 1),
-            None
+            session.prepare_static_delivery(WorldStaticChange::Barriers, &snapshot(5, 1, &[3, 0])),
+            Some(StaticDelivery::Barriers {
+                from_revision: 4,
+                previous: [3, 1].into(),
+            })
         );
-        // A full change at 4 this session missed: the base is past its
-        // full revision 2.
+        // A full change at 6 this session missed: the base is past its full
+        // revision 2.
         assert_eq!(
-            session.prepare_static_delivery(WorldStaticChange::Barriers, 5, 4),
+            session.prepare_static_delivery(WorldStaticChange::Barriers, &snapshot(7, 6, &[0, 0])),
             Some(StaticDelivery::Full)
         );
         assert_eq!(
-            session.prepare_static_delivery(WorldStaticChange::Barriers, 6, 4),
-            Some(StaticDelivery::Barriers)
+            session.prepare_static_delivery(WorldStaticChange::Barriers, &snapshot(8, 6, &[0, 1])),
+            Some(StaticDelivery::Barriers {
+                from_revision: 7,
+                previous: [0, 0].into(),
+            })
         );
         assert_eq!(
-            session.prepare_static_delivery(WorldStaticChange::Full, 7, 7),
-            Some(StaticDelivery::Full)
+            session.prepare_static_delivery(WorldStaticChange::Full, &snapshot(8, 6, &[0, 1])),
+            Some(StaticDelivery::Full),
+            "a full notice (the primed one) is always a full world_static"
         );
     }
 

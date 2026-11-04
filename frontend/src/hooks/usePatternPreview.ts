@@ -6,7 +6,7 @@ import { usePatternStore } from "../stores/pattern.ts";
 import { useViewportStore } from "../stores/viewport.ts";
 import { decodeBitmap } from "../utils/bitmapDecode.ts";
 import { buildSnapshotQuery } from "./usePaintInteraction.ts";
-import { applySnapshotToStores } from "./useViewSubscription.ts";
+import { applySnapshotToStores, holdsLiveViewSubscription } from "./useViewSubscription.ts";
 
 const DEBOUNCE_MS = 300;
 
@@ -154,11 +154,14 @@ export function usePatternPreview(
 				seed: patternSeed,
 			});
 
-			// Refresh world state
-			const snapshot = await api.getSnapshot(
-				buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
-			);
-			applySnapshotToStores(snapshot);
+			// A live subscription takes the edit from the publication it
+			// triggers (T28.F03); without one the client refreshes from a snapshot.
+			if (!holdsLiveViewSubscription()) {
+				const snapshot = await api.getSnapshot(
+					buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
+				);
+				applySnapshotToStores(snapshot);
+			}
 			rendererRef.current?.invalidate();
 		} catch (err) {
 			console.error("[PatternPreview] Apply error:", err);
