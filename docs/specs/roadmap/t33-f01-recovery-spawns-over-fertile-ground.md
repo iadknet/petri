@@ -222,12 +222,13 @@ reference the profiles compare against.
       `a_dig_and_a_build_move_the_recovery_fertile_set_with_the_barrier`).
 - [x] `cargo test -p v3-core --test viability` before the gate, then
       `cargo test -p v3-core --test reproducibility`; 30 passed, then 4 passed.
-- [x] Build hygiene: `cargo test -p v3-core --no-fail-fast` (every v3-core
-      suite, 0 failed), `cargo test -p v3-core --features telemetry-seams --lib`
-      (2,423 passed), `cargo test -p v3-cli -p v3-telemetry` (0 failed: the
-      census pins and the `#E = N` telemetry tests hold), `cargo fmt --all
-      --check`, `make rust-clippy` and `cargo check --workspace --all-targets`
-      exit 0.
+- [x] Build hygiene: `cargo test -p v3-core --no-fail-fast` (2,486 passed, 0 failed),
+      `cargo test -p v3-core --features telemetry-seams --lib` (2,423 passed),
+      `cargo test -p v3-cli -p v3-telemetry --no-fail-fast` (351 passed, 0
+      failed: the census pins and the `#E = N` telemetry tests hold),
+      `cargo fmt --all --check`, `make rust-clippy` and
+      `cargo check --workspace --all-targets` exit 0. `make check` is not run
+      yet.
 - [ ] Gate and goal summaries at `docs/progress/features/t33-f01.json` and
       `t33-f01-goal.json`, local raw hash and byte count checked, series entry
       points to the summary, no new full report staged.

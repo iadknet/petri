@@ -20,7 +20,7 @@ use super::{CellTerms, Suppression};
 /// contents (invariant 4): a set built under an equal key is the set the
 /// current state gives.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::kernel::ordinary_food) struct FertileKey {
+pub(crate) struct FertileKey {
     /// The world's barrier revision, which moves on every barrier change.
     barrier_revision: u64,
     /// The food state's raw fertility revision (reseeding, catalog changes).
@@ -88,45 +88,7 @@ impl FertileSets {
             .as_ref()
             .map(|set| (set.key, set.cells.as_slice()))
     }
-}
 
-/// The passable cells of `terms` whose habitat fertility is above 0, in
-/// ascending cell index, into `cells`; row-parallel, rows joined in order.
-fn build_fertile_cells(terms: &CellTerms<'_>, cells: &mut Vec<u32>) {
-    let width = usize::from(terms.width);
-    let rows: Vec<Vec<u32>> = terms
-        .barriers
-        .par_chunks(width)
-        .enumerate()
-        .map(|(y, row)| {
-            row.iter()
-                .enumerate()
-                .filter_map(|(x, &barrier)| {
-                    let idx = y * width + x;
-                    (!barrier && terms.habitat_fertility(idx) > 0.0)
-                        .then(|| u32::try_from(idx).expect("a u16 by u16 grid indexes within u32"))
-                })
-                .collect()
-        })
-        .collect();
-    cells.clear();
-    cells.extend(rows.into_iter().flatten());
-}
-
-/// One type's recovery pass: what it draws from and how much it adds.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct RecoveryPass {
-    pub(super) type_idx: OrdinaryFoodTypeId,
-    pub(super) key: FoodStreamKey,
-    pub(super) tick: u64,
-    /// `A`: today's attempt count over every cell of the grid.
-    pub(super) attempts: usize,
-    /// `max_density × growth_rate`, the most one attempt adds.
-    pub(super) spawn_delta: f32,
-    pub(super) fertile_key: FertileKey,
-}
-
-impl FertileSets {
     /// Run `pass`: draw `K ~ Binomial(A, #E / N)` from the `RecoveryCount`
     /// stream, then apply pick `j < K` to `E[below(j, #E)]` on the
     /// `RecoveryCell` stream, in pick order. When `E` is every cell, `K = A`
@@ -172,6 +134,42 @@ impl FertileSets {
             );
         }
     }
+}
+
+/// The passable cells of `terms` whose habitat fertility is above 0, in
+/// ascending cell index, into `cells`; row-parallel, rows joined in order.
+fn build_fertile_cells(terms: &CellTerms<'_>, cells: &mut Vec<u32>) {
+    let width = usize::from(terms.width);
+    let rows: Vec<Vec<u32>> = terms
+        .barriers
+        .par_chunks(width)
+        .enumerate()
+        .map(|(y, row)| {
+            row.iter()
+                .enumerate()
+                .filter_map(|(x, &barrier)| {
+                    let idx = y * width + x;
+                    (!barrier && terms.habitat_fertility(idx) > 0.0)
+                        .then(|| u32::try_from(idx).expect("a u16 by u16 grid indexes within u32"))
+                })
+                .collect()
+        })
+        .collect();
+    cells.clear();
+    cells.extend(rows.into_iter().flatten());
+}
+
+/// One type's recovery pass: what it draws from and how much it adds.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct RecoveryPass {
+    pub(super) type_idx: OrdinaryFoodTypeId,
+    pub(super) key: FoodStreamKey,
+    pub(super) tick: u64,
+    /// `A`: today's attempt count over every cell of the grid.
+    pub(super) attempts: usize,
+    /// `max_density × growth_rate`, the most one attempt adds.
+    pub(super) spawn_delta: f32,
+    pub(super) fertile_key: FertileKey,
 }
 
 /// One recovery pick on the fertile cell `idx`: adds

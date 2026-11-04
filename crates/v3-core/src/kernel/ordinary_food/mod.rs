@@ -296,7 +296,7 @@ impl FoodResource {
     pub(crate) fn kept_fertile_key(
         &self,
         type_idx: OrdinaryFoodTypeId,
-    ) -> Option<impl PartialEq + std::fmt::Debug> {
+    ) -> Option<ecology::FertileKey> {
         self.growth_scratch.kept_fertile_key(type_idx)
     }
 

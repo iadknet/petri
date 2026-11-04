@@ -9,7 +9,8 @@ use crate::contracts::{Direction, Position};
 use crate::kernel::fertility;
 use crate::kernel::Grid;
 
-use self::recovery::{FertileKey, FertileSets, RecoveryPass};
+pub(super) use self::recovery::FertileKey;
+use self::recovery::{FertileSets, RecoveryPass};
 use super::catalog::OrdinaryFoodCatalog;
 use super::habitat::HabitatRule;
 use super::pass_clock::{FoodPass, PassClock};
