@@ -1,10 +1,11 @@
+import type { ByteArrayLike } from "../types/bytes.ts";
 import type { FoodTypePayload } from "../types/generated/FoodTypePayload.ts";
 import type { OverviewFoodCellPayload } from "../types/generated/OverviewFoodCellPayload.ts";
 import type { PredationEventSnapshot } from "../types/generated/PredationEventSnapshot.ts";
 import type { ViewDetailPayload } from "../types/generated/ViewDetailPayload.ts";
 import type { ViewOverviewPayload } from "../types/generated/ViewOverviewPayload.ts";
 import type { ViewRectPayload } from "../types/generated/ViewRectPayload.ts";
-import type { ByteArrayLike, Frame, WorldStaticBase } from "../types/protocol.ts";
+import type { Frame, WorldStaticBase } from "../types/protocol.ts";
 import type { CameraState } from "./camera.ts";
 
 export interface OverviewRenderLayer {

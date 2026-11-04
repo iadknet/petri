@@ -1,6 +1,6 @@
 use axum::extract::ws::{Message, WebSocket};
 use axum::extract::{State, WebSocketUpgrade};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{Sink, SinkExt, Stream, StreamExt};
 use tokio::sync::broadcast;
 use tracing::warn;
 
@@ -23,6 +23,17 @@ pub async fn ws_handler(
 }
 
 async fn handle_socket(socket: WebSocket, app: AppState) {
+    let (sender, receiver) = socket.split();
+    run_session(&app, sender, receiver).await;
+}
+
+/// Serves one session from `receiver` to `sender` until either side ends,
+/// then removes it from the registry.
+async fn run_session<S, R>(app: &AppState, mut sender: S, mut receiver: R)
+where
+    S: Sink<Message> + Unpin,
+    R: Stream<Item = Result<Message, axum::Error>> + Unpin,
+{
     let session_id = {
         app.sessions
             .write()
@@ -30,50 +41,30 @@ async fn handle_socket(socket: WebSocket, app: AppState) {
             .insert()
     };
     let mut rx = app.ws_tx.subscribe();
-    let (mut sender, mut receiver) = socket.split();
 
+    // Every exit, a failed send among them, breaks to the cleanup below, so
+    // the registry releases the session's retained delivered mask.
     loop {
-        tokio::select! {
+        let batch = tokio::select! {
             biased;
-            maybe_message = receiver.next() => {
-                match maybe_message {
-                    Some(Ok(message)) => {
-                        match handle_client_message(&app, session_id, message) {
-                            ClientMessageOutcome::Continue => {}
-                            ClientMessageOutcome::Close => break,
-                            ClientMessageOutcome::Send(batch) => {
-                                for bytes in batch {
-                                    if sender.send(Message::Binary(bytes)).await.is_err() {
-                                        return;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Some(Err(_)) | None => break,
-                }
-            }
-            notice = rx.recv() => {
-                match resume_lagged(notice) {
-                    Ok(notice) => {
-                        let Some(batch) = build_server_message_batch(&app, session_id, notice) else {
-                            continue;
-                        };
-
-                        let mut failed = false;
-                        for bytes in batch {
-                            if sender.send(Message::Binary(bytes)).await.is_err() {
-                                failed = true;
-                                break;
-                            }
-                        }
-                        if failed {
-                            break;
-                        }
-                    }
-                    Err(_) => break,
-                }
-            }
+            maybe_message = receiver.next() => match maybe_message {
+                Some(Ok(message)) => match handle_client_message(app, session_id, message) {
+                    ClientMessageOutcome::Continue => continue,
+                    ClientMessageOutcome::Close => break,
+                    ClientMessageOutcome::Send(batch) => batch,
+                },
+                Some(Err(_)) | None => break,
+            },
+            notice = rx.recv() => match resume_lagged(notice) {
+                Ok(notice) => match build_server_message_batch(app, session_id, notice) {
+                    Some(batch) => batch,
+                    None => continue,
+                },
+                Err(_) => break,
+            },
+        };
+        if !send_batch(&mut sender, batch).await {
+            break;
         }
     }
 
@@ -82,6 +73,16 @@ async fn handle_socket(socket: WebSocket, app: AppState) {
         .write()
         .expect("session registry lock poisoned")
         .remove(session_id);
+}
+
+/// Sends `batch` in order; `false` once a send fails.
+async fn send_batch<S: Sink<Message> + Unpin>(sender: &mut S, batch: Vec<Vec<u8>>) -> bool {
+    for bytes in batch {
+        if sender.send(Message::Binary(bytes)).await.is_err() {
+            return false;
+        }
+    }
+    true
 }
 
 /// A lagged receiver dropped notices, a static change among them perhaps:
@@ -303,13 +304,15 @@ fn build_server_message_batch(
 
 #[cfg(test)]
 mod tests {
+    use axum::extract::ws::Message;
+    use futures_util::{sink, stream, StreamExt};
     use tokio::sync::broadcast;
     use v3_core::config::SimulationConfig;
     use v3_core::contracts::Position;
 
     use super::{
-        build_server_message_batch, resume_lagged, DIFF_CELL_BYTES, DIFF_OVERHEAD_BYTES,
-        PRIMED_NOTICE,
+        build_server_message_batch, resume_lagged, run_session, DIFF_CELL_BYTES,
+        DIFF_OVERHEAD_BYTES, PRIMED_NOTICE,
     };
     use crate::query::cache::barrier_mask_diff;
     use crate::query::projection::WorldStaticChange;
@@ -567,5 +570,34 @@ mod tests {
         let session_id = subscribed_session(&app);
         static_messages(&app, session_id, PRIMED_NOTICE);
         assert_eq!(static_messages(&app, session_id, resumed), [Static::Full]);
+    }
+
+    /// A failed send of the subscribe response ends the session through the
+    /// registry cleanup, releasing its retained delivered mask.
+    #[tokio::test]
+    async fn a_failed_subscribe_response_send_removes_the_session() {
+        let app = app(32);
+        let subscribe = serde_json::json!({
+            "type": "subscribe_view",
+            "request_id": 1,
+            "x": 0,
+            "y": 0,
+            "width": 8,
+            "height": 8,
+            "canvas_width": 320,
+            "canvas_height": 240,
+            "zoom_tier": "overview"
+        });
+        let receiver =
+            stream::iter([Ok(Message::Text(subscribe.to_string()))]).chain(stream::pending());
+
+        // Every send fails, as a closed socket's does.
+        let failing = Box::pin(sink::unfold((), |(), _: Message| async {
+            Err::<(), ()>(())
+        }));
+
+        run_session(&app, failing, receiver).await;
+
+        assert!(app.sessions.read().unwrap().is_empty());
     }
 }

@@ -1,4 +1,4 @@
-import type { ByteArrayLike } from "../types/protocol.ts";
+import type { ByteArrayLike } from "../types/bytes.ts";
 
 /**
  * The client's barrier state (T28.F03): the server's mask bits, one bit per
@@ -40,6 +40,22 @@ export function buildBarrierGrid(
 /** Whether the cell at `index` is a barrier. */
 export function isBarrierCell(grid: BarrierGrid, index: number): boolean {
 	return ((grid.bits[index >> 3] ?? 0) & (1 << (index & 7))) !== 0;
+}
+
+/** Calls `visit` with each barrier cell's index in ascending order; skips the padding bits past the last cell. */
+export function forEachBarrierCell(grid: BarrierGrid, visit: (index: number) => void): void {
+	const { bits } = grid;
+	const cellCount = grid.width * grid.height;
+	for (let byteIndex = 0; byteIndex < bits.length; byteIndex++) {
+		const byte = bits[byteIndex] ?? 0;
+		if (byte === 0) continue;
+		for (let bit = 0; bit < 8; bit++) {
+			if ((byte & (1 << bit)) === 0) continue;
+			const index = byteIndex * 8 + bit;
+			if (index >= cellCount) return;
+			visit(index);
+		}
+	}
 }
 
 /**

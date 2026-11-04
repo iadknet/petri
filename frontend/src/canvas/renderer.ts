@@ -1,4 +1,9 @@
-import { type BarrierGrid, isBarrierCell, patchesSince } from "../adapters/barrierGrid.ts";
+import {
+	type BarrierGrid,
+	forEachBarrierCell,
+	isBarrierCell,
+	patchesSince,
+} from "../adapters/barrierGrid.ts";
 import type { CreatureSnapshot } from "../types/generated/CreatureSnapshot.ts";
 import type { FoodTypePayload } from "../types/generated/FoodTypePayload.ts";
 import type { PaintToolRequest } from "../types/generated/PaintToolRequest.ts";
@@ -1003,25 +1008,17 @@ export class WorldRenderer {
 	}
 
 	private buildBarrierLayer(grid: BarrierGrid): Layer | null {
-		const { bits, width, height } = grid;
-		const cellCount = width * height;
+		const { width, height } = grid;
 		let image: ImageData | null = null;
-		for (let byteIndex = 0; byteIndex < bits.length; byteIndex++) {
-			const byte = bits[byteIndex] ?? 0;
-			if (byte === 0) continue;
+		forEachBarrierCell(grid, (index) => {
 			image ??= new ImageData(width, height);
-			for (let bit = 0; bit < 8; bit++) {
-				if ((byte & (1 << bit)) === 0) continue;
-				const index = byteIndex * 8 + bit;
-				if (index >= cellCount) break;
-				const hatch = isHatchPixel(index % width, Math.floor(index / width));
-				const offset = index * 4;
-				image.data[offset] = hatch ? BARRIER_HATCH_R : BARRIER_R;
-				image.data[offset + 1] = hatch ? BARRIER_HATCH_G : BARRIER_G;
-				image.data[offset + 2] = hatch ? BARRIER_HATCH_B : BARRIER_B;
-				image.data[offset + 3] = 255;
-			}
-		}
+			const hatch = isHatchPixel(index % width, Math.floor(index / width));
+			const offset = index * 4;
+			image.data[offset] = hatch ? BARRIER_HATCH_R : BARRIER_R;
+			image.data[offset + 1] = hatch ? BARRIER_HATCH_G : BARRIER_G;
+			image.data[offset + 2] = hatch ? BARRIER_HATCH_B : BARRIER_B;
+			image.data[offset + 3] = 255;
+		});
 		if (!image) return null;
 		const layer = createLayer(width, height);
 		layer.ctx.putImageData(image, 0, 0);

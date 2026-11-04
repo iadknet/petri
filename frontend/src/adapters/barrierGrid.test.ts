@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
 	MAX_PATCHES,
 	buildBarrierGrid,
+	forEachBarrierCell,
 	isBarrierCell,
 	patchBarrierGrid,
 	patchesSince,
@@ -31,6 +32,19 @@ describe("buildBarrierGrid", () => {
 		patchBarrierGrid(grid, { fromRevision: 1, revision: 2, added: [3], removed: [0] });
 
 		expect(mask).toEqual([0b0000_0001]);
+	});
+});
+
+describe("forEachBarrierCell", () => {
+	it("visits set cells in index order and never the padding bits", () => {
+		// A 5x5 world: cells 0 and 23 set, byte 1 empty, and byte 3's bits
+		// above cell 24 set as padding.
+		const grid = buildBarrierGrid([0b0000_0001, 0, 0b1000_0000, 0b1111_1110], 5, 5, 1);
+		const visited: number[] = [];
+		forEachBarrierCell(grid, (index) => visited.push(index));
+
+		expect(visited).toEqual([0, 23]);
+		expect(visited).toEqual(walled(grid));
 	});
 });
 

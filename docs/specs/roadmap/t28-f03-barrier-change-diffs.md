@@ -123,17 +123,18 @@ the grid's `patches` cover would show it wrong.
       change above the cap sends `world_barriers`, and at the cap's worst case
       (indices above 65,535, an all-zero next mask) the encoded diff message
       is no larger than the encoded `world_barriers` message; a session behind the base
-      gets `world_static`; a `Lagged` receiver gets the primed batch.
-      Passed 2026-11-04: lib 72, `server` 111, other targets 14; the diff
+      gets `world_static`; a `Lagged` receiver gets the primed batch; a failed
+      subscribe-response send still removes the session.
+      Passed 2026-11-04: lib 73, `server` 111, other targets 14; the diff
       properties are proptests in `query::cache`, the delivery rule is
       `transport::session`'s and `ws.rs`'s unit tests, the dig/build and
       paint fixtures are in `tests/server.rs`.
 - [x] `npm run test` in `frontend/`: grid build and patch, gap detection and
-      the re-subscribe; a renderer test that a one-cell diff repaints only
+      the re-subscribe; set-cell traversal skips mask padding; a renderer test that a one-cell diff repaints only
       that cell on the cached barrier layer and leaves the fertility layer
       cached with the overlay on; a stroke and a pattern apply call no
       snapshot when subscribed and one when not. Passed 2026-11-04: 109
-      files, 713 tests (`barrierGrid.test.ts`, `worldView.test.ts`,
+      files, 714 tests (`barrierGrid.test.ts`, `worldView.test.ts`,
       `renderer.render.test.ts`, `useViewSubscription.test.ts`).
 - [x] `cargo fmt --all --check`, `cargo check --workspace --all-targets`,
       `make rust-clippy`, `npx tsc -b` and `npm run lint` (four existing
