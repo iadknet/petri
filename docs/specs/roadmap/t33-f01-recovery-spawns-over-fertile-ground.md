@@ -171,7 +171,7 @@ reference the profiles compare against.
 
 ## Implementation Tasks
 
-- [ ] Parent recovery reading (Verification Plan), recorded in
+- [x] Parent recovery reading (Verification Plan), recorded in
       [`docs/progress/readings/t33-f01.md`](../../progress/readings/t33-f01.md)
       before any feature code is written.
 - [ ] One resolved-habitat resolver in `ordinary_food`, called by
