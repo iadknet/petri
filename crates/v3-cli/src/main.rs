@@ -33,10 +33,11 @@ enum Commands {
     BenchSummarize(SummarizeArgs),
     /// Saved-world tooling.
     World(WorldArgs),
-    /// The profiling harness: a default-config world seeded with 42 and run
-    /// for `--ticks`, with the tick loop timed (`v3_cli::profile`). Run it
-    /// under samply on the `profiling` build, or with the `dhat-heap`
-    /// feature for a heap profile.
+    /// The profiling harness: a default-config world seeded with 42, or one
+    /// goal world at its recipe seed, run for `--ticks`, with the tick loop
+    /// timed (`v3_cli::profile`). Run it under samply on the `profiling`
+    /// build, with the `dhat-heap` feature for a heap profile, or with
+    /// `--hold` for a memory reading of the live population.
     ProfileTicks(ProfileTicksArgs),
 }
 
@@ -50,6 +51,31 @@ struct ProfileTicksArgs {
     /// The square world's side, in cells.
     #[arg(long, default_value_t = 200)]
     world_size: u16,
+    /// Run this goal world (its recipe file's stem, e.g. `confluence`) at
+    /// its recipe seed, exactly as the goal profile seeds and ticks it.
+    #[arg(long, conflicts_with_all = ["creatures", "world_size"])]
+    goal_world: Option<v3_cli::profile::GoalWorld>,
+    /// After the last tick, print the pid, tick, population and brain
+    /// totals to stderr and hold the live population until stdin closes.
+    #[arg(long)]
+    hold: bool,
+}
+
+impl ProfileTicksArgs {
+    fn options(&self) -> v3_cli::profile::Options {
+        use v3_cli::profile::Workload;
+        v3_cli::profile::Options {
+            ticks: self.ticks,
+            workload: self.goal_world.map_or(
+                Workload::Sized {
+                    creatures: self.creatures,
+                    world_size: self.world_size,
+                },
+                Workload::Goal,
+            ),
+            hold: self.hold,
+        }
+    }
 }
 
 #[derive(clap::Args)]
@@ -459,23 +485,34 @@ fn run_profile_ticks(args: &ProfileTicksArgs, switch: Switch) {
     // Writes `dhat-heap.json` when it drops at the command's end.
     #[cfg(feature = "dhat-heap")]
     let _profiler = dhat::Profiler::new_heap();
-    let options = v3_cli::profile::Options {
-        ticks: args.ticks,
-        creatures: args.creatures,
-        world_size: args.world_size,
-    };
-    eprintln!(
-        "Profiling: {} ticks, {} creatures, {}x{} world",
-        options.ticks, options.creatures, options.world_size, options.world_size
-    );
+    let options = args.options();
+    eprintln!("Profiling: {} ticks, {}", options.ticks, options.workload);
     let measurement = measure::profile_ticks(switch, &options);
-    let outcome = v3_cli::profile::run(&options);
+    let mut held = Ok(());
+    let outcome = v3_cli::profile::run(&options, |outcome| {
+        if options.hold && outcome.creatures_remaining > 0 {
+            held = v3_cli::profile::hold(outcome, std::io::stdin().lock());
+        }
+    });
     let tps = options.ticks as f64 / outcome.elapsed.as_secs_f64();
     eprintln!(
         "Done: {:.2?} elapsed, {:.1} ticks/sec, {} creatures remaining",
         outcome.elapsed, tps, outcome.creatures_remaining
     );
-    measure::profile_ticks_end(measurement, &options, &outcome);
+    let code = if let Err(e) = held {
+        eprintln!("error: the hold could not read stdin: {e}");
+        1
+    } else if options.hold && outcome.creatures_remaining == 0 {
+        eprintln!(
+            "error: no hold: the population is extinct at tick {}",
+            outcome.tick
+        );
+        1
+    } else {
+        0
+    };
+    measure::profile_ticks_end(measurement, code, &options, &outcome);
+    exit_with(code);
 }
 
 fn run_bench(args: &BenchArgs, switch: Switch) {
@@ -751,7 +788,7 @@ mod measure {
             switch,
             MeasurementStart {
                 command: "profile-ticks",
-                seed: Some(v3_cli::profile::SEED),
+                seed: Some(options.seed()),
                 config_digest: digest.as_deref(),
                 ..MeasurementStart::default()
             },
@@ -762,6 +799,7 @@ mod measure {
     /// final population.
     pub(super) fn profile_ticks_end(
         measurement: Measurement,
+        code: u8,
         options: &v3_cli::profile::Options,
         outcome: &v3_cli::profile::Outcome,
     ) {
@@ -770,7 +808,7 @@ mod measure {
             "ticks": options.ticks,
         });
         measurement.finish(MeasurementEnd {
-            exit_code: 0,
+            exit_code: code,
             body: Some(body.to_string()),
             ..MeasurementEnd::default()
         });
@@ -796,6 +834,7 @@ mod measure {
 
     pub(super) fn profile_ticks_end(
         _: Measurement,
+        _: u8,
         _: &v3_cli::profile::Options,
         _: &v3_cli::profile::Outcome,
     ) {
@@ -915,6 +954,51 @@ mod tests {
         let repeated =
             Cli::try_parse_from(["v3-cli", "profile-ticks", "--ticks", "2", "--ticks", "3"]);
         assert!(repeated.is_err(), "a repeated --ticks is a usage error");
+        assert_eq!(args.goal_world, None);
+        assert!(!args.hold);
+    }
+
+    fn parse_profile_ticks(argv: &[&str]) -> Result<ProfileTicksArgs, clap::Error> {
+        Cli::try_parse_from(argv).map(|cli| match cli.command {
+            Commands::ProfileTicks(args) => args,
+            _ => panic!("expected the profile-ticks subcommand"),
+        })
+    }
+
+    /// `--goal-world` selects a goal world's workload and replaces the
+    /// default-config sizing, so naming both is a usage error; `--hold`
+    /// combines with either.
+    #[test]
+    fn profile_ticks_goal_world_selects_its_workload_and_conflicts_with_sizing() {
+        let args = parse_profile_ticks(&[
+            "v3-cli",
+            "profile-ticks",
+            "--goal-world",
+            "canyon-country",
+            "--hold",
+        ])
+        .expect("arguments must parse");
+        let world: v3_cli::profile::GoalWorld = "canyon-country".parse().expect("a goal world");
+        let options = args.options();
+        assert_eq!(options.workload, v3_cli::profile::Workload::Goal(world));
+        assert!(options.hold);
+        assert_eq!(options.seed(), 22);
+        for sizing in ["--creatures", "--world-size"] {
+            let conflict = parse_profile_ticks(&[
+                "v3-cli",
+                "profile-ticks",
+                "--goal-world",
+                "confluence",
+                sizing,
+                "50",
+            ]);
+            assert!(
+                conflict.is_err(),
+                "{sizing} with --goal-world is a usage error"
+            );
+        }
+        let unknown = parse_profile_ticks(&["v3-cli", "profile-ticks", "--goal-world", "nowhere"]);
+        assert!(unknown.is_err(), "an unknown goal world is a usage error");
     }
 
     #[test]

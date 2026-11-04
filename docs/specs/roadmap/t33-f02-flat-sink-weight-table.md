@@ -112,7 +112,7 @@ changes). No mutation gate and no lab.
 
 ## Implementation Tasks
 
-- [ ] Instrument commit, before the table change, with no simulation change:
+- [x] Instrument commit, before the table change, with no simulation change:
   the readers' population census exposes the population's Graph-node and
   wired-sink totals, `structure_means().wired_sinks` derived from the same
   count (audit A3); `profile-ticks` gains a goal-world selector that runs one

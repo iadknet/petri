@@ -36,6 +36,34 @@ pub struct StructureMeans {
     pub wired_sinks: f64,
 }
 
+/// Totals of the living population's brain structure: its Graph mesh nodes
+/// and their wired output sinks (Graph sinks with at least one edge), the
+/// counts a runtime memory reading scales with (T33.F02). Both `0` for an
+/// empty population.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BrainTotals {
+    pub graph_nodes: u64,
+    pub wired_sinks: u64,
+}
+
+impl BrainTotals {
+    /// The totals of one creature's genome.
+    fn of(creature: &CreatureState) -> Self {
+        let mut totals = Self::default();
+        for node in creature.genome().nodes() {
+            if let BackendDef::Graph(graph) = node.backend_def() {
+                totals.graph_nodes += 1;
+                totals.wired_sinks += graph
+                    .output_sinks()
+                    .iter()
+                    .filter(|sink| !sink.inputs.is_empty())
+                    .count() as u64;
+            }
+        }
+        totals
+    }
+}
+
 /// Functional complexity over the living population: the `f32` mean the
 /// server reports, the minimum and the maximum, all `0` when empty.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
@@ -99,27 +127,31 @@ impl<'a> PopulationCensus<'a> {
         if self.creatures.is_empty() {
             return StructureMeans::default();
         }
-        let [mut genome_size, mut mesh_nodes, mut generation, mut wired_sinks] = [0u64; 4];
+        let [mut genome_size, mut mesh_nodes, mut generation] = [0u64; 3];
         for creature in &self.creatures {
             genome_size += u64::from(creature.genome_size());
             mesh_nodes += creature.genome().nodes().len() as u64;
             generation += creature.generation;
-            for node in creature.genome().nodes() {
-                if let BackendDef::Graph(graph) = node.backend_def() {
-                    wired_sinks += graph
-                        .output_sinks()
-                        .iter()
-                        .filter(|sink| !sink.inputs.is_empty())
-                        .count() as u64;
-                }
-            }
         }
         StructureMeans {
             genome_size: self.mean(genome_size),
             mesh_nodes: self.mean(mesh_nodes),
             generation: self.mean(generation),
-            wired_sinks: self.mean(wired_sinks),
+            wired_sinks: self.mean(self.brain_totals().wired_sinks),
         }
+    }
+
+    /// The Graph-node and wired-sink totals; [`StructureMeans::wired_sinks`]
+    /// is the same wired-sink count over the population.
+    #[must_use]
+    pub fn brain_totals(&self) -> BrainTotals {
+        self.creatures
+            .iter()
+            .map(|creature| BrainTotals::of(creature))
+            .fold(BrainTotals::default(), |sum, one| BrainTotals {
+                graph_nodes: sum.graph_nodes + one.graph_nodes,
+                wired_sinks: sum.wired_sinks + one.wired_sinks,
+            })
     }
 
     /// The deepest generation alive, `0` when empty.
@@ -260,6 +292,7 @@ mod tests {
         let sim = sim(0);
         let census = PopulationCensus::of(&sim);
         assert_eq!(census.structure_means(), StructureMeans::default());
+        assert_eq!(census.brain_totals(), BrainTotals::default());
         assert_eq!(census.mean_energy(), None);
         assert_eq!(census.complexity(), ComplexityRange::default());
         assert_eq!(census.generation_max(), 0);
@@ -323,6 +356,20 @@ mod tests {
                 mesh_nodes: 2.0,
                 generation: 0.0,
                 wired_sinks: 17.0,
+            }
+        );
+    }
+
+    /// The totals are sums, not means: four founders carry two Graph nodes
+    /// and seventeen wired sinks each.
+    #[test]
+    fn four_founders_total_eight_graph_nodes_and_sixty_eight_wired_sinks() {
+        let sim = sim(4);
+        assert_eq!(
+            PopulationCensus::of(&sim).brain_totals(),
+            BrainTotals {
+                graph_nodes: 8,
+                wired_sinks: 68,
             }
         );
     }
