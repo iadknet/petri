@@ -122,10 +122,10 @@ changes). No mutation gate and no lab.
   totals and waits until stdin closes (audit A2); the selected world's seed
   and digest reach `measurement.started`. A test pins the selected run's
   population and totals against a plain `seed_simulation` + `run_tick` loop.
-- [ ] Table change (audit A1): `sink_weights` becomes `Vec<Box<[f32]>>`;
+- [x] Table change (audit A1): `sink_weights` becomes `Vec<Box<[f32]>>`;
   the genome resolver returns the flat table; the effects pass takes each
   sink's slice by a running offset; both debug assertions (invariant 1).
-- [ ] Tests: a property test over random wirings (bundle members included)
+- [x] Tests: a property test over random wirings (bundle members included)
   that the flat table equals the concatenation, in catalog order, of
   `edge_weight` over each sink's edges, bit for bit; a unit test that a
   Graph node's table holds exactly its sink-edge count and a VM node's
@@ -133,7 +133,7 @@ changes). No mutation gate and no lab.
 
 ## Verification
 
-- [ ] `cargo test -p v3-core --test viability` -> passed before the gate.
+- [x] `cargo test -p v3-core --test viability` -> passed before the gate.
 - [ ] Focused tests (the property and unit tests, the moved test sites) and
       `make check` -> exit 0, with the identity hash, census pins, tick-trace
       tests and reproducibility unchanged and not re-pinned.

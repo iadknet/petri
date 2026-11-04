@@ -229,7 +229,7 @@ fn effects(def: &CgpGraphBackendDef, refs: &[InputReference], source_memory: f32
     let (result, contribution) = apply_cgp_graph_effects(
         &mut crate::runtime::cgp::tracer::NoopTracer,
         def,
-        &def.sink_weight_rows(refs),
+        &def.sink_weight_table(refs),
         &[0.5; 3],
         refs,
         &ctx,

@@ -577,7 +577,10 @@ fn ablating_a_grouped_genome_leaves_size_complexity_bundles_memberships_and_memb
     let memberships =
         |def: &CgpGraphBackendDef| -> Vec<_> { def.edges().map(GraphEdge::membership).collect() };
     assert_eq!(memberships(after), memberships(before));
-    assert_eq!(after.sink_weight_rows(refs), before.sink_weight_rows(refs));
+    assert_eq!(
+        after.sink_weight_table(refs),
+        before.sink_weight_table(refs)
+    );
 }
 
 /// `GenomeFile::load` accepts a valid grouped genome and refuses one whose
@@ -1088,7 +1091,10 @@ fn masking_a_pair_reference_zeroes_every_member_read_and_keeps_the_bundle() {
         |def: &CgpGraphBackendDef| -> Vec<_> { def.edges().map(GraphEdge::membership).collect() };
     assert_eq!(memberships(after), memberships(before));
     let refs = genome.nodes()[entry].input_refs();
-    assert_eq!(after.sink_weight_rows(refs), before.sink_weight_rows(refs));
+    assert_eq!(
+        after.sink_weight_table(refs),
+        before.sink_weight_table(refs)
+    );
     assert_ne!(
         before.genomic_weight(before.members(bundle).next().unwrap(), refs),
         0.0

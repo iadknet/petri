@@ -66,7 +66,7 @@ fn edges_wsum(
 pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
     tracer: &mut T,
     def: &CgpGraphBackendDef,
-    sink_weights: &[Box<[f32]>],
+    sink_weights: &[f32],
     curr_outputs: &[f32],
     input_refs: &[InputReference],
     resolve_ctx: &ResolveCtx<'_>,
@@ -85,12 +85,12 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
     // each wired `ActionVote` sink, 0 for an unwired one. Staged by the
     // caller once the effects ran, which they only do when the visit commits.
     let mut contribution: VoteVector = [0.0; VOTE_SINK_COUNT];
-    debug_assert_eq!(
-        sink_weights.len(),
-        def.output_sinks().len(),
-        "the weight table has one row per sink"
-    );
-    for (sink_idx, (sink, weights)) in def.output_sinks().iter().zip(sink_weights).enumerate() {
+    // Each sink's weights are the next `inputs.len()` entries of the flat
+    // table (T33.F02); the row lengths are the genome's.
+    let mut offset = 0;
+    for (sink_idx, sink) in def.output_sinks().iter().enumerate() {
+        let weights = &sink_weights[offset..offset + sink.inputs.len()];
+        offset += sink.inputs.len();
         debug_assert!(
             weights.len() == sink.inputs.len()
                 && weights
@@ -165,6 +165,11 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
 
         tracer.on_sink(true, buf, value, applied_value);
     }
+    debug_assert_eq!(
+        offset,
+        sink_weights.len(),
+        "the weight table holds exactly the genome's sink edges"
+    );
 
     (NodeResult::halted(output_slots, route_gates), contribution)
 }

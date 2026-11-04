@@ -735,6 +735,51 @@ fn weigh(def: &mut CgpGraphBackendDef, id: BundleId, scale: f32, corrections: &[
     }
 }
 
+/// The sink half of the canonical edge sites: every sink edge in catalog
+/// then edge order.
+fn sink_edge_sites(def: &CgpGraphBackendDef) -> Vec<EdgeOccurrence> {
+    def.edge_sites()
+        .filter(|site| matches!(site.surface, EdgeSurface::SinkInput(_)))
+        .collect()
+}
+
+proptest! {
+    /// The flat runtime weight table (T33.F02) is, bit for bit, the
+    /// concatenation in catalog order of `edge_weight` over each sink's
+    /// edges, and entry `i` is the genomic weight of the `i`-th sink edge
+    /// site, over random independent wirings with up to two ring bundles.
+    #[test]
+    fn the_flat_weight_table_concatenates_each_sinks_edge_weights_in_catalog_order(
+        base in def_strategy(),
+        bundles in prop::collection::vec(bundle_strategy(), 0..3),
+    ) {
+        let mut def = base;
+        for (kind, offset, scale, corrections) in bundles {
+            let id = def.add_ring_bundle(RING, DirectedVoteKind::ALL[kind], offset);
+            weigh(&mut def, id, scale, &corrections);
+        }
+        let refs = ring_refs();
+        let bits = |weights: &[f32]| -> Vec<u32> { weights.iter().map(|w| w.to_bits()).collect() };
+        let concatenated: Vec<f32> = def
+            .output_sinks()
+            .iter()
+            .flat_map(|sink| {
+                sink.inputs
+                    .iter()
+                    .map(|edge| def.edge_weight(edge, sink.kind, &refs))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let table = def.sink_weight_table(&refs);
+        prop_assert_eq!(bits(&table), bits(&concatenated));
+        let by_site: Vec<f32> = sink_edge_sites(&def)
+            .into_iter()
+            .map(|site| def.genomic_weight(site, &refs))
+            .collect();
+        prop_assert_eq!(bits(&table), bits(&by_site));
+    }
+}
+
 #[test]
 fn a_new_ring_bundle_is_eight_silent_members_on_its_rotated_sinks() {
     let (def, id) = grouped(DirectedVoteKind::Reproduce, 3);
@@ -1464,14 +1509,14 @@ fn identical_source_members_on_different_sinks_resolve_different_weights() {
         .collect();
     // +1, +FRAC_1_SQRT_2, −FRAC_1_SQRT_2, −1.
     assert_eq!(weights.len(), 4);
-    // The runtime weight table is the same resolver.
-    let rows = def.sink_weight_rows(&pair_refs());
+    // The runtime weight table is the same resolver, in the order of the
+    // sink half of the canonical edge sites.
+    let table = def.sink_weight_table(&pair_refs());
+    let sink_sites = sink_edge_sites(&def);
     for o in x_members {
-        let EdgeSurface::SinkInput(sink) = o.surface else {
-            unreachable!()
-        };
+        let at = sink_sites.iter().position(|&site| site == o).unwrap();
         assert_eq!(
-            rows[sink][o.index].to_bits(),
+            table[at].to_bits(),
             def.genomic_weight(o, &pair_refs()).to_bits()
         );
     }

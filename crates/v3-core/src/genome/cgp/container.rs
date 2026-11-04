@@ -700,18 +700,19 @@ impl CgpGraphBackendDef {
         )
     }
 
-    /// One row per sink, one genomic weight per sink edge in order: the
-    /// runtime weight table of this graph (T25.F03).
+    /// The genomic weight of every sink edge in catalog-sink then edge order
+    /// (the sink half of [`Self::edge_sites`]): the runtime weight table of
+    /// this graph (T25.F03, T33.F02). A sink's weights are the next
+    /// `inputs.len()` entries; empty when no sink has an edge.
     #[must_use]
-    pub fn sink_weight_rows(&self, input_refs: &[InputReference]) -> Vec<Box<[f32]>> {
+    pub fn sink_weight_table(&self, input_refs: &[InputReference]) -> Box<[f32]> {
         self.output_sinks
             .iter()
-            .map(|entry| {
+            .flat_map(|entry| {
                 entry
                     .inputs
                     .iter()
                     .map(|edge| self.edge_weight(edge, entry.kind, input_refs))
-                    .collect()
             })
             .collect()
     }

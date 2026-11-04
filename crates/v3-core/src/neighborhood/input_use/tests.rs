@@ -735,8 +735,8 @@ fn ablating_a_ring_channel_redirects_only_its_members_and_keeps_their_weights() 
     };
     assert_eq!(after.bundles(), before.bundles());
     assert_eq!(
-        after.sink_weight_rows(&refs),
-        before.sink_weight_rows(&refs)
+        after.sink_weight_table(&refs),
+        before.sink_weight_table(&refs)
     );
     let mut redirected = 0;
     for (old, new) in before.edges().zip(after.edges()) {
@@ -802,14 +802,10 @@ fn masking_a_pair_reference_zeroes_every_member_read() {
         unreachable!()
     };
     assert_eq!(after.bundles(), before.bundles());
-    let bits = |rows: Vec<Box<[f32]>>| -> Vec<Vec<u32>> {
-        rows.iter()
-            .map(|row| row.iter().map(|w| w.to_bits()).collect())
-            .collect()
-    };
+    let bits = |table: Box<[f32]>| -> Vec<u32> { table.iter().map(|w| w.to_bits()).collect() };
     assert_eq!(
-        bits(after.sink_weight_rows(&refs)),
-        bits(before.sink_weight_rows(&refs))
+        bits(after.sink_weight_table(&refs)),
+        bits(before.sink_weight_table(&refs))
     );
     let mut redirected = 0;
     for (old, new) in before.edges().zip(after.edges()) {
