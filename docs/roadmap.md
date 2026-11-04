@@ -81,7 +81,7 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T30.F20, T28.F01, T28.F02, T28.F03, T33.F01, T27.F04, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T30.F20, T28.F01, T28.F02, T28.F03, T33.F01, T33.F02, T33.F03, T27.F04, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
 
 - T33 (simulation throughput) was placed on 2026-11-03 at the user's
   direction ("Make R1 a feature") from the
@@ -92,6 +92,12 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   every new mechanism waits on. T33.F01 is the note's R1; the note's R2–R5
   are candidates in the track notes, not rows. Placing T33.F01 after T28.F03
   and before T27.F04 is an assistant proposal.
+  T33.F02 and T33.F03 (sink weight table, sparse sink storage) were added on
+  2026-11-04 at the user's direction ("Draft it now") after the
+  [creature memory note](strategy/creature-memory-research-2026-11-04.md)
+  and an independent Codex read attributed 54% of a 14 GB live heap to the
+  fixed 136-slot sink catalog on every Graph node. Placing them after
+  T33.F01 and before T27.F04 is an assistant proposal.
 
 - T32 is on hold (user, 2026-11-02: "I'm still not entirely convinced that
   T32 is a good idea and I'd like to save that until later to think about
