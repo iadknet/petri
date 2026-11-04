@@ -33,7 +33,7 @@ holds for no ecological effect, by the same rules.
 
 - [ ] **T33.F01 — Recovery Spawns Over Fertile Ground** — Depends on: None
   - Goal: Seed rain over a landscape: a food type below its floor still receives the same chance of new growth on every fertile cell, while the seeds that would fall on rock or barren ground are no longer drawn at all, so a world with sparse fertile patches and an always-recovering food type spends a fraction of today's time growing food.
-- [ ] **T33.F02 — Flat Sink Weight Table** — Depends on: None
+- [x] **T33.F02 — Flat Sink Weight Table** — Depends on: None
   - Goal: One row of weights per brain node: the runtime keeps every sink edge's genomic weight in one contiguous table per Graph node instead of a 136-entry row of boxed slices, so a creature stops paying for 132 empty weight rows per node, the effects pass reads the same bits in the same order, and nothing about the genome, the wire or mutation changes.
 - [ ] **T33.F03 — Sparse Sink Storage Behind the Whole Catalog** — Depends on: T33.F02
   - Goal: A node stores only the sinks it wires: the 136-slot catalog stays the logical surface every reader, sampler, serializer and trace sees, while the genome holds a compact list of wired sink records and an index table, so a Graph node's storage follows its wiring instead of the catalog, and the effects pass visits wired sinks only.

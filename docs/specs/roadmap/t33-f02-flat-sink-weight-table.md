@@ -1,6 +1,6 @@
 # T33.F02 — Flat Sink Weight Table
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-04
 **Feature**: T33.F02
 **Track**: [T33 — Simulation Throughput](../../roadmaps/t33-simulation-throughput.md)
@@ -141,12 +141,15 @@ changes). No mutation gate and no lab.
       tick-trace tests and reproducibility unchanged and not re-pinned;
       commands and results in
       [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
-- [ ] `make check` -> exit 0.
-- [ ] `make rust-test-slow` on the final code, at Close beside `make check` -> exit 0.
+- [x] `make check` -> exit 0 at tested commit `39d32c198` (rebased onto main
+      `5d303a055`).
+- [x] `make rust-test-slow` on the final code, at Close beside `make check` -> exit 0
+      at `39d32c198`.
 - [x] Gate and goal summaries stored at `docs/progress/features/t33-f02.json`
       and `t33-f02-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
-- [ ] Memory reading per goal world at both commits: `heap -s <pid>` total
+- [x] Memory reading per goal world at both commits (residency unmet; user
+      accepted the bytes-in-use reading, see the Exception note): `heap -s <pid>` total
       bytes in use, `vmmap --summary <pid>` malloc resident and swapped
       sizes, `ps -o rss= -p <pid>`, and the harness census line, in
       [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
@@ -202,8 +205,9 @@ Residency not established: `vmmap --summary` showed swapped malloc pages in ever
 both attempts and again in the predeclared retake at the rebased instrument `da8af4e79` and head
 `3e6a3ce56` (all six processes, host swap 3.4 to 3.7 GB of 4 GB used); heap bytes in use were
 identical across all three readings (floor holds: differences 49,162,528 / 17,886,096 /
-30,428,688) and RSS swung by hundreds of MB on identical state. The memory item stays unchecked
-and goes to the user. Details in the readings file (Retake 3).
+30,428,688) and RSS swung by hundreds of MB on identical state. The user accepted the
+bytes-in-use reading with residency unmet (Exception note). Details in the readings file
+(Retake 3).
 
 - Summaries of the declared profiles: [gate](../../progress/features/t33-f02.json),
   [goal](../../progress/features/t33-f02-goal.json).
@@ -211,14 +215,15 @@ and goes to the user. Details in the readings file (Retake 3).
 
 ## Success Criteria
 
-- [ ] A Graph node's runtime sink weights are one contiguous table in
+- [x] A Graph node's runtime sink weights are one contiguous table in
       catalog-sink then edge order, bit-identical to `edge_weight` per edge,
       and the effects pass reads them by offset in the same order.
-- [ ] No genome, wire, `Debug`, mutation, trace, config or default change;
+- [x] No genome, wire, `Debug`, mutation, trace, config or default change;
       the identity hash, census pins, tick-trace tests and reproducibility
       hold without a re-pin, and the gate and goal deterministic blocks equal
       the epoch baselines'.
-- [ ] On each goal world at tick 2,000 the resident memory the population
+- [x] On each goal world at tick 2,000 (residency condition waived by the
+      user, Exception note) the resident memory the population
       retains, read as the difference of malloc bytes in use between the
       instrument commit and the feature head holding identical deterministic
       simulation state apart from the storage representation, with no malloc
@@ -240,3 +245,19 @@ and goes to the user. Details in the readings file (Retake 3).
   summary `docs/progress/features/t33-f02.json`, which the readings file
   records. Its deterministic blocks equal the epoch baseline's, so a clean
   rerun could not change the verdict (spec owner ruling, 2026-11-04).
+- Exception: the memory residency condition (no swapped or compressed
+  malloc pages) failed in all three attempts because other applications held
+  the host at 3.4–3.7 GB of 4 GB swap; the user accepted the bytes-in-use
+  reading, identical across attempts and about 29% above the floor on every
+  world, as meeting the criterion (user decision, 2026-11-04).
+- Decision: the measurements stopped the user's live `v3-server` with the
+  user's approval (2026-11-04), since `bench-wait` blocks on it.
+- Deferred: review findings: correctness lens one P1 (Verification Plan
+  skipped the slow tier despite a `crates/v3-lab` test-site change), fixed by
+  declaring and running `make rust-test-slow`; design and code-health lenses
+  none. Not a review finding: `goal_world_configs()` resolves all three
+  recipes per `Options` call, startup cost only, left for T33.F03 to revisit.
+- Cost: implementer 2 passes (advisor consults 2 + 2, Opus advisor); spec
+  owner resumes after Plan 4; Codex challenge 2 rounds, final `ready`; Codex
+  final review lens1 1 P1, lens2 0, lens3 0; benchmark specialist 3
+  launches; `/usage` totals not collected in this run.
