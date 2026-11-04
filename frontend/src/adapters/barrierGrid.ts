@@ -1,13 +1,5 @@
 import type { ByteArrayLike } from "../types/protocol.ts";
 
-/** The cells one barrier diff changed, from one static revision to the next. */
-export interface BarrierPatch {
-	from: number;
-	to: number;
-	added: number[];
-	removed: number[];
-}
-
 /**
  * The client's barrier state (T28.F03): the server's mask bits, one bit per
  * cell at index `y * width + x`, at a `world_static_revision`. A diff patches
@@ -20,10 +12,10 @@ export interface BarrierGrid {
 	bits: Uint8Array;
 	revision: number;
 	/** The last {@link MAX_PATCHES} diffs applied to `bits`, oldest first. */
-	patches: readonly BarrierPatch[];
+	patches: readonly BarrierDiff[];
 }
 
-/** One barrier diff as it arrives on the wire. */
+/** The cells one barrier diff changed, from one static revision to the next. */
 export interface BarrierDiff {
 	fromRevision: number;
 	revision: number;
@@ -62,9 +54,10 @@ export function patchBarrierGrid(grid: BarrierGrid, diff: BarrierDiff): BarrierG
 	for (const cell of diff.removed) {
 		bits[cell >> 3] = (bits[cell >> 3] ?? 0) & ~(1 << (cell & 7));
 	}
-	const patch: BarrierPatch = {
-		from: diff.fromRevision,
-		to: diff.revision,
+	// The diff's own fields only: a caller's event may carry more.
+	const patch: BarrierDiff = {
+		fromRevision: diff.fromRevision,
+		revision: diff.revision,
 		added: diff.added,
 		removed: diff.removed,
 	};
@@ -80,8 +73,8 @@ export function patchBarrierGrid(grid: BarrierGrid, diff: BarrierDiff): BarrierG
  * grid's revision, oldest first; `null` when `grid.patches` no longer covers
  * every revision since.
  */
-export function patchesSince(grid: BarrierGrid, revision: number): readonly BarrierPatch[] | null {
+export function patchesSince(grid: BarrierGrid, revision: number): readonly BarrierDiff[] | null {
 	if (revision === grid.revision) return [];
-	const start = grid.patches.findIndex((patch) => patch.from === revision);
+	const start = grid.patches.findIndex((patch) => patch.fromRevision === revision);
 	return start < 0 ? null : grid.patches.slice(start);
 }

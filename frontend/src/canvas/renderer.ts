@@ -57,6 +57,7 @@ const WORLD_EDGE = "rgba(148,163,184,0.18)";
 const BARRIER_R = 139;
 const BARRIER_G = 69;
 const BARRIER_B = 19;
+const BARRIER_FILL = `rgb(${BARRIER_R},${BARRIER_G},${BARRIER_B})`;
 
 /** Barrier hatch color: darker rust, drawn as a texture so walls do not rely on hue alone */
 const BARRIER_HATCH_R = 66;
@@ -319,11 +320,9 @@ interface BarrierLayerCache {
 	height: number;
 }
 
-/** A barrier pixel's colour: a checkered texture so walls read as a pattern, not only as a hue. */
-function barrierPixel(x: number, y: number): readonly [number, number, number] {
-	return ((x + y) & 1) === 1
-		? [BARRIER_HATCH_R, BARRIER_HATCH_G, BARRIER_HATCH_B]
-		: [BARRIER_R, BARRIER_G, BARRIER_B];
+/** Whether a barrier pixel takes the hatch colour: a checkered texture so walls read as a pattern, not only as a hue. */
+function isHatchPixel(x: number, y: number): boolean {
+	return ((x + y) & 1) === 1;
 }
 
 interface OverviewLayerCache {
@@ -982,8 +981,7 @@ export class WorldRenderer {
 						for (const cell of patch.added) {
 							const x = cell % grid.width;
 							const y = Math.floor(cell / grid.width);
-							const [r, g, b] = barrierPixel(x, y);
-							ctx.fillStyle = `rgb(${r},${g},${b})`;
+							ctx.fillStyle = isHatchPixel(x, y) ? BARRIER_HATCH : BARRIER_FILL;
 							ctx.fillRect(x, y, 1, 1);
 						}
 					}
@@ -1016,11 +1014,11 @@ export class WorldRenderer {
 				if ((byte & (1 << bit)) === 0) continue;
 				const index = byteIndex * 8 + bit;
 				if (index >= cellCount) break;
-				const [r, g, b] = barrierPixel(index % width, Math.floor(index / width));
+				const hatch = isHatchPixel(index % width, Math.floor(index / width));
 				const offset = index * 4;
-				image.data[offset] = r;
-				image.data[offset + 1] = g;
-				image.data[offset + 2] = b;
+				image.data[offset] = hatch ? BARRIER_HATCH_R : BARRIER_R;
+				image.data[offset + 1] = hatch ? BARRIER_HATCH_G : BARRIER_G;
+				image.data[offset + 2] = hatch ? BARRIER_HATCH_B : BARRIER_B;
 				image.data[offset + 3] = 255;
 			}
 		}

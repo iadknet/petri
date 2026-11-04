@@ -49,7 +49,7 @@ describe("patchBarrierGrid", () => {
 		expect(next.bits).toBe(grid.bits);
 		expect(next.revision).toBe(5);
 		expect(walled(next)).toEqual([2, 5, 7]);
-		expect(next.patches).toEqual([{ from: 3, to: 5, added: [2, 7], removed: [0] }]);
+		expect(next.patches).toEqual([{ fromRevision: 3, revision: 5, added: [2, 7], removed: [0] }]);
 	});
 
 	it("keeps the last patches only", () => {
@@ -64,7 +64,7 @@ describe("patchBarrierGrid", () => {
 		}
 
 		expect(grid.patches).toHaveLength(MAX_PATCHES);
-		expect(grid.patches[0]?.from).toBe(2);
+		expect(grid.patches[0]?.fromRevision).toBe(2);
 	});
 });
 
@@ -75,8 +75,8 @@ describe("patchesSince", () => {
 		grid = patchBarrierGrid(grid, { fromRevision: 3, revision: 4, added: [2], removed: [] });
 
 		expect(patchesSince(grid, 4)).toEqual([]);
-		expect(patchesSince(grid, 3)?.map((patch) => patch.to)).toEqual([4]);
-		expect(patchesSince(grid, 1)?.map((patch) => patch.to)).toEqual([3, 4]);
+		expect(patchesSince(grid, 3)?.map((patch) => patch.revision)).toEqual([4]);
+		expect(patchesSince(grid, 1)?.map((patch) => patch.revision)).toEqual([3, 4]);
 		expect(patchesSince(grid, 0)).toBeNull();
 		expect(patchesSince(grid, 2)).toBeNull();
 	});

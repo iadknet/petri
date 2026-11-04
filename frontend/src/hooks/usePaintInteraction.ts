@@ -93,6 +93,20 @@ export function buildSnapshotQuery(request: ViewRequest | null): SnapshotQuery {
 	};
 }
 
+/**
+ * Repair the stores after a world edit. A live subscription takes the edit
+ * from the publication it triggers (T28.F03); without one the client
+ * refreshes from a snapshot, applied immediately: an edit repair is a local
+ * invalidation, not a websocket reconnect, so it borrows no request-id floor.
+ */
+export async function refreshAfterWorldEdit(): Promise<void> {
+	if (holdsLiveViewSubscription()) return;
+	const snapshot = await api.getSnapshot(
+		buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
+	);
+	applySnapshotToStores(snapshot);
+}
+
 export function usePaintInteraction(
 	rendererRef: RefObject<WorldRenderer | null>,
 ): PaintInteractionHandlers {
@@ -159,16 +173,7 @@ export function usePaintInteraction(
 				points: unique,
 			});
 
-			// A live subscription takes the stroke from the publication it
-			// triggers (T28.F03); without one the client repairs from a snapshot.
-			if (!holdsLiveViewSubscription()) {
-				const snapshot = await api.getSnapshot(
-					buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
-				);
-				// Paint refreshes are local invalidation repairs, not websocket reconnects, so
-				// the snapshot should apply immediately without borrowing a request-id floor.
-				applySnapshotToStores(snapshot);
-			}
+			await refreshAfterWorldEdit();
 
 			// Force re-render since tick may not change
 			rendererRef.current?.invalidate();

@@ -159,10 +159,11 @@ pub fn barrier_mask_diff(
         if changed > max_cells {
             return None;
         }
+        let byte_base = u32::try_from(byte_index * 8).ok()?;
         while flipped != 0 {
             let bit = flipped.trailing_zeros();
             flipped &= flipped - 1;
-            let cell = u32::try_from(byte_index * 8).ok()? + bit;
+            let cell = byte_base + bit;
             if new & (1 << bit) != 0 {
                 diff.added.push(cell);
             } else {

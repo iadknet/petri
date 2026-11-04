@@ -137,7 +137,8 @@ the grid's `patches` cover would show it wrong.
       `renderer.render.test.ts`, `useViewSubscription.test.ts`).
 - [x] `cargo fmt --all --check`, `cargo check --workspace --all-targets`,
       `make rust-clippy`, `npx tsc -b` and `npm run lint` (four existing
-      `noArrayIndexKey` warnings, no errors): clean 2026-11-04.
+      `noArrayIndexKey` warnings in untouched files, no errors): clean
+      2026-11-04.
 - [ ] `make check` in the worktree.
 - [x] Benchmark profiles: Not run: Verification Plan.
 
@@ -172,3 +173,7 @@ otherwise.
   [readings audit](../../progress/readings/t28-f03.md) are this feature's
   scope (invariants 3, 6, 9, 10).
 - Decision: after round 3 ended not-ready on F1's size fallback, the user authorized a fourth confirmation round on 2026-11-04 ("Run one more round"); that round (`scratchpad/codex/t28-f03-round4.md`) confirmed every disposition, including invariant 4's full-mask fallback for mask bytes < `D`, with verdict `ready`.
+- Decision: the store's `worldStatic` is `WorldStaticBase` (the payload
+  without `barrier_mask`) and the barrier mask lives only in the store's
+  `barriers` `BarrierGrid`; code reading barriers reads the grid, never the
+  static payload.

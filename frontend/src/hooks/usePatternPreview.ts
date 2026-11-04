@@ -3,10 +3,8 @@ import { api } from "../api/rest.ts";
 import type { WorldRenderer } from "../canvas/renderer.ts";
 import { usePaintStore } from "../stores/paint.ts";
 import { usePatternStore } from "../stores/pattern.ts";
-import { useViewportStore } from "../stores/viewport.ts";
 import { decodeBitmap } from "../utils/bitmapDecode.ts";
-import { buildSnapshotQuery } from "./usePaintInteraction.ts";
-import { applySnapshotToStores, holdsLiveViewSubscription } from "./useViewSubscription.ts";
+import { refreshAfterWorldEdit } from "./usePaintInteraction.ts";
 
 const DEBOUNCE_MS = 300;
 
@@ -154,14 +152,7 @@ export function usePatternPreview(
 				seed: patternSeed,
 			});
 
-			// A live subscription takes the edit from the publication it
-			// triggers (T28.F03); without one the client refreshes from a snapshot.
-			if (!holdsLiveViewSubscription()) {
-				const snapshot = await api.getSnapshot(
-					buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
-				);
-				applySnapshotToStores(snapshot);
-			}
+			await refreshAfterWorldEdit();
 			rendererRef.current?.invalidate();
 		} catch (err) {
 			console.error("[PatternPreview] Apply error:", err);
