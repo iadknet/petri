@@ -5,6 +5,7 @@ use crate::creature::founder::founder_genome;
 use crate::genome::analysis::mesh_reachable_nodes;
 use crate::genome::cgp::GraphEdge;
 use crate::genome::{NodeGenome, VmBackendDef};
+use std::collections::BTreeSet;
 
 fn census_of(genomes: &[CreatureGenome]) -> DriveCensus {
     let reachable: Vec<Vec<usize>> = genomes.iter().map(mesh_reachable_nodes).collect();
@@ -274,4 +275,188 @@ fn pair_members_are_not_a_fanout() {
     *genome.node_mut(0).unwrap().input_refs_mut() = vec![area];
     let moves = census_of(&[genome]).kinds[DirectedVoteKind::Move.index()];
     assert_eq!((moves.fanouts, moves.fanout_edges), (0, 0));
+}
+
+/// The census before the one-pass rewrite (T30.F12 made every node hold the
+/// whole catalog, so it scanned all sinks once per kind): the reference the
+/// one-pass census must match on every population.
+fn reference_census(genome: &CreatureGenome, reachable: &[usize]) -> DriveCensus {
+    fn node_fanouts(def: &CgpGraphBackendDef, kind: DirectedVoteKind) -> (u64, u64) {
+        let mut by_source: HashMap<(GraphSource, bool), (BTreeSet<u8>, u64)> = HashMap::new();
+        for sink in def.output_sinks() {
+            let OutputSinkKind::ActionVote(vote) = sink.kind else {
+                continue;
+            };
+            let Some((sink_kind, d)) = DirectedVoteKind::of_sink(vote) else {
+                continue;
+            };
+            if sink_kind != kind {
+                continue;
+            }
+            for edge in sink
+                .inputs
+                .iter()
+                .filter(|edge| edge.membership().is_none() && carries(edge.own_weight()))
+            {
+                let entry = by_source
+                    .entry((edge.source(), edge.own_weight() > 0.0))
+                    .or_default();
+                entry.0.insert(d);
+                entry.1 += 1;
+            }
+        }
+        by_source
+            .values()
+            .filter(|(directions, _)| directions.len() >= 2)
+            .fold((0, 0), |(fanouts, edges), (_, count)| {
+                (fanouts + 1, edges + count)
+            })
+    }
+    let mut census = DriveCensus {
+        creatures: 1,
+        ..DriveCensus::default()
+    };
+    let mut one = [KindDrives::default(); KINDS];
+    for node in reachable.iter().filter_map(|&idx| genome.nodes().get(idx)) {
+        match node.backend_def() {
+            BackendDef::Graph(def) => {
+                for kind in DirectedVoteKind::ALL {
+                    let row = &mut one[kind.index()];
+                    let drive = def.sink(OutputSinkKind::ActionVote(kind.drive()));
+                    for edge in drive.inputs.iter().filter(|e| carries(e.own_weight())) {
+                        row.drive_edges += 1;
+                        if edge.own_weight() > 0.0 {
+                            row.drive_edges_positive += 1;
+                        } else {
+                            row.drive_edges_negative += 1;
+                        }
+                    }
+                    let (fanouts, edges) = node_fanouts(def, kind);
+                    row.fanouts += fanouts;
+                    row.fanout_edges += edges;
+                }
+            }
+            BackendDef::Vm(vm) => {
+                for instruction in &vm.program {
+                    if let VmInstruction::AddVote { sink, .. } = instruction {
+                        if let Some(VoteSink::Drive(kind)) =
+                            VoteSink::from_index(usize::from(*sink))
+                        {
+                            one[kind.index()].drive_vm_paths += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    for (total, row) in census.kinds.iter_mut().zip(one) {
+        total.drive_carriers = u64::from(row.drive_edges + row.drive_vm_paths > 0);
+        total.fanout_creatures = u64::from(row.fanouts > 0);
+        total.drive_edges = row.drive_edges;
+        total.drive_edges_positive = row.drive_edges_positive;
+        total.drive_edges_negative = row.drive_edges_negative;
+        total.drive_vm_paths = row.drive_vm_paths;
+        total.fanouts = row.fanouts;
+        total.fanout_edges = row.fanout_edges;
+    }
+    census
+}
+
+/// One random node: Graph edges as (catalog vote sink, memory slot,
+/// previous, weight), or a VM program of `AddVote` sinks.
+#[derive(Debug, Clone)]
+enum ArbNode {
+    Graph(Vec<(usize, u8, bool, f32)>),
+    Vm(Vec<u8>),
+}
+
+fn arb_node() -> impl proptest::strategy::Strategy<Value = ArbNode> {
+    use crate::contracts::votes::VOTE_SINK_COUNT;
+    use proptest::prelude::*;
+    // Weights straddle the floor and both signs so carrying and sign split.
+    let weight = prop_oneof![
+        Just(PATH_WEIGHT_FLOOR),
+        Just(-PATH_WEIGHT_FLOOR),
+        Just(0.0f32),
+        -1.0f32..1.0,
+    ];
+    prop_oneof![
+        3 => prop::collection::vec((0..VOTE_SINK_COUNT, 0u8..3, any::<bool>(), weight), 0..40)
+            .prop_map(ArbNode::Graph),
+        1 => prop::collection::vec(0u8..(VOTE_SINK_COUNT as u8 + 4), 0..12).prop_map(ArbNode::Vm),
+    ]
+}
+
+fn build_genome(nodes: &[ArbNode]) -> CreatureGenome {
+    let nodes = nodes
+        .iter()
+        .enumerate()
+        .map(|(i, node)| {
+            let backend = match node {
+                ArbNode::Graph(edges) => {
+                    let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
+                    for &(sink, slot, previous, weight) in edges {
+                        wire(
+                            &mut def,
+                            VoteSink::from_index(sink).expect("catalog index"),
+                            GraphSource::SharedMemory { slot, previous },
+                            weight,
+                        );
+                    }
+                    BackendDef::Graph(def)
+                }
+                ArbNode::Vm(sinks) => BackendDef::Vm(VmBackendDef {
+                    register_count: 1,
+                    constants: vec![],
+                    program: sinks
+                        .iter()
+                        .map(|&sink| VmInstruction::AddVote { sink, src: 0 })
+                        .collect(),
+                }),
+            };
+            NodeGenome::new(NodeId::new(i as u32), vec![], backend, vec![])
+        })
+        .collect();
+    CreatureGenome::new(
+        NodeId::new(0),
+        nodes,
+        crate::creature::founder::default_founder_body(),
+    )
+}
+
+proptest::proptest! {
+    /// The one-pass census equals the per-kind reference on every wiring,
+    /// summed over a population, with an arbitrary reachable subset.
+    #[test]
+    fn one_pass_census_matches_the_per_kind_reference(
+        creatures in proptest::collection::vec(
+            (proptest::collection::vec(arb_node(), 0..4), proptest::collection::vec(proptest::prelude::any::<bool>(), 4)),
+            0..6,
+        )
+    ) {
+        let genomes: Vec<(CreatureGenome, Vec<usize>)> = creatures
+            .iter()
+            .map(|(nodes, keep)| {
+                let reachable = (0..nodes.len()).filter(|&i| keep[i]).collect();
+                (build_genome(nodes), reachable)
+            })
+            .collect();
+        let census = DriveCensus::observe(genomes.iter().map(|(g, r)| (g, r.as_slice())));
+        let mut expected = DriveCensus::default();
+        for (genome, reachable) in &genomes {
+            let one = reference_census(genome, reachable);
+            expected.creatures += one.creatures;
+            for (total, row) in expected.kinds.iter_mut().zip(one.kinds) {
+                total.drive_carriers += row.drive_carriers;
+                total.drive_edges += row.drive_edges;
+                total.drive_edges_positive += row.drive_edges_positive;
+                total.drive_edges_negative += row.drive_edges_negative;
+                total.drive_vm_paths += row.drive_vm_paths;
+                total.fanout_creatures += row.fanout_creatures;
+                total.fanouts += row.fanouts;
+                total.fanout_edges += row.fanout_edges;
+            }
+        }
+        proptest::prop_assert_eq!(census, expected);
+    }
 }

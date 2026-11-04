@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 3d8c1ac02a347c6d6f3d1eea1fec476b838a8899c2581ea7d2c668e420bcddf9 # shrinks to creatures = [([Graph([]), Graph([]), Graph([(17, 0, false, -0.02692548), (18, 0, false, -0.8486465)])], [false, false, true, false])]

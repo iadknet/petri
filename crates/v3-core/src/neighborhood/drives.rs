@@ -11,7 +11,7 @@
 //! Pure structure: it reads genomes and cached reachability and executes no
 //! brain.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 
 use crate::contracts::votes::{DirectedVoteKind, VoteSink};
 use crate::genome::cgp::{CgpGraphBackendDef, GraphSource, OutputSinkKind};
@@ -52,38 +52,59 @@ fn carries(weight: f32) -> bool {
     weight.abs() > PATH_WEIGHT_FLOOR
 }
 
-/// One Graph node's fan-outs of `kind`: `(fanouts, fanout_edges)`. A bundle's
-/// members are not a fan-out (T25.F03): the census reads independent edges.
-fn node_fanouts(def: &CgpGraphBackendDef, kind: DirectedVoteKind) -> (u64, u64) {
-    let mut by_source: HashMap<(GraphSource, bool), (BTreeSet<u8>, u64)> = HashMap::new();
+/// Fan-out accumulation for one Graph node, keyed by `(kind, source, sign)`:
+/// the directions reached as a bitmask and the edges counted. Reused across
+/// nodes and creatures so the census allocates once per population.
+type FanoutScratch = HashMap<(DirectedVoteKind, GraphSource, bool), (u8, u64)>;
+
+/// One Graph node's drive paths and fan-outs for every kind, in one pass
+/// over its sink catalog. A bundle's members are not a fan-out (T25.F03):
+/// the census reads independent edges.
+fn observe_graph_node(
+    def: &CgpGraphBackendDef,
+    one: &mut [KindDrives; KINDS],
+    scratch: &mut FanoutScratch,
+) {
+    scratch.clear();
     for sink in def.output_sinks() {
         let OutputSinkKind::ActionVote(vote) = sink.kind else {
             continue;
         };
-        let Some((sink_kind, d)) = DirectedVoteKind::of_sink(vote) else {
-            continue;
-        };
-        if sink_kind != kind {
-            continue;
-        }
-        for edge in sink
-            .inputs
-            .iter()
-            .filter(|edge| edge.membership().is_none() && carries(edge.own_weight()))
-        {
-            let entry = by_source
-                .entry((edge.source(), edge.own_weight() > 0.0))
-                .or_default();
-            entry.0.insert(d);
-            entry.1 += 1;
+        match vote {
+            VoteSink::Drive(kind) => {
+                let row = &mut one[kind.index()];
+                for edge in sink.inputs.iter().filter(|edge| carries(edge.own_weight())) {
+                    row.drive_edges += 1;
+                    if edge.own_weight() > 0.0 {
+                        row.drive_edges_positive += 1;
+                    } else {
+                        row.drive_edges_negative += 1;
+                    }
+                }
+            }
+            VoteSink::Directed(kind, d) => {
+                for edge in sink
+                    .inputs
+                    .iter()
+                    .filter(|edge| edge.membership().is_none() && carries(edge.own_weight()))
+                {
+                    let entry = scratch
+                        .entry((kind, edge.source(), edge.own_weight() > 0.0))
+                        .or_default();
+                    entry.0 |= 1 << d;
+                    entry.1 += 1;
+                }
+            }
+            VoteSink::Eat | VoteSink::Terminate | VoteSink::Decide => {}
         }
     }
-    by_source
-        .values()
-        .filter(|(directions, _)| directions.len() >= 2)
-        .fold((0, 0), |(fanouts, edges), (_, count)| {
-            (fanouts + 1, edges + count)
-        })
+    for (&(kind, _, _), &(directions, count)) in scratch.iter() {
+        if directions.count_ones() >= 2 {
+            let row = &mut one[kind.index()];
+            row.fanouts += 1;
+            row.fanout_edges += count;
+        }
+    }
 }
 
 impl DriveCensus {
@@ -92,38 +113,24 @@ impl DriveCensus {
         creatures: impl IntoIterator<Item = (&'a CreatureGenome, &'a [usize])>,
     ) -> Self {
         let mut census = Self::default();
+        let mut scratch = FanoutScratch::new();
         for (genome, reachable) in creatures {
-            census.observe_one(genome, reachable);
+            census.observe_one(genome, reachable, &mut scratch);
         }
         census
     }
 
-    fn observe_one(&mut self, genome: &CreatureGenome, reachable: &[usize]) {
+    fn observe_one(
+        &mut self,
+        genome: &CreatureGenome,
+        reachable: &[usize],
+        scratch: &mut FanoutScratch,
+    ) {
         self.creatures += 1;
         let mut one = [KindDrives::default(); KINDS];
         for node in reachable.iter().filter_map(|&idx| genome.nodes().get(idx)) {
             match node.backend_def() {
-                BackendDef::Graph(def) => {
-                    for kind in DirectedVoteKind::ALL {
-                        let row = &mut one[kind.index()];
-                        let drive = def.sink(OutputSinkKind::ActionVote(kind.drive()));
-                        for edge in drive
-                            .inputs
-                            .iter()
-                            .filter(|edge| carries(edge.own_weight()))
-                        {
-                            row.drive_edges += 1;
-                            if edge.own_weight() > 0.0 {
-                                row.drive_edges_positive += 1;
-                            } else {
-                                row.drive_edges_negative += 1;
-                            }
-                        }
-                        let (fanouts, edges) = node_fanouts(def, kind);
-                        row.fanouts += fanouts;
-                        row.fanout_edges += edges;
-                    }
-                }
+                BackendDef::Graph(def) => observe_graph_node(def, &mut one, scratch),
                 BackendDef::Vm(vm) => {
                     for instruction in &vm.program {
                         let VmInstruction::AddVote { sink, .. } = instruction else {
