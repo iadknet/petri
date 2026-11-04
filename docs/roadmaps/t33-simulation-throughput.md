@@ -1,6 +1,6 @@
 # T33 — Simulation Throughput
 
-**Status**: Planned
+**Status**: In Progress
 **Last updated**: 2026-11-04
 **Master**: [Program Roadmap](../roadmap.md)
 
