@@ -146,10 +146,17 @@ changes). No mutation gate and no lab.
 - [x] Gate and goal summaries stored at `docs/progress/features/t33-f02.json`
       and `t33-f02-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
-- [x] Memory reading per goal world at both commits: `heap -s <pid>` total
+- [ ] Memory reading per goal world at both commits: `heap -s <pid>` total
       bytes in use, `vmmap --summary <pid>` malloc resident and swapped
       sizes, `ps -o rss= -p <pid>`, and the harness census line, in
       [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
+      Retake at the rebased instrument commit (`da8af4e79`) and the head:
+      one held process at a time, no other measurement, build or test
+      process running on the host from any session, `vmmap --summary` read
+      first as soon as the hold line appears, and `sysctl vm.swapusage`
+      recorded beside each reading. If any process still shows swapped or
+      compressed malloc pages, the residency condition is unmet and goes to
+      the user.
 
 ## Performance and Goal Impact
 
@@ -191,9 +198,10 @@ no re-pin). Memory at tick 2,000, instrument `4d944a4bf` against head: populatio
 3,892 equals the goal summary's `final_population` and both census totals are identical on both
 builds; malloc bytes in use fall by 49,162,528 (Orchards, floor 38,099,936), 17,886,096 (Canyon,
 floor 13,785,696) and 30,428,688 (Confluence, floor 23,620,864): all three clear the floor.
-Exception: `vmmap --summary` showed swapped malloc pages in every process in both attempts
-(host swap pressure), so the residency condition is not established; heap bytes in use are
-unaffected and RSS/resident figures are noise-dominated. Details in the readings file.
+Residency not yet established: `vmmap --summary` showed swapped or compressed malloc pages in
+every process in both attempts (host swap pressure, a concurrent stale measurement instance), so
+the predeclared retake is pending (Verification); heap bytes in use were identical across the two
+attempts and RSS swung by hundreds of MB on identical state. Details in the readings file.
 
 - Summaries of the declared profiles: [gate](../../progress/features/t33-f02.json),
   [goal](../../progress/features/t33-f02-goal.json).
@@ -225,3 +233,8 @@ unaffected and RSS/resident figures are noise-dominated. Details in the readings
 - Decision: preparatory refactor A3: the readers' census exposes Graph-node
   and wired-sink totals, the wired-sink mean derived from the same count;
   Implementation Task 1.
+- Exception: the goal summary `t33-f02-goal.json` records `dirty: true`;
+  the code was the feature head and the only uncommitted path was the gate
+  summary `docs/progress/features/t33-f02.json`, which the readings file
+  records. Its deterministic blocks equal the epoch baseline's, so a clean
+  rerun could not change the verdict (spec owner ruling, 2026-11-04).
