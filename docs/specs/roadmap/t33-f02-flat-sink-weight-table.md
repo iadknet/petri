@@ -105,7 +105,7 @@ fall below that floor shows it wrong.
 | --- | --- | --- |
 | Benchmark profiles | `gate + goal` | the track's sixth criterion requires the gate and goal trajectories unchanged, which only the goal profile's deterministic comparison shows on the three goal worlds, and the gate shows the effects-pass cost. |
 | Memory reading | held `profile-ticks` on each goal world at tick 2,000, instrument commit against feature head | the track's sixth criterion reads the population's retained memory at the same tick on both builds, which no profile records. |
-| Slow tests (`make rust-test-slow`) | `not run` | no `crates/v3-lab` change. |
+| Slow tests (`make rust-test-slow`) | `run` | the table change moves a test site in `crates/v3-lab/src/readings/tests.rs`, and the workflow's slow-test row declares `run` for any `crates/v3-lab` change; it runs once at Close beside `make check`. |
 
 Run `cargo test -p v3-core --test viability` first (tick-loop code
 changes). No mutation gate and no lab.
@@ -142,6 +142,7 @@ changes). No mutation gate and no lab.
       commands and results in
       [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
 - [ ] `make check` -> exit 0.
+- [ ] `make rust-test-slow` on the final code, at Close beside `make check` -> exit 0.
 - [ ] Gate and goal summaries stored at `docs/progress/features/t33-f02.json`
       and `t33-f02-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
