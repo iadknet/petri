@@ -120,8 +120,10 @@ changes). No mutation gate and no lab.
   and ticks it, and a hold that, after the last tick and with the population
   alive, prints one stderr line with the pid, tick, population and those two
   totals and waits until stdin closes (audit A2); the selected world's seed
-  and digest reach `measurement.started`. A test pins the selected run's
-  population and totals against a plain `seed_simulation` + `run_tick` loop.
+  and digest reach `measurement.started`. Tests pin that a selected goal
+  world resolves to that case's config digest and recipe seed, and, on a
+  small sized workload, that the harness run and its totals equal a plain
+  `seed_simulation` + `run_tick` loop's (no test seeds a goal world).
 - [x] Table change (audit A1): `sink_weights` becomes `Vec<Box<[f32]>>`;
   the genome resolver returns the flat table; the effects pass takes each
   sink's slice by a running offset; both debug assertions (invariant 1).
@@ -158,7 +160,8 @@ node instead of one row buffer plus one per wired sink. No epoch re-pin.
 Memory: on each goal world (Orchards seed 11, Canyon seed 22, Confluence
 seed 33) at tick 2,000, held by the harness on the same host at the
 instrument commit and at the feature head, the population and both census
-totals are identical. Both processes then hold identical deterministic
+totals are identical, and the population equals that world's
+`final_population` in the feature's goal summary. Both processes then hold identical deterministic
 simulation state (world, logs, statistics and population) apart from the
 changed storage representation and the wall-clock phase timings, so the
 difference of their malloc
