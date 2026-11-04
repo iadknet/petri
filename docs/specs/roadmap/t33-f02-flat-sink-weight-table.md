@@ -198,10 +198,12 @@ no re-pin). Memory at tick 2,000, instrument `4d944a4bf` against head: populatio
 3,892 equals the goal summary's `final_population` and both census totals are identical on both
 builds; malloc bytes in use fall by 49,162,528 (Orchards, floor 38,099,936), 17,886,096 (Canyon,
 floor 13,785,696) and 30,428,688 (Confluence, floor 23,620,864): all three clear the floor.
-Residency not yet established: `vmmap --summary` showed swapped or compressed malloc pages in
-every process in both attempts (host swap pressure, a concurrent stale measurement instance), so
-the predeclared retake is pending (Verification); heap bytes in use were identical across the two
-attempts and RSS swung by hundreds of MB on identical state. Details in the readings file.
+Residency not established: `vmmap --summary` showed swapped malloc pages in every process in
+both attempts and again in the predeclared retake at the rebased instrument `da8af4e79` and head
+`3e6a3ce56` (all six processes, host swap 3.4 to 3.7 GB of 4 GB used); heap bytes in use were
+identical across all three readings (floor holds: differences 49,162,528 / 17,886,096 /
+30,428,688) and RSS swung by hundreds of MB on identical state. The memory item stays unchecked
+and goes to the user. Details in the readings file (Retake 3).
 
 - Summaries of the declared profiles: [gate](../../progress/features/t33-f02.json),
   [goal](../../progress/features/t33-f02-goal.json).
