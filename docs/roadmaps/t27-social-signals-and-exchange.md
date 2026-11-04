@@ -1,6 +1,6 @@
 # T27 — Social Signals and Exchange
 
-**Status**: Complete
+**Status**: In Progress
 **Last updated**: 2026-11-03
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -20,6 +20,7 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
 - [x] A creature holds eight signal values it writes like memory, held until rewritten, and its neighbours read them per slot one tick later; no channel carries an assigned meaning.
 - [x] Giving and stealing each move a share of the source's energy, set by a heritable per-kind share and an effort field that is neutral when unwired, through named ledger flows; a zero transfer is a failure with no kill credit, and the steal amount parameter is gone.
 - [x] Signals and giving run in all three goal worlds, and their goal readings report occurrences and use, including zero.
+- [ ] A creature senses its own eight held signals, the values its neighbours read of it, through self inputs; the goal reading reports their use, including zero.
 
 ## Executable Features
 
@@ -29,6 +30,8 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   - Goal: Song and scent: a creature writes eight held signal channels and its neighbours read them, so meaning can arise from who sends what.
 - [x] **T27.F03 — Giving Energy** — Depends on: T26.F01
   - Goal: Trophallaxis and parental feeding: a creature can pass part of its store to a neighbour, and stealing takes part of the victim's the same way; how much is inherited and pushed by effort, so care and exploitation are both possible.
+- [ ] **T27.F04 — Own Signal Sense** — Depends on: T27.F02
+  - Goal: Hearing one's own call: a creature senses the eight signal values it holds, the same values its neighbours read of it, so it can keep, vary or answer its own broadcast without routing a copy through memory.
 
 ## Notes for AI Agents
 
@@ -171,3 +174,23 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   goal-long (the track's one goal-long carrier); F03 viability first, gate +
   goal. Each spec predeclares its expected changes by artifact: trajectory
   pins, serialization fingerprints and mutation draws.
+- F04 (user, 2026-11-03). Told that F02 gives a creature no sense of its
+  own signals, only neighbours read them, the user answered "This seems
+  like something we should add a feature for. A creature should be able to
+  sense its own signals." It reverses F02's non-goal "A sense of the
+  creature's own signals; memory already holds its own state"
+  (`docs/specs/roadmap/t27-f02-held-signals.md`): a memory copy needs a
+  second sink wired beside the signal sink and decays when memory decay is
+  configured (default 0), so it is an independent value, not the creature's
+  view of what it broadcasts. Shape (assistant proposal): eight static introspection
+  inputs `OwnSignal0`..`OwnSignal7` beside T27.F01's `OwnRed`/`OwnGreen`/
+  `OwnBlue` (`contracts/inputs.rs` `StaticIntrospectionKey`), snapshot at
+  tick start from the held values, so a creature reads its own signals on
+  the same tick and with the same verbatim values (no normalization) as its
+  neighbours do; a write in tick `t` is first read at `t + 1` by writer and
+  neighbours alike. No cost, decay or rule of its own, as F02. The founder
+  reads none, so founder-only viability is unchanged; the self-input draw
+  universe widens, so mutation-on draws move and are re-pinned by artifact.
+  The goal reading adds the own-signal inputs' use rows, including zero.
+  Placement in T27 and the priority position after T28.F03 are planner
+  proposals. Verification (proposal): viability first, gate + goal.
