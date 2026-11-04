@@ -47,20 +47,18 @@ pub struct BrainTotals {
 }
 
 impl BrainTotals {
-    /// The totals of one creature's genome.
-    fn of(creature: &CreatureState) -> Self {
-        let mut totals = Self::default();
+    /// Adds one creature's genome to the totals.
+    fn add(&mut self, creature: &CreatureState) {
         for node in creature.genome().nodes() {
             if let BackendDef::Graph(graph) = node.backend_def() {
-                totals.graph_nodes += 1;
-                totals.wired_sinks += graph
+                self.graph_nodes += 1;
+                self.wired_sinks += graph
                     .output_sinks()
                     .iter()
                     .filter(|sink| !sink.inputs.is_empty())
                     .count() as u64;
             }
         }
-        totals
     }
 }
 
@@ -145,13 +143,11 @@ impl<'a> PopulationCensus<'a> {
     /// is the same wired-sink count over the population.
     #[must_use]
     pub fn brain_totals(&self) -> BrainTotals {
-        self.creatures
-            .iter()
-            .map(|creature| BrainTotals::of(creature))
-            .fold(BrainTotals::default(), |sum, one| BrainTotals {
-                graph_nodes: sum.graph_nodes + one.graph_nodes,
-                wired_sinks: sum.wired_sinks + one.wired_sinks,
-            })
+        let mut totals = BrainTotals::default();
+        for creature in &self.creatures {
+            totals.add(creature);
+        }
+        totals
     }
 
     /// The deepest generation alive, `0` when empty.

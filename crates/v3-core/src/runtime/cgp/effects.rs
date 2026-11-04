@@ -92,13 +92,9 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
         let weights = &sink_weights[offset..offset + sink.inputs.len()];
         offset += sink.inputs.len();
         debug_assert!(
-            weights.len() == sink.inputs.len()
-                && weights
-                    .iter()
-                    .zip(sink.inputs.iter())
-                    .all(|(weight, edge)| {
-                        weight.to_bits() == def.edge_weight(edge, sink.kind, input_refs).to_bits()
-                    }),
+            weights.iter().zip(&sink.inputs).all(|(weight, edge)| {
+                weight.to_bits() == def.edge_weight(edge, sink.kind, input_refs).to_bits()
+            }),
             "the weight table is the genome's: rebuild runtime state after editing the genome"
         );
         if sink.inputs.is_empty() {

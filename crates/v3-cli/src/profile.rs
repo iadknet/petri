@@ -211,8 +211,12 @@ mod tests {
         sim
     }
 
+    /// A sized run is a plain `seed_simulation` + `run_tick` loop over the
+    /// normalized default config at [`SEED`]: its tick, population and brain
+    /// totals are the loop's, and `while_alive` sees them before the run
+    /// returns.
     #[test]
-    fn profile_run_ticks_a_small_world_and_reports_its_population() {
+    fn a_sized_run_matches_a_plain_seeded_loop_over_its_config() {
         let options = Options {
             ticks: 2,
             workload: Workload::Sized {
@@ -227,35 +231,6 @@ mod tests {
         assert_eq!(options.seed(), SEED);
 
         let sim = plain_run(config, SEED, options.ticks);
-        let outcome = run(&options, |_| {});
-
-        assert_eq!(outcome.creatures_remaining, sim.creatures.len());
-        assert!(outcome.creatures_remaining > 0);
-    }
-
-    /// A selected goal world runs its resolved config at its recipe seed:
-    /// the run's tick, population and brain totals are those of a plain
-    /// `seed_simulation` + `run_tick` loop over the goal profile's case, and
-    /// `while_alive` sees them before the run returns.
-    #[test]
-    fn a_goal_world_run_matches_a_plain_seeded_loop_over_its_case() {
-        let world: GoalWorld = "confluence".parse().expect("a goal world");
-        let options = Options {
-            ticks: 1,
-            workload: Workload::Goal(world),
-            hold: false,
-        };
-        let (case, config) = goal_world_configs()
-            .into_iter()
-            .find(|(case, _)| case.recipe_path == "experiments/worlds/confluence.json")
-            .expect("the confluence case");
-        assert_eq!(options.seed(), case.seed);
-        assert_eq!(
-            v3_core::config::config_digest(&options.config()),
-            case.config_digest
-        );
-
-        let sim = plain_run(config, case.seed, options.ticks);
         let census = PopulationCensus::of(&sim);
         let mut seen = None;
         let outcome = run(&options, |outcome| seen = Some(outcome.totals));
@@ -264,7 +239,32 @@ mod tests {
         assert_eq!(outcome.creatures_remaining, census.population());
         assert!(outcome.creatures_remaining > 0);
         assert_eq!(outcome.totals, census.brain_totals());
+        assert!(outcome.totals.graph_nodes > 0);
         assert_eq!(seen, Some(outcome.totals));
+    }
+
+    /// Every goal world, selected by its recipe stem, runs the goal
+    /// profile's case: its recipe seed and resolved config digest. Nothing is
+    /// seeded.
+    #[test]
+    fn a_selected_goal_world_resolves_to_its_case_seed_and_digest() {
+        let cases = goal_world_configs();
+        assert!(!cases.is_empty());
+        for (case, _) in cases {
+            let world: GoalWorld = recipe_stem(&case).parse().expect("a goal world");
+            let options = Options {
+                ticks: 1,
+                workload: Workload::Goal(world),
+                hold: false,
+            };
+            assert_eq!(options.seed(), case.seed, "{}", case.recipe_path);
+            assert_eq!(
+                v3_core::config::config_digest(&options.config()),
+                case.config_digest,
+                "{}",
+                case.recipe_path
+            );
+        }
     }
 
     #[test]

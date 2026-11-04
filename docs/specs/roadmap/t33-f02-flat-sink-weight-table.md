@@ -136,9 +136,12 @@ changes). No mutation gate and no lab.
 ## Verification
 
 - [x] `cargo test -p v3-core --test viability` -> passed before the gate.
-- [ ] Focused tests (the property and unit tests, the moved test sites) and
-      `make check` -> exit 0, with the identity hash, census pins, tick-trace
-      tests and reproducibility unchanged and not re-pinned.
+- [x] Focused tests (the property and unit tests, the moved test sites, the
+      harness tests) -> passed, with the identity hash, census pins,
+      tick-trace tests and reproducibility unchanged and not re-pinned;
+      commands and results in
+      [`docs/progress/readings/t33-f02.md`](../../progress/readings/t33-f02.md).
+- [ ] `make check` -> exit 0.
 - [ ] Gate and goal summaries stored at `docs/progress/features/t33-f02.json`
       and `t33-f02-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
