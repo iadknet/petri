@@ -112,9 +112,13 @@ mod.rs:182; `seed_density`'s fertile-candidate filter, ecology.rs:258), and
 the barrier grid, owned by `World` (`kernel/world.rs`, single raw write
 `set_barrier`). The feature makes the resolved habitat one resolver in
 `ordinary_food` that those three sites and `E` call, and gives the barrier
-grid a revision that `World` bumps in `set_barrier` and hands to
-`FoodResource::grow` with the grid; the food resource owns `E` and its
-cache key. No known debt is paid or used, no boundary changes, and
+grid a revision that `World` bumps in `set_barrier` whenever a write changes
+a cell and hands to `FoodResource::grow` with the grid. The raw fertility
+grids get a revision that `OrdinaryFoodState` bumps in `set_fertility_grid`
+and `resize_type_storage`, so a reseed or a catalog change invalidates `E`
+inside the food state's own operations. The food resource owns `E` and its
+cache key: barrier revision, fertility revision and the habitat rule's bits
+(the enabled flag and the annealed range). No known debt is paid or used, no boundary changes, and
 `docs/architecture.md` needs no edit.
 
 ## Telemetry
@@ -178,9 +182,10 @@ reference the profiles compare against.
       `CellTerms`, `effective_fertility_grid`, `seed_density` and `E`; the
       three existing results are byte-identical (`HabitatRule`,
       `ordinary_food/habitat.rs`).
-- [x] Barrier revision in `World`, bumped by `set_barrier` on every change
-      and passed with the grid to `FoodResource::grow`; the raw fertility
-      grids carry their own revision in `OrdinaryFoodState`.
+- [x] Barrier revision in `World`, bumped by `set_barrier` when a write
+      changes a cell and passed with the grid to `FoodResource::grow`; the
+      raw fertility grids carry their own revision in `OrdinaryFoodState`,
+      bumped by `set_fertility_grid` and `resize_type_storage`.
 - [x] Recovery pass extracted from `grow` into its own function beside the
       per-type `E` cache it owns (`ecology/recovery.rs`, `FertileSets`);
       `RecoveryCount` purpose and the waiting-time sampler in `stream.rs`.
