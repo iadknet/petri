@@ -16,6 +16,9 @@ pub struct WorldState {
     pub edge_mode: WorldEdgeMode,
     food: FoodResource,
     barriers: Grid<bool>,
+    /// Bumped on every barrier change, so a set derived from the barrier
+    /// grid knows when it is stale (T33.F01).
+    barrier_revision: u64,
     creature_at: Grid<Option<CreatureId>>,
 }
 
@@ -158,6 +161,7 @@ impl WorldState {
                 edge_mode,
             ),
             barriers: Grid::new(width, height, false),
+            barrier_revision: 0,
             creature_at: Grid::new(width, height, None),
         }
     }
@@ -187,7 +191,13 @@ impl WorldState {
     /// Reads barriers internally so callers do not need to pass them. Every
     /// food draw comes from `key`'s stream for `tick` (T24.F02).
     pub fn grow_food(&mut self, tick: u64, key: FoodStreamKey) -> FoodGrowthSummary {
-        self.food.grow(&self.barriers, &self.creature_at, tick, key)
+        self.food.grow(
+            &self.barriers,
+            self.barrier_revision,
+            &self.creature_at,
+            tick,
+            key,
+        )
     }
 
     /// Consume all food on a cell. Returns the amount consumed (0 if empty).
@@ -251,8 +261,27 @@ impl WorldState {
 
     /// The raw barrier write for terrain seeding, the lab and tests; world
     /// edits go through [`Self::place_barrier`] and [`Self::remove_barrier`].
+    /// Every change moves the barrier revision.
     pub fn set_barrier(&mut self, pos: Position, value: bool) {
-        self.barriers.set(pos.x, pos.y, value);
+        if *self.barriers.get(pos.x, pos.y) != value {
+            self.barriers.set(pos.x, pos.y, value);
+            self.barrier_revision += 1;
+        }
+    }
+
+    /// The fertile set of `type_idx` at `tick` built from the public state:
+    /// the passable cells whose habitat fertility is above 0, ascending.
+    #[cfg(test)]
+    pub(crate) fn fertile_cells(&self, type_idx: OrdinaryFoodTypeId, tick: u64) -> Vec<u32> {
+        let habitat = self.food.effective_fertility_grid(type_idx, tick);
+        habitat
+            .as_slice()
+            .iter()
+            .zip(self.barriers.as_slice())
+            .enumerate()
+            .filter(|(_, (&fertility, &barrier))| !barrier && fertility > 0.0)
+            .map(|(idx, _)| u32::try_from(idx).unwrap())
+            .collect()
     }
 
     /// Raise a barrier on `pos` (T28.F01): clear every food type's density,
@@ -347,6 +376,9 @@ impl WorldState {
         *self.food.occupancy_depletion().get(pos.x, pos.y)
     }
 }
+
+#[cfg(test)]
+mod fertile_set_follow_tests;
 
 #[cfg(test)]
 mod tests {

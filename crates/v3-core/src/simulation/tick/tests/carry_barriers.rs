@@ -11,7 +11,7 @@ use crate::config::{FoodTypeConfig, WorldEdgeMode};
 use crate::contracts::{ActionOutcome, CreatureId, Direction, Material, Position, WorldAction};
 use crate::creature::carry::Carried;
 use crate::kernel::paint::{PaintPoint, PaintTool};
-use crate::kernel::WorldState;
+use crate::kernel::{FoodStreamKey, WorldState};
 use crate::ledger::{BarrierFlow, MaterialFlow};
 use crate::neighborhood::population::PopulationCensus;
 use crate::simulation::Simulation;
@@ -38,6 +38,44 @@ fn a_pick_up_aimed_at_a_barrier_digs_it_into_the_named_slot() {
     assert_eq!(sim.world.barrier_count(), walls - 1);
     assert_eq!(barriers(&sim, BarrierFlow::Dug), 1);
     assert_eq!(sim.stats.carrying.pick_up.by_slot, [0, 1, 0, 0]);
+}
+
+/// A creature's dig and build move the barrier revision, so the recovery
+/// pass's kept fertile set gains the dug cell and loses the built one
+/// (T33.F01 invariant 4). Fertility is off, so the set is every passable
+/// cell.
+#[test]
+fn a_dig_and_a_build_move_the_recovery_fertile_set_with_the_barrier() {
+    let (mut sim, id) = two_type_sim(50.0);
+    let mut config = sim.config.clone();
+    config.world.food.fertility.enabled = false;
+    config.world.food.shared.recovery_floor_ratio = 1.0;
+    config.world.food.shared.recovery_spawn_rate = 0.05;
+    config.world.food.shared.growth_rate = 0.1;
+    sim.reconfigure(config);
+    let wall = neighbour(&sim, id, Direction::N);
+    sim.world.set_barrier(wall, true);
+    let wall_cell = u32::from(wall.y) * u32::from(sim.world.width) + u32::from(wall.x);
+    let kept_after_growth = |sim: &mut Simulation, tick: u64| {
+        let _ = sim.world.grow_food(tick, FoodStreamKey::from_run_seed(5));
+        let kept = sim
+            .world
+            .food()
+            .kept_fertile_cells(T0)
+            .expect("T0 recovers")
+            .to_vec();
+        assert_eq!(kept, sim.world.fertile_cells(T0, tick), "tick {tick}");
+        kept
+    };
+    assert!(!kept_after_growth(&mut sim, 0).contains(&wall_cell));
+
+    let dug = logged(&mut sim, id, vec![pick_up(Direction::N, 1)]);
+    assert_eq!(dug[0].outcome, ActionOutcome::Success);
+    assert!(kept_after_growth(&mut sim, 1).contains(&wall_cell));
+
+    let built = logged(&mut sim, id, vec![place(Direction::N, 1)]);
+    assert_eq!(built[0].outcome, ActionOutcome::Success);
+    assert!(!kept_after_growth(&mut sim, 2).contains(&wall_cell));
 }
 
 #[test]

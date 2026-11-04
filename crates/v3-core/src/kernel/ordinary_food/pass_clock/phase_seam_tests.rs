@@ -13,7 +13,7 @@ fn grow_once(width: u16, height: u16, config: FoodConfig) -> FoodGrowthSummary {
     let mut food = FoodResource::new(width, height, config, WorldEdgeMode::Wrap);
     let barriers = Grid::new(width, height, false);
     let occupancy: Grid<Option<()>> = Grid::new(width, height, None);
-    food.grow(&barriers, &occupancy, 0, FoodStreamKey::from_run_seed(1))
+    food.grow(&barriers, 0, &occupancy, 0, FoodStreamKey::from_run_seed(1))
 }
 
 fn passes(summary: &FoodGrowthSummary) -> Vec<(FoodPass, Option<u16>)> {

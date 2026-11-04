@@ -9,10 +9,14 @@ use crate::contracts::{Direction, Position};
 use crate::kernel::fertility;
 use crate::kernel::Grid;
 
+use self::recovery::{FertileKey, FertileSets, RecoveryPass};
 use super::catalog::OrdinaryFoodCatalog;
+use super::habitat::HabitatRule;
 use super::pass_clock::{FoodPass, PassClock};
 use super::state::OrdinaryFoodState;
 use super::stream::{DrawPurpose, FoodStream, FoodStreamKey};
+
+mod recovery;
 
 const RECOVERY_PER_TICK: f32 = 0.03;
 const MIN_GROWTH_MULTIPLIER: f32 = 0.35;
@@ -256,15 +260,12 @@ pub(super) fn seed_density(
         // choice pressure that typed-food cognition is meant to solve.
         let mut shuffled_candidates = candidates.clone();
         if entry.config.initial_fertility_only && config.fertility.enabled {
-            let (min, max) = fertility::effective_fertility_range(
-                &config.annealing,
-                config.fertility.min_fertility,
-                config.fertility.max_fertility,
-                0,
-            );
+            let habitat = HabitatRule::at_tick(config, 0);
+            let row = usize::from(width);
             shuffled_candidates.retain(|pos| {
                 state.fertility_grid(entry.id).is_some_and(|grid| {
-                    fertility::map_fertility(*grid.get(pos.x, pos.y), min, max) > 0.0
+                    let idx = usize::from(pos.y) * row + usize::from(pos.x);
+                    habitat.fertility_at(grid.as_slice(), idx) > 0.0
                 })
             });
         }
@@ -312,13 +313,16 @@ impl ClaimCell {
 
 /// The per-cell buffers of `grow`, kept between ticks so the timed path
 /// allocates nothing grid-sized (spec invariant 5). Every pass that reads a
-/// buffer is preceded in the same call by a pass that writes all of it.
+/// buffer is preceded in the same call by a pass that writes all of it; the
+/// recovery pass's fertile sets carry the key they were built under
+/// (T33.F01).
 #[derive(Default)]
 pub(super) struct GrowthScratch {
     claims: Vec<ClaimCell>,
     next_density: Vec<f32>,
     inhibited: Vec<bool>,
     inhibition_sums: Vec<f32>,
+    fertile_sets: FertileSets,
 }
 
 /// Prints the buffer size, not millions of scratch values, when a world is
@@ -340,6 +344,18 @@ impl GrowthScratch {
             self.inhibited = vec![false; cells];
             self.inhibition_sums = vec![0.0; cells];
         }
+    }
+
+    /// The fertile set the recovery pass keeps for `type_idx`, for tests.
+    #[cfg(test)]
+    pub(super) fn kept_fertile_cells(&self, type_idx: OrdinaryFoodTypeId) -> Option<&[u32]> {
+        self.fertile_sets.kept(type_idx).map(|(_, cells)| cells)
+    }
+
+    /// The key the kept fertile set of `type_idx` was built under, for tests.
+    #[cfg(test)]
+    pub(super) fn kept_fertile_key(&self, type_idx: OrdinaryFoodTypeId) -> Option<FertileKey> {
+        self.fertile_sets.kept(type_idx).map(|(key, _)| key)
     }
 
     /// The claims the last growth pass left, for tests.
@@ -381,8 +397,9 @@ struct CellTerms<'a> {
     edge_mode: WorldEdgeMode,
     barriers: &'a [bool],
     density: &'a [f32],
-    /// The raw fertility grid and the annealed range, when fertility applies.
-    habitat: Option<(&'a [f32], f32, f32)>,
+    /// The tick's habitat rule over the type's raw fertility grid.
+    habitat: HabitatRule,
+    raw_fertility: Option<&'a [f32]>,
     /// The grazing modifiers, when grazing is enabled.
     grazing: Option<&'a [f32]>,
     /// The occupancy-depletion grid, when depletion is enabled.
@@ -398,13 +415,12 @@ impl CellTerms<'_> {
         self.density[idx].clamp(0.0, self.max_density)
     }
 
-    /// The annealed habitat fertility: 1.0 when fertility is disabled or the
+    /// The resolved habitat fertility: 1.0 when fertility is disabled or the
     /// type has no grid.
     #[inline]
     fn habitat_fertility(&self, idx: usize) -> f32 {
-        self.habitat.map_or(1.0, |(raw, min, max)| {
-            fertility::map_fertility(raw[idx], min, max)
-        })
+        self.raw_fertility
+            .map_or(1.0, |raw| self.habitat.fertility_at(raw, idx))
     }
 
     /// The cell's grazing modifier: 1.0 while grazing is disabled.
@@ -558,56 +574,6 @@ fn gather_cell(
     next
 }
 
-/// One recovery attempt on the passable cell `idx`: adds
-/// `spawn_delta × fertility × multiplier` to the cell's next density under
-/// one clamp, and records the inhibited flag and the suppressed growth.
-///
-/// When `spawn_delta` is finite, a cell whose habitat fertility, or habitat
-/// times grazing modifier, is an exact zero is skipped: every growth term is
-/// then a zero of either sign, the flag condition is false, the suppression
-/// sums add a zero, and the clamped write returns the stored value, so the
-/// skip is bit-identical to the full evaluation. (`+0.0` added to `-0.0`
-/// would give `+0.0`, but `next_density` holds the gather's output, which
-/// writes an empty source as `claim_cell`'s `+0.0` `EMPTY` and otherwise a
-/// clamped positive sum, so no `-0.0` reaches this step.) The comparison is
-/// exact on purpose: a positive fertility, however small, must take the full
-/// path.
-/// The skip saves the random reads of the other grids, which dominate this
-/// pass on recipes whose fertility map is mostly empty, such as a type
-/// spawning at rate 1.0 onto a few small blobs. An infinite `spawn_delta`
-/// takes the full path, where `∞ × 0` is NaN. The property test
-/// `recovery_attempt_matches_the_full_evaluation` pins the identity.
-#[inline]
-fn recovery_attempt(
-    terms: &CellTerms<'_>,
-    spawn_delta: f32,
-    idx: usize,
-    inhibited: &mut bool,
-    suppression: &mut Suppression,
-    next_density: &mut f32,
-) {
-    let skip_zero_fertility = spawn_delta.is_finite();
-    let habitat_fertility = terms.habitat_fertility(idx);
-    if skip_zero_fertility && habitat_fertility == 0.0 {
-        return;
-    }
-    let base_cell_fertility = habitat_fertility * terms.grazing_modifier(idx);
-    if skip_zero_fertility && base_cell_fertility == 0.0 {
-        return;
-    }
-    let recovery_inhibition_penalty = terms.penalty(idx, terms.source(idx));
-    let cell_fertility = (base_cell_fertility - recovery_inhibition_penalty).max(0.0);
-    let recovery_base = spawn_delta * base_cell_fertility;
-    let recovery_after_inhibition = spawn_delta * cell_fertility;
-    let recovery_delta = recovery_after_inhibition * terms.multiplier(idx);
-    if recovery_base > recovery_after_inhibition && recovery_inhibition_penalty > 0.0 {
-        *inhibited = true;
-    }
-    suppression.inhibition += (recovery_base - recovery_after_inhibition).max(0.0);
-    suppression.occupancy += (recovery_after_inhibition - recovery_delta).max(0.0);
-    *next_density = (*next_density + recovery_delta).clamp(0.0, terms.max_density);
-}
-
 /// The weighted density of every inhibiting type per cell, summed in catalog
 /// order, into `sums`; one row-parallel pass.
 fn build_type_inhibition_weighted_sums(
@@ -663,6 +629,7 @@ pub(super) fn grow<T: Clone + Sync>(
     occupancy_depletion: &mut OccupancyDepletionLayer,
     scratch: &mut GrowthScratch,
     barriers: &Grid<bool>,
+    barrier_revision: u64,
     occupancy: &Grid<Option<T>>,
     edge_mode: WorldEdgeMode,
     tick: u64,
@@ -696,16 +663,8 @@ pub(super) fn grow<T: Clone + Sync>(
     let spread_density_ratio = shared.spread_density_ratio.clamp(0.0, 1.0);
     let recovery_floor = shared.recovery_floor_ratio.clamp(0.0, 1.0);
 
-    let (eff_min, eff_max) = if full_config.fertility.enabled {
-        fertility::effective_fertility_range(
-            &full_config.annealing,
-            full_config.fertility.min_fertility,
-            full_config.fertility.max_fertility,
-            tick,
-        )
-    } else {
-        (1.0, 1.0)
-    };
+    let habitat = HabitatRule::at_tick(full_config, tick);
+    let fertility_revision = state.fertility_revision();
 
     scratch.fit(total_cells);
     let GrowthScratch {
@@ -713,6 +672,7 @@ pub(super) fn grow<T: Clone + Sync>(
         next_density,
         inhibited,
         inhibition_sums,
+        fertile_sets,
     } = scratch;
 
     let start = PassClock::start();
@@ -757,12 +717,8 @@ pub(super) fn grow<T: Clone + Sync>(
             edge_mode,
             barriers: barriers.as_slice(),
             density,
-            habitat: full_config
-                .fertility
-                .enabled
-                .then(|| state.fertility_grid(type_idx))
-                .flatten()
-                .map(|grid| (grid.as_slice(), eff_min, eff_max)),
+            habitat,
+            raw_fertility: state.fertility_grid(type_idx).map(Grid::as_slice),
             grazing: shared
                 .grazing
                 .enabled
@@ -823,27 +779,15 @@ pub(super) fn grow<T: Clone + Sync>(
 
         if type_density_ratio < recovery_floor && recovery_spawn_rate > 0.0 {
             let start = PassClock::start();
-            let spawn_attempts = (total_cells as f32 * recovery_spawn_rate).round() as usize;
-            let spawn_delta = max_density * rates.growth_rate;
-            let recovery_stream = FoodStream::new(key, tick, type_idx, DrawPurpose::RecoveryCell);
-
-            for attempt in 0..spawn_attempts {
-                if spawn_delta <= 0.0 {
-                    break;
-                }
-                let idx = recovery_stream.below(attempt as u64, total_cells);
-                if terms.barriers[idx] {
-                    continue;
-                }
-                recovery_attempt(
-                    &terms,
-                    spawn_delta,
-                    idx,
-                    &mut inhibited[idx],
-                    &mut suppressed,
-                    &mut next_density[idx],
-                );
-            }
+            let pass = RecoveryPass {
+                type_idx,
+                key,
+                tick,
+                attempts: (total_cells as f32 * recovery_spawn_rate).round() as usize,
+                spawn_delta: max_density * rates.growth_rate,
+                fertile_key: FertileKey::new(barrier_revision, fertility_revision, habitat),
+            };
+            fertile_sets.recover(&terms, pass, inhibited, &mut suppressed, next_density);
             clock.stop(start, FoodPass::RecoverySpawns, Some(type_idx));
         }
 
@@ -904,7 +848,8 @@ pub(super) fn grow<T: Clone + Sync>(
 
 #[cfg(test)]
 mod tests {
-    use super::super::stream::{food_draw, in_range};
+    use super::super::stream::{binomial_count, food_draw, in_range};
+    use super::recovery::recovery_attempt;
     use super::*;
 
     use rand::{rngs::StdRng, SeedableRng};
@@ -1113,6 +1058,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Wrap,
             0,
@@ -1167,6 +1113,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Wrap,
             0,
@@ -1213,6 +1160,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Wrap,
             0,
@@ -1264,6 +1212,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Wrap,
             0,
@@ -1316,6 +1265,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Bounded,
             0,
@@ -1357,6 +1307,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barrier_grid(1, 1),
+            0,
             &occupancy_grid::<()>(1, 1),
             WorldEdgeMode::Bounded,
             0,
@@ -1453,6 +1404,7 @@ mod tests {
                 &mut occupancy_depletion,
                 &mut GrowthScratch::default(),
                 &barriers,
+                0,
                 &occupancy,
                 WorldEdgeMode::Wrap,
                 tick,
@@ -1569,6 +1521,7 @@ mod tests {
             &mut occupancy_depletion,
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Wrap,
             0,
@@ -1609,6 +1562,7 @@ mod tests {
             &mut OccupancyDepletionLayer::new(4, 3),
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             WorldEdgeMode::Wrap,
             0,
@@ -1659,6 +1613,7 @@ mod tests {
             &mut OccupancyDepletionLayer::new(width, height),
             &mut GrowthScratch::default(),
             barriers,
+            0,
             &occupancy_grid::<()>(width, height),
             edge_mode,
             0,
@@ -1942,19 +1897,21 @@ mod tests {
                 .recovery_spawn_rate
                 .unwrap_or(shared.recovery_spawn_rate);
             if type_total / (cells as f32 * max) < shared.recovery_floor_ratio && spawn_rate > 0.0 {
+                // Fertility is off, so the fertile set is the passable cells.
                 let attempts = (cells as f32 * spawn_rate).round() as usize;
-                for attempt in 0..attempts {
+                let fertile: Vec<usize> = (0..cells).filter(|&idx| !is_barrier(idx)).collect();
+                let picks = binomial_count(attempts, fertile.len(), cells, |j| {
+                    food_draw(key, fixture.tick, type_idx, DrawPurpose::RecoveryCount, j)
+                });
+                for pick in 0..picks {
                     let draw = food_draw(
                         key,
                         fixture.tick,
                         type_idx,
                         DrawPurpose::RecoveryCell,
-                        attempt as u64,
+                        pick as u64,
                     );
-                    let idx = in_range(draw, cells);
-                    if is_barrier(idx) {
-                        continue;
-                    }
+                    let idx = fertile[in_range(draw, fertile.len())];
                     let (base, penalty) = fertility_terms(idx);
                     let recovery_base = max * g * base;
                     let recovery_after = max * g * (base - penalty).max(0.0);
@@ -2024,6 +1981,7 @@ mod tests {
             &mut OccupancyDepletionLayer::new(fixture.width, fixture.height),
             &mut GrowthScratch::default(),
             &barriers,
+            0,
             &occupancy,
             fixture.edge_mode,
             fixture.tick,
@@ -2337,6 +2295,7 @@ mod tests {
             &mut OccupancyDepletionLayer::new(1, 1),
             &mut GrowthScratch::default(),
             &barrier_grid(1, 1),
+            0,
             &occupancy_grid::<()>(1, 1),
             WorldEdgeMode::Bounded,
             0,
@@ -2348,15 +2307,18 @@ mod tests {
         assert_eq!(summary.growth_suppressed_by_type_inhibition, 0.0);
     }
 
-    /// Recovery attempts on zero-fertility cells change nothing, bit for
-    /// bit, while attempts on fertile cells add `max_density × g` per hit
-    /// under one clamp each (the attempt loop's skip must match the full
-    /// evaluation). A 4x1 world: cells 0 and 1 barren (raw -1 maps to 0),
-    /// cells 2 and 3 fertile; four attempts per pass. The seed is the first
-    /// whose draws hit both a barren and a fertile cell, so both branches
-    /// run.
-    #[test]
-    fn recovery_attempts_on_zero_fertility_cells_leave_them_unchanged() {
+    /// A recovering type below its floor on a fixed habitat; the raw
+    /// fertility `raw` per cell (-1 is barren under the range `0..=1`) and
+    /// the barrier cells `walls`, an empty density grid, one pass at `tick`.
+    fn recover_once(
+        width: u16,
+        raw: &[f32],
+        walls: &[usize],
+        rate: f32,
+        tick: u64,
+        seed: u64,
+    ) -> (OrdinaryFoodState, FoodGrowthSummary, GrowthScratch) {
+        let height = u16::try_from(raw.len() / usize::from(width)).unwrap();
         let mut config = plain_growth_config(1);
         config.fertility.enabled = true;
         config.fertility.min_fertility = 0.0;
@@ -2365,68 +2327,78 @@ mod tests {
         config.shared.growth_rate = 0.5;
         config.shared.max_density = 1.0;
         config.shared.recovery_floor_ratio = 1.0;
-        config.types[0].recovery_spawn_rate = Some(1.0);
+        config.types[0].recovery_spawn_rate = Some(rate);
         let catalog = OrdinaryFoodCatalog::new(&config);
-        let type_idx = OrdinaryFoodTypeId::new(0);
-        let (width, height, cells) = (4u16, 1u16, 4usize);
-        let barren = |idx: usize| idx < 2;
-
-        let mut chosen = None;
-        for seed in 0..64u64 {
-            let key = FoodStreamKey::from_run_seed(seed);
-            let hits: Vec<usize> = (0..cells as u64)
-                .map(|attempt| {
-                    in_range(
-                        food_draw(key, 0, type_idx, DrawPurpose::RecoveryCell, attempt),
-                        cells,
-                    )
-                })
-                .collect();
-            if hits.iter().any(|&idx| barren(idx)) && hits.iter().any(|&idx| !barren(idx)) {
-                chosen = Some((seed, hits));
-                break;
-            }
+        let mut fertility = Grid::new(width, height, 0.0);
+        fertility.as_mut_slice().copy_from_slice(raw);
+        let mut barriers = barrier_grid(width, height);
+        for &idx in walls {
+            barriers.as_mut_slice()[idx] = true;
         }
-        let (seed, hits) =
-            chosen.expect("some seed in 0..64 hits both a barren and a fertile cell");
-
-        let mut fertility = Grid::new(width, height, 1.0);
-        fertility.set(0, 0, -1.0);
-        fertility.set(1, 0, -1.0);
         let mut state = OrdinaryFoodState::new(width, height, catalog.len());
-        state.set_fertility_grid(type_idx, fertility);
-        // Below the spread threshold, so cell 0 can change only through recovery.
-        state.set_food_type_density(Position::new(0, 0), type_idx, 0.25);
-
+        state.set_fertility_grid(OrdinaryFoodTypeId::new(0), fertility);
+        let mut scratch = GrowthScratch::default();
         let summary = grow(
             &mut state,
             &catalog,
             &config.shared,
             &config,
             &mut OccupancyDepletionLayer::new(width, height),
-            &mut GrowthScratch::default(),
-            &barrier_grid(width, height),
+            &mut scratch,
+            &barriers,
+            0,
             &occupancy_grid::<()>(width, height),
             WorldEdgeMode::Bounded,
-            0,
+            tick,
             FoodStreamKey::from_run_seed(seed),
         );
+        (state, summary, scratch)
+    }
 
-        let spawn_delta = config.shared.max_density * config.shared.growth_rate;
-        let expected: Vec<f32> = (0..cells)
-            .map(|idx| {
-                let start = if idx == 0 { 0.25f32 } else { 0.0 };
-                if barren(idx) {
-                    return start;
-                }
-                hits.iter()
-                    .filter(|&&hit| hit == idx)
-                    .fold(start, |density, _| {
-                        (density + spawn_delta).clamp(0.0, config.shared.max_density)
-                    })
+    /// `spawn_delta × fertility` folded over `hits` under one clamp each,
+    /// from an empty cell; `raw` maps through the range `0..=1`.
+    fn recovered_density(idx: usize, raw: &[f32], hits: &[usize]) -> f32 {
+        let spawn_delta = 0.5f32;
+        hits.iter()
+            .filter(|&&hit| hit == idx)
+            .fold(0.0, |density, _| {
+                (density + spawn_delta * fertility::map_fertility(raw[idx], 0.0, 1.0))
+                    .clamp(0.0, 1.0)
             })
-            .collect();
-        for (idx, want) in expected.iter().enumerate() {
+    }
+
+    /// The same law over the fertile set: `K` comes from the
+    /// `RecoveryCount` stream and pick `j` lands on `E[below(j, #E)]` of the
+    /// `RecoveryCell` stream, so barren cells and barriers stay empty bit for
+    /// bit. A 5x1 world: cells 0 and 1 barren (raw -1 maps to 0), cell 2 a
+    /// fertile barrier, cells 3 and 4 fertile; five attempts per pass. The
+    /// seed is the first whose count is at least 2 and whose picks hit both
+    /// fertile cells.
+    #[test]
+    fn recovery_picks_land_on_the_fertile_set_by_the_count_and_cell_streams() {
+        let raw = [-1.0, -1.0, 1.0, 0.5, 1.0];
+        let fertile = [3usize, 4];
+        let type_idx = OrdinaryFoodTypeId::new(0);
+        let (seed, hits) = (0..64u64)
+            .find_map(|seed| {
+                let key = FoodStreamKey::from_run_seed(seed);
+                let picks = binomial_count(5, fertile.len(), raw.len(), |j| {
+                    food_draw(key, 0, type_idx, DrawPurpose::RecoveryCount, j)
+                });
+                let hits: Vec<usize> = (0..picks as u64)
+                    .map(|j| {
+                        let draw = food_draw(key, 0, type_idx, DrawPurpose::RecoveryCell, j);
+                        fertile[in_range(draw, fertile.len())]
+                    })
+                    .collect();
+                (fertile.iter().all(|cell| hits.contains(cell))).then_some((seed, hits))
+            })
+            .expect("some seed in 0..64 hits both fertile cells");
+
+        let (state, summary, scratch) = recover_once(5, &raw, &[2], 1.0, 0, seed);
+
+        for idx in 0..raw.len() {
+            let want = recovered_density(idx, &raw, &hits);
             let got = state.food_at_type(Position::new(idx as u16, 0), type_idx);
             assert_eq!(
                 got.to_bits(),
@@ -2434,26 +2406,93 @@ mod tests {
                 "cell {idx}: got {got}, want {want}"
             );
         }
-        let expected_total = expected
-            .iter()
-            .fold(0.0f32, |total, &density| total + density);
-        assert_eq!(
-            summary.per_type[0].total_density.to_bits(),
-            expected_total.to_bits()
-        );
+        assert_eq!(scratch.kept_fertile_cells(type_idx), Some(&[3u32, 4][..]));
         assert_eq!(summary.cells_with_type_inhibition, 0);
-        assert_eq!(
-            summary.growth_suppressed_by_type_inhibition.to_bits(),
-            0.0f32.to_bits()
-        );
+        assert_eq!(summary.growth_suppressed_by_type_inhibition.to_bits(), 0);
         assert_eq!(
             summary.growth_suppressed_by_occupancy_depletion.to_bits(),
-            0.0f32.to_bits()
+            0
         );
     }
 
-    /// The recovery attempt before the zero-fertility skip, kept verbatim as
-    /// the reference `recovery_attempt` must match bit for bit.
+    /// When every cell is fertile and passable, `K = A` with no count draw
+    /// and pick `j` is attempt `j` of drawing over the whole grid, so a pass
+    /// recovers bit for bit as the rule before T33.F01 (the reference loop).
+    #[test]
+    fn recovery_over_an_all_fertile_world_matches_drawing_over_every_cell() {
+        let raw: Vec<f32> = (0..30).map(|idx| -0.9 + 0.06 * idx as f32).collect();
+        let type_idx = OrdinaryFoodTypeId::new(0);
+        for seed in 0..8u64 {
+            for (rate, tick) in [(1.0, 0), (0.4, 9), (2.0 / 30.0, 41)] {
+                let attempts = (raw.len() as f32 * rate).round() as usize;
+                let key = FoodStreamKey::from_run_seed(seed);
+                let hits: Vec<usize> = (0..attempts as u64)
+                    .map(|attempt| {
+                        let draw =
+                            food_draw(key, tick, type_idx, DrawPurpose::RecoveryCell, attempt);
+                        in_range(draw, raw.len())
+                    })
+                    .collect();
+
+                let (state, _, scratch) = recover_once(6, &raw, &[], rate, tick, seed);
+
+                for idx in 0..raw.len() {
+                    let want = recovered_density(idx, &raw, &hits);
+                    let pos = Position::new((idx % 6) as u16, (idx / 6) as u16);
+                    let got = state.food_at_type(pos, type_idx);
+                    assert_eq!(
+                        got.to_bits(),
+                        want.to_bits(),
+                        "seed {seed} tick {tick} cell {idx}"
+                    );
+                }
+                assert_eq!(
+                    scratch.kept_fertile_cells(type_idx).map(<[u32]>::len),
+                    Some(30)
+                );
+            }
+        }
+    }
+
+    /// Over many passes every cell of the fertile set receives recovery and
+    /// no barren cell or barrier does (an 8x6 world, a quarter of the cells
+    /// barren and a few walls, some of them on fertile ground).
+    #[test]
+    fn recovery_over_many_ticks_reaches_every_fertile_cell_and_nothing_else() {
+        let raw: Vec<f32> = (0..48)
+            .map(|idx| {
+                if idx % 4 == 1 {
+                    -1.0
+                } else {
+                    0.1 + 0.015 * idx as f32
+                }
+            })
+            .collect();
+        let walls = [0usize, 5, 13, 22, 47];
+        let fertile: Vec<usize> = (0..raw.len())
+            .filter(|idx| raw[*idx] > -1.0 && !walls.contains(idx))
+            .collect();
+        let mut reached = vec![false; raw.len()];
+        for tick in 0..300 {
+            let (state, _, scratch) = recover_once(8, &raw, &walls, 0.25, tick, 5);
+            let kept: Vec<usize> = scratch
+                .kept_fertile_cells(OrdinaryFoodTypeId::new(0))
+                .expect("the type recovered")
+                .iter()
+                .map(|&idx| idx as usize)
+                .collect();
+            assert_eq!(kept, fertile);
+            for (idx, flag) in reached.iter_mut().enumerate() {
+                let pos = Position::new((idx % 8) as u16, (idx / 8) as u16);
+                *flag |= state.food_at_type(pos, OrdinaryFoodTypeId::new(0)) > 0.0;
+            }
+        }
+        let reached: Vec<usize> = (0..raw.len()).filter(|&idx| reached[idx]).collect();
+        assert_eq!(reached, fertile);
+    }
+
+    /// The recovery attempt without the zero-fertility skip, kept verbatim
+    /// as the reference `recovery_attempt` must match bit for bit.
     fn recovery_attempt_unskipped(
         terms: &CellTerms<'_>,
         spawn_delta: f32,
@@ -2477,8 +2516,8 @@ mod tests {
     }
 
     proptest::proptest! {
-        /// One recovery attempt with the zero-fertility skip gives the same
-        /// bits as the full evaluation, whatever the cell's inputs: raw
+        /// One recovery attempt with the skip of a zero habitat × grazing
+        /// product gives the same bits as the full evaluation, whatever the cell's inputs: raw
         /// fertility at the exact -1.0 that maps to zero, just above it, or
         /// anywhere in range; grazing modifiers at exact zero, subnormal, or
         /// in range (so habitat × grazing can underflow to zero); depletion,
@@ -2526,13 +2565,19 @@ mod tests {
         ) {
             let (raw, grazing, depletion, inhibition_sums, barriers, densities) =
                 ([raw], [grazing], [depletion], [inhibition_sum], [false], [density]);
+            let mut config = plain_growth_config(1);
+            config.fertility.enabled = fertility_enabled;
+            config.fertility.min_fertility = min_fertility;
+            config.fertility.max_fertility = max_fertility;
+            config.annealing.enabled = false;
             let terms = CellTerms {
                 width: 1,
                 height: 1,
                 edge_mode: WorldEdgeMode::Bounded,
                 barriers: &barriers,
                 density: &densities,
-                habitat: fertility_enabled.then_some((&raw[..], min_fertility, max_fertility)),
+                habitat: HabitatRule::at_tick(&config, 0),
+                raw_fertility: Some(&raw[..]),
                 grazing: grazing_enabled.then_some(&grazing[..]),
                 depletion: depletion_enabled.then_some(&depletion[..]),
                 inhibition_sums: &inhibition_sums,
@@ -2581,11 +2626,16 @@ mod tests {
     /// A subnormal spawn delta on a fertile but heavily grazed cell still
     /// grows the cell: `spawn_delta × grazing` alone rounds to zero, so a
     /// shortcut keyed on that product would wrongly skip it. The skip keys
-    /// on fertility only, and matches the full evaluation here.
+    /// on habitat × grazing only, and matches the full evaluation here.
     #[test]
     fn recovery_attempt_keeps_subnormal_growth_on_a_grazed_fertile_cell() {
         let (raw, grazing, inhibition_sums, barriers, densities) =
             ([1.0f32], [1e-4f32], [0.0f32], [false], [0.0f32]);
+        let mut config = plain_growth_config(1);
+        config.fertility.enabled = true;
+        config.fertility.min_fertility = 0.0;
+        config.fertility.max_fertility = 2.0;
+        config.annealing.enabled = false;
         let terms = CellTerms {
             width: 1,
             height: 1,
@@ -2593,7 +2643,8 @@ mod tests {
             barriers: &barriers,
             density: &densities,
             // Raw 1.0 maps to the top of the [0, 2] range: fertility 2.0.
-            habitat: Some((&raw[..], 0.0, 2.0)),
+            habitat: HabitatRule::at_tick(&config, 0),
+            raw_fertility: Some(&raw[..]),
             grazing: Some(&grazing[..]),
             depletion: None,
             inhibition_sums: &inhibition_sums,
@@ -2694,6 +2745,7 @@ mod tests {
             &mut OccupancyDepletionLayer::new(SIDE, SIDE),
             &mut scratch,
             &barrier_grid(SIDE, SIDE),
+            0,
             &occupancy_grid::<()>(SIDE, SIDE),
             WorldEdgeMode::Wrap,
             3,
