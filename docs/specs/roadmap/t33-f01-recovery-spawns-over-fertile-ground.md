@@ -174,38 +174,49 @@ reference the profiles compare against.
 - [x] Parent recovery reading (Verification Plan), recorded in
       [`docs/progress/readings/t33-f01.md`](../../progress/readings/t33-f01.md)
       before any feature code is written.
-- [ ] One resolved-habitat resolver in `ordinary_food`, called by
+- [x] One resolved-habitat resolver in `ordinary_food`, called by
       `CellTerms`, `effective_fertility_grid`, `seed_density` and `E`; the
-      three existing results are byte-identical.
-- [ ] Barrier revision in `World`, bumped by `set_barrier` and passed with
-      the grid to `FoodResource::grow`.
-- [ ] Recovery pass extracted from `grow` into its own function beside the
-      per-type `E` cache it owns; `RecoveryCount` purpose and the
-      waiting-time sampler in `stream.rs`.
-- [ ] Remove `recovery_attempt`'s habitat-zero early return, unreachable once
+      three existing results are byte-identical (`HabitatRule`,
+      `ordinary_food/habitat.rs`).
+- [x] Barrier revision in `World`, bumped by `set_barrier` on every change
+      and passed with the grid to `FoodResource::grow`; the raw fertility
+      grids carry their own revision in `OrdinaryFoodState`.
+- [x] Recovery pass extracted from `grow` into its own function beside the
+      per-type `E` cache it owns (`ecology/recovery.rs`, `FertileSets`);
+      `RecoveryCount` purpose and the waiting-time sampler in `stream.rs`.
+- [x] Remove `recovery_attempt`'s habitat-zero early return, unreachable once
       every pick is in `E`; the grazing-zero return stays, and
       `recovery_attempt_matches_the_full_evaluation` keeps pinning the skip
       identity for the return that remains.
-- [ ] Extend `food_growth_is_identical_across_thread_counts`
+- [x] Extend `food_growth_is_identical_across_thread_counts`
       (`crates/v3-core/tests/reproducibility.rs`) so its recovering third type
-      recovers over an `E` smaller than its passable cells, asserted.
-- [ ] Re-pin, under the epoch rule, exactly the fixtures and profiles the
-      parent reading predeclares to move (Performance and Goal Impact).
+      recovers over an `E` smaller than its passable cells, asserted (unannealed
+      sparse blobs: 5,107 of 9,099 passable cells).
+- [x] Re-pin, under the epoch rule, exactly the fixtures and profiles the
+      parent reading predeclares to move (Performance and Goal Impact): the
+      two `mutation_on_applied_trajectory_guard_is_pinned` digests; no profile
+      is predeclared to move.
 
 ## Verification
 
-- [ ] Sampler tests in `stream.rs`: `p = 0` gives 0, `p = 1` gives `A` with
+- [x] Sampler tests in `stream.rs`: `p = 0` gives 0, `p = 1` gives `A` with
       no draw, `U = 1` gives a gap of 1, `K ∈ 0..=A` (proptest), and a fixed-seed goodness-of-fit
       against the exact binomial pmf on both branches (`p < 0.5` and
-      `p > 0.5`): `cargo test -p v3-core ordinary_food` -> `<result>`.
-- [ ] Identity: a world with every cell eligible recovers byte-identically to
-      the parent rule (reference loop in the test); pass `<result>`.
-- [ ] Same law: picks land only in `E`, and over many ticks every cell of `E`
-      is hit and none outside it; `<result>`.
-- [ ] Follow tests, one each: fertility toggle, reseed, annealed range,
-      catalog change, a creature's dig or build, the paint tool; `<result>`.
-- [ ] `cargo test -p v3-core --test viability` before the gate, then
-      `cargo test -p v3-core --test reproducibility`; `<result>`.
+      `p > 0.5`): `cargo test -p v3-core --lib ordinary_food` -> 74 passed, 0 failed.
+- [x] Identity: a world with every cell eligible recovers byte-identically to
+      the parent rule (reference loop in the test); pass
+      (`recovery_over_an_all_fertile_world_matches_drawing_over_every_cell`).
+- [x] Same law: picks land only in `E`, and over many ticks every cell of `E`
+      is hit and none outside it; pass
+      (`recovery_picks_land_on_the_fertile_set_by_the_count_and_cell_streams`,
+      `recovery_over_many_ticks_reaches_every_fertile_cell_and_nothing_else`,
+      proptest `a_fertile_set_is_the_ascending_passable_fertile_cells`).
+- [x] Follow tests, one each: fertility toggle, reseed, annealed range,
+      catalog change, a creature's dig or build, the paint tool; pass
+      (`kernel/world/fertile_set_follow_tests.rs`,
+      `a_dig_and_a_build_move_the_recovery_fertile_set_with_the_barrier`).
+- [x] `cargo test -p v3-core --test viability` before the gate, then
+      `cargo test -p v3-core --test reproducibility`; 30 passed, then 4 passed.
 - [ ] Gate and goal summaries at `docs/progress/features/t33-f01.json` and
       `t33-f01-goal.json`, local raw hash and byte count checked, series entry
       points to the summary, no new full report staged.

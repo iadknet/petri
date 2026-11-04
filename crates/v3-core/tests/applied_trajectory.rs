@@ -359,14 +359,16 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 /// energy bits, and ages only, with no genome bytes. T19.F03 held it through
 /// the inert vote surface; T19.F04 moves it by construction (the founder's
 /// actions now come from votes) and re-pins it after two agreeing runs;
-/// T19.F05 re-pins both digests here for the 27-entry input-reference draw.
+/// T19.F05 re-pins both digests here for the 27-entry input-reference draw;
+/// T33.F01 re-pins them for recovery drawn over the fertile set, since the
+/// run recovers over a set one barren cell short of the grid.
 #[test]
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
         [applied_guard_digest(None), applied_guard_digest(Some(0.0))],
         [
-            "f6768f7813576ff0d003462300fbbff35a1193a96b939792b4a1868ca84ced2c",
-            "0f0050df7755ac46c267d4aeccf578b20adb48d1151a500977149136da3c6a20",
+            "4f1ec37a91aa11b0f3a5721a2a1979735d414a675936d8afb1a15808df7c8410",
+            "f23043e9c95ba88687916ca2e00e6811a7121caf7c3ef902a5115de5a66c61d6",
         ]
     );
 }

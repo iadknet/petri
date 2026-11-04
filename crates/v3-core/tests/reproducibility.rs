@@ -441,6 +441,20 @@ fn fixed_map_seed_isolates_maps_from_run_seeded_placement() {
 /// starts empty, so it sits below its recovery floor and spawns.
 fn food_growth_config() -> SimulationConfig {
     let mut cfg = terrain_config();
+    // Unannealed sparse blobs leave the ground between them barren, so the
+    // recovering third type draws over a fertile set well short of its
+    // passable cells.
+    cfg.world.food.annealing.enabled = false;
+    cfg.world.food.fertility.layers = vec![v3_core::config::FertilityLayer {
+        algorithm: v3_core::config::FertilityAlgorithm::PoissonBlobs {
+            blob_count: 24,
+            min_radius: 5.0,
+            max_radius: 15.0,
+            falloff: 0.5,
+            seed: None,
+        },
+        ..v3_core::config::FertilityLayer::default()
+    }];
     cfg.world.food.types.push(v3_core::config::FoodTypeConfig {
         initial_coverage: 0.0,
         recovery_spawn_rate: Some(0.01),
@@ -599,5 +613,20 @@ fn food_growth_is_identical_across_thread_counts() {
     assert!(
         sims[0].stats.last_tick_food_cells_with_type_inhibition > 0,
         "type inhibition never bound"
+    );
+    // T33.F01: the spawning type recovered over a fertile set smaller than
+    // its passable cells (unannealed, so one tick's habitat holds for the
+    // run).
+    let world = &sims[0].world;
+    let habitat = world.food().effective_fertility_grid(spawning, 0);
+    let fertile = (0..world.height)
+        .flat_map(|y| (0..world.width).map(move |x| Position::new(x, y)))
+        .filter(|&p| !world.is_barrier(p) && *habitat.get(p.x, p.y) > 0.0)
+        .count() as u64;
+    let passable = world.passable_connectivity().passable_cells;
+    eprintln!("spawning type fertile set: {fertile} of {passable} passable cells");
+    assert!(
+        fertile > 0 && fertile * 10 < passable * 9,
+        "the fertile set ({fertile}) must fall well short of the passable cells ({passable})"
     );
 }
