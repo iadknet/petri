@@ -65,7 +65,7 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
   - Goal: Offspring bred by the lab and by the birth reader mutate through the same step a production birth runs, owned by the birth constructor, rather than through hand-copied calls to the mutation engine, so a change to how births mutate reaches those readings by construction, with no simulation behavior change.
 - [x] **T30.F23 — One Context per Brain Dispatch** — Depends on: None
   - Goal: Brains run, spend energy and learn exactly as before, with every node dispatch reading one runtime-owned context in place of the same eleven arguments threaded through each execution mode and backend, so a new input to brain execution is one edit, with no behavior change.
-- [ ] **T30.F24 — Small Shared Rules Kept Once** — Depends on: None
+- [x] **T30.F24 — Small Shared Rules Kept Once** — Depends on: None
   - Goal: Creatures sense, mutate and are painted, observed and traced exactly as before, with each of several small rules (a visible neighbour, the VM operators' node lookup, the cohort setup the mutation readers share, a pattern's bounds, the food-plane layout, the run's trace identity and the server's test frames) written once where it is copied today, with no behavior change.
 - [x] **T30.F25 — The Drive Census Reads the Genome's Weights** — Depends on: None
   - Goal: A person reading the drive census sees every drive path a creature's genome carries, each bundle member counted and signed by the weight the genome composes for it rather than by its own modifier alone, so a member the bundle carries is no longer missed or miscounted, with no simulation behavior change.

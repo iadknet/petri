@@ -1,6 +1,6 @@
 # T30.F24 — Small Shared Rules Kept Once
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T30.F24
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -114,6 +114,7 @@ shows it wrong.
 - [x] Frontend (A7 wire type): `biome check src/`, `tsc --noEmit -p .`, `vitest run` -> pass; readings.
 - [x] Clones: jscpd over the touched files -> none of the readings' listed pairs; `scripts/clone-check` -> pass on the rewritten baseline; both in the readings.
 - [x] Self-review: `simplify` over `5351992d8..HEAD` -> two fixes (`HealthPayload` derives `Default` under `cfg(test)`; `FoodDensityPlanes::from_frame` has one skip condition); reruns in the readings.
+- [x] `make check` at the tested commit `94255db32` -> exit 0; the gate's code at `ea78bf70a` differs from it only by the comment re-key to `WORKAROUND(T30.F26)` and documents; readings `## Close`.
 - [x] Gate: summary at `docs/progress/features/t30-f24.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
 
 ## Performance and Goal Impact
@@ -132,8 +133,8 @@ within noise. No indicator is expected to move; any moved indicator is a defect.
 
 ## Success Criteria
 
-- [ ] Each of the ten rules (A1–A10) is written once at its owner, and no copy remains at the sites the audit lists.
-- [ ] Every pin, reading, draw, payload and attribute is unchanged, and the gate's `deterministic` blocks equal the parent's.
+- [x] Each of the ten rules (A1–A10) is written once at its owner, and no copy remains at the sites the audit lists.
+- [x] Every pin, reading, draw, payload and attribute is unchanged, and the gate's `deterministic` blocks equal the parent's.
 
 ## Notes for AI Agents
 
@@ -143,3 +144,4 @@ within noise. No indicator is expected to move; any moved indicator is a defect.
 - Deferred: review P2 (lens 1), the A11 hash order of `into_paint_points` still reaches `Simulation::remove_creature`'s slot reuse; paid by T30.F26.
 - Deferred: review P2 (lens 1), the spec-owner override bullet cites a user decision with no record in the repo; the override was given in the 2026-11-05 goal command.
 - Deferred: `patterns/mod.rs` `generate_pattern` (A12, `WORKAROUND(T30.F26)`): `noise`'s uniform and fill draws, `star::distribute_centers` and `maze` still add `u16` coordinates that overflow for bounds whose far edge passes `u16::MAX` (a debug panic, a release wrap); no caller passes such bounds, and clipping them once at entry changes those draws; paid by T30.F26.
+- Cost: `/usage` totals not collected (a user command); implementer passes 5 (build, self-review, P1 remediation, A12 marker, marker re-key) with advisor consults 2, 2, 1, 0, 1; spec-owner resumes after Plan 5; Codex challenge rounds 2, final verdict `ready`; final review P1 1 / P2 2 (lens 1), none (lens 2), none (lens 3).
