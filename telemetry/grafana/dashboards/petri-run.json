@@ -1780,7 +1780,7 @@
       "id": 39,
       "type": "timeseries",
       "title": "Drive carriers, share of population, by kind (sampled)",
-      "description": "Share of living creatures whose live brain has at least one connection into an action's drive sink.\n\nA brain votes for a directed action in one of eight directions (**direction sinks**). A **drive sink** is a ninth vote, \"do this action at all\", added to whichever direction is winning.\n\n- **move / reproduce / steal_energy / give_energy**: the four directed action kinds.\n\nFounders have no drive connections, so any rise came from mutation and was kept by selection. Having a drive is structure, not use: the drive can still lose the vote.",
+      "description": "Share of living creatures whose live brain has at least one connection into an action's drive sink.\n\nA brain votes for a directed action in one of eight directions (**direction sinks**). A **drive sink** is a ninth vote, \"do this action at all\", added to whichever direction is winning.\n\nOne series per directed action kind, named by its `petri_drive_kind` label.\n\nFounders have no drive connections, so any rise came from mutation and was kept by selection. Having a drive is structure, not use: the drive can still lose the vote.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1841,7 +1841,7 @@
       "id": 40,
       "type": "timeseries",
       "title": "Direction fan-outs, share of population, by kind (sampled)",
-      "description": "Share of living creatures that wire one source into two or more of an action's eight direction sinks. That duplication is what a single drive connection replaces.\n\nA brain votes for a directed action in one of eight directions (**direction sinks**). A **drive sink** is a ninth vote, \"do this action at all\", added to whichever direction is winning.\n\n- **move / reproduce / steal_energy / give_energy**: the four directed action kinds.\n\nFounders carry move and reproduce fan-outs. Drive carriers rising while fan-outs fall is the shift drives were added for.",
+      "description": "Share of living creatures that wire one source into two or more of an action's eight direction sinks. That duplication is what a single drive connection replaces.\n\nA brain votes for a directed action in one of eight directions (**direction sinks**). A **drive sink** is a ninth vote, \"do this action at all\", added to whichever direction is winning.\n\nOne series per directed action kind, named by its `petri_drive_kind` label.\n\nFounders carry move and reproduce fan-outs. Drive carriers rising while fan-outs fall is the shift drives were added for.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1903,7 +1903,7 @@
       "type": "xychart",
       "pluginVersion": "13.2.2",
       "title": "Drive carriers by tick (sampled)",
-      "description": "The drive-carrier shares.\n\nPlotted against simulation tick instead of wall time, so runs at different speeds line up.\n\nA brain votes for a directed action in one of eight directions (**direction sinks**). A **drive sink** is a ninth vote, \"do this action at all\", added to whichever direction is winning.\n\n- **move / reproduce / steal_energy / give_energy**: the four directed action kinds.",
+      "description": "The drive-carrier shares.\n\nPlotted against simulation tick instead of wall time, so runs at different speeds line up.\n\nA brain votes for a directed action in one of eight directions (**direction sinks**). A **drive sink** is a ninth vote, \"do this action at all\", added to whichever direction is winning.\n\nOne series per directed action kind, named by its `petri_drive_kind` label.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1933,44 +1933,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max (petri_tick_drive_carriers{petri_run_id=\"$run_id\",petri_drive_kind=\"move\"}) / scalar(max(petri_tick_population{petri_run_id=\"$run_id\"}))",
-          "legendFormat": "move",
-          "range": true,
-          "instant": false,
-          "format": "time_series"
-        },
-        {
-          "refId": "C",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max (petri_tick_drive_carriers{petri_run_id=\"$run_id\",petri_drive_kind=\"reproduce\"}) / scalar(max(petri_tick_population{petri_run_id=\"$run_id\"}))",
-          "legendFormat": "reproduce",
-          "range": true,
-          "instant": false,
-          "format": "time_series"
-        },
-        {
-          "refId": "D",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max (petri_tick_drive_carriers{petri_run_id=\"$run_id\",petri_drive_kind=\"steal_energy\"}) / scalar(max(petri_tick_population{petri_run_id=\"$run_id\"}))",
-          "legendFormat": "steal_energy",
-          "range": true,
-          "instant": false,
-          "format": "time_series"
-        },
-        {
-          "refId": "E",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max (petri_tick_drive_carriers{petri_run_id=\"$run_id\",petri_drive_kind=\"give_energy\"}) / scalar(max(petri_tick_population{petri_run_id=\"$run_id\"}))",
-          "legendFormat": "give_energy",
+          "expr": "max by (petri_drive_kind) (petri_tick_drive_carriers{petri_run_id=\"$run_id\"}) / scalar(max(petri_tick_population{petri_run_id=\"$run_id\"}))",
+          "legendFormat": "{{petri_drive_kind}}",
           "range": true,
           "instant": false,
           "format": "time_series"
@@ -2020,88 +1984,9 @@
       },
       "interval": "1s",
       "options": {
-        "mapping": "manual",
+        "mapping": "auto",
         "series": [
-          {
-            "frame": {
-              "matcher": {
-                "id": "byIndex",
-                "options": 0
-              }
-            },
-            "x": {
-              "matcher": {
-                "id": "byName",
-                "options": "tick"
-              }
-            },
-            "y": {
-              "matcher": {
-                "id": "byName",
-                "options": "move"
-              }
-            }
-          },
-          {
-            "frame": {
-              "matcher": {
-                "id": "byIndex",
-                "options": 0
-              }
-            },
-            "x": {
-              "matcher": {
-                "id": "byName",
-                "options": "tick"
-              }
-            },
-            "y": {
-              "matcher": {
-                "id": "byName",
-                "options": "reproduce"
-              }
-            }
-          },
-          {
-            "frame": {
-              "matcher": {
-                "id": "byIndex",
-                "options": 0
-              }
-            },
-            "x": {
-              "matcher": {
-                "id": "byName",
-                "options": "tick"
-              }
-            },
-            "y": {
-              "matcher": {
-                "id": "byName",
-                "options": "steal_energy"
-              }
-            }
-          },
-          {
-            "frame": {
-              "matcher": {
-                "id": "byIndex",
-                "options": 0
-              }
-            },
-            "x": {
-              "matcher": {
-                "id": "byName",
-                "options": "tick"
-              }
-            },
-            "y": {
-              "matcher": {
-                "id": "byName",
-                "options": "give_energy"
-              }
-            }
-          }
+          {}
         ],
         "legend": {
           "displayMode": "list",

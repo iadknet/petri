@@ -134,7 +134,8 @@ pub struct Census {
     pub mean_mesh_nodes: f64,
     pub mean_generation: f64,
     /// Per directed kind, in `DirectedVoteKind::ALL` order: creatures with a
-    /// path into the kind's drive (the `drives-v1` census).
+    /// path into the kind's drive (the
+    /// [`DRIVES_VERSION`](v3_core::neighborhood::drives::DRIVES_VERSION) census).
     pub drive_carriers: [u64; DirectedVoteKind::ALL.len()],
     /// Per directed kind: creatures repeating one source across the kind's
     /// direction sinks, the duplication a drive writes once.

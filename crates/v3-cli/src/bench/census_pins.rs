@@ -60,6 +60,11 @@
 //! `sample` and `selected_cohort`, `EXTINCT_PINS` `sample`) from the tests'
 //! own output after two agreeing runs and kept the `persistence[0].last.signals`
 //! pin; `NDJSON_PINS` and `BUNDLE_PINS` hold.
+//! T30.F25 (the drive census reads each edge's genomic weight, bundle
+//! members included, `drives-v3`) re-pinned the three `REPORT_PINS`
+//! `cases[i].drives` literals after two agreeing runs; only the version
+//! moved: with `version` set back to `drives-v2` every block holds its
+//! previous pin, so no block's counts moved.
 //!
 //! Each pin hashes a sorted-key JSON rendering (`serde_json::Value`), so a
 //! mismatch names the block and prints its JSON for a diff against the
@@ -194,7 +199,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[0].case", "60d74685890634abc0ebd084cd0e9e3424170d14797027d81744ba1ba3398ab1"),
     ("cases[0].cognition", "81dd181792f1209310f9223771ba20e2afb7893330e9d8e57d781ad317f0627a"),
     ("cases[0].drift_depth", "d35912a3d48e067be4b556ffe167e8f90a2405e739cd1903b1b0fc06af7ff698"),
-    ("cases[0].drives", "cba5dc11ee0e65119a9034fde66ee509dd035fc112411c1d7461d386d673f474"),
+    ("cases[0].drives", "3c4538f497befda7ed9272441e45c2704c6d72283454288abc425d0436dd9b70"),
     ("cases[0].energy_flows", "9e84d010b64da84ebcc42a0508d549b83e70ae3413a07b1def7e7dd5f520b3e7"),
     ("cases[0].food_density_total", "1df5c879b0866c22727ca378d24adf80fb2c6016d4228900076178233754aabb"),
     ("cases[0].gestation", "503c37436f708779aa46f7e3505255be7f62c2fa8a78024e9200ea8b5864d85d"),
@@ -234,7 +239,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[1].case", "cd7e25c5b928741b02eb4f7f9ea6116cfb1a1d4edf259fd103349390cc6c5f36"),
     ("cases[1].cognition", "81dd181792f1209310f9223771ba20e2afb7893330e9d8e57d781ad317f0627a"),
     ("cases[1].drift_depth", "feef28e33963dc58ac31cb082be3551129f730d0f96943b1b22b61691dfa6591"),
-    ("cases[1].drives", "c455e1423602fb1808fe9b0eea34422dc06e4d02320351264f577c97c4c23b85"),
+    ("cases[1].drives", "4884718cfe277bfaad0d66994cf7bf9a622bd6ec6b93916aa076fc87e4f1ada4"),
     ("cases[1].energy_flows", "6083d9318c59cb8aba742efb8056048eb28734649a403a4d434d8a7c02e7574c"),
     ("cases[1].food_density_total", "7bc8006eb83abe75e5b5e46070cfcfc10f1593e7fb17bf2fa07b9737cb45bd8e"),
     ("cases[1].gestation", "503811187628158df1b4693bcde20a1b2e99a12ea67c6ccec774b5e6a7515377"),
@@ -274,7 +279,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[2].case", "6f8461d8425706f2964d71166c217088766c4d472c544f4e0ac25fa6b56c35ef"),
     ("cases[2].cognition", "3ab607a3f243351731b0ca00918c8d7a58c7705bc07103d945d81b5b63164d3d"),
     ("cases[2].drift_depth", "d35912a3d48e067be4b556ffe167e8f90a2405e739cd1903b1b0fc06af7ff698"),
-    ("cases[2].drives", "af0f41af992c51ec33b385676723219f28a8d12f1a7b31bd427bd8aaf5e4a52f"),
+    ("cases[2].drives", "1de74d6461d5d19ea7065f0f1388f56c7b1fb2c948a973630b226039c3497b9a"),
     ("cases[2].energy_flows", "ddbac9cd911dc0c5940db03f2709f30618e03c2388c623048989b31ebc17efeb"),
     ("cases[2].food_density_total", "bf0c94902bfd2698fcadcfe54289e46f70ac7fbf897e137d124ceff2681ec95f"),
     ("cases[2].gestation", "09b0760da1da76c164db2b4b646c5bb64022c2c13c6d12d56fad604c416799f5"),

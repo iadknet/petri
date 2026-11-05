@@ -125,27 +125,27 @@ differs from the epoch would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] `neighborhood/drives.rs`: read each sink edge's weight once through
+- [x] `neighborhood/drives.rs`: read each sink edge's weight once through
   `edge_weight` with the node's input refs, for the drive arm (invariant 1,
   audit A1) and the fan-out arm (invariant 2, A2); the module doc defines a
   drive path by genomic weight, members included, and names
   `DRIVES_VERSION`, now `drives-v3` (invariant 3, A3).
-- [ ] `neighborhood/drives_tests.rs`: the reference oracle reads
+- [x] `neighborhood/drives_tests.rs`: the reference oracle reads
   `edge_weight`; member cases on drive sinks for both `Plain` and
   `DirectionPair` wirings; the property test's populations include such
   members.
-- [ ] `v3-cli/src/bench/drives.rs`: module doc names `DRIVES_VERSION`; the
+- [x] `v3-cli/src/bench/drives.rs`: module doc names `DRIVES_VERSION`; the
   block test expects `drives-v3`.
-- [ ] `v3-cli/src/bench/census_pins.rs`: re-pin the three
+- [x] `v3-cli/src/bench/census_pins.rs`: re-pin the three
   `cases[i].drives` literals, with a header line naming T30.F25, the
   version change and which blocks' counts moved (invariant 4).
-- [ ] `v3-telemetry/src/metrics.rs`: the `drive_carriers` doc names
+- [x] `v3-telemetry/src/metrics.rs`: the `drive_carriers` doc names
   `DRIVES_VERSION` (A3); the dashboard's drive panels (Telemetry, A4).
 - [ ] Close: check the T30.F25 row.
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core neighborhood::drives` and
+- [x] Focused tests: `cargo test -p v3-core neighborhood::drives` and
       `cargo test -p v3-cli bench::drives` pass, covering: a member with own
       weight 0 and a carrying bundle term is a drive edge signed by its
       composed weight; a member whose bundle term outweighs an
@@ -154,7 +154,7 @@ differs from the epoch would show it wrong.
       `DirectionPair` facts member is a drive edge and still no fan-out; the
       one-pass census equals the reference on populations with members.
       Counts in the [readings](../../progress/readings/t30-f25.md).
-- [ ] Pins: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs`
+- [x] Pins: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs`
       changes the three `cases[i].drives` literals and the header only; each
       block's JSON diff against main is in the readings.
 - [ ] Dashboard: the "Drive carriers by tick" panel has one

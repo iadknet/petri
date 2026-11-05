@@ -3,7 +3,8 @@ use crate::config::FounderProfile;
 use crate::contracts::NodeId;
 use crate::creature::founder::founder_genome;
 use crate::genome::analysis::mesh_reachable_nodes;
-use crate::genome::cgp::GraphEdge;
+use crate::genome::cgp::test_support::add_bundle_on;
+use crate::genome::cgp::{BundleBirth, BundleSource, GraphEdge, Wiring};
 use crate::genome::{NodeGenome, VmBackendDef};
 use std::collections::BTreeSet;
 
@@ -27,6 +28,23 @@ fn memory(slot: u8) -> GraphSource {
 fn wire(def: &mut CgpGraphBackendDef, sink: VoteSink, source: GraphSource, weight: f32) {
     let surface = def.sink_surface(OutputSinkKind::ActionVote(sink));
     def.push_edge(surface, GraphEdge::new(source, weight));
+}
+
+/// A `Plain` memory bundle on `sink` at `scale`, every member's own weight
+/// set to `own`, so each member's genomic weight is `scale + own` (pattern
+/// 1). Returns the member count.
+fn plain_bundle(def: &mut CgpGraphBackendDef, sink: VoteSink, scale: f32, own: f32) -> u64 {
+    let birth = BundleBirth {
+        field_set: 0,
+        wiring: Wiring::Plain { sink },
+        scale,
+    };
+    let id = add_bundle_on(def, &[], BundleSource::Memory { previous: false }, birth);
+    let members: Vec<_> = def.members(id).collect();
+    for &occurrence in &members {
+        def.edge_mut(occurrence).set_weight(own);
+    }
+    members.len() as u64
 }
 
 fn graph_genome(def: CgpGraphBackendDef) -> CreatureGenome {
@@ -217,6 +235,35 @@ fn a_weight_exactly_at_the_floor_carries_no_path() {
     );
 }
 
+/// A member on a drive is read by its genomic weight `scale + own`: a
+/// silent member (own 0) of a carrying bundle is a positive path, a bundle
+/// term outweighing an opposite modifier signs it positive, and terms that
+/// cancel carry no path.
+#[test]
+fn plain_members_on_a_drive_are_signed_by_their_composed_weight() {
+    let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
+    let silent = plain_bundle(&mut def, DirectedVoteKind::Move.drive(), 1.0, 0.0);
+    let outweighed = plain_bundle(&mut def, DirectedVoteKind::Reproduce.drive(), 1.0, -0.3);
+    plain_bundle(&mut def, DirectedVoteKind::StealEnergy.drive(), 0.5, -0.5);
+    let census = census_of(&[graph_genome(def)]);
+    let read = |kind: DirectedVoteKind| {
+        let row = census.kinds[kind.index()];
+        (
+            row.drive_carriers,
+            row.drive_edges,
+            row.drive_edges_positive,
+            row.drive_edges_negative,
+        )
+    };
+    assert!(silent > 0, "a memory bank has members");
+    assert_eq!(read(DirectedVoteKind::Move), (1, silent, silent, 0));
+    assert_eq!(
+        read(DirectedVoteKind::Reproduce),
+        (1, outweighed, outweighed, 0)
+    );
+    assert_eq!(read(DirectedVoteKind::StealEnergy), (0, 0, 0, 0));
+}
+
 /// A bundle is not a fan-out (T25.F03): two `Move` bundles reading the same
 /// ring channels at different offsets send each channel to two directions,
 /// which as independent edges is eight fan-outs, and as members is none.
@@ -256,10 +303,10 @@ fn a_bundle_is_not_a_fanout() {
 }
 
 /// A `DirectionPair` bundle's members (T25.F04) send one source to six
-/// directions each, yet are no fan-out; its facts edges into a drive are
-/// drive edges once they carry.
+/// directions each, yet are no fan-out; its facts members on the drive,
+/// born with own weight 0, are drive edges once the bundle carries.
 #[test]
-fn pair_members_are_not_a_fanout() {
+fn pair_members_are_drive_edges_and_not_a_fanout() {
     use crate::contracts::{InputReference, WorldInputKey};
     let area = InputReference::World(WorldInputKey::AreaOccupancySummary);
     let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
@@ -271,17 +318,36 @@ fn pair_members_are_not_a_fanout() {
         2,
     );
     def.bundle_mut(id).set_scale(1.0);
+    let facts = def
+        .sink(OutputSinkKind::ActionVote(DirectedVoteKind::Move.drive()))
+        .inputs
+        .iter()
+        .filter(|edge| edge.membership().is_some())
+        .count() as u64;
     let mut genome = graph_genome(def);
     *genome.node_mut(0).unwrap().input_refs_mut() = vec![area];
     let moves = census_of(&[genome]).kinds[DirectedVoteKind::Move.index()];
+    assert!(facts > 0, "the pair's facts sit on the drive");
     assert_eq!((moves.fanouts, moves.fanout_edges), (0, 0));
+    assert_eq!(
+        (
+            moves.drive_carriers,
+            moves.drive_edges,
+            moves.drive_edges_positive
+        ),
+        (1, facts, facts)
+    );
 }
 
 /// The census before the one-pass rewrite (T30.F12 made every node hold the
 /// whole catalog, so it scanned all sinks once per kind): the reference the
 /// one-pass census must match on every population.
 fn reference_census(genome: &CreatureGenome, reachable: &[usize]) -> DriveCensus {
-    fn node_fanouts(def: &CgpGraphBackendDef, kind: DirectedVoteKind) -> (u64, u64) {
+    fn node_fanouts(
+        def: &CgpGraphBackendDef,
+        refs: &[crate::contracts::InputReference],
+        kind: DirectedVoteKind,
+    ) -> (u64, u64) {
         let mut by_source: HashMap<(GraphSource, bool), (BTreeSet<u8>, u64)> = HashMap::new();
         for sink in def.output_sinks() {
             let OutputSinkKind::ActionVote(vote) = sink.kind else {
@@ -296,11 +362,13 @@ fn reference_census(genome: &CreatureGenome, reachable: &[usize]) -> DriveCensus
             for edge in sink
                 .inputs
                 .iter()
-                .filter(|edge| edge.membership().is_none() && carries(edge.own_weight()))
+                .filter(|edge| edge.membership().is_none())
             {
-                let entry = by_source
-                    .entry((edge.source(), edge.own_weight() > 0.0))
-                    .or_default();
+                let weight = def.edge_weight(edge, sink.kind, refs);
+                if !carries(weight) {
+                    continue;
+                }
+                let entry = by_source.entry((edge.source(), weight > 0.0)).or_default();
                 entry.0.insert(d);
                 entry.1 += 1;
             }
@@ -320,18 +388,23 @@ fn reference_census(genome: &CreatureGenome, reachable: &[usize]) -> DriveCensus
     for node in reachable.iter().filter_map(|&idx| genome.nodes().get(idx)) {
         match node.backend_def() {
             BackendDef::Graph(def) => {
+                let refs = node.input_refs();
                 for kind in DirectedVoteKind::ALL {
                     let row = &mut one[kind.index()];
                     let drive = def.sink(OutputSinkKind::ActionVote(kind.drive()));
-                    for edge in drive.inputs.iter().filter(|e| carries(e.own_weight())) {
+                    let weights = drive
+                        .inputs
+                        .iter()
+                        .map(|edge| def.edge_weight(edge, drive.kind, refs));
+                    for weight in weights.filter(|&weight| carries(weight)) {
                         row.drive_edges += 1;
-                        if edge.own_weight() > 0.0 {
+                        if weight > 0.0 {
                             row.drive_edges_positive += 1;
                         } else {
                             row.drive_edges_negative += 1;
                         }
                     }
-                    let (fanouts, edges) = node_fanouts(def, kind);
+                    let (fanouts, edges) = node_fanouts(def, refs, kind);
                     row.fanouts += fanouts;
                     row.fanout_edges += edges;
                 }
@@ -363,26 +436,32 @@ fn reference_census(genome: &CreatureGenome, reachable: &[usize]) -> DriveCensus
 }
 
 /// One random node: Graph edges as (catalog vote sink, memory slot,
-/// previous, weight), or a VM program of `AddVote` sinks.
+/// previous, weight) and `Plain` memory bundles as (catalog vote sink,
+/// scale, members' own weight), or a VM program of `AddVote` sinks.
 #[derive(Debug, Clone)]
 enum ArbNode {
-    Graph(Vec<(usize, u8, bool, f32)>),
+    Graph(Vec<(usize, u8, bool, f32)>, Vec<(usize, f32, f32)>),
     Vm(Vec<u8>),
 }
 
 fn arb_node() -> impl proptest::strategy::Strategy<Value = ArbNode> {
     use crate::contracts::votes::VOTE_SINK_COUNT;
     use proptest::prelude::*;
-    // Weights straddle the floor and both signs so carrying and sign split.
-    let weight = prop_oneof![
-        Just(PATH_WEIGHT_FLOOR),
-        Just(-PATH_WEIGHT_FLOOR),
-        Just(0.0f32),
-        -1.0f32..1.0,
-    ];
+    // Weights straddle the floor and both signs so carrying and sign split;
+    // a bundle's scale and own weight draw alike, so a composed weight can
+    // carry, cancel or overturn its modifier's sign.
+    let weight = || {
+        prop_oneof![
+            Just(PATH_WEIGHT_FLOOR),
+            Just(-PATH_WEIGHT_FLOOR),
+            Just(0.0f32),
+            -1.0f32..1.0,
+        ]
+    };
+    let edges = prop::collection::vec((0..VOTE_SINK_COUNT, 0u8..3, any::<bool>(), weight()), 0..40);
+    let bundles = prop::collection::vec((0..VOTE_SINK_COUNT, weight(), weight()), 0..3);
     prop_oneof![
-        3 => prop::collection::vec((0..VOTE_SINK_COUNT, 0u8..3, any::<bool>(), weight), 0..40)
-            .prop_map(ArbNode::Graph),
+        3 => (edges, bundles).prop_map(|(edges, bundles)| ArbNode::Graph(edges, bundles)),
         1 => prop::collection::vec(0u8..(VOTE_SINK_COUNT as u8 + 4), 0..12).prop_map(ArbNode::Vm),
     ]
 }
@@ -393,15 +472,19 @@ fn build_genome(nodes: &[ArbNode]) -> CreatureGenome {
         .enumerate()
         .map(|(i, node)| {
             let backend = match node {
-                ArbNode::Graph(edges) => {
+                ArbNode::Graph(edges, bundles) => {
                     let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
-                    for &(sink, slot, previous, weight) in edges {
+                    let sink = |index| VoteSink::from_index(index).expect("catalog index");
+                    for &(index, slot, previous, weight) in edges {
                         wire(
                             &mut def,
-                            VoteSink::from_index(sink).expect("catalog index"),
+                            sink(index),
                             GraphSource::SharedMemory { slot, previous },
                             weight,
                         );
+                    }
+                    for &(index, scale, own) in bundles {
+                        plain_bundle(&mut def, sink(index), scale, own);
                     }
                     BackendDef::Graph(def)
                 }
@@ -426,7 +509,8 @@ fn build_genome(nodes: &[ArbNode]) -> CreatureGenome {
 
 proptest::proptest! {
     /// The one-pass census equals the per-kind reference on every wiring,
-    /// summed over a population, with an arbitrary reachable subset.
+    /// bundle members on any vote sink included, summed over a population,
+    /// with an arbitrary reachable subset.
     #[test]
     fn one_pass_census_matches_the_per_kind_reference(
         creatures in proptest::collection::vec(
