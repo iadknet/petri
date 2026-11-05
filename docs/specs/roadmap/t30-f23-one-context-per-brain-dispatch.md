@@ -187,10 +187,10 @@ moved trace, input-use or census pin, or a median cognition-time ratio above
       non-entering visit, 10,428 for an entered two-node visit and 168 for
       the same visit exhausting at its charge (invariant 4); it passes on
       the parent and on the feature.
-- [ ] Gate: summary at `docs/progress/features/t30-f23.json`, local raw
+- [x] Gate: summary at `docs/progress/features/t30-f23.json`, local raw
       hash and byte count checked, series entry points to it, no full
       report staged.
-- [ ] Cognition pairs: per-pair table and verdict in the readings.
+- [x] Cognition pairs: per-pair table and verdict in the readings.
 
 ## Performance and Goal Impact
 
@@ -203,7 +203,14 @@ every work counter and `deterministic` value identical (0.000000%); the
 cognition pairs' median ratio at most 1.05 against the parent under the
 method above. No indicator can move; nothing is re-pinned.
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** Pass. Gate (`make bench PROFILE=gate FEATURE=t30-f23`,
+outer exit 0, CLI exit 0): `severe` false against `t27-f02.json` and
+`t33-f01.json`, every work counter and `deterministic` value 0.000000%
+different, nothing re-pinned. Cognition pairs (6, alternating, 12 runs all
+exit 0, `deterministic` blocks equal in every pair): median cognition ratio
+1.0422 against the parent `5351992d8`, within 1.05, so no extension; the
+gate's tick-time ratio, recorded without a threshold, has median 1.0392.
+Per-pair table in the readings.
 
 - Summary: [gate](../../progress/features/t30-f23.json).
 - Readings: [`t30-f23.md`](../../progress/readings/t30-f23.md).
