@@ -433,8 +433,20 @@ fn fold_outcomes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{FounderProfile, SimulationConfig};
+    use crate::creature::founder::{default_founder_body, founder_genome};
     use crate::neighborhood::classify::{Class, Classification};
     use proptest::prelude::*;
+
+    /// The v3alpha1 founder as a reading's subject under `config`: its
+    /// genome, the config's battery and its base signature there.
+    fn founder_subject(config: &SimulationConfig) -> (CreatureGenome, Battery, Signature) {
+        let subject = founder_genome(FounderProfile::V3Alpha1, default_founder_body());
+        let battery = Battery::generate(config.world.food.types.len());
+        let context = EvalContext::from_config(config);
+        let base = battery.signature(&subject, context.runtime, context.shared_memory_decay_rate);
+        (subject, battery, base)
+    }
 
     fn outcome(requested: u32, applied: u32, tally: Tally, cycle_carrying: bool) -> BirthOutcome {
         BirthOutcome {
@@ -492,18 +504,9 @@ mod tests {
     /// births count as zero-event).
     #[test]
     fn per_birth_result_seeds_each_birth_by_offset_plus_base_plus_index() {
-        use crate::config::SimulationConfig;
-        use crate::creature::founder::founder_genome;
-
         let config = SimulationConfig::default();
-        let step = MutationStep::of(&config);
-        let subject = founder_genome(
-            crate::config::FounderProfile::V3Alpha1,
-            crate::creature::founder::default_founder_body(),
-        );
-        let battery = Battery::generate(config.world.food.types.len());
         let context = EvalContext::from_config(&config);
-        let base = battery.signature(&subject, context.runtime, context.shared_memory_decay_rate);
+        let (subject, battery, base) = founder_subject(&config);
         let reachable = mesh_reachable_nodes(&subject);
         let executed =
             battery.executed_indices(&subject, context.runtime, context.shared_memory_decay_rate);
@@ -522,6 +525,7 @@ mod tests {
             seed_offset,
         );
 
+        let step = MutationStep::of(&config);
         let mut expected = BirthResult {
             births_total: births,
             ..BirthResult::default()
@@ -568,17 +572,9 @@ mod tests {
     /// matches its signature.
     #[test]
     fn exposure_reconciles_with_the_birth_result_it_is_folded_beside() {
-        use crate::config::SimulationConfig;
-        use crate::creature::founder::founder_genome;
-
         let config = SimulationConfig::default();
-        let subject = founder_genome(
-            crate::config::FounderProfile::V3Alpha1,
-            crate::creature::founder::default_founder_body(),
-        );
-        let battery = Battery::generate(config.world.food.types.len());
         let context = EvalContext::from_config(&config);
-        let base = battery.signature(&subject, context.runtime, context.shared_memory_decay_rate);
+        let (subject, battery, base) = founder_subject(&config);
         let (result, exposure) = per_birth_reading(
             &subject,
             &base,

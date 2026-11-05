@@ -70,7 +70,7 @@ pub enum SignatureArms {
 /// start genome.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ancestry {
-    /// Births on the path (every pass through the engine).
+    /// Births on the path (every pass through the mutation step).
     pub births: u64,
     pub requested: u64,
     pub applied: u64,

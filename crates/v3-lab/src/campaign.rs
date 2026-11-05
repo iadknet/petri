@@ -1290,14 +1290,14 @@ mod tests {
         assert!(carried.birth.is_none());
         assert_eq!(carried.ancestry, inherited, "a carried elite keeps its own");
         let reachable = mesh_reachable_nodes(&start);
-        let step = MutationStep::of(&arm.setup.config);
+        let mutation_step = MutationStep::of(&arm.setup.config);
         let child = |generation: u64, slot: u64| {
             let mut rng = SmallRng::seed_from_u64(hash(&[
                 Part::U(lineage.mutation_seed),
                 Part::U(generation),
                 Part::U(slot),
             ]));
-            let (genome, summary, _) = step.apply(
+            let (genome, summary, _) = mutation_step.apply(
                 &start,
                 &reachable,
                 ParentExecuted::Query(&|window| frozen.executed_indices(window)),
