@@ -169,7 +169,7 @@ would show it wrong.
 - [ ] `make rust-test-slow` -> result in the readings.
 - [x] No direct engine call remains at the sites the inventory marks "calls
       the step" (`rg` over those files) -> recorded in the readings.
-- [ ] Gate: summary stored at `docs/progress/features/t30-f22.json`, local raw
+- [x] Gate: summary stored at `docs/progress/features/t30-f22.json`, local raw
       hash/byte count and verification time checked, series entry points to
       the summary, and no new full report staged.
 - [ ] `make check`.
@@ -186,7 +186,15 @@ compute regression past the threshold goes to the spec owner, not to
 acceptance. No indicator can move; the goal profile is not run (Verification
 Plan).
 
-**Measured verdict.** Not yet measured.
+**Measured verdict.** Gate on the rebased final code (`f075198ae` on main
+`57fc6762a`): CLI and outer exit 0, `severe=false`, no threshold exceeded.
+Every work counter is 0.000000% against the epoch baseline `t27-f02` and the
+prior-feature summary `t30-f21`, and the `deterministic` block and the nine
+per-creature-tick counters equal `t33-f03` (the latest gate summary on main
+before this feature). As predeclared: no compute change, no differing block.
+Wall clock 0.002999 ms per creature-tick, -80.4% against `t30-f21`
+(host-load noise; wall levels are not fatal). Raw 195,434 bytes, summary
+49,591 bytes. Details: readings.
 
 - Summaries of the declared profiles: [gate](../../progress/features/t30-f22.json).
 - Full readings: [`docs/progress/readings/t30-f22.md`](../../progress/readings/t30-f22.md).
