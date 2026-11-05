@@ -253,3 +253,6 @@ mod tests;
 
 #[cfg(test)]
 mod f08_tests;
+
+#[cfg(test)]
+mod characterization_tests;
