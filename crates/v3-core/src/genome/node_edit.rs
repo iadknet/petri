@@ -11,7 +11,8 @@ use crate::genome::cgp::{
 };
 use crate::genome::learning::GraphMapping;
 use crate::genome::mesh_annotations::{classify_input_ref, MeshReadClass};
-use crate::genome::{BackendDef, NodeGenome, VmInstruction};
+use crate::genome::vm_isa::{OperandRole, OperandValue};
+use crate::genome::{BackendDef, NodeGenome};
 
 /// Why a node edit wrote nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +61,7 @@ pub fn input_ref_kind(reference: &InputReference, context: &SensorContext) -> In
 impl NodeGenome {
     /// The `input_refs` indices some consumer on the backend addresses: a
     /// `GraphSource::InputLeaf` on any edge container (a bundle's members
-    /// included), or a VM `ReadInput` anywhere in the program, live or not.
+    /// included), or a VM instruction's `InputReference` operand anywhere in the program, live or not.
     #[must_use]
     pub fn addressed_input_refs(&self) -> BTreeSet<u16> {
         match &self.backend_def {
@@ -74,9 +75,10 @@ impl NodeGenome {
             BackendDef::Vm(vm) => vm
                 .program
                 .iter()
-                .filter_map(|instruction| match instruction {
-                    VmInstruction::ReadInput { ref_idx, .. } => Some(*ref_idx),
-                    _ => None,
+                .filter_map(|instruction| {
+                    instruction
+                        .operand(OperandRole::InputReference)
+                        .and_then(OperandValue::as_u16)
                 })
                 .collect(),
         }

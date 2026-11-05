@@ -165,4 +165,3 @@ binaries, and sensors' field access through another type. Design notes:
 
 | Debt | Today | Paid by |
 | --- | --- | --- |
-| G31 | Each `VmInstruction` opcode's operand roles and effect classes are kept in separate hand matches that every new opcode edits together, several behind wildcard arms the compiler does not check: `genome/analysis.rs` `vm_register_write` and `vm_register_read_mask`, `genome/vm_edit.rs` `for_each_register_ref`, `mutation/vm/operators.rs` `mutate_one_instruction_field`, the shared-memory classifications in `genome/companions.rs`, `genome/mesh_annotations.rs` and `genome/sensor_analysis.rs`; runtime's `runtime/traced_vm.rs` `written_register` and `v3-lab/src/readings.rs` re-derive what the genome's analysis owns | T30.F21 |

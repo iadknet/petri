@@ -10,6 +10,7 @@ use v3_core::contracts::{InputKey, InputReference, Position, WorldInputKey};
 use v3_core::creature::founder::founder_genome_with_age_gate;
 use v3_core::genome::cgp::{CgpGraphBackendDef, GraphEdge, GraphSource};
 use v3_core::genome::VmBackendDef;
+use v3_core::genome::VmInstruction;
 use v3_core::mutation::graph::GraphOperator;
 use v3_core::mutation::input_ref::InputRefOperator;
 use v3_core::mutation::reachability::ParentExecuted;

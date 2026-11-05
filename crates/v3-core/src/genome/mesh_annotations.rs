@@ -5,7 +5,8 @@ use crate::contracts::{InputReference, NodeId, WorldInputKey, OUTPUT_SLOT_COUNT}
 use super::analysis::{mesh_reachable_nodes, vm_backward_slice, vm_is_output_instruction};
 use super::cgp::{GraphSource, OutputSinkKind};
 use super::cgp_analysis::wired_surface_edges;
-use super::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use super::vm_isa::{OperandRole, OperandValue, VmEffect};
+use super::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -112,68 +113,25 @@ fn derive_node_annotation(node: &NodeGenome, reachable: bool) -> MeshNodeAnnotat
                 let Some(instruction) = vm.program.get(*index) else {
                     continue;
                 };
-                match instruction {
-                    super::VmInstruction::ReadInput { ref_idx, .. } => {
-                        if let Some(input_ref) = node.input_refs.get(*ref_idx as usize) {
+                match instruction.effect() {
+                    VmEffect::InputRead => {
+                        let input_ref = instruction
+                            .operand(OperandRole::InputReference)
+                            .and_then(OperandValue::as_u16)
+                            .and_then(|ref_idx| node.input_refs.get(usize::from(ref_idx)));
+                        if let Some(input_ref) = input_ref {
                             read_classes.insert(classify_input_ref(input_ref));
                         }
                     }
-                    super::VmInstruction::ReadActionQueueLength { .. }
-                    | super::VmInstruction::ReadActionQueueType { .. }
-                    | super::VmInstruction::ReadActionQueueParam { .. } => {
+                    VmEffect::ActionQueueRead => {
                         read_classes.insert(MeshReadClass::ActionQueue);
                     }
-                    super::VmInstruction::LoadSlot { .. }
-                    | super::VmInstruction::LoadSlotImm { .. }
-                    | super::VmInstruction::LoadSlotPrev { .. } => {
-                        has_stateful_behavior = true;
+                    VmEffect::SharedMemoryRead(_) => has_stateful_behavior = true,
+                    VmEffect::Write(class) => {
+                        has_stateful_behavior |= class == MeshWriteClass::Memory;
+                        write_classes.insert(class);
                     }
-                    super::VmInstruction::StoreSlot { .. }
-                    | super::VmInstruction::StoreSlotImm { .. }
-                    | super::VmInstruction::ClearSlot { .. } => {
-                        has_stateful_behavior = true;
-                        write_classes.insert(MeshWriteClass::Memory);
-                    }
-                    super::VmInstruction::WriteInternalPayload { .. } => {
-                        write_classes.insert(MeshWriteClass::Payload);
-                    }
-                    super::VmInstruction::WriteActionParam { .. }
-                    | super::VmInstruction::SetPriorityBid { .. }
-                    | super::VmInstruction::AddVote { .. } => {
-                        write_classes.insert(MeshWriteClass::Action);
-                    }
-                    super::VmInstruction::WriteRouteGate { .. } => {
-                        write_classes.insert(MeshWriteClass::Route);
-                    }
-                    super::VmInstruction::WriteSignal { .. } => {
-                        write_classes.insert(MeshWriteClass::Signal);
-                    }
-                    // Exhaustive: an opcode added to `VmInstruction` fails to
-                    // compile here until it is classified.
-                    super::VmInstruction::Noop
-                    | super::VmInstruction::LoadConst { .. }
-                    | super::VmInstruction::Move { .. }
-                    | super::VmInstruction::Add { .. }
-                    | super::VmInstruction::Sub { .. }
-                    | super::VmInstruction::Mul { .. }
-                    | super::VmInstruction::Div { .. }
-                    | super::VmInstruction::Min { .. }
-                    | super::VmInstruction::Max { .. }
-                    | super::VmInstruction::Abs { .. }
-                    | super::VmInstruction::Neg { .. }
-                    | super::VmInstruction::Clamp01 { .. }
-                    | super::VmInstruction::CmpGt { .. }
-                    | super::VmInstruction::CmpLt { .. }
-                    | super::VmInstruction::CmpEq { .. }
-                    | super::VmInstruction::And { .. }
-                    | super::VmInstruction::Or { .. }
-                    | super::VmInstruction::Not { .. }
-                    | super::VmInstruction::ToI32 { .. }
-                    | super::VmInstruction::ToU8 { .. }
-                    | super::VmInstruction::ToBool { .. }
-                    | super::VmInstruction::JumpIfZero { .. }
-                    | super::VmInstruction::Jump { .. }
-                    | super::VmInstruction::Halt => {}
+                    VmEffect::None | VmEffect::Branch | VmEffect::Terminal => {}
                 }
             }
         }
@@ -241,16 +199,19 @@ pub fn node_bus_slots(node: &NodeGenome, annotation: &MeshNodeAnnotation) -> Nod
                 .iter()
                 .filter_map(|&index| vm.program.get(index));
             for instruction in live {
-                match *instruction {
-                    VmInstruction::ReadInput {
-                        ref_idx, sub_idx, ..
-                    } => slots
+                let operand = |role| instruction.operand(role);
+                if let (Some(ref_idx), Some(sub_idx)) = (
+                    operand(OperandRole::InputReference).and_then(OperandValue::as_u16),
+                    operand(OperandRole::InputSubIndex).and_then(OperandValue::as_u16),
+                ) {
+                    slots
                         .upstream_read
-                        .extend(read(usize::from(ref_idx), sub_idx)),
-                    VmInstruction::WriteInternalPayload { slot_idx, .. } => {
-                        slots.payload_written.extend(on_bus(usize::from(slot_idx)))
-                    }
-                    _ => {}
+                        .extend(read(usize::from(ref_idx), sub_idx));
+                }
+                if let Some(slot_idx) =
+                    operand(OperandRole::PayloadSlot).and_then(OperandValue::as_u8)
+                {
+                    slots.payload_written.extend(on_bus(usize::from(slot_idx)));
                 }
             }
         }

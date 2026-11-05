@@ -19,7 +19,8 @@ use v3_core::contracts::{InputReference, NodeId};
 use v3_core::genome::analysis::{functional_complexity, mesh_reachable_nodes};
 use v3_core::genome::cgp::GraphSource;
 use v3_core::genome::sensor_analysis::{sensor_census, DecisionInputKey};
-use v3_core::genome::{BackendDef, CreatureGenome, VmInstruction};
+use v3_core::genome::vm_isa::{OperandField, OperandRole, OperandValue, VmEffect};
+use v3_core::genome::{BackendDef, CreatureGenome};
 use v3_core::mutation::reachability::ParentExecuted;
 use v3_core::mutation::MutationEngine;
 use v3_core::neighborhood::input_use::catalog::Family;
@@ -431,17 +432,24 @@ pub fn consumers(genome: &CreatureGenome) -> BTreeMap<Family, BTreeSet<usize>> {
             }
             BackendDef::Vm(vm) => {
                 for instruction in &vm.program {
-                    match instruction {
-                        VmInstruction::ReadInput { ref_idx, .. } => {
-                            if let Some(family) = reference(*ref_idx) {
+                    match instruction.effect() {
+                        VmEffect::InputRead => {
+                            let family = instruction
+                                .operand(OperandRole::InputReference)
+                                .and_then(OperandValue::as_u16)
+                                .and_then(reference);
+                            if let Some(family) = family {
                                 add(family);
                             }
                         }
-                        VmInstruction::LoadSlot { .. } | VmInstruction::LoadSlotImm { .. } => {
-                            add(Family::SharedMemory);
+                        VmEffect::SharedMemoryRead(epoch) => {
+                            add(shared_memory_family(epoch.is_previous()));
                         }
-                        VmInstruction::LoadSlotPrev { .. } => add(Family::SharedMemoryPrevious),
-                        _ => {}
+                        VmEffect::None
+                        | VmEffect::Branch
+                        | VmEffect::Terminal
+                        | VmEffect::ActionQueueRead
+                        | VmEffect::Write(_) => {}
                     }
                 }
             }
@@ -572,7 +580,7 @@ pub fn ablation_supported(genome: &CreatureGenome) -> bool {
 }
 
 /// Hand every input-reference index of `backend` (`InputLeaf` edges and
-/// `ReadInput` instructions) to `visit`. A bundle's shape reference is not an
+/// VM `InputReference` operands) to `visit`. A bundle's shape reference is not an
 /// edge and keeps its index; see [`ablate`].
 fn for_each_ref_idx(backend: &mut BackendDef, mut visit: impl FnMut(&mut u16)) {
     match backend {
@@ -583,7 +591,10 @@ fn for_each_ref_idx(backend: &mut BackendDef, mut visit: impl FnMut(&mut u16)) {
         }),
         BackendDef::Vm(vm) => {
             for instruction in &mut vm.program {
-                if let VmInstruction::ReadInput { ref_idx, .. } = instruction {
+                if let Some(ref_idx) = instruction
+                    .operand_mut(OperandRole::InputReference)
+                    .and_then(OperandField::into_u16)
+                {
                     visit(ref_idx);
                 }
             }

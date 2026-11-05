@@ -20,7 +20,8 @@ use std::collections::HashMap;
 use crate::contracts::votes::{DirectedVoteKind, VoteSink};
 use crate::contracts::InputReference;
 use crate::genome::cgp::{CgpGraphBackendDef, GraphEdge, GraphSource, OutputSinkKind};
-use crate::genome::{BackendDef, CreatureGenome, VmInstruction};
+use crate::genome::vm_isa::{OperandRole, OperandValue};
+use crate::genome::{BackendDef, CreatureGenome};
 
 /// The census version the goal summary records.
 pub const DRIVES_VERSION: &str = "drives-v3";
@@ -157,11 +158,13 @@ impl DriveCensus {
                 }
                 BackendDef::Vm(vm) => {
                     for instruction in &vm.program {
-                        let VmInstruction::AddVote { sink, .. } = instruction else {
+                        let Some(sink) = instruction
+                            .operand(OperandRole::VoteSink)
+                            .and_then(OperandValue::as_u8)
+                        else {
                             continue;
                         };
-                        if let Some(VoteSink::Drive(kind)) =
-                            VoteSink::from_index(usize::from(*sink))
+                        if let Some(VoteSink::Drive(kind)) = VoteSink::from_index(usize::from(sink))
                         {
                             one[kind.index()].drive_vm_paths += 1;
                         }

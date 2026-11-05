@@ -129,7 +129,7 @@ fn field_walk_records<R: RngCore + SeedableRng>(
     SEEDS
         .map(|seed| {
             let mut rng = R::seed_from_u64(seed);
-            let mut mutated = instruction.clone();
+            let mut mutated = *instruction;
             let changed = mutate_one_instruction_field(&mut mutated, &mut rng);
             (mutated, changed, rng.next_u64())
         })

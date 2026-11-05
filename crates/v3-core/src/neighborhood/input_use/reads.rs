@@ -8,6 +8,7 @@ use std::collections::BTreeSet;
 
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::genome::cgp::ComputeNodeKind;
+use crate::genome::vm_isa::{OperandRole, OperandValue, VmEffect};
 use crate::genome::{BackendDef, NodeGenome, VmBackendDef, VmInstruction};
 use crate::runtime::cgp::execute::execute_graph_impl;
 use crate::runtime::cgp::tracer::GraphTracer;
@@ -15,7 +16,7 @@ use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::mesh::MeshExecutionMode;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::types::{MeshOutput, NodeResult};
-use crate::runtime::vm::{execute_vm_node_impl, nr, VmTraceSink};
+use crate::runtime::vm::{execute_vm_node_impl, slot_register_address, VmTraceSink};
 
 /// One recorded read site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -51,16 +52,19 @@ impl VmTraceSink for VmReads<'_> {
     fn finish_empty(self, _: &VmBackendDef, _: &[f32; OUTPUT_SLOT_COUNT]) {}
 
     fn before_instruction(&mut self, pc: usize, instruction: &VmInstruction, registers: &[f32]) {
-        let slot = match *instruction {
-            VmInstruction::LoadSlot { slot_reg, .. } => {
-                let value = registers[nr(slot_reg, registers.len())];
-                Some((value as i64).rem_euclid(16) as u8)
-            }
-            VmInstruction::ReadInput { .. }
-            | VmInstruction::LoadSlotImm { .. }
-            | VmInstruction::LoadSlotPrev { .. } => None,
-            _ => return,
-        };
+        if !matches!(
+            instruction.effect(),
+            VmEffect::InputRead | VmEffect::SharedMemoryRead(_)
+        ) {
+            return;
+        }
+        let slot = instruction
+            .operand(OperandRole::SlotRegister)
+            .and_then(OperandValue::as_u8)
+            .map(|slot_reg| {
+                u8::try_from(slot_register_address(registers, slot_reg))
+                    .expect("a shared-memory slot address is below 16")
+            });
         self.pending = Some(ReadEvent::Vm {
             node: self.node,
             pc,

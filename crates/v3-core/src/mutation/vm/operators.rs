@@ -7,9 +7,13 @@ use crate::genome::analysis::{
     vm_backward_slice, vm_forward_slice, vm_is_output_instruction, vm_is_terminal_instruction,
     vm_register_write,
 };
+use crate::genome::mesh_annotations::MeshWriteClass;
 use crate::genome::vm_edit::{
     insert_new_instruction_with_reference_repair, splice_program_with_reference_repair,
     RegisterResize, SpliceInstruction,
+};
+use crate::genome::vm_isa::{
+    OperandField, OperandRole, OperandValue, OperandWidth, VmEffect, MAX_OPERANDS,
 };
 use crate::genome::{BackendDef, CreatureGenome, VmBackendDef, VmInstruction, VM_OPCODE_COUNT};
 use crate::mutation::event::MutationSkipReason;
@@ -307,131 +311,59 @@ fn nudge_i32(value: &mut i32, rng: &mut impl Rng) {
     };
 }
 
-fn nudge_one_u8(fields: &mut [&mut u8], rng: &mut impl Rng) {
-    let selected = rng.gen_range(0..fields.len());
-    nudge_u8(fields[selected], rng);
+/// Nudge `field` by its width.
+fn nudge_field(field: OperandField<'_>, rng: &mut impl Rng) {
+    match field {
+        OperandField::U8(value) => nudge_u8(value, rng),
+        OperandField::U16(value) => nudge_u16(value, rng),
+        OperandField::I32(value) => nudge_i32(value, rng),
+    }
 }
 
+/// Mutation's selection rule over an instruction's operand widths, in field
+/// order: no draw for one operand; an all-`u8` list of `n` draws
+/// `gen_range(0..n)` over `usize`; a mixed pair (`JumpIfZero`'s register and
+/// offset) draws `gen_bool(0.5)`, `true` selecting the first; a longer mixed
+/// list (`ReadInput`'s register, reference and sub-index) draws
+/// `gen_range(0..n)` over `i32`.
+fn select_operand(widths: &[OperandWidth], rng: &mut impl Rng) -> usize {
+    let n = widths.len();
+    if n <= 1 {
+        return 0;
+    }
+    if widths.iter().all(|&width| width == OperandWidth::U8) {
+        return rng.gen_range(0..n);
+    }
+    if n == 2 {
+        return usize::from(!rng.gen_bool(0.5));
+    }
+    let n = i32::try_from(n).expect("an instruction has at most MAX_OPERANDS operands");
+    usize::try_from(rng.gen_range(0..n)).expect("the drawn index is non-negative")
+}
+
+/// Nudge one declared operand of `instruction`, chosen by
+/// [`select_operand`]; `false` for an instruction without operands.
 pub(crate) fn mutate_one_instruction_field(
     instruction: &mut VmInstruction,
     rng: &mut impl Rng,
 ) -> bool {
-    match instruction {
-        VmInstruction::Noop | VmInstruction::Halt => false,
-        VmInstruction::LoadConst { dst, const_idx } => {
-            nudge_one_u8(&mut [dst, const_idx], rng);
-            true
-        }
-        VmInstruction::Move { dst, src }
-        | VmInstruction::Abs { dst, src }
-        | VmInstruction::Neg { dst, src }
-        | VmInstruction::Clamp01 { dst, src }
-        | VmInstruction::Not { dst, src }
-        | VmInstruction::ToI32 { dst, src }
-        | VmInstruction::ToU8 { dst, src }
-        | VmInstruction::ToBool { dst, src }
-        | VmInstruction::ReadActionQueueType {
-            index_src: dst,
-            dst: src,
-        } => {
-            nudge_one_u8(&mut [dst, src], rng);
-            true
-        }
-        VmInstruction::Add { dst, a, b }
-        | VmInstruction::Sub { dst, a, b }
-        | VmInstruction::Mul { dst, a, b }
-        | VmInstruction::Div { dst, a, b }
-        | VmInstruction::Min { dst, a, b }
-        | VmInstruction::Max { dst, a, b }
-        | VmInstruction::CmpGt { dst, a, b }
-        | VmInstruction::CmpLt { dst, a, b }
-        | VmInstruction::And { dst, a, b }
-        | VmInstruction::Or { dst, a, b } => {
-            nudge_one_u8(&mut [dst, a, b], rng);
-            true
-        }
-        VmInstruction::CmpEq { dst, a, b, eps } => {
-            nudge_one_u8(&mut [dst, a, b, eps], rng);
-            true
-        }
-        VmInstruction::JumpIfZero { cond, offset } => {
-            if rng.gen_bool(0.5) {
-                nudge_u8(cond, rng);
-            } else {
-                nudge_i32(offset, rng);
-            }
-            true
-        }
-        VmInstruction::Jump { offset } => {
-            nudge_i32(offset, rng);
-            true
-        }
-        VmInstruction::ReadInput {
-            dst,
-            ref_idx,
-            sub_idx,
-        } => {
-            match rng.gen_range(0..3) {
-                0 => nudge_u8(dst, rng),
-                1 => nudge_u16(ref_idx, rng),
-                _ => nudge_u16(sub_idx, rng),
-            }
-            true
-        }
-        VmInstruction::WriteInternalPayload { slot_idx, src }
-        | VmInstruction::WriteActionParam {
-            field_idx: slot_idx,
-            src,
-        }
-        | VmInstruction::AddVote {
-            sink: slot_idx,
-            src,
-        } => {
-            nudge_one_u8(&mut [slot_idx, src], rng);
-            true
-        }
-        VmInstruction::WriteRouteGate { slot, src } => {
-            nudge_one_u8(&mut [slot, src], rng);
-            true
-        }
-        VmInstruction::SetPriorityBid { src: action_type }
-        | VmInstruction::ReadActionQueueLength { dst: action_type }
-        | VmInstruction::ClearSlot {
-            slot_idx: action_type,
-        } => {
-            nudge_u8(action_type, rng);
-            true
-        }
-        VmInstruction::ReadActionQueueParam {
-            index_src,
-            param_slot,
-            dst,
-        } => {
-            nudge_one_u8(&mut [index_src, param_slot, dst], rng);
-            true
-        }
-        VmInstruction::LoadSlot { dst, slot_reg } => {
-            nudge_one_u8(&mut [dst, slot_reg], rng);
-            true
-        }
-        VmInstruction::StoreSlot { slot_reg, src } => {
-            nudge_one_u8(&mut [slot_reg, src], rng);
-            true
-        }
-        VmInstruction::LoadSlotImm { dst, slot_idx }
-        | VmInstruction::LoadSlotPrev { dst, slot_idx } => {
-            nudge_one_u8(&mut [dst, slot_idx], rng);
-            true
-        }
-        VmInstruction::StoreSlotImm { slot_idx, src }
-        | VmInstruction::WriteSignal {
-            channel: slot_idx,
-            src,
-        } => {
-            nudge_one_u8(&mut [slot_idx, src], rng);
-            true
-        }
+    let mut widths = [OperandWidth::U8; MAX_OPERANDS];
+    let mut count = 0;
+    for ((_, value), width) in instruction.operands().into_iter().zip(&mut widths) {
+        *width = value.width();
+        count += 1;
     }
+    if count == 0 {
+        return false;
+    }
+    let selected = select_operand(&widths[..count], rng);
+    let (_, field) = instruction
+        .operands_mut()
+        .into_iter()
+        .nth(selected)
+        .expect("the selected operand is in range");
+    nudge_field(field, rng);
+    true
 }
 
 pub(super) fn apply_instruction_mutation(
@@ -543,11 +475,11 @@ pub(super) fn apply_instruction_raw_field_mutation(
 }
 
 /// Whether `mutate_one_instruction_field` has a field to nudge on this
-/// instruction: the four field-less instructions have none. The eligible
-/// set `apply_instruction_raw_field_mutation` draws from and the
+/// instruction: it declares an operand. The eligible set
+/// `apply_instruction_raw_field_mutation` draws from and the
 /// `VmInstructionRawFieldMutation` applicability predicate share it.
 pub(super) fn has_mutable_field(instruction: &VmInstruction) -> bool {
-    !matches!(instruction, VmInstruction::Noop | VmInstruction::Halt)
+    !instruction.operands().is_empty()
 }
 
 // ── VM Copy Operators ──
@@ -803,11 +735,11 @@ pub(super) fn apply_mutate_paired_slot_address(
     Ok(())
 }
 
-/// The slot groups `VmMutatePairedSlotAddress` can co-mutate: immediate
-/// addressed slot instructions grouped by `slot_idx`, keeping only groups
-/// that carry both a load and a store. Register-indirect variants
-/// (`LoadSlot`/`StoreSlot`) are excluded because they have no static
-/// `slot_idx` field to co-mutate.
+/// The slot groups `VmMutatePairedSlotAddress` can co-mutate: the declared
+/// [`OperandRole::MemorySlot`] operands grouped by slot, keeping only groups
+/// that carry both a shared-memory read and a memory write. Register-indirect
+/// accesses (a [`OperandRole::SlotRegister`] operand) are excluded because
+/// they have no static slot to co-mutate.
 ///
 /// The map is ordered (not a std `HashMap`) so the result is ordered by
 /// ascending slot index, making the candidate the seeded draw picks a
@@ -817,25 +749,26 @@ pub(super) fn paired_slot_groups(program: &[VmInstruction]) -> Vec<(u8, Vec<usiz
     let mut groups: std::collections::BTreeMap<u8, (Vec<usize>, bool, bool)> =
         std::collections::BTreeMap::new();
     for (i, instr) in program.iter().enumerate() {
-        match instr {
-            VmInstruction::LoadSlotImm { slot_idx, .. }
-            | VmInstruction::LoadSlotPrev { slot_idx, .. } => {
-                let entry = groups
-                    .entry(*slot_idx)
-                    .or_insert((Vec::new(), false, false));
-                entry.0.push(i);
-                entry.1 = true; // has load
-            }
-            VmInstruction::StoreSlotImm { slot_idx, .. }
-            | VmInstruction::ClearSlot { slot_idx } => {
-                let entry = groups
-                    .entry(*slot_idx)
-                    .or_insert((Vec::new(), false, false));
-                entry.0.push(i);
-                entry.2 = true; // has store
-            }
-            _ => {}
-        }
+        let Some(slot_idx) = instr
+            .operand(OperandRole::MemorySlot)
+            .and_then(OperandValue::as_u8)
+        else {
+            continue;
+        };
+        let (is_load, is_store) = match instr.effect() {
+            VmEffect::SharedMemoryRead(_) => (true, false),
+            VmEffect::Write(MeshWriteClass::Memory) => (false, true),
+            VmEffect::None
+            | VmEffect::Branch
+            | VmEffect::Terminal
+            | VmEffect::InputRead
+            | VmEffect::ActionQueueRead
+            | VmEffect::Write(_) => continue,
+        };
+        let entry = groups.entry(slot_idx).or_insert((Vec::new(), false, false));
+        entry.0.push(i);
+        entry.1 |= is_load;
+        entry.2 |= is_store;
     }
     groups
         .into_iter()
@@ -844,42 +777,33 @@ pub(super) fn paired_slot_groups(program: &[VmInstruction]) -> Vec<(u8, Vec<usiz
         .collect()
 }
 
+/// A shared-memory read or a memory write, by declared effect.
 pub(super) fn is_slot_instruction(instr: &VmInstruction) -> bool {
-    matches!(
-        instr,
-        VmInstruction::LoadSlot { .. }
-            | VmInstruction::StoreSlot { .. }
-            | VmInstruction::LoadSlotImm { .. }
-            | VmInstruction::StoreSlotImm { .. }
-            | VmInstruction::LoadSlotPrev { .. }
-            | VmInstruction::ClearSlot { .. }
-    )
+    instr.effect().is_shared_memory_access()
+}
+
+/// The slot address operand of a shared-memory access: its immediate
+/// [`OperandRole::MemorySlot`], or the [`OperandRole::SlotRegister`] that
+/// addresses it.
+fn slot_address_field(instr: &mut VmInstruction) -> Option<&mut u8> {
+    instr
+        .operands_mut()
+        .into_iter()
+        .find(|(role, _)| matches!(role, OperandRole::MemorySlot | OperandRole::SlotRegister))
+        .and_then(|(_, field)| field.into_u8())
 }
 
 fn mutate_slot_idx_field(instr: &mut VmInstruction, rng: &mut impl Rng) {
-    match instr {
-        VmInstruction::LoadSlotImm { slot_idx, .. }
-        | VmInstruction::StoreSlotImm { slot_idx, .. }
-        | VmInstruction::LoadSlotPrev { slot_idx, .. }
-        | VmInstruction::ClearSlot { slot_idx } => {
-            nudge_u8(slot_idx, rng);
-        }
-        VmInstruction::LoadSlot { slot_reg, .. } | VmInstruction::StoreSlot { slot_reg, .. } => {
-            // For register-indirect slot access, mutate the slot_reg.
-            nudge_u8(slot_reg, rng);
-        }
-        _ => {}
+    if let Some(slot) = slot_address_field(instr) {
+        nudge_u8(slot, rng);
     }
 }
 
 fn set_slot_idx_field(instr: &mut VmInstruction, new_slot: u8) {
-    match instr {
-        VmInstruction::LoadSlotImm { slot_idx, .. }
-        | VmInstruction::StoreSlotImm { slot_idx, .. }
-        | VmInstruction::LoadSlotPrev { slot_idx, .. }
-        | VmInstruction::ClearSlot { slot_idx } => {
-            *slot_idx = new_slot;
-        }
-        _ => {}
+    if let Some(slot_idx) = instr
+        .operand_mut(OperandRole::MemorySlot)
+        .and_then(OperandField::into_u8)
+    {
+        *slot_idx = new_slot;
     }
 }

@@ -502,7 +502,7 @@ fn copied_unreachable_middle_span_preserves_outputs_with_ample_budget() {
     let selected = [1, 2]
         .into_iter()
         .map(|source_index| SpliceInstruction {
-            instruction: original[source_index].clone(),
+            instruction: original[source_index],
             source_index: Some(source_index),
         })
         .collect();
@@ -594,7 +594,7 @@ proptest! {
         let selected = [1, 2]
             .into_iter()
             .map(|source_index| crate::genome::vm_edit::SpliceInstruction {
-                instruction: original[source_index].clone(),
+                instruction: original[source_index],
                 source_index: Some(source_index),
             })
             .collect();

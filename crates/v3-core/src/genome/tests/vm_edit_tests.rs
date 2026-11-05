@@ -90,7 +90,7 @@ proptest! {
         let copied = [1, 2]
             .into_iter()
             .map(|source_index| SpliceInstruction {
-                instruction: program[source_index].clone(),
+                instruction: program[source_index],
                 source_index: Some(source_index),
             })
             .collect();
@@ -277,7 +277,7 @@ fn copy_repair_uses_selected_copies_only_for_copied_jumps() {
     let copies = [1, 2, 3]
         .into_iter()
         .map(|source_index| SpliceInstruction {
-            instruction: program[source_index].clone(),
+            instruction: program[source_index],
             source_index: Some(source_index),
         })
         .collect();
@@ -318,7 +318,7 @@ fn noncontiguous_conditional_slice_copy_preserves_selected_target_identity() {
         .indices
         .into_iter()
         .map(|source_index| SpliceInstruction {
-            instruction: program[source_index].clone(),
+            instruction: program[source_index],
             source_index: Some(source_index),
         })
         .collect();

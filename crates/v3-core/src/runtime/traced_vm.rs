@@ -3,6 +3,7 @@
 use crate::config::RuntimeConfig;
 use crate::contracts::InputReference;
 use crate::contracts::OUTPUT_SLOT_COUNT;
+use crate::genome::analysis::vm_register_write;
 use crate::genome::{VmBackendDef, VmInstruction};
 use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::trace::domain::{SlotWrite, VmStepTrace, VmTrace};
@@ -89,7 +90,7 @@ impl VmTraceSink for RecordingVmTraceSink {
 
         self.steps.push(VmStepTrace {
             pc,
-            instruction: instruction.clone(),
+            instruction: *instruction,
             energy_cost,
             energy_after,
             register_changes,
@@ -113,37 +114,10 @@ impl VmTraceSink for RecordingVmTraceSink {
     }
 }
 
+/// The register `instruction` writes: its declared write, normalized by
+/// [`nr`].
 fn written_register(instruction: &VmInstruction, register_count: usize) -> Option<usize> {
-    match instruction {
-        VmInstruction::LoadConst { dst, .. }
-        | VmInstruction::Move { dst, .. }
-        | VmInstruction::Add { dst, .. }
-        | VmInstruction::Sub { dst, .. }
-        | VmInstruction::Mul { dst, .. }
-        | VmInstruction::Div { dst, .. }
-        | VmInstruction::Min { dst, .. }
-        | VmInstruction::Max { dst, .. }
-        | VmInstruction::Abs { dst, .. }
-        | VmInstruction::Neg { dst, .. }
-        | VmInstruction::Clamp01 { dst, .. }
-        | VmInstruction::CmpGt { dst, .. }
-        | VmInstruction::CmpLt { dst, .. }
-        | VmInstruction::CmpEq { dst, .. }
-        | VmInstruction::And { dst, .. }
-        | VmInstruction::Or { dst, .. }
-        | VmInstruction::Not { dst, .. }
-        | VmInstruction::ToI32 { dst, .. }
-        | VmInstruction::ToU8 { dst, .. }
-        | VmInstruction::ToBool { dst, .. }
-        | VmInstruction::ReadInput { dst, .. }
-        | VmInstruction::ReadActionQueueLength { dst, .. }
-        | VmInstruction::ReadActionQueueType { dst, .. }
-        | VmInstruction::ReadActionQueueParam { dst, .. }
-        | VmInstruction::LoadSlot { dst, .. }
-        | VmInstruction::LoadSlotImm { dst, .. }
-        | VmInstruction::LoadSlotPrev { dst, .. } => Some(nr(*dst, register_count)),
-        _ => None,
-    }
+    vm_register_write(instruction).map(|dst| nr(dst, register_count))
 }
 
 #[cfg(test)]

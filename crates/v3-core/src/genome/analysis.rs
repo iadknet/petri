@@ -12,6 +12,7 @@ use std::collections::VecDeque;
 use crate::contracts::{NodeId, SIGNAL_CHANNEL_COUNT};
 
 use super::cgp_analysis;
+use super::vm_isa::{OperandRole, OperandValue, VmEffect};
 use super::{BackendDef, CreatureGenome, VmInstruction};
 
 /// A detected functional gene: a set of indices within a backend array.
@@ -24,50 +25,13 @@ pub struct DetectedGene {
 
 // ── VM analysis helpers ─────────────────────────────────────────────────────
 
-/// Returns the `dst` register if the instruction writes one, `None` otherwise.
+/// The instruction's declared [`OperandRole::RegisterWrite`] register, if any.
+#[inline]
+#[must_use]
 pub fn vm_register_write(instr: &VmInstruction) -> Option<u8> {
-    match instr {
-        VmInstruction::LoadConst { dst, .. }
-        | VmInstruction::Move { dst, .. }
-        | VmInstruction::Add { dst, .. }
-        | VmInstruction::Sub { dst, .. }
-        | VmInstruction::Mul { dst, .. }
-        | VmInstruction::Div { dst, .. }
-        | VmInstruction::Min { dst, .. }
-        | VmInstruction::Max { dst, .. }
-        | VmInstruction::Abs { dst, .. }
-        | VmInstruction::Neg { dst, .. }
-        | VmInstruction::Clamp01 { dst, .. }
-        | VmInstruction::CmpGt { dst, .. }
-        | VmInstruction::CmpLt { dst, .. }
-        | VmInstruction::CmpEq { dst, .. }
-        | VmInstruction::And { dst, .. }
-        | VmInstruction::Or { dst, .. }
-        | VmInstruction::Not { dst, .. }
-        | VmInstruction::ToI32 { dst, .. }
-        | VmInstruction::ToU8 { dst, .. }
-        | VmInstruction::ToBool { dst, .. }
-        | VmInstruction::ReadInput { dst, .. }
-        | VmInstruction::ReadActionQueueLength { dst, .. }
-        | VmInstruction::ReadActionQueueType { dst, .. }
-        | VmInstruction::ReadActionQueueParam { dst, .. }
-        | VmInstruction::LoadSlot { dst, .. }
-        | VmInstruction::LoadSlotImm { dst, .. }
-        | VmInstruction::LoadSlotPrev { dst, .. } => Some(*dst),
-        VmInstruction::Noop
-        | VmInstruction::Halt
-        | VmInstruction::Jump { .. }
-        | VmInstruction::JumpIfZero { .. }
-        | VmInstruction::WriteInternalPayload { .. }
-        | VmInstruction::WriteActionParam { .. }
-        | VmInstruction::AddVote { .. }
-        | VmInstruction::WriteRouteGate { .. }
-        | VmInstruction::SetPriorityBid { .. }
-        | VmInstruction::StoreSlot { .. }
-        | VmInstruction::StoreSlotImm { .. }
-        | VmInstruction::ClearSlot { .. }
-        | VmInstruction::WriteSignal { .. } => None,
-    }
+    instr
+        .operand(OperandRole::RegisterWrite)
+        .and_then(OperandValue::as_u8)
 }
 
 /// Safe bit-shift: returns `1u32 << reg` if `reg < 32`, else `0`.
@@ -81,105 +45,33 @@ pub fn vm_reg_bit(reg: u8) -> u32 {
     }
 }
 
-/// Returns a `u32` bitmask of registers read by the instruction.
+/// Returns a `u32` bitmask of registers read by the instruction: its declared
+/// [`OperandRole::RegisterRead`] and [`OperandRole::SlotRegister`] operands.
 /// Bit `i` set means register `i` is read.
+#[must_use]
 pub fn vm_register_read_mask(instr: &VmInstruction) -> u32 {
-    match instr {
-        VmInstruction::Noop | VmInstruction::Halt | VmInstruction::Jump { .. } => 0,
-        VmInstruction::LoadConst { .. }
-        | VmInstruction::LoadSlotImm { .. }
-        | VmInstruction::LoadSlotPrev { .. }
-        | VmInstruction::ClearSlot { .. }
-        | VmInstruction::ReadActionQueueLength { .. } => 0,
-        VmInstruction::Move { src, .. }
-        | VmInstruction::Abs { src, .. }
-        | VmInstruction::Neg { src, .. }
-        | VmInstruction::Clamp01 { src, .. }
-        | VmInstruction::Not { src, .. }
-        | VmInstruction::ToI32 { src, .. }
-        | VmInstruction::ToU8 { src, .. }
-        | VmInstruction::ToBool { src, .. } => vm_reg_bit(*src),
-        VmInstruction::ReadInput { .. } => 0,
-        VmInstruction::Add { a, b, .. }
-        | VmInstruction::Sub { a, b, .. }
-        | VmInstruction::Mul { a, b, .. }
-        | VmInstruction::Div { a, b, .. }
-        | VmInstruction::Min { a, b, .. }
-        | VmInstruction::Max { a, b, .. }
-        | VmInstruction::CmpGt { a, b, .. }
-        | VmInstruction::CmpLt { a, b, .. }
-        | VmInstruction::And { a, b, .. }
-        | VmInstruction::Or { a, b, .. } => vm_reg_bit(*a) | vm_reg_bit(*b),
-        VmInstruction::CmpEq { a, b, eps, .. } => {
-            vm_reg_bit(*a) | vm_reg_bit(*b) | vm_reg_bit(*eps)
-        }
-        VmInstruction::JumpIfZero { cond, .. } => vm_reg_bit(*cond),
-        VmInstruction::WriteInternalPayload { src, .. }
-        | VmInstruction::WriteActionParam { src, .. }
-        | VmInstruction::AddVote { src, .. }
-        | VmInstruction::WriteRouteGate { src, .. }
-        | VmInstruction::SetPriorityBid { src }
-        | VmInstruction::StoreSlotImm { src, .. }
-        | VmInstruction::WriteSignal { src, .. } => vm_reg_bit(*src),
-        VmInstruction::LoadSlot { slot_reg, .. } => vm_reg_bit(*slot_reg),
-        VmInstruction::StoreSlot { slot_reg, src } => vm_reg_bit(*slot_reg) | vm_reg_bit(*src),
-        VmInstruction::ReadActionQueueType { index_src, .. } => vm_reg_bit(*index_src),
-        VmInstruction::ReadActionQueueParam { index_src, .. } => vm_reg_bit(*index_src),
-    }
+    instr
+        .operands()
+        .into_iter()
+        .filter(|(role, _)| role.reads_register())
+        .filter_map(|(_, value)| value.as_u8())
+        .fold(0, |mask, register| mask | vm_reg_bit(register))
 }
 
-/// Returns true if the instruction is an "output" (side-effecting write).
-/// Exhaustive, so a new opcode must be classified.
+/// Returns true if the instruction is an "output" (side-effecting write):
+/// its declared effect is a write.
+#[inline]
+#[must_use]
 pub fn vm_is_output_instruction(instr: &VmInstruction) -> bool {
-    match instr {
-        VmInstruction::WriteInternalPayload { .. }
-        | VmInstruction::WriteActionParam { .. }
-        | VmInstruction::AddVote { .. }
-        | VmInstruction::WriteRouteGate { .. }
-        | VmInstruction::SetPriorityBid { .. }
-        | VmInstruction::StoreSlot { .. }
-        | VmInstruction::StoreSlotImm { .. }
-        | VmInstruction::ClearSlot { .. }
-        | VmInstruction::WriteSignal { .. } => true,
-        VmInstruction::Noop
-        | VmInstruction::LoadConst { .. }
-        | VmInstruction::Move { .. }
-        | VmInstruction::Add { .. }
-        | VmInstruction::Sub { .. }
-        | VmInstruction::Mul { .. }
-        | VmInstruction::Div { .. }
-        | VmInstruction::Min { .. }
-        | VmInstruction::Max { .. }
-        | VmInstruction::Abs { .. }
-        | VmInstruction::Neg { .. }
-        | VmInstruction::Clamp01 { .. }
-        | VmInstruction::CmpGt { .. }
-        | VmInstruction::CmpLt { .. }
-        | VmInstruction::CmpEq { .. }
-        | VmInstruction::And { .. }
-        | VmInstruction::Or { .. }
-        | VmInstruction::Not { .. }
-        | VmInstruction::ToI32 { .. }
-        | VmInstruction::ToU8 { .. }
-        | VmInstruction::ToBool { .. }
-        | VmInstruction::JumpIfZero { .. }
-        | VmInstruction::Jump { .. }
-        | VmInstruction::ReadInput { .. }
-        | VmInstruction::ReadActionQueueLength { .. }
-        | VmInstruction::ReadActionQueueType { .. }
-        | VmInstruction::ReadActionQueueParam { .. }
-        | VmInstruction::Halt
-        | VmInstruction::LoadSlot { .. }
-        | VmInstruction::LoadSlotImm { .. }
-        | VmInstruction::LoadSlotPrev { .. } => false,
-    }
+    instr.effect().is_write()
 }
 
-/// The instruction that ends a dispatch when control flow reaches it.
+/// The instruction that ends a dispatch when control flow reaches it: its
+/// declared effect is terminal.
 #[inline]
 #[must_use]
 pub fn vm_is_terminal_instruction(instr: &VmInstruction) -> bool {
-    matches!(instr, VmInstruction::Halt)
+    instr.effect() == VmEffect::Terminal
 }
 
 /// The program counter a jump at `pc` with `offset` lands on: `offset` is
@@ -517,15 +409,17 @@ pub fn functional_complexity(genome: &CreatureGenome) -> u32 {
                 let mut live_consts = HashSet::new();
                 let mut consumed_refs = HashSet::new();
                 for &idx in &live {
-                    match &vm.program[idx] {
-                        VmInstruction::LoadConst { const_idx, .. } => {
-                            live_consts.insert(*const_idx);
-                        }
-                        VmInstruction::ReadInput { ref_idx, .. } => {
-                            consumed_refs.insert(*ref_idx);
-                        }
-                        _ => {}
-                    }
+                    let instruction = &vm.program[idx];
+                    live_consts.extend(
+                        instruction
+                            .operand(OperandRole::Constant)
+                            .and_then(OperandValue::as_u8),
+                    );
+                    consumed_refs.extend(
+                        instruction
+                            .operand(OperandRole::InputReference)
+                            .and_then(OperandValue::as_u16),
+                    );
                 }
                 score += live_consts.len() as u32;
                 score += consumed_refs.len() as u32;

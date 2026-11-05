@@ -10,6 +10,7 @@ use crate::genome::analysis::vm_is_terminal_instruction;
 use crate::genome::cgp::{GraphEdge, GraphSource, OutputSinkKind};
 use crate::genome::learning::{GraphMapping, InheritanceMapping};
 use crate::genome::vm_edit::{insert_new_instruction_with_reference_repair, VmEditError};
+use crate::genome::vm_isa::{OperandRole, OperandValue};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmInstruction};
 
 const _: () = assert!(MAX_GATE_SLOTS <= 8, "lowest_unused_slot uses u8 bitmask");
@@ -112,13 +113,16 @@ pub fn lowest_unused_slot(targets: &[RouteTarget]) -> Option<u8> {
     (0..MAX_GATE_SLOTS as u8).find(|&s| used & (1 << s) == 0)
 }
 
-/// Whether `backend` writes the gate of `slot`: a VM `WriteRouteGate` to it,
+/// Whether `backend` writes the gate of `slot`: a VM `RouteGateSlot` operand naming it,
 /// or a fed Graph `RouterGate(slot)` sink.
 #[must_use]
 pub fn writes_gate(backend: &BackendDef, slot: u8) -> bool {
     match backend {
         BackendDef::Vm(vm) => vm.program.iter().any(|instruction| {
-            matches!(instruction, VmInstruction::WriteRouteGate { slot: written, .. } if *written == slot)
+            instruction
+                .operand(OperandRole::RouteGateSlot)
+                .and_then(OperandValue::as_u8)
+                == Some(slot)
         }),
         BackendDef::Graph(graph) => graph.output_sinks().iter().any(|sink| {
             matches!(sink.kind, OutputSinkKind::RouterGate(written) if written == slot)

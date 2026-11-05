@@ -472,12 +472,12 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
             }
 
             VmInstruction::LoadSlot { dst, slot_reg } => {
-                let idx = (regs[nr(*slot_reg, reg_count)] as i64).rem_euclid(16) as usize;
+                let idx = slot_register_address(&regs[..reg_count], *slot_reg);
                 regs[nr(*dst, reg_count)] = sanitize_f32(slot_copy[idx]);
             }
 
             VmInstruction::StoreSlot { slot_reg, src } => {
-                let idx = (regs[nr(*slot_reg, reg_count)] as i64).rem_euclid(16) as usize;
+                let idx = slot_register_address(&regs[..reg_count], *slot_reg);
                 write_slot!(idx, sanitize_f32(regs[nr(*src, reg_count)]));
             }
 
@@ -553,6 +553,15 @@ pub(crate) fn step_charge(
 ) -> f64 {
     let excess = k.saturating_sub(allowance as usize);
     f64::from(base_cost) * f64::from(cost_mult) + f64::from(ramp_cost) * excess as f64
+}
+
+/// The shared-memory slot a `SlotRegister` operand addresses: the value of
+/// register `slot_reg` (normalized by [`nr`] over `registers`), truncated
+/// and wrapped modulo 16. `LoadSlot`, `StoreSlot` and the input-use reader
+/// share it.
+#[inline]
+pub(crate) fn slot_register_address(registers: &[f32], slot_reg: u8) -> usize {
+    (registers[nr(slot_reg, registers.len())] as i64).rem_euclid(16) as usize
 }
 
 /// Normalize a register index via rem_euclid wrapping.

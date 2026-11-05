@@ -130,33 +130,33 @@ analyses would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] Characterization first: the field-walk and slot-operator draw pins of
+- [x] Characterization first: the field-walk and slot-operator draw pins of
   invariant 6, passing on the parent before any production edit.
-- [ ] Genome: the declaration module, its role and effect types and the two
+- [x] Genome: the declaration module, its role and effect types and the two
   exhaustive matches (invariant 1); the invariant 5 proptest.
-- [ ] Genome consumers: `analysis.rs`, `genome/mod.rs`, `vm_edit.rs`,
+- [x] Genome consumers: `analysis.rs`, `genome/mod.rs`, `vm_edit.rs`,
   `companions.rs`, `mesh_annotations.rs`, `sensor_analysis.rs`, `node_edit.rs`,
   `routes.rs` (invariants 2–3, audit A1–A3).
-- [ ] Mutation: the derived field walk, `has_mutable_field` and the slot
+- [x] Mutation: the derived field walk, `has_mutable_field` and the slot
   operators (invariant 4, audit A4).
-- [ ] Runtime: `written_register` (invariant 3, audit A1); the slot-address
+- [x] Runtime: `written_register` (invariant 3, audit A1); the slot-address
   helper (invariant 7, audit A5).
-- [ ] Readers: `input_use/consumers.rs`, `input_use/reads.rs`, `steering.rs`,
+- [x] Readers: `input_use/consumers.rs`, `input_use/reads.rs`, `steering.rs`,
   `drives.rs` (invariant 3, audit A2–A3).
-- [ ] `v3-lab`: the family walk, `for_each_ref_idx`, `motor_node` (invariant 3).
-- [ ] Close: delete G31 from `docs/architecture.md` section 5.
+- [x] `v3-lab`: the family walk, `for_each_ref_idx`, `motor_node` (invariant 3).
+- [x] Close: delete G31 from `docs/architecture.md` section 5.
 
 ## Verification
 
-- [ ] Focused tests: viability first, then `cargo test` for `v3-core`,
+- [x] Focused tests: viability first, then `cargo test` for `v3-core`,
       `v3-lab`, `v3-server` and `v3-cli`, the invariant 5 proptest among
       them; counts in the readings.
-- [ ] Characterization pins pass on the parent and unchanged on the final
+- [x] Characterization pins pass on the parent and unchanged on the final
       code (invariant 6); commits named in the readings.
-- [ ] No wildcard classification: a search for `VmInstruction::` in non-test
+- [x] No wildcard classification: a search for `VmInstruction::` in non-test
       code lists only the declaration, the three Non-Goals owners and
       construction sites (invariant 3); the listing is in the readings.
-- [ ] Pins unchanged: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs` empty.
+- [x] Pins unchanged: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs` empty.
 - [ ] `make rust-test-slow` -> exit 0 at the tested commit, in the readings.
 - [ ] Gate: summary at `docs/progress/features/t30-f21.json`, local raw hash
       and byte count checked, series entry points to it, no full report staged.

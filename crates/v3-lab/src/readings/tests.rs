@@ -11,6 +11,7 @@ use v3_core::genome::cgp::{
     OutputSinkKind,
 };
 use v3_core::genome::VmBackendDef;
+use v3_core::genome::VmInstruction;
 
 fn setup(lifetime: u32, start_energy: f32) -> Setup {
     Setup::new(arena_config(48), start_energy, lifetime)

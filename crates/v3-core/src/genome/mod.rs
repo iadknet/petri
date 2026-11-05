@@ -12,6 +12,7 @@ pub mod routes;
 pub mod sensor_analysis;
 pub mod validity;
 pub mod vm_edit;
+pub mod vm_isa;
 
 pub use companions::{structural_companions, StructuralCompanions};
 pub(crate) use learning::retention_decays;
@@ -28,7 +29,7 @@ use body::BodyGenome;
 pub const VM_OPCODE_COUNT: usize = 40;
 
 /// A single VM instruction: [`VM_OPCODE_COUNT`] opcodes per v3-vm-isa-spec.md.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum VmInstruction {
     // ── Arithmetic and Data Movement ─────────────────────────────────────────
     /// No operation.
@@ -143,18 +144,15 @@ pub enum VmInstruction {
 }
 
 impl VmInstruction {
-    /// The held signal channel this instruction writes (T27.F02): a
-    /// `WriteSignal`'s `channel` operand wrapped to
+    /// The held signal channel this instruction writes (T27.F02): its
+    /// declared `SignalChannel` operand wrapped to
     /// [`SIGNAL_CHANNEL_COUNT`](crate::contracts::SIGNAL_CHANNEL_COUNT), the
-    /// channel the VM stages; `None` for every other opcode.
+    /// channel the VM stages; `None` for an instruction without one.
     #[must_use]
     pub fn signal_channel(&self) -> Option<usize> {
-        match *self {
-            Self::WriteSignal { channel, .. } => {
-                Some(usize::from(channel) % crate::contracts::SIGNAL_CHANNEL_COUNT)
-            }
-            _ => None,
-        }
+        self.operand(vm_isa::OperandRole::SignalChannel)
+            .and_then(vm_isa::OperandValue::as_u8)
+            .map(|channel| usize::from(channel) % crate::contracts::SIGNAL_CHANNEL_COUNT)
     }
 }
 
@@ -181,7 +179,7 @@ pub enum BackendDef {
 impl BackendDef {
     /// After an input_ref is removed at `removed_ref_idx`, update all internal
     /// references. Graph: walks all edge containers (InputLeaf ref_idx).
-    /// VM: walks ReadInput instructions.
+    /// VM: walks the instructions' `InputReference` operands.
     /// Matching ref_idx edges removed (Graph) or converted to Noop (VM).
     /// Above → decremented.
     pub fn reindex_input_refs_after_removal(&mut self, removed_ref_idx: u16) {
@@ -191,15 +189,19 @@ impl BackendDef {
             }
             BackendDef::Vm(vm) => {
                 for instr in &mut vm.program {
-                    if let VmInstruction::ReadInput { ref_idx, .. } = instr {
-                        if *ref_idx == removed_ref_idx {
-                            // Convert orphaned read to Noop instead of leaving a
-                            // permanent u16::MAX zombie that silently reads 0.0.
-                            // This parallels the Graph backend which removes the edge.
-                            *instr = VmInstruction::Noop;
-                        } else if *ref_idx > removed_ref_idx {
-                            *ref_idx -= 1;
-                        }
+                    let Some(ref_idx) = instr
+                        .operand_mut(vm_isa::OperandRole::InputReference)
+                        .and_then(vm_isa::OperandField::into_u16)
+                    else {
+                        continue;
+                    };
+                    if *ref_idx == removed_ref_idx {
+                        // Convert orphaned read to Noop instead of leaving a
+                        // permanent u16::MAX zombie that silently reads 0.0.
+                        // This parallels the Graph backend which removes the edge.
+                        *instr = VmInstruction::Noop;
+                    } else if *ref_idx > removed_ref_idx {
+                        *ref_idx -= 1;
                     }
                 }
             }
@@ -559,8 +561,8 @@ mod tests {
     use crate::contracts::{
         DynamicIntrospectionKey, OutcomeChannel, StaticIntrospectionKey, WorldInputKey,
     };
+    use crate::genome::vm_isa::strategies::{any_vm_instruction, vm_opcode_strategies};
     use proptest::prelude::*;
-    use proptest::strategy::Union;
 
     #[test]
     fn vm_instruction_every_variant_constructible() {
@@ -664,92 +666,6 @@ mod tests {
         let json = serde_json::to_string(&instr).unwrap();
         let instr2: VmInstruction = serde_json::from_str(&json).unwrap();
         assert_eq!(instr, instr2);
-    }
-
-    fn nullary(instr: VmInstruction) -> BoxedStrategy<VmInstruction> {
-        Just(instr).boxed()
-    }
-
-    fn unary(make: fn(u8) -> VmInstruction) -> BoxedStrategy<VmInstruction> {
-        any::<u8>().prop_map(make).boxed()
-    }
-
-    fn binary(make: fn(u8, u8) -> VmInstruction) -> BoxedStrategy<VmInstruction> {
-        (any::<u8>(), any::<u8>())
-            .prop_map(move |(x, y)| make(x, y))
-            .boxed()
-    }
-
-    fn ternary(make: fn(u8, u8, u8) -> VmInstruction) -> BoxedStrategy<VmInstruction> {
-        (any::<u8>(), any::<u8>(), any::<u8>())
-            .prop_map(move |(x, y, z)| make(x, y, z))
-            .boxed()
-    }
-
-    /// One strategy per opcode, each with arbitrary operands.
-    fn vm_opcode_strategies() -> Vec<BoxedStrategy<VmInstruction>> {
-        use VmInstruction::*;
-        vec![
-            nullary(Noop),
-            binary(|dst, const_idx| LoadConst { dst, const_idx }),
-            binary(|dst, src| Move { dst, src }),
-            ternary(|dst, a, b| Add { dst, a, b }),
-            ternary(|dst, a, b| Sub { dst, a, b }),
-            ternary(|dst, a, b| Mul { dst, a, b }),
-            ternary(|dst, a, b| Div { dst, a, b }),
-            ternary(|dst, a, b| Min { dst, a, b }),
-            ternary(|dst, a, b| Max { dst, a, b }),
-            binary(|dst, src| Abs { dst, src }),
-            binary(|dst, src| Neg { dst, src }),
-            binary(|dst, src| Clamp01 { dst, src }),
-            ternary(|dst, a, b| CmpGt { dst, a, b }),
-            ternary(|dst, a, b| CmpLt { dst, a, b }),
-            (any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>())
-                .prop_map(|(dst, a, b, eps)| CmpEq { dst, a, b, eps })
-                .boxed(),
-            ternary(|dst, a, b| And { dst, a, b }),
-            ternary(|dst, a, b| Or { dst, a, b }),
-            binary(|dst, src| Not { dst, src }),
-            binary(|dst, src| ToI32 { dst, src }),
-            binary(|dst, src| ToU8 { dst, src }),
-            binary(|dst, src| ToBool { dst, src }),
-            (any::<u8>(), any::<i32>())
-                .prop_map(|(cond, offset)| JumpIfZero { cond, offset })
-                .boxed(),
-            any::<i32>().prop_map(|offset| Jump { offset }).boxed(),
-            (any::<u8>(), any::<u16>(), any::<u16>())
-                .prop_map(|(dst, ref_idx, sub_idx)| ReadInput {
-                    dst,
-                    ref_idx,
-                    sub_idx,
-                })
-                .boxed(),
-            binary(|slot_idx, src| WriteInternalPayload { slot_idx, src }),
-            binary(|field_idx, src| WriteActionParam { field_idx, src }),
-            binary(|sink, src| AddVote { sink, src }),
-            binary(|channel, src| WriteSignal { channel, src }),
-            binary(|slot, src| WriteRouteGate { slot, src }),
-            unary(|dst| ReadActionQueueLength { dst }),
-            binary(|index_src, dst| ReadActionQueueType { index_src, dst }),
-            ternary(|index_src, param_slot, dst| ReadActionQueueParam {
-                index_src,
-                param_slot,
-                dst,
-            }),
-            unary(|src| SetPriorityBid { src }),
-            nullary(Halt),
-            binary(|dst, slot_reg| LoadSlot { dst, slot_reg }),
-            binary(|slot_reg, src| StoreSlot { slot_reg, src }),
-            binary(|dst, slot_idx| LoadSlotImm { dst, slot_idx }),
-            binary(|slot_idx, src| StoreSlotImm { slot_idx, src }),
-            binary(|dst, slot_idx| LoadSlotPrev { dst, slot_idx }),
-            unary(|slot_idx| ClearSlot { slot_idx }),
-        ]
-    }
-
-    /// Every opcode with arbitrary operands.
-    fn any_vm_instruction() -> impl Strategy<Value = VmInstruction> {
-        Union::new(vm_opcode_strategies())
     }
 
     /// The declared opcode count is the strategies' variant count: one

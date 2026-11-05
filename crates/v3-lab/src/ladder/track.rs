@@ -12,7 +12,8 @@ use v3_core::contracts::votes::VoteSink;
 use v3_core::contracts::{InputKey, NodeId};
 use v3_core::genome::analysis::mesh_reachable_nodes;
 use v3_core::genome::cgp::OutputSinkKind;
-use v3_core::genome::{BackendDef, CreatureGenome, NodeGenome, VmInstruction};
+use v3_core::genome::vm_isa::{OperandRole, OperandValue};
+use v3_core::genome::{BackendDef, CreatureGenome, NodeGenome};
 use v3_core::mutation::{MutationEventOutcome, MutationSummary};
 use v3_core::neighborhood::input_use::catalog::Family;
 use v3_core::neighborhood::{classify, Class, Signature as BatterySignature};
@@ -67,7 +68,7 @@ fn motor_sink(sink: VoteSink) -> bool {
 }
 
 /// Whether `node` votes `Eat` or `Move(_)`: a graph `ActionVote` sink with
-/// at least one input edge, or a VM `AddVote` naming such a sink.
+/// at least one input edge, or a VM `VoteSink` operand naming such a sink.
 #[must_use]
 pub fn motor_node(node: &NodeGenome) -> bool {
     match node.backend_def() {
@@ -76,8 +77,11 @@ pub fn motor_node(node: &NodeGenome) -> bool {
                 && !sink.inputs.is_empty()
         }),
         BackendDef::Vm(vm) => vm.program.iter().any(|instruction| {
-            matches!(instruction, VmInstruction::AddVote { sink, .. }
-                if VoteSink::from_index(usize::from(*sink)).is_some_and(motor_sink))
+            instruction
+                .operand(OperandRole::VoteSink)
+                .and_then(OperandValue::as_u8)
+                .and_then(|sink| VoteSink::from_index(usize::from(sink)))
+                .is_some_and(motor_sink)
         }),
     }
 }

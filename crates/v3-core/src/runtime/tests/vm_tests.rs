@@ -101,6 +101,9 @@ mod io_memory;
 #[path = "vm_step_ramp.rs"]
 mod step_ramp;
 
+#[path = "vm_declaration.rs"]
+mod declaration;
+
 #[test]
 fn applied_vm_settlement_observation_survives_every_exit() {
     let mut cfg = config();

@@ -7,6 +7,7 @@
 use std::ops::Range;
 
 use crate::genome::analysis::{vm_is_terminal_instruction, vm_jump_target};
+use crate::genome::vm_isa::{OperandField, OperandRole, OperandValue};
 use crate::genome::{VmBackendDef, VmInstruction};
 
 /// Why a VM program edit wrote nothing.
@@ -44,67 +45,12 @@ pub enum RegisterResize {
     Shrink,
 }
 
-/// Visit every register-typed field of `instruction`.
+/// Visit every register-typed field of `instruction`: its declared
+/// register operands, in field order.
 pub fn for_each_register_ref(instruction: &mut VmInstruction, callback: &mut impl FnMut(&mut u8)) {
-    match instruction {
-        VmInstruction::Noop | VmInstruction::Halt | VmInstruction::Jump { .. } => {}
-        VmInstruction::LoadConst { dst, .. }
-        | VmInstruction::ReadInput { dst, .. }
-        | VmInstruction::ReadActionQueueLength { dst }
-        | VmInstruction::LoadSlotImm { dst, .. }
-        | VmInstruction::LoadSlotPrev { dst, .. } => callback(dst),
-        VmInstruction::Move { dst, src }
-        | VmInstruction::Abs { dst, src }
-        | VmInstruction::Neg { dst, src }
-        | VmInstruction::Clamp01 { dst, src }
-        | VmInstruction::Not { dst, src }
-        | VmInstruction::ToI32 { dst, src }
-        | VmInstruction::ToU8 { dst, src }
-        | VmInstruction::ToBool { dst, src } => {
-            callback(dst);
-            callback(src);
-        }
-        VmInstruction::Add { dst, a, b }
-        | VmInstruction::Sub { dst, a, b }
-        | VmInstruction::Mul { dst, a, b }
-        | VmInstruction::Div { dst, a, b }
-        | VmInstruction::Min { dst, a, b }
-        | VmInstruction::Max { dst, a, b }
-        | VmInstruction::CmpGt { dst, a, b }
-        | VmInstruction::CmpLt { dst, a, b }
-        | VmInstruction::And { dst, a, b }
-        | VmInstruction::Or { dst, a, b } => {
-            callback(dst);
-            callback(a);
-            callback(b);
-        }
-        VmInstruction::CmpEq { dst, a, b, eps } => {
-            callback(dst);
-            callback(a);
-            callback(b);
-            callback(eps);
-        }
-        VmInstruction::JumpIfZero { cond, .. } => callback(cond),
-        VmInstruction::WriteInternalPayload { src, .. }
-        | VmInstruction::WriteActionParam { src, .. }
-        | VmInstruction::AddVote { src, .. }
-        | VmInstruction::WriteRouteGate { src, .. }
-        | VmInstruction::SetPriorityBid { src }
-        | VmInstruction::StoreSlotImm { src, .. }
-        | VmInstruction::WriteSignal { src, .. } => callback(src),
-        VmInstruction::ClearSlot { .. } => {}
-        VmInstruction::ReadActionQueueType { index_src, dst }
-        | VmInstruction::ReadActionQueueParam { index_src, dst, .. } => {
-            callback(index_src);
-            callback(dst);
-        }
-        VmInstruction::LoadSlot { dst, slot_reg } => {
-            callback(dst);
-            callback(slot_reg);
-        }
-        VmInstruction::StoreSlot { slot_reg, src } => {
-            callback(slot_reg);
-            callback(src);
+    for (role, field) in instruction.operands_mut() {
+        if let Some(register) = field.into_u8().filter(|_| role.is_register()) {
+            callback(register);
         }
     }
 }
@@ -184,14 +130,14 @@ pub fn splice_program_with_reference_repair(
     let mut new_items = Vec::with_capacity(new_len);
     for (old_index, instruction) in old_program.iter().take(replaced.start).enumerate() {
         new_items.push(SpliceInstruction {
-            instruction: instruction.clone(),
+            instruction: *instruction,
             source_index: Some(old_index),
         });
     }
     new_items.extend(inserted);
     for (old_index, instruction) in old_program.iter().enumerate().skip(replaced.end) {
         new_items.push(SpliceInstruction {
-            instruction: instruction.clone(),
+            instruction: *instruction,
             source_index: Some(old_index),
         });
     }
@@ -216,9 +162,11 @@ pub fn splice_program_with_reference_repair(
         let Some(source_index) = item.source_index else {
             continue;
         };
-        let old_offset = match old_program[source_index] {
-            VmInstruction::Jump { offset } | VmInstruction::JumpIfZero { offset, .. } => offset,
-            _ => continue,
+        let Some(old_offset) = old_program[source_index]
+            .operand(OperandRole::JumpOffset)
+            .and_then(OperandValue::as_i32)
+        else {
+            continue;
         };
         let old_target = vm_jump_target(source_index, old_offset, old_len);
         let target = if copied_span.contains(&new_pc) {
@@ -234,12 +182,12 @@ pub fn splice_program_with_reference_repair(
         .ok_or(VmEditError::UnresolvedJump)?;
         let encoded = i32::try_from(target as i64 - (new_pc as i64 + 1))
             .map_err(|_| VmEditError::OffsetOverflow)?;
-        match &mut item.instruction {
-            VmInstruction::Jump { offset } | VmInstruction::JumpIfZero { offset, .. } => {
-                *offset = encoded;
-            }
-            _ => unreachable!("only old jump instructions reach this branch"),
-        }
+        let offset = item
+            .instruction
+            .operand_mut(OperandRole::JumpOffset)
+            .and_then(OperandField::into_i32)
+            .expect("the copied instruction carries its source's jump offset");
+        *offset = encoded;
     }
     *program = new_items.into_iter().map(|item| item.instruction).collect();
     Ok(())
@@ -263,7 +211,7 @@ impl VmBackendDef {
         let removed_register = old_width - 1;
         let mut uses_removed_register = false;
         for instruction in &self.program {
-            let mut canonical: VmInstruction = instruction.clone();
+            let mut canonical: VmInstruction = *instruction;
             for_each_register_ref(&mut canonical, &mut |register| {
                 uses_removed_register |= *register % old_width == removed_register;
             });
@@ -332,10 +280,9 @@ impl VmBackendDef {
             });
         }
         for source_index in source_indices {
-            let instruction = program
+            let instruction = *program
                 .get(source_index)
-                .ok_or(VmEditError::SourceOutOfRange)?
-                .clone();
+                .ok_or(VmEditError::SourceOutOfRange)?;
             inserted.push(SpliceInstruction {
                 instruction,
                 source_index: Some(source_index),
@@ -367,7 +314,7 @@ impl VmBackendDef {
             .iter()
             .zip(source)
             .map(|(instruction, source_index)| {
-                let mut instruction = instruction.clone();
+                let mut instruction = *instruction;
                 remap_register_refs(&mut instruction, register_offset, self.register_count);
                 SpliceInstruction {
                     instruction,

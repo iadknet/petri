@@ -652,7 +652,7 @@ fn vm_gate_can_append_without_terminal_and_preserve_shifted_jump_target() {
         };
         vm.program = vec![
             VmInstruction::Jump { offset: 1 },
-            terminal.clone(),
+            terminal,
             VmInstruction::Noop,
         ];
         apply(&mut g, TopologyOperator::AddRouteTarget, 7).unwrap();

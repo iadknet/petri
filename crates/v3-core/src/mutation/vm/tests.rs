@@ -2482,7 +2482,7 @@ fn raw_field_mutation_visits_each_operand_field_without_changing_its_opcode() {
         let before_fields = encoded_fields(&instruction);
         let mut changed_fields = vec![false; before_fields.len()];
         for seed in 0..128 {
-            let mut mutated = instruction.clone();
+            let mut mutated = instruction;
             let mut r = rng(seed + (instruction_index as u64 * 1_000));
             assert!(mutate_one_instruction_field(&mut mutated, &mut r));
             assert_eq!(
@@ -2545,7 +2545,7 @@ fn raw_field_mutation_nudges_numeric_boundaries_inward() {
         },
     ] {
         let before = encoded_fields(&instruction);
-        let mut mutated = instruction.clone();
+        let mut mutated = instruction;
         assert!(mutate_one_instruction_field(&mut mutated, &mut rng(37)));
         let after = encoded_fields(&mutated);
         let changed: Vec<_> = before
@@ -2674,7 +2674,7 @@ proptest! {
     fn raw_field_mutation_is_a_one_step_opcode_preserving_property(seed in any::<u64>()) {
         for (instruction_index, instruction) in operand_bearing_instructions().into_iter().enumerate() {
             let before_fields = encoded_fields(&instruction);
-            let mut mutated = instruction.clone();
+            let mut mutated = instruction;
             let mut r = rng(seed.wrapping_add(instruction_index as u64));
             prop_assert!(mutate_one_instruction_field(&mut mutated, &mut r));
             prop_assert_eq!(

@@ -5,7 +5,7 @@ use crate::creature::founder::founder_genome;
 use crate::genome::analysis::mesh_reachable_nodes;
 use crate::genome::cgp::test_support::add_bundle_on;
 use crate::genome::cgp::{BundleBirth, BundleSource, GraphEdge, Wiring};
-use crate::genome::{NodeGenome, VmBackendDef};
+use crate::genome::{NodeGenome, VmBackendDef, VmInstruction};
 use std::collections::BTreeSet;
 
 fn census_of(genomes: &[CreatureGenome]) -> DriveCensus {
