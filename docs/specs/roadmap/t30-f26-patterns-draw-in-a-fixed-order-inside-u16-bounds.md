@@ -93,7 +93,7 @@ differs from the parent's shows it wrong.
 
 Code at `887d1f0ad`.
 
-- [x] Focused tests: `cargo test -p v3-core patterns` -> pass; `cargo test -p v3-core --test terrain --test baseline_worlds` -> 20 passed, 1 ignored, and 10 passed (`recipe_seed_time_maps_are_pinned` ok); `cargo test -p v3-core config::terrain` -> pass; `cargo test -p v3-server pattern` -> 5 and 4 passed. Red runs on `821ed6622` are in the readings.
+- [x] Focused tests: `cargo test -p v3-core --lib patterns` -> 42 passed; `cargo test -p v3-core --test terrain --test baseline_worlds` -> 20 passed, 1 ignored, and 10 passed (`recipe_seed_time_maps_are_pinned` ok); `cargo test -p v3-core --lib config::terrain` -> 4 passed; `cargo test -p v3-server pattern` -> 5 and 4 passed. Red runs on `821ed6622` are in the readings.
 - [x] Markers: `grep -rn 'WORKAROUND(T30.F26)' crates` -> no match.
 - [x] Build: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
 - [ ] Gate: summary at `docs/progress/features/t30-f26.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
