@@ -216,24 +216,22 @@ cover the sampling domain) and no lab.
       tick-trace tests and reproducibility unchanged and not re-pinned.
 - [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
       `make rust-clippy`, `make roadmap-check`, `make clone-check` -> exit 0
-      on the working tree after the `simplify` pass; commands and results in
-      [`docs/progress/readings/t33-f03.md`](../../progress/readings/t33-f03.md).
+      after the `simplify` pass; see the [readings](../../progress/readings/t33-f03.md).
 - [ ] `make check` -> exit 0 at the tested commit.
-- [ ] Gate and goal summaries stored at `docs/progress/features/t33-f03.json`
-      and `t33-f03-goal.json`, local raw hash/byte count and verification
+- [x] Gate and goal summaries stored at `docs/progress/features/t33-f03-sparse-sink-storage.json`
+      and `t33-f03-sparse-sink-storage-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
-- [ ] Memory reading per goal world at both builds and cognition pairs, in
-      the readings file.
+- [ ] Memory reading and cognition pairs in the readings file: floor and pairs pass; residency
+      unmet after the retake (open, with the user).
 
 ## Performance and Goal Impact
 
 **Predeclaration — written before the run.** No natural analog: a storage
 change with no rule change. Gate and goal run against the `t27-f02` epoch
-baselines; every deterministic block is identical to the baseline's (any
-difference is a defect, not a re-pin), every indicator is predeclared
-unchanged, and no compute regression is expected: `enters_visit` and the
-effects pass walk the wired records instead of 136 slots, and a lookup by
-catalog index stays one read (of the index table). No epoch re-pin.
+baselines; every deterministic block is identical (any difference is a
+defect, not a re-pin) and no compute regression is expected: `enters_visit`
+and the effects pass walk the wired records instead of 136 slots, and a
+lookup by catalog index stays one read.
 
 Memory: on each goal world (Orchards seed 11, Canyon seed 22, Confluence
 seed 33) at tick 2,000, held at the merge base and at the feature head on
@@ -250,18 +248,18 @@ adds one 136-byte index table, counted at 144 bytes for the allocator's
 16-byte quantum; the F02 census at tick 2,000 (`G` 18,707 / 6,796 /
 11,563, `W` 162,906 / 62,650 / 96,264) puts the floor near 73 MB on
 Orchards, 27 MB on Canyon and 46 MB on Confluence, and the fall is
-expected a little above it (the freed edge buffers of sinks that lost their
-last edge). Process RSS and the malloc regions' resident size are
-reported beside it with no bound.
+expected a little above it. RSS is reported with no bound.
 
-Cognition: median pair ratio at most 1.05 on every goal world; expected at
-or below 1.0.
+Cognition: median pair ratio at most 1.05 on every goal world.
 
-**Measured verdict.** Not yet measured.
+**Measured verdict.** Gate and goal (exit 0): `severe` false, every deterministic block
+identical. Malloc bytes in use fall by 87.3 / 31.6 / 54.1 MB (floors 73.5 / 26.6 / 45.6 MB);
+cognition median `r` 0.601 / 0.929 / 0.866. Residency unmet after the retake (swapped malloc
+pages), so resident memory is not established; with the user.
 
-- Summaries of the declared profiles: [gate](../../progress/features/t33-f03.json),
-  [goal](../../progress/features/t33-f03-goal.json).
-- Full readings: [`docs/progress/readings/t33-f03.md`](../../progress/readings/t33-f03.md).
+- Summaries of the declared profiles: [gate](../../progress/features/t33-f03-sparse-sink-storage.json),
+  [goal](../../progress/features/t33-f03-sparse-sink-storage-goal.json).
+- [Readings](../../progress/readings/t33-f03.md).
 
 ## Success Criteria
 

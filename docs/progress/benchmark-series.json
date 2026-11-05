@@ -112,6 +112,7 @@
       "docs/progress/features/t28-f01-carrying-and-food-caching.json",
       "docs/progress/features/t28-f02-digging-and-building.json",
       "docs/progress/features/t27-f02.json",
+      "docs/progress/features/t33-f03-sparse-sink-storage.json",
       "docs/progress/features/t33-f02.json",
       "docs/progress/features/t33-f01.json",
       "docs/progress/features/t30-f25.json",
@@ -391,6 +392,7 @@
       "docs/progress/features/t28-f01-carrying-and-food-caching-goal.json",
       "docs/progress/features/t28-f02-digging-and-building-goal.json",
       "docs/progress/features/t27-f02-goal.json",
+      "docs/progress/features/t33-f03-sparse-sink-storage-goal.json",
       "docs/progress/features/t33-f02-goal.json",
       "docs/progress/features/t33-f01-goal.json"
     ]
