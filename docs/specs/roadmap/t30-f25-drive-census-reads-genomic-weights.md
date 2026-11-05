@@ -1,6 +1,6 @@
 # T30.F25 — The Drive Census Reads the Genome's Weights
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T30.F25
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -141,7 +141,7 @@ differs from the epoch would show it wrong.
   version change and which blocks' counts moved (invariant 4).
 - [x] `v3-telemetry/src/metrics.rs`: the `drive_carriers` doc names
   `DRIVES_VERSION` (A3); the dashboard's drive panels (Telemetry, A4).
-- [ ] Close: check the T30.F25 row.
+- [x] Close: check the T30.F25 row.
 
 ## Verification
 
@@ -162,7 +162,7 @@ differs from the epoch would show it wrong.
       mapping, and renders one series per `DirectedVoteKind`;
       `scripts/telemetry-dashboards-check` passes. Readings in the
       [readings](../../progress/readings/t30-f25.md).
-- [ ] `make check` exit 0 on the final code.
+- [x] `make check` exit 0 on the final code (tested commit `1a962a97b`).
 - [x] Gate: summary at `docs/progress/features/t30-f25.json`, local raw hash
       and byte count checked, series entry points to it, no full report
       staged.
@@ -200,12 +200,13 @@ Wall-clock fields are informational. Series entry appended to the `gate`
 
 ## Success Criteria
 
-- [ ] Every drive-sink edge, member or ungrouped, is counted and signed by
+- [x] Every drive-sink edge, member or ungrouped, is counted and signed by
       its genomic weight in the drive census, the goal summary's `drives`
       block and the drive-carrier gauge, under `drives-v3`.
-- [ ] Fan-out readings, every other pin and the gate's deterministic blocks
+- [x] Fan-out readings, every other pin and the gate's deterministic blocks
       are unchanged.
 
 ## Notes for AI Agents
 
 - Decision: audit rows A1–A4 of the [readings](../../progress/readings/t30-f25.md) are in-feature.
+- Cost: `/usage` totals not recorded at closure (user command, pending); implementer 2 passes with 2 and 2 advisor consults; 0 spec-owner resumes after Plan; 2 Codex challenge rounds, final `ready`; final review findings: correctness 0, design 0, code health 0.
