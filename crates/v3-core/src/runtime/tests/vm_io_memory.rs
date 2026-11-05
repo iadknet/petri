@@ -180,14 +180,16 @@ fn read_input_upstream_slot() {
     let r = execute_vm_node(
         &def,
         &input_refs,
-        &upstream,
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 42.0).abs() < 1e-6);
 }
@@ -357,14 +359,16 @@ fn store_and_load_slot() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 42.0).abs() < 1e-6);
     assert!((mem[10] - 42.0).abs() < f32::EPSILON); // memory committed
@@ -404,14 +408,16 @@ fn store_and_load_slot_imm() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 77.0).abs() < 1e-6);
     assert!((mem[4] - 77.0).abs() < f32::EPSILON);
@@ -455,14 +461,16 @@ fn slot_address_wraps_via_rem_euclid() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 55.0).abs() < 1e-6);
 }
@@ -767,14 +775,16 @@ fn the_latest_committed_signal_write_wins() {
         let _ = execute_vm_node(
             &def(channel, value),
             &[],
-            &zeroed_upstream(),
-            &mut energy,
-            0.0,
-            &mut mem,
-            &prev,
-            &ss,
-            &cfg,
-            &mut side,
+            DispatchCtx {
+                sensors: &ss,
+                config: &cfg,
+                upstream_slots: &zeroed_upstream(),
+                prev_shared_memory: &prev,
+                energy_consumed: 0.0,
+                energy: &mut energy,
+                shared_memory: &mut mem,
+                side_outputs: &mut side,
+            },
         );
     }
     let mut expected = [None; SIGNAL_CHANNEL_COUNT];

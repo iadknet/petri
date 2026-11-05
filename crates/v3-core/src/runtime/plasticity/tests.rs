@@ -15,6 +15,7 @@ use crate::genome::{
     BackendDef, CreatureGenome, HebbianRule, Learning, NodeGenome, RewardModulationConfig,
 };
 use crate::runtime::cgp::execute::execute_graph_node;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::types::MeshSideOutputs;
 use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
@@ -151,16 +152,18 @@ fn visit_with_memory(
         &[InputReference::DynamicIntrospection(
             DynamicIntrospectionKey::EnergyCurrent,
         )],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        energy,
-        0.0,
         0,
         state,
-        &sensors(),
-        runtime,
-        &mut side,
-        memory,
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &sensors(),
+            config: runtime,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy,
+            shared_memory: memory,
+            side_outputs: &mut side,
+        },
     );
     side
 }
@@ -481,16 +484,18 @@ fn first_tick_repeated_visits_have_zero_base_and_ordinary_traced_parity() {
                 &[InputReference::DynamicIntrospection(
                     DynamicIntrospectionKey::EnergyCurrent,
                 )],
-                &[0.0; OUTPUT_SLOT_COUNT],
-                &mut traced_energy,
-                0.0,
                 0,
                 &mut traced,
-                &sensors(),
-                &runtime,
-                &mut traced_side,
-                &mut memory,
-                &[0.0; 16],
+                DispatchCtx {
+                    sensors: &sensors(),
+                    config: &runtime,
+                    upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+                    prev_shared_memory: &[0.0; 16],
+                    energy_consumed: 0.0,
+                    energy: &mut traced_energy,
+                    shared_memory: &mut memory,
+                    side_outputs: &mut traced_side,
+                },
             );
             assert!(trace.temporal_committed);
             assert_eq!(ordinary.learned(), traced.learned());
@@ -1054,16 +1059,18 @@ fn the_sink_trace_carries_weighted_inputs_at_the_applied_weight() {
     let (_, trace) = crate::runtime::cgp::traced::execute_graph_node_traced(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut 100.0,
-        0.0,
         0,
         &mut state,
-        &sensors(),
-        &RuntimeConfig::default(),
-        &mut MeshSideOutputs::new(10),
-        &mut memory,
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &RuntimeConfig::default(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut 100.0,
+            shared_memory: &mut memory,
+            side_outputs: &mut MeshSideOutputs::new(10),
+        },
     );
     let EdgeSurface::SinkInput(eat) = def.sink_surface(OutputSinkKind::ActionVote(VoteSink::Eat))
     else {

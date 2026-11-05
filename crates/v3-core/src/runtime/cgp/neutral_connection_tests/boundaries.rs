@@ -9,26 +9,39 @@ struct Visit {
     energy: f32,
 }
 
+/// One visit over the fixture bus and previous-tick memory at `BASE_COST`.
+fn run_visit(
+    def: &CgpGraphBackendDef,
+    energy: &mut f32,
+    state: &mut GraphRuntimeState,
+    memory: &mut [f32; 16],
+    side: &mut MeshSideOutputs,
+) -> NodeResult {
+    execute_graph_node(
+        def,
+        &[],
+        0,
+        state,
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &RuntimeConfig {
+                graph_node_base_cost: BASE_COST,
+                ..RuntimeConfig::default()
+            },
+            upstream_slots: &ramp(0.25),
+            prev_shared_memory: &ramp(0.0),
+            energy_consumed: 0.0,
+            energy,
+            shared_memory: memory,
+            side_outputs: side,
+        },
+    )
+}
+
 fn visit(def: &CgpGraphBackendDef, mut energy: f32, mut state: GraphRuntimeState) -> Visit {
     let mut memory = ramp(0.5);
     let mut side = side();
-    let result = execute_graph_node(
-        def,
-        &[],
-        &ramp(0.25),
-        &mut energy,
-        0.0,
-        0,
-        &mut state,
-        &sensors(),
-        &RuntimeConfig {
-            graph_node_base_cost: BASE_COST,
-            ..RuntimeConfig::default()
-        },
-        &mut side,
-        &mut memory,
-        &ramp(0.0),
-    );
+    let result = run_visit(def, &mut energy, &mut state, &mut memory, &mut side);
     Visit {
         result,
         state,
@@ -135,23 +148,7 @@ fn dormant_zero_edge_charges_one_visit_and_exhaustion_commits_no_effects() {
             let mut side = side();
             // Distinguish no stage on exhaustion/skipping from a committed zero.
             side.stage_vote_contribution(&[0.25; VOTE_SINK_COUNT]);
-            let result = execute_graph_node(
-                &def,
-                &[],
-                &ramp(0.25),
-                &mut energy,
-                0.0,
-                0,
-                &mut state,
-                &sensors(),
-                &RuntimeConfig {
-                    graph_node_base_cost: BASE_COST,
-                    ..RuntimeConfig::default()
-                },
-                &mut side,
-                &mut memory,
-                &ramp(0.0),
-            );
+            let result = run_visit(&def, &mut energy, &mut state, &mut memory, &mut side);
             assert_eq!(
                 energy,
                 initial_energy - if active { BASE_COST } else { 0.0 }

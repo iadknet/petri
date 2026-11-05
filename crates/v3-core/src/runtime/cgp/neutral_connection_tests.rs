@@ -18,6 +18,7 @@ use crate::genome::cgp::{
 use crate::genome::{
     BackendDef, CreatureGenome, HebbianRule, Learning, NodeGenome, RewardModulationConfig,
 };
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::inputs::ResolveCtx;
 use crate::runtime::mesh::execute_creature_mesh;
 use crate::runtime::state::GraphRuntimeState;
@@ -473,16 +474,18 @@ fn active_native_visits_and_ticks_preserve_actions_temporal_plasticity_and_costs
             let result = execute_graph_node(
                 graph(node),
                 node.input_refs(),
-                &ramp(0.25),
-                &mut energies[i],
-                25.0,
                 0,
                 &mut states[i],
-                &sensors(),
-                &config,
-                &mut side,
-                &mut memories[i],
-                &previous[i],
+                DispatchCtx {
+                    sensors: &sensors(),
+                    config: &config,
+                    upstream_slots: &ramp(0.25),
+                    prev_shared_memory: &previous[i],
+                    energy_consumed: 25.0,
+                    energy: &mut energies[i],
+                    shared_memory: &mut memories[i],
+                    side_outputs: &mut side,
+                },
             );
             let mesh = execute_creature_mesh(
                 &genomes[i],

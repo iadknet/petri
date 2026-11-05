@@ -151,34 +151,34 @@ moved trace, input-use or census pin, or a median cognition-time ratio above
 
 ## Implementation Tasks
 
-- [ ] Runtime: the dispatch context type and its per-hop construction in
+- [x] Runtime: the dispatch context type and its per-hop construction in
   `execute_creature_mesh_impl` (invariant 1, audit A1).
-- [ ] Runtime: the mode trait, `UntracedMeshExecution`,
+- [x] Runtime: the mode trait, `UntracedMeshExecution`,
   `ObservedMeshExecution`, `RecordingMeshExecution` and `decision_inputs`
   take it (invariant 2).
-- [ ] Runtime: the VM backend (`execute_vm_node`, `execute_vm_node_impl`,
+- [x] Runtime: the VM backend (`execute_vm_node`, `execute_vm_node_impl`,
   `execute_vm_node_traced`) and the Graph backend (`execute_graph_node`,
   `execute_graph_impl`, `execute_graph_node_traced`) take it (invariant 2).
-- [ ] Runtime: one `ResolveCtx` constructor for the three dispatch sites
+- [x] Runtime: one `ResolveCtx` constructor for the three dispatch sites
   (invariant 3, audit A2); the traced Graph wrapper's guard removed, the
   tracer's pass buffer reserved at the first pass (invariant 4, audit A3).
-- [ ] Readers: `ReadRecording::execute_node` takes the context (invariant 2).
-- [ ] Tests: every direct backend call passes a context; no assertion or
+- [x] Readers: `ReadRecording::execute_node` takes the context (invariant 2).
+- [x] Tests: every direct backend call passes a context; no assertion or
   pinned value edited (invariant 5).
-- [ ] Delete the ten allowances; the thirteen kept match the table
+- [x] Delete the ten allowances; the thirteen kept match the table
   (invariant 6).
 
 ## Verification
 
 - [ ] Focused tests: `cargo test -p v3-core` (viability first) and
       `cargo test --workspace` -> counts in the readings.
-- [ ] `cargo fmt --all --check`, `make rust-clippy` and
+- [x] `cargo fmt --all --check`, `make rust-clippy` and
       `cargo check --workspace --all-targets` clean; `grep -rn
       too_many_arguments crates/v3-core/src/runtime` lists exactly the
       thirteen kept sites.
-- [ ] Pins unchanged: `git diff <merge base> -- crates/v3-cli/src/bench/census_pins.rs`
+- [x] Pins unchanged: `git diff <merge base> -- crates/v3-cli/src/bench/census_pins.rs`
       empty; no test file's expected value changes.
-- [ ] Trace size: a test pins `heap_bytes()` of a non-entering and an
+- [x] Trace size: a test pins `heap_bytes()` of a non-entering and an
       entered Graph visit's trace to today's values (invariant 4) -> test
       name in the readings.
 - [ ] Gate: summary at `docs/progress/features/t30-f23.json`, local raw
@@ -216,3 +216,9 @@ method above. No indicator can move; nothing is re-pinned.
 - Decision: scope is the T30 row's F23 note (user, 2026-11-04, "Add
   T30.F23"); the note's "the spec says which of the 23 remain and why" is
   the allowance table under invariant 6.
+- Decision: the context is `runtime/dispatch.rs` `DispatchCtx`, passed by
+  value to each dispatch; the one `ResolveCtx` constructor is
+  `DispatchCtx::resolve_ctx(&mut self, energy, energy_consumed)`, which
+  returns the resolve context beside `DispatchWrites` (shared memory,
+  surfaces, work counters), the accounts it lends back so the Graph visit
+  writes them while its context is live (invariant 3's split borrow).

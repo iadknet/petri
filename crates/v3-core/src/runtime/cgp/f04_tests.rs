@@ -18,6 +18,7 @@ use crate::genome::cgp::{
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::runtime::cgp::execute::execute_graph_node;
 use crate::runtime::cgp::traced::execute_graph_node_traced;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::mesh::execute_creature_mesh;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::TerminationReason;
@@ -114,16 +115,18 @@ fn visit_with(
     let result = execute_graph_node(
         def,
         &input_refs(),
-        &upstream,
-        &mut energy,
-        0.0,
         0,
         &mut state,
-        &sensors(),
-        &config(),
-        &mut side,
-        &mut memory,
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &config(),
+            upstream_slots: &upstream,
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side,
+        },
     );
     Visit {
         result,
@@ -131,6 +134,39 @@ fn visit_with(
         energy,
         side,
     }
+}
+
+/// One traced visit from zeroed memory and bus: its result, trace and memory.
+fn traced_visit(
+    def: &CgpGraphBackendDef,
+    energy_in: f32,
+) -> (
+    NodeResult,
+    crate::runtime::trace::domain::GraphTrace,
+    [f32; 16],
+) {
+    let mut memory = [0.0; 16];
+    let mut energy = energy_in;
+    let mut side = MeshSideOutputs::new(4);
+    let mut state = crate::genome::cgp::test_support::runtime_for(def);
+    state.begin_tick(0);
+    let (result, trace) = execute_graph_node_traced(
+        def,
+        &input_refs(),
+        0,
+        &mut state,
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &config(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side,
+        },
+    );
+    (result, trace, memory)
 }
 
 fn graph_node(id: u32, def: CgpGraphBackendDef, targets: &[(u32, u8)]) -> NodeGenome {
@@ -444,27 +480,9 @@ fn traced_zero_compute_visit_reports_its_wired_sinks() {
         leaf(1.0),
     );
 
-    let mut memory_in = [0.0; 16];
-    let mut energy = 100.0;
-    let mut side = MeshSideOutputs::new(4);
-    let mut state = crate::genome::cgp::test_support::runtime_for(&def);
-    state.begin_tick(0);
-    let (result, trace) = execute_graph_node_traced(
-        &def,
-        &input_refs(),
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        0,
-        &mut state,
-        &sensors(),
-        &config(),
-        &mut side,
-        &mut memory_in,
-        &[0.0; 16],
-    );
+    let (result, trace, memory) = traced_visit(&def, 100.0);
 
-    assert_eq!(memory_in[4], LEAF_VALUE);
+    assert_eq!(memory[4], LEAF_VALUE);
     assert!(!result.energy_exhausted);
     assert!(trace.temporal_committed);
     assert!(trace.final_outputs.is_empty());
@@ -636,4 +654,36 @@ proptest! {
             f64::from(energy) - f64::from(energy - BASE_COST)
         );
     }
+}
+
+/// The bytes a traced visit's trace owns beyond its own size, which the
+/// recording byte budget charges (T30.F23 invariant 4).
+#[cfg(feature = "telemetry-seams")]
+fn traced_heap_bytes(def: &CgpGraphBackendDef, energy: f32) -> u64 {
+    let (_, trace, _) = traced_visit(def, energy);
+    crate::runtime::trace::domain::BackendTrace::Graph(trace).heap_bytes()
+}
+
+/// A non-entering visit's trace owns no buffer; an entered visit's, whether
+/// it evaluates or exhausts at its charge, owns the one-pass reservation and
+/// a node-evaluation buffer sized to the compute nodes.
+#[cfg(feature = "telemetry-seams")]
+#[test]
+fn traced_graph_visit_heap_bytes_are_pinned() {
+    let mut entered = blank();
+    for value in [1.0, 2.0] {
+        entered.append_compute_node(ComputeNode::new(
+            ComputeNodeKind::Constant(value),
+            vec![leaf(1.0)],
+        ));
+    }
+    wire(
+        &mut entered,
+        OutputSinkKind::WriteSlot(1),
+        GraphEdge::new(GraphSource::ComputeNode(0), 1.0),
+    );
+
+    assert_eq!(traced_heap_bytes(&blank(), 100.0), 0);
+    assert_eq!(traced_heap_bytes(&entered, 100.0), 10_428);
+    assert_eq!(traced_heap_bytes(&entered, BASE_COST), 168);
 }

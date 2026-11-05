@@ -49,14 +49,16 @@ fn assert_equivalent(
     let result_a = execute_vm_node(
         &def,
         &input_refs,
-        &upstream,
-        &mut energy_a,
-        0.0,
-        &mut memory_a,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_a,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_a,
+            shared_memory: &mut memory_a,
+            side_outputs: &mut aq_a,
+        },
     );
 
     let mut energy_b = 100.0f32;
@@ -65,14 +67,16 @@ fn assert_equivalent(
     let (result_b, _trace) = execute_vm_node_traced(
         &def,
         &input_refs,
-        &upstream,
-        &mut energy_b,
-        0.0,
-        &mut memory_b,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_b,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_b,
+            shared_memory: &mut memory_b,
+            side_outputs: &mut aq_b,
+        },
     );
 
     assert_eq!(result_a, result_b, "{label}: NodeResult mismatch");
@@ -123,14 +127,16 @@ fn result_equivalence_emit_eat() {
     let result_a = execute_vm_node(
         &def,
         &input_refs,
-        &upstream,
-        &mut energy_a,
-        0.0,
-        &mut memory_a,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_a,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_a,
+            shared_memory: &mut memory_a,
+            side_outputs: &mut aq_a,
+        },
     );
 
     // Run traced
@@ -140,14 +146,16 @@ fn result_equivalence_emit_eat() {
     let (result_b, _trace) = execute_vm_node_traced(
         &def,
         &input_refs,
-        &upstream,
-        &mut energy_b,
-        0.0,
-        &mut memory_b,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_b,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_b,
+            shared_memory: &mut memory_b,
+            side_outputs: &mut aq_b,
+        },
     );
 
     assert_eq!(result_a, result_b);
@@ -183,14 +191,16 @@ fn trace_contains_correct_instructions() {
     let (_result, trace) = execute_vm_node_traced(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        &mut memory,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side_outputs,
+        },
     );
 
     assert_eq!(trace.steps.len(), 3);
@@ -232,14 +242,16 @@ fn register_changes_captured() {
     let (_result, trace) = execute_vm_node_traced(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        &mut memory,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side_outputs,
+        },
     );
 
     // LoadConst should change r0 from 0.0 to 3.5
@@ -287,14 +299,16 @@ fn slot_writes_tracked() {
     let (_result, trace) = execute_vm_node_traced(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        &mut memory,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side_outputs,
+        },
     );
 
     assert_eq!(trace.slot_writes.len(), 1);
@@ -330,14 +344,16 @@ fn result_equivalence_energy_exhaustion() {
     let result_a = execute_vm_node(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy_a,
-        0.0,
-        &mut memory_a,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_a,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_a,
+            shared_memory: &mut memory_a,
+            side_outputs: &mut aq_a,
+        },
     );
 
     let mut energy_b = 0.06f32;
@@ -346,14 +362,16 @@ fn result_equivalence_energy_exhaustion() {
     let (result_b, _trace) = execute_vm_node_traced(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy_b,
-        0.0,
-        &mut memory_b,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_b,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_b,
+            shared_memory: &mut memory_b,
+            side_outputs: &mut aq_b,
+        },
     );
 
     assert_eq!(result_a, result_b);
@@ -389,14 +407,16 @@ fn result_equivalence_routing() {
     let result_a = execute_vm_node(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy_a,
-        0.0,
-        &mut memory_a,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_a,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_a,
+            shared_memory: &mut memory_a,
+            side_outputs: &mut aq_a,
+        },
     );
 
     let mut energy_b = 100.0f32;
@@ -405,14 +425,16 @@ fn result_equivalence_routing() {
     let (result_b, _trace) = execute_vm_node_traced(
         &def,
         &[],
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy_b,
-        0.0,
-        &mut memory_b,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut aq_b,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut energy_b,
+            shared_memory: &mut memory_b,
+            side_outputs: &mut aq_b,
+        },
     );
 
     assert_eq!(result_a, result_b);

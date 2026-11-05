@@ -22,14 +22,16 @@ fn register_count_zero_halts_immediately() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
 }
@@ -72,14 +74,16 @@ fn program_counter_past_program_len_soft_halts() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
     // Noop base cost = 0.05, multiplier = 1.0 → energy = 99.95
@@ -175,14 +179,16 @@ fn energy_is_deducted_per_opcode() {
     let _ = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(e < 100.0);
     assert!(e > 99.0);
@@ -206,14 +212,16 @@ fn energy_exhaustion_returns_exhausted() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(r.energy_exhausted);
 }
@@ -247,14 +255,16 @@ fn energy_exhaustion_does_not_commit_memory_writes() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(r.energy_exhausted);
     // mem[10] should still be 0.0 (not written)
@@ -282,14 +292,16 @@ fn max_vm_steps_enforced() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
 }
@@ -399,14 +411,16 @@ fn an_oversized_bid_is_recorded_without_charging_the_dispatch() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
     assert_eq!(side_outputs.priority_bid, 500.0);

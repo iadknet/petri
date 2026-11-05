@@ -15,6 +15,7 @@ use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
 use crate::mutation::reachability::TargetSelector;
 use crate::neighborhood::battery::{Battery, Signature};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::types::{MeshSideOutputs, NodeResult};
 use crate::runtime::vm::execute_vm_node;
 use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
@@ -130,14 +131,16 @@ fn run(program: &[VmInstruction], config: &RuntimeConfig) -> Run {
     let result = execute_vm_node(
         &def,
         &[],
-        &[0.0f32; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        &mut memory,
-        &prev_memory,
-        &empty_sensor_snapshot(),
-        config,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &empty_sensor_snapshot(),
+            config,
+            upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_memory,
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side_outputs,
+        },
     );
     let steps = side_outputs.work_counters.vm_steps;
     Run {

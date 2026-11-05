@@ -7,6 +7,7 @@
 //! field by one unit.
 
 use crate::contracts::votes::DirectedVoteKind;
+use crate::runtime::dispatch::DispatchCtx;
 use proptest::prelude::*;
 use rand::rngs::SmallRng;
 use rand::SeedableRng;
@@ -87,16 +88,18 @@ pub(super) fn run_scenarios(
             let result = execute_graph_node(
                 def,
                 input_refs,
-                &[0.0f32; OUTPUT_SLOT_COUNT],
-                &mut energy,
-                0.0,
                 0,
                 &mut graph_runtime,
-                sensors,
-                config,
-                &mut side_outputs,
-                &mut shared_memory,
-                &prev_shared_memory,
+                DispatchCtx {
+                    sensors,
+                    config,
+                    upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+                    prev_shared_memory: &prev_shared_memory,
+                    energy_consumed: 0.0,
+                    energy: &mut energy,
+                    shared_memory: &mut shared_memory,
+                    side_outputs: &mut side_outputs,
+                },
             );
             let actions = side_outputs.action_queue.clone().into_actions();
             (result, actions, shared_memory)
@@ -429,14 +432,16 @@ fn unwired_input_ref_add_is_neutral_on_vm_node() {
         let result_before = execute_vm_node(
             &def,
             &parent_refs,
-            &[0.0f32; OUTPUT_SLOT_COUNT],
-            &mut energy_before,
-            0.0,
-            &mut mem_before,
-            &prev_mem,
-            &sensors,
-            &config,
-            &mut side_before,
+            DispatchCtx {
+                sensors: &sensors,
+                config: &config,
+                upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+                prev_shared_memory: &prev_mem,
+                energy_consumed: 0.0,
+                energy: &mut energy_before,
+                shared_memory: &mut mem_before,
+                side_outputs: &mut side_before,
+            },
         );
 
         let mut energy_after = 1.0e6f32;
@@ -445,14 +450,16 @@ fn unwired_input_ref_add_is_neutral_on_vm_node() {
         let result_after = execute_vm_node(
             &def,
             &child_refs,
-            &[0.0f32; OUTPUT_SLOT_COUNT],
-            &mut energy_after,
-            0.0,
-            &mut mem_after,
-            &prev_mem,
-            &sensors,
-            &config,
-            &mut side_after,
+            DispatchCtx {
+                sensors: &sensors,
+                config: &config,
+                upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+                prev_shared_memory: &prev_mem,
+                energy_consumed: 0.0,
+                energy: &mut energy_after,
+                shared_memory: &mut mem_after,
+                side_outputs: &mut side_after,
+            },
         );
 
         assert_eq!(result_before.output_slots, result_after.output_slots);
@@ -523,16 +530,18 @@ fn record(
         &mut tracer,
         def,
         input_refs,
-        &[0.0f32; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
         0,
         &mut graph_runtime,
-        sensors,
-        config,
-        &mut side_outputs,
-        &mut shared_memory,
-        &prev_shared_memory,
+        DispatchCtx {
+            sensors,
+            config,
+            upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_shared_memory,
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut shared_memory,
+            side_outputs: &mut side_outputs,
+        },
     );
     tracer
 }

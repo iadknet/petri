@@ -5,6 +5,7 @@
 //! (T25.F02 retired the T11.F08 exclusion with the learning charge).
 
 use crate::contracts::votes::DirectedVoteKind;
+use crate::runtime::dispatch::DispatchCtx;
 use proptest::prelude::*;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
@@ -60,16 +61,18 @@ fn run_tick_sequences(
                     let result = execute_graph_node(
                         def,
                         input_refs,
-                        &[0.0f32; OUTPUT_SLOT_COUNT],
-                        &mut energy,
-                        0.0,
                         0,
                         &mut graph_runtime,
-                        sensors,
-                        config,
-                        &mut side_outputs,
-                        &mut shared_memory,
-                        &prev_shared_memory,
+                        DispatchCtx {
+                            sensors,
+                            config,
+                            upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+                            prev_shared_memory: &prev_shared_memory,
+                            energy_consumed: 0.0,
+                            energy: &mut energy,
+                            shared_memory: &mut shared_memory,
+                            side_outputs: &mut side_outputs,
+                        },
                     );
                     (
                         result,
@@ -527,16 +530,18 @@ fn committed_at_energy(
     execute_graph_node(
         def,
         refs,
-        &[0.0f32; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
         0,
         &mut graph_runtime,
-        &scenarios()[0],
-        config,
-        &mut MeshSideOutputs::new(8),
-        &mut shared_memory,
-        &[0.0f32; 16],
+        DispatchCtx {
+            sensors: &scenarios()[0],
+            config,
+            upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0f32; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut shared_memory,
+            side_outputs: &mut MeshSideOutputs::new(8),
+        },
     )
     .output_slots[0]
 }

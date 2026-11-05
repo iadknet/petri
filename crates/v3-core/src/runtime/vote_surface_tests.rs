@@ -11,6 +11,7 @@ use crate::genome::cgp::{
     CgpGraphBackendDef, ComputeNode, ComputeNodeKind, GraphEdge, GraphSource, OutputSinkKind,
 };
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::mesh::{execute_creature_mesh_impl, ObservedMeshExecution};
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::traced_mesh::execute_creature_mesh_traced;
@@ -418,16 +419,18 @@ fn the_parameter_surface_takes_the_last_visit_s_value_and_an_unwired_sink_leaves
         let _ = crate::runtime::cgp::execute_graph_node(
             def,
             &[],
-            &[0.0; crate::contracts::OUTPUT_SLOT_COUNT],
-            &mut energy,
-            0.0,
             node_idx,
             &mut state,
-            &sensors(),
-            &RuntimeConfig::default(),
-            &mut side_outputs,
-            &mut memory,
-            &[0.0; 16],
+            DispatchCtx {
+                sensors: &sensors(),
+                config: &RuntimeConfig::default(),
+                upstream_slots: &[0.0; crate::contracts::OUTPUT_SLOT_COUNT],
+                prev_shared_memory: &[0.0; 16],
+                energy_consumed: 0.0,
+                energy: &mut energy,
+                shared_memory: &mut memory,
+                side_outputs: &mut side_outputs,
+            },
         );
     };
     visit(3.0, &[param_sink], 0);

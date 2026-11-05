@@ -1,19 +1,20 @@
-use crate::config::RuntimeConfig;
-use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{InputReference, SHARED_MEMORY_SLOTS};
+use crate::contracts::InputReference;
 use crate::genome::cgp::{CgpGraphBackendDef, ComputeNodeKind};
 use crate::runtime::cgp::execute::execute_graph_impl;
 use crate::runtime::cgp::tracer::GraphTracer;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::{
     kind_label, GraphNodeEvalTrace, GraphOutputSinkTrace, GraphPassTrace, GraphTrace,
 };
-use crate::runtime::types::{MeshSideOutputs, NodeResult};
-use crate::sensors::perception::SensorSnapshot;
+use crate::runtime::types::NodeResult;
 
 pub(crate) struct RecordingTracer {
     passes: Vec<GraphPassTrace>,
     current_pass_evals: Vec<GraphNodeEvalTrace>,
+    /// The pass and node-evaluation capacities the first pass reserves.
+    max_passes: usize,
+    node_count: usize,
     current_pass_cost: f32,
     current_pass_energy: f32,
     final_outputs: Vec<f32>,
@@ -22,10 +23,15 @@ pub(crate) struct RecordingTracer {
 }
 
 impl RecordingTracer {
+    /// A tracer that owns no buffer until its first pass starts, so a visit
+    /// that never enters leaves a trace owning nothing: the recording byte
+    /// budget charges a trace's retained capacity.
     pub(crate) fn new(max_passes: u32, node_count: usize) -> Self {
         Self {
-            passes: Vec::with_capacity(max_passes as usize),
-            current_pass_evals: Vec::with_capacity(node_count),
+            passes: Vec::new(),
+            current_pass_evals: Vec::new(),
+            max_passes: max_passes as usize,
+            node_count,
             current_pass_cost: 0.0,
             current_pass_energy: 0.0,
             final_outputs: Vec::new(),
@@ -46,6 +52,10 @@ impl RecordingTracer {
 
 impl GraphTracer for RecordingTracer {
     fn on_pass_start(&mut self, _pass: u32, pass_cost: f32, energy_after: f32) {
+        if self.passes.is_empty() {
+            self.passes.reserve_exact(self.max_passes);
+            self.current_pass_evals.reserve_exact(self.node_count);
+        }
         self.current_pass_cost = pass_cost;
         self.current_pass_energy = energy_after;
         self.current_pass_evals.clear();
@@ -105,57 +115,21 @@ impl GraphTracer for RecordingTracer {
     fn on_effects(&mut self) {}
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_graph_node_traced(
     def: &CgpGraphBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
     node_idx: usize,
     graph_runtime: &mut GraphRuntimeState,
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
+    dispatch: DispatchCtx<'_>,
 ) -> (NodeResult, GraphTrace) {
-    let node_count = def.compute_nodes().len();
-
-    // Neither compute nodes nor a wired effect surface: no work, no charge.
-    if !def.enters_visit() {
-        let trace = GraphTrace {
-            passes: Vec::new(),
-            temporal_committed: false,
-            final_outputs: Vec::new(),
-            output_sinks: Vec::new(),
-        };
-        return (
-            NodeResult::halted(
-                *upstream_slots,
-                crate::runtime::routing::RouteGateMap::default(),
-            ),
-            trace,
-        );
-    }
-
-    let mut tracer = RecordingTracer::new(1, node_count);
-
+    let mut tracer = RecordingTracer::new(1, def.compute_nodes().len());
     let result = execute_graph_impl(
         &mut tracer,
         def,
         input_refs,
-        upstream_slots,
-        energy,
-        energy_consumed,
         node_idx,
         graph_runtime,
-        sensors,
-        config,
-        side_outputs,
-        shared_memory,
-        prev_shared_memory,
+        dispatch,
     );
-
     (result, tracer.into_trace())
 }

@@ -18,6 +18,7 @@ use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
 use crate::runtime::action_decode::decode_commit;
 use crate::runtime::cgp::execute_graph_node;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::{MeshPassTrace, PassEndReason, TerminationReason};
 use crate::runtime::types::{ComputeCostReport, MeshOutput, MeshSideOutputs};
@@ -98,20 +99,12 @@ pub(crate) trait MeshExecutionMode {
     /// record only when it does.
     const RECORDS_HOPS: bool;
 
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (crate::runtime::types::NodeResult, Self::BackendTrace);
 
     #[inline]
@@ -149,48 +142,18 @@ impl MeshExecutionMode for UntracedMeshExecution {
     const RECORDS_HOPS: bool = false;
 
     #[inline]
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (crate::runtime::types::NodeResult, ()) {
         let result = match node.backend_def() {
-            BackendDef::Vm(def) => execute_vm_node(
-                def,
-                node.input_refs(),
-                upstream_slots,
-                energy,
-                energy_consumed,
-                shared_memory,
-                prev_shared_memory,
-                sensors,
-                config,
-                side_outputs,
-            ),
-            BackendDef::Graph(def) => execute_graph_node(
-                def,
-                node.input_refs(),
-                upstream_slots,
-                energy,
-                energy_consumed,
-                node_idx,
-                graph_runtime,
-                sensors,
-                config,
-                side_outputs,
-                shared_memory,
-                prev_shared_memory,
-            ),
+            BackendDef::Vm(def) => execute_vm_node(def, node.input_refs(), dispatch),
+            BackendDef::Graph(def) => {
+                execute_graph_node(def, node.input_refs(), node_idx, graph_runtime, dispatch)
+            }
         };
         (result, ())
     }
@@ -241,34 +204,14 @@ impl MeshExecutionMode for ObservedMeshExecution {
     const RECORDS_HOPS: bool = false;
 
     #[inline]
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (crate::runtime::types::NodeResult, ()) {
-        UntracedMeshExecution.execute_node(
-            node,
-            node_idx,
-            upstream_slots,
-            energy,
-            energy_consumed,
-            shared_memory,
-            prev_shared_memory,
-            graph_runtime,
-            sensors,
-            config,
-            side_outputs,
-        )
+        UntracedMeshExecution.execute_node(node, node_idx, graph_runtime, dispatch)
     }
 
     fn record_hop(
@@ -393,15 +336,17 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                 let (result, backend_trace) = mode.execute_node(
                     node,
                     current_idx,
-                    &upstream_slots,
-                    energy,
-                    energy_consumed,
-                    shared_memory,
-                    prev_shared_memory,
                     graph_runtime,
-                    sensors,
-                    config,
-                    &mut side_outputs,
+                    DispatchCtx {
+                        sensors,
+                        config,
+                        upstream_slots: &upstream_slots,
+                        prev_shared_memory,
+                        energy_consumed,
+                        energy: &mut *energy,
+                        shared_memory: &mut *shared_memory,
+                        side_outputs: &mut side_outputs,
+                    },
                 );
 
                 // Take the dispatch's vote contribution as this node's latest

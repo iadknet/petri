@@ -1,5 +1,6 @@
 pub mod action_decode;
 pub(crate) mod cgp;
+pub(crate) mod dispatch;
 pub mod inputs;
 pub mod mesh;
 pub mod plasticity;

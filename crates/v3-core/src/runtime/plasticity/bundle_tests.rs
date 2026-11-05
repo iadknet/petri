@@ -21,6 +21,7 @@ use crate::genome::{
 };
 use crate::runtime::cgp::execute::execute_graph_impl;
 use crate::runtime::cgp::tracer::GraphTracer;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::types::MeshSideOutputs;
 use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
@@ -800,16 +801,18 @@ fn applied_weight_agrees_with_the_executor_and_the_view() {
         &mut tracer,
         &def,
         &refs,
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
         0,
         &mut runtime,
-        &ring_sensors(values),
-        &RuntimeConfig::default(),
-        &mut side,
-        &mut [0.0; 16],
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &ring_sensors(values),
+            config: &RuntimeConfig::default(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut [0.0; 16],
+            side_outputs: &mut side,
+        },
     );
     for (at, weight) in expected {
         let EdgeSurface::SinkInput(sink) = at.surface else {

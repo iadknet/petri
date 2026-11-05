@@ -75,14 +75,16 @@ fn run_vm_with_config(
     let result = execute_vm_node(
         &def,
         input_refs,
-        &upstream,
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     (result, e, side_outputs)
 }

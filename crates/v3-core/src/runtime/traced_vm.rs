@@ -1,41 +1,22 @@
 //! Trace recording adapter for the shared VM execution loop.
 
 use crate::config::RuntimeConfig;
+use crate::contracts::InputReference;
 use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{InputReference, SHARED_MEMORY_SLOTS};
 use crate::genome::{VmBackendDef, VmInstruction};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::trace::domain::{SlotWrite, VmStepTrace, VmTrace};
-use crate::runtime::types::{MeshSideOutputs, NodeResult};
+use crate::runtime::types::NodeResult;
 use crate::runtime::vm::{execute_vm_node_impl, nr, VmTraceSink};
-use crate::sensors::perception::SensorSnapshot;
 
 /// Execute a VM backend node with trace recording.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_vm_node_traced(
     def: &VmBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
+    dispatch: DispatchCtx<'_>,
 ) -> (NodeResult, VmTrace) {
-    execute_vm_node_impl(
-        def,
-        input_refs,
-        upstream_slots,
-        energy,
-        energy_consumed,
-        shared_memory,
-        prev_shared_memory,
-        sensors,
-        config,
-        side_outputs,
-        RecordingVmTraceSink::new(def, config),
-    )
+    let sink = RecordingVmTraceSink::new(def, dispatch.config);
+    execute_vm_node_impl(def, input_refs, dispatch, sink)
 }
 
 struct RecordingVmTraceSink {

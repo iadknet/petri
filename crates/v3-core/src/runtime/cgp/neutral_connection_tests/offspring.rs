@@ -34,16 +34,18 @@ fn native_run(genome: &CreatureGenome) {
     let result = execute_graph_node(
         graph(node),
         node.input_refs(),
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
         0,
         &mut state,
-        &snapshot,
-        &RuntimeConfig::default(),
-        &mut side,
-        &mut memory,
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &snapshot,
+            config: &RuntimeConfig::default(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side,
+        },
     );
     assert!(!result.energy_exhausted);
     let staged = side.dispatch_effects().0;
