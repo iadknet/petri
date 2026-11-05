@@ -114,7 +114,7 @@ shows it wrong.
 - [x] Frontend (A7 wire type): `biome check src/`, `tsc --noEmit -p .`, `vitest run` -> pass; readings.
 - [x] Clones: jscpd over the touched files -> none of the readings' listed pairs; `scripts/clone-check` -> pass on the rewritten baseline; both in the readings.
 - [x] Self-review: `simplify` over `5351992d8..HEAD` -> two fixes (`HealthPayload` derives `Default` under `cfg(test)`; `FoodDensityPlanes::from_frame` has one skip condition); reruns in the readings.
-- [x] `make check` at the tested commit `94255db32` -> exit 0; the gate's code at `ea78bf70a` differs from it only by the comment re-key to `WORKAROUND(T30.F26)` and documents; readings `## Close`.
+- [x] `make check` at the tested commit `146f6a318` (rebased onto `main` after T30.F25 and T30.F23 closed) -> exit 0; the gate's code at `ea78bf70a` differs from it only by the comment re-key to `WORKAROUND(T30.F26)` and documents; readings `## Close`.
 - [x] Gate: summary at `docs/progress/features/t30-f24.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
 
 ## Performance and Goal Impact
