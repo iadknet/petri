@@ -3,7 +3,7 @@
 //   digest <TNN.FNN>  one feature's Claude and Codex transcripts -> .bench-artifacts/retro/<id>.json
 //   due               closures since the last retro record, against the threshold
 //   aggregate [IDs]   one markdown report over the uncovered features' digests
-//   show <file:line>  one compact line per transcript record around a digest locator
+//   show <file:line>  one compact line per record around a locator, or --full: that record whole
 import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -15,12 +15,14 @@ const RETROS = 'docs/progress/retros';
 const DEFAULT_THRESHOLD = 6;
 const LARGE_RESULT_CHARS = 20_000;
 // The telemetry commit rule: the producer enforces a byte cap and marks a capped record incomplete.
-const DIGEST_CAP_BYTES = 64 * 1024;
+const DIGEST_CAP_BYTES = 128 * 1024;
 // A Codex rollout's brief sits after its base instructions, within the first few hundred KB.
 const CODEX_HEAD_BYTES = 1024 * 1024;
-const CAP = { errors: 20, rereads: 20, families: 40, repeated: 20, large: 10, recurring: 40, sequences: 15 };
-const SHRUNK = { errors: 5, rereads: 5, families: 15, repeated: 5, large: 3, recurring: 15, sequences: 5 };
-const CODEX_UNAVAILABLE = ['rereads', 'hook_blocks', 'advisor_calls', 'model_expectation'];
+const CAP = { errors: 20, rereads: 20, families: 40, repeated: 20, large: 10, recurring: 40, sequences: 15, events: 80 };
+const SHRUNK = { errors: 5, rereads: 5, families: 15, repeated: 5, large: 3, recurring: 15, sequences: 5, events: 40 };
+const CODEX_UNAVAILABLE = ['rereads', 'hook_blocks', 'advisor_calls', 'model_expectation', 'events'];
+// An in-place shell edit is an edit, so it ends the navigation count as Edit and Write do.
+const SHELL_EDIT = /\bsed\s+-i\b|\bperl\s+-[a-z]*i|\bapply_patch\b/;
 
 function fail(message) {
   process.stderr.write(`retro-digest: ${message}\n`);
@@ -31,7 +33,9 @@ function parseArgs(argv) {
   const options = { positional: [] };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg.startsWith('--')) {
+    if (arg === '--full') {
+      options.full = true;
+    } else if (arg.startsWith('--')) {
       const value = argv[i + 1];
       if (value === undefined) fail(`${arg} needs a value`);
       options[arg.slice(2)] = value;
@@ -156,6 +160,10 @@ function emptySession(source, file) {
     wait_loops: 0,
     wait_loc: null,
     reads: {},
+    steering: {},
+    events: [],
+    calls: 0,
+    first_edit_call: null,
     errors: [],
     error_count: 0,
     hooks: {},
@@ -207,9 +215,58 @@ function goalSession(file, id) {
   return parseLines(text).some(({ record }) => record.type === 'user' && typeof record.message?.content === 'string' && goal.test(record.message.content));
 }
 
-function readClaude(file, session) {
+// Steering text an agent loaded: the files that shape every run, and skills by name.
+const STEERING = /(?:^|[\s'"/=:])((?:\.claude\/agents\/[\w.-]+\.md)|(?:docs\/review-prompts\/[\w.-]+\.md)|(?:docs\/workflow[\w-]*\.md)|(?:skills\/[\w-]+\/SKILL\.md)|(?:frontend\/)?AGENTS\.md|CLAUDE\.md)(?=$|[\s'"):;|])/g;
+
+// A path reference, not a proven load: `wc docs/workflow.md` counts too, so each keeps its locator.
+function seeSteering(session, text, loc) {
+  for (const match of String(text).matchAll(STEERING)) tally(session.steering, match[1], loc);
+}
+
+const NOT_HUMAN = /^\s*(<task-notification|<system-reminder|<local-command|<command-|Caveat:)/;
+const HANDBACK = /^Another Claude session sent a message:\n<agent-message from="([^"]+)">/;
+
+// The orchestrator's timeline: spawns, messages, questions to the user and their answers, hand-backs
+// and the user's own words. These are short texts a retro reads whole.
+function seeEvents(session, record, loc, asks) {
+  if (record.type === 'assistant') {
+    for (const block of record.message?.content ?? []) {
+      if (block.type !== 'tool_use') continue;
+      const input = block.input ?? {};
+      if (block.name === 'Agent') {
+        const model = input.model ? ` (model ${input.model})` : '';
+        session.events.push({ kind: 'spawn', loc, text: `${input.subagent_type ?? 'agent'}${model}: ${clip(input.description ?? '', 200)}` });
+      }
+      if (block.name === 'SendMessage') session.events.push({ kind: 'message', loc, to: input.to, text: clip(input.summary ?? input.message ?? '', 200) });
+      if (block.name === 'AskUserQuestion') {
+        asks.add(block.id);
+        session.events.push({ kind: 'ask', loc, text: clip((input.questions ?? []).map((q) => q.question).join(' / '), 240) });
+      }
+    }
+  }
+  if (record.type !== 'user') return;
+  const content = record.message?.content;
+  if (Array.isArray(content)) {
+    for (const block of content) {
+      if (block.type === 'tool_result' && asks.has(block.tool_use_id)) session.events.push({ kind: 'answer', loc, text: clip(resultText(block.content), 240) });
+    }
+    return;
+  }
+  if (typeof content !== 'string' || NOT_HUMAN.test(content) || /\/goal Roadmap feature /.test(content)) return;
+  const handback = content.match(HANDBACK);
+  if (handback) {
+    const report = content.split('The report follows:\n')[1] ?? '';
+    const first = report.split('\n').map((line) => line.trim()).find(Boolean) ?? '';
+    session.events.push({ kind: 'handback', loc, from: handback[1], text: clip(first, 240) });
+  } else if (!content.startsWith('Another Claude session sent a message:')) {
+    session.events.push({ kind: 'user', loc, text: clip(content, 240) });
+  }
+}
+
+function readClaude(file, session, { orchestrator = false } = {}) {
   const usageSeen = new Set();
   const agentCalls = {};
+  const asks = new Set();
   for (const { line, record } of records(file)) {
     const loc = `${file}:${line}`;
     seeTime(session, record.timestamp);
@@ -228,11 +285,22 @@ function readClaude(file, session) {
         if (block.type === 'server_tool_use' && block.name === 'advisor') session.advisor_calls += 1;
         if (block.type !== 'tool_use') continue;
         increment(session.tool_calls, block.name);
-        if (block.name === 'Bash') seeCommand(session, block.input?.command ?? '', loc);
-        if (block.name === 'Read' && block.input?.file_path) tally(session.reads, block.input.file_path, loc);
+        const edits = block.name === 'Edit' || block.name === 'Write' || (block.name === 'Bash' && SHELL_EDIT.test(block.input?.command ?? ''));
+        if (edits && session.first_edit_call === null) session.first_edit_call = session.calls;
+        session.calls += 1;
+        if (block.name === 'Bash') {
+          seeCommand(session, block.input?.command ?? '', loc);
+          seeSteering(session, block.input?.command ?? '', loc);
+        }
+        if (block.name === 'Read' && block.input?.file_path) {
+          tally(session.reads, block.input.file_path, loc);
+          seeSteering(session, block.input.file_path, loc);
+        }
+        if (block.name === 'Skill' && block.input?.skill) tally(session.steering, `skill:${block.input.skill}`, loc);
         if (block.name === 'Agent') agentCalls[block.id] = block.input ?? {};
       }
     }
+    if (orchestrator) seeEvents(session, record, loc, asks);
     if (record.type === 'user' && Array.isArray(record.message?.content)) {
       for (const block of record.message.content) {
         if (block.type === 'tool_result') seeResult(session, resultText(block.content), loc, block.is_error === true);
@@ -258,17 +326,18 @@ function claudeSessions(id, claudeDir, agentsDir) {
     if (!goalSession(file, id)) continue;
     const main = emptySession('claude', file);
     main.role = 'orchestrator';
-    const agentCalls = readClaude(file, main);
+    const agentCalls = readClaude(file, main, { orchestrator: true });
     sessions.push(main);
     const subagents = join(claudeDir, name.replace(/\.jsonl$/, ''), 'subagents');
-    if (!existsSync(subagents)) continue;
     const children = [];
-    for (const child of readdirSync(subagents).filter((entry) => entry.endsWith('.jsonl')).sort()) {
+    const roles = {};
+    for (const child of existsSync(subagents) ? readdirSync(subagents).filter((entry) => entry.endsWith('.jsonl')).sort() : []) {
       const childFile = join(subagents, child);
       const metaFile = childFile.replace(/\.jsonl$/, '.meta.json');
       const meta = existsSync(metaFile) ? JSON.parse(readFileSync(metaFile, 'utf8')) : {};
       const session = emptySession('claude', childFile);
       session.role = meta.agentType ?? 'subagent';
+      roles[child.replace(/^agent-/, '').replace(/\.jsonl$/, '')] = session.role;
       session.description = meta.description ?? '';
       session.definition_model = meta.agentType ? definitionModel(agentsDir, meta.agentType) : null;
       session.requested_model = agentCalls[meta.toolUseId]?.model ?? null;
@@ -277,6 +346,13 @@ function claudeSessions(id, claudeDir, agentsDir) {
     }
     children.sort((a, b) => (a.start ?? '').localeCompare(b.start ?? ''));
     sessions.push(...children);
+    // Messages and hand-backs name agents by ID; the retro reads them by role.
+    for (const event of main.events) {
+      if (event.to !== undefined) event.text = `to ${roles[event.to] ?? event.to}: ${event.text}`;
+      if (event.from !== undefined) event.text = `from ${roles[event.from] ?? event.from}: ${event.text}`;
+      delete event.to;
+      delete event.from;
+    }
   }
   return sessions;
 }
@@ -361,7 +437,14 @@ function readCodex(file, session) {
     if (record.type !== 'response_item') continue;
     if (payload.type === 'custom_tool_call' || payload.type === 'function_call') {
       increment(session.tool_calls, payload.name ?? payload.type);
-      for (const command of commandsFromCall(payload)) seeCommand(session, command, loc);
+      const commands = commandsFromCall(payload);
+      const edits = payload.name === 'apply_patch' || commands.some((command) => SHELL_EDIT.test(command));
+      if (edits && session.first_edit_call === null) session.first_edit_call = session.calls;
+      session.calls += 1;
+      for (const command of commands) {
+        seeCommand(session, command, loc);
+        seeSteering(session, command, loc);
+      }
     }
     if (payload.type === 'custom_tool_call_output' || payload.type === 'function_call_output') {
       const text = outputText(payload);
@@ -444,6 +527,11 @@ function finish(session, cap) {
     hook_blocks: unavailable.has('hook_blocks') ? null : ranked(session.hooks, 1, cap.families, 'hook'),
     large_results: session.large_results.slice(0, cap.large),
     spills: session.spills,
+    calls_before_first_edit: session.first_edit_call,
+    steering_refs: ranked(session.steering, 1, cap.families, 'path'),
+    // The timeline stays with its session, so a refresh that keeps the session keeps its events.
+    events: unavailable.has('events') ? null : session.events.slice(0, cap.events),
+    events_omitted: Math.max(0, session.events.length - cap.events),
     unavailable: [...unavailable],
   };
 }
@@ -513,6 +601,8 @@ function build(id, sessions, preserved) {
     result = make(SHRUNK, true);
     result.incomplete = [...notes, `per-session lists dropped to fit the ${DIGEST_CAP_BYTES}-byte cap`];
   }
+  const omitted = result.sessions.reduce((sum, session) => sum + (session.events_omitted ?? 0), 0);
+  if (omitted > 0) result.incomplete.push(`${omitted} timeline events omitted past the event cap`);
   return { result, fits: fits(result) };
 }
 
@@ -596,6 +686,74 @@ function cell(text) {
   return `\`${String(text).replace(/\|/g, '\\|').replace(/`/g, "'")}\``;
 }
 
+function slug(id) {
+  return id.toLowerCase().replace('.', '-');
+}
+
+// Commits after a feature's closure that name it: the fixes and reverts that got past its review.
+function laterCommits(root, id) {
+  const closures = git(root, 'log', 'main', '--format=%H', '--grep', `close ${id}`).split('\n').filter(Boolean);
+  if (closures.length === 0) return [];
+  const range = `${closures.at(-1)}..main`;
+  return git(root, 'log', '--reverse', '--format=%h %s', range)
+    .split('\n')
+    .filter((line) => line && (line.includes(`(${slug(id)})`) || line.includes(id)) && !CLOSURE.test(line))
+    .slice(0, 10);
+}
+
+// The spec's Cost bullet: implementer passes, spec-owner resumes, Codex rounds, findings by lens.
+function costNote(root, id) {
+  const specs = join(root, 'docs', 'specs', 'roadmap');
+  const name = existsSync(specs) ? readdirSync(specs).find((entry) => entry.startsWith(`${slug(id)}-`)) : null;
+  if (!name) return null;
+  const lines = readFileSync(join(specs, name), 'utf8').split('\n');
+  const start = lines.findIndex((line) => line.startsWith('- Cost:'));
+  if (start === -1) return null;
+  const bullet = [lines[start]];
+  for (const line of lines.slice(start + 1)) {
+    if (!line.startsWith('  ')) break;
+    bullet.push(line.trim());
+  }
+  return clip(bullet.join(' ').replace(/^- /, ''), 600);
+}
+
+// Every file that steers an agent run, its size, and how often the covered sessions loaded it.
+function autoLoaded(file) {
+  if (file === 'AGENTS.md') return 'every Claude and Codex session';
+  if (file === 'CLAUDE.md') return 'every Claude session (imports AGENTS.md)';
+  if (file.endsWith('/AGENTS.md')) return `sessions working under ${file.slice(0, -'AGENTS.md'.length)}`;
+  if (file.startsWith('.claude/agents/')) return 'at each spawn of that agent';
+  if (file.startsWith('docs/review-prompts/')) return 'rendered into Codex review briefs';
+  if (file.startsWith('skills/')) return 'description listed every session; body on use';
+  return 'no';
+}
+
+function steeringFiles(root, skillsDir, refs) {
+  const files = ['AGENTS.md', 'CLAUDE.md', 'frontend/AGENTS.md', 'docs/workflow.md', 'docs/workflow-codex.md'];
+  for (const sub of ['.claude/agents', 'docs/review-prompts']) {
+    const path = join(root, sub);
+    if (existsSync(path)) for (const entry of readdirSync(path).filter((name) => name.endsWith('.md')).sort()) files.push(`${sub}/${entry}`);
+  }
+  const rows = [];
+  for (const file of files) {
+    const path = join(root, file);
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, 'utf8');
+    rows.push([file, (text.match(/\n/g) ?? []).length, Buffer.byteLength(text), autoLoaded(file), refs[file]]);
+  }
+  for (const name of existsSync(skillsDir) ? readdirSync(skillsDir).sort() : []) {
+    const path = join(skillsDir, name, 'SKILL.md');
+    if (!existsSync(path)) continue;
+    const text = readFileSync(path, 'utf8');
+    const key = `skills/${name}/SKILL.md`;
+    const file = refs[key];
+    const invoked = refs[`skill:${name}`];
+    const ref = file || invoked ? { count: (file?.count ?? 0) + (invoked?.count ?? 0), loc: file?.loc ?? invoked?.loc } : undefined;
+    rows.push([key, (text.match(/\n/g) ?? []).length, Buffer.byteLength(text), autoLoaded(key), ref]);
+  }
+  return rows;
+}
+
 function aggregate(options) {
   const root = options.root ?? process.cwd();
   const ids = options.positional.length > 1 ? options.positional.slice(1) : uncovered(root) ?? [];
@@ -610,6 +768,27 @@ function aggregate(options) {
   const out = ['# Retro aggregate', '', `Features: ${ids.join(', ') || 'none'}`, `Missing digests: ${missing.join(', ') || 'none'}`];
   for (const d of digests) for (const note of d.incomplete ?? []) out.push(`Incomplete: ${d.feature}: ${note}`);
   out.push('', '`n/a`: the source records no such signal (Codex: re-reads, hook blocks, advisor calls, expected model).', '');
+
+  // Outcome signals first: what reached the user, what escaped review, what the run cost in passes.
+  out.push('## Events (orchestrator timeline: spawns, messages, questions to the user, answers, hand-backs, user words)', '');
+  for (const d of digests) {
+    for (const s of d.sessions) {
+      if (s.role === 'codex: orchestrator' && s.events === null) out.push(`- ${d.feature} codex: orchestrator: timeline not extracted from Codex rollouts; read the session itself (${s.first_loc ?? s.file})`);
+      for (const e of s.events ?? []) out.push(`- ${d.feature} ${e.kind}: ${e.text} (${e.loc})`);
+    }
+  }
+  out.push('', '## Later commits naming the feature (fixes and reverts after closure)', '');
+  for (const id of ids) for (const line of laterCommits(root, id)) out.push(`- ${id}: ${line}`);
+  out.push('', '## Cost notes (spec "Notes for AI Agents")', '');
+  for (const id of ids) {
+    const note = costNote(root, id);
+    out.push(`- ${id}: ${note ?? 'no Cost note'}`);
+  }
+  out.push('', '## Navigation (tool calls before the first edit)', '');
+  for (const d of digests) {
+    for (const s of d.sessions) if (s.calls_before_first_edit !== null && s.calls_before_first_edit !== undefined) out.push(`- ${d.feature} ${s.role}: ${s.calls_before_first_edit} (${s.first_loc})`);
+  }
+  out.push('');
 
   out.push('## Sessions', '', '| feature | role | models | turns | context Mtok | output ktok | tool calls | prefixed | wait loops | errors | hook blocks | minutes | first record |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |');
   const roles = {};
@@ -676,7 +855,28 @@ function aggregate(options) {
   for (const [hook, v] of Object.entries(hooks).sort((a, b) => b[1].count - a[1].count)) out.push(`- ${v.count}× ${hook} (first: ${v.loc})`);
   out.push('', '## Tool errors (first line, grouped)', '');
   for (const [text, v] of Object.entries(errors).sort((a, b) => b[1].count - a[1].count).slice(0, 25)) out.push(`- ${v.count}× ${text} (first: ${v.loc})`);
-  out.push('', '## Re-reads', '', ...(rereads.length ? rereads.slice(0, 25) : ['- none']), '');
+  out.push('', '## Re-reads', '', ...(rereads.length ? rereads.slice(0, 25) : ['- none']));
+  const refs = {};
+  for (const d of digests) {
+    for (const s of d.sessions) {
+      for (const r of s.steering_refs ?? []) {
+        refs[r.path] ??= { count: 0, loc: r.loc };
+        refs[r.path].count += r.count;
+      }
+    }
+  }
+  const skillsDir = options['skills-dir'] ?? join(homedir(), '.agents', 'skills');
+  out.push(
+    '',
+    '## Steering files',
+    '',
+    'Path references count every tool call naming the file (a `wc` counts too) and skill invocations; automatic loads are not observed in transcripts, so the auto-loaded column says when the harness supplies the file.',
+    '',
+    '| file | lines | bytes | auto-loaded | path references | first reference |',
+    '| --- | --- | --- | --- | --- | --- |',
+  );
+  for (const [file, lineCount, bytes, auto, ref] of steeringFiles(mainCheckout(root), skillsDir, refs)) out.push(`| ${file} | ${lineCount} | ${bytes} | ${auto} | ${ref?.count ?? 0} | ${ref?.loc ?? ''} |`);
+  out.push('');
   process.stdout.write(out.join('\n'));
 }
 
@@ -723,6 +923,32 @@ function kind(record) {
   return record.type;
 }
 
+// The selected record's whole content, for briefs and reports a retro must read in full.
+const FULL_LIMIT = 50_000;
+
+function fullText(record) {
+  const payload = record.payload ?? {};
+  let parts = [];
+  if (record.type === 'assistant') {
+    parts = (record.message?.content ?? []).map((block) => {
+      if (block.type === 'tool_use') return `[${block.name}]\n${typeof block.input?.prompt === 'string' ? `${JSON.stringify({ ...block.input, prompt: undefined })}\n${block.input.prompt}` : JSON.stringify(block.input, null, 1)}`;
+      if (block.type === 'text') return block.text;
+      return null;
+    });
+  } else if (record.type === 'user') {
+    const content = record.message?.content;
+    parts = typeof content === 'string' ? [content] : (content ?? []).filter((block) => block.type === 'tool_result').map((block) => `${block.is_error ? '[error]\n' : ''}${resultText(block.content)}`);
+  } else if (record.attachment) {
+    parts = [JSON.stringify(record.attachment, null, 1)];
+  } else if (record.type === 'response_item') {
+    if (payload.type === 'message') parts = [(payload.content ?? []).map((part) => part.text ?? '').join('\n')];
+    else if (payload.type?.endsWith('_output')) parts = [outputText(payload)];
+    else parts = [`[${payload.name ?? payload.type}]\n${payload.input ?? payload.arguments ?? ''}`];
+  }
+  const text = parts.filter(Boolean).join('\n\n');
+  return text.length > FULL_LIMIT ? `${text.slice(0, FULL_LIMIT)}\n[… ${text.length - FULL_LIMIT} more characters]` : text;
+}
+
 function show(options) {
   const loc = options.positional[1] ?? '';
   const match = loc.match(/^(.*):(\d+)$/);
@@ -730,6 +956,12 @@ function show(options) {
   const center = Number(match[2]);
   const around = Number(options.around ?? 3);
   const out = [];
+  if (options.full) {
+    const entry = records(match[1]).find(({ line }) => line === center);
+    if (!entry) fail(`no record at ${loc}`);
+    process.stdout.write(`${center} ${kind(entry.record)}\n${fullText(entry.record)}\n`);
+    return;
+  }
   for (const { line, record } of records(match[1])) {
     if (line < center - around || line > center + around) continue;
     const summary = summarize(record);
@@ -744,4 +976,4 @@ if (command === 'digest') digest(options);
 else if (command === 'due') due(options);
 else if (command === 'aggregate') aggregate(options);
 else if (command === 'show') show(options);
-else fail('usage: retro-digest.mjs digest <TNN.FNN> | due [--threshold N] | aggregate [IDs...] | show <file:line> [--around N]');
+else fail('usage: retro-digest.mjs digest <TNN.FNN> | due [--threshold N] | aggregate [IDs...] | show <file:line> [--around N | --full]');

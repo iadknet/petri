@@ -420,6 +420,34 @@ rather than zero, and admits a Codex session by its goal prompt or review
 heading, its checkout and its parent thread instead of by a mention of the
 feature or a seven-day window.
 
+The same day the user found the adopted retro too focused on token
+efficiency: it kept Pocock's tool-economy and no-ops passes, ranked proposals
+by expected saving, and read metrics rather than the sessions themselves. It
+now follows the rest of his skill. Proposals rank by severity (an escaped
+defect, then a user intervention, blocker or wasted agent, then friction, then
+cost). Every recorded defect is traced to the earliest stage that could have
+caught it. Existing checks are read before a new one is proposed. The lens
+templates are this repository's coding standards, and a rule moves there from
+the text read by agents under the most context pressure. Navigation and
+information access are passes of their own. The digest gained the
+orchestrator's timeline of spawns, messages, questions to the user,
+hand-backs and the user's own words, plus calls before the first edit and
+the tool calls that name a steering file. The aggregate adds later commits
+that name a feature, the specs' Cost notes and the size of every steering file
+with when the harness loads it. On T33.F01 and T33.F02 the new signals showed
+`docs/workflow.md`, then over 900 lines, named in 63 tool calls by 13 of 26
+sessions, four spec-owner escalations, two questions to the user, and a
+benchmark specialist stood down after its replacement started. Because every
+orchestrator reads the workflow, the retro method moved to
+[`docs/retro.md`](retro.md), which only the retro session reads; the
+workflow keeps the trigger and a pointer. A Codex Sol design review of the
+redesign found that `show` clipped the briefs the retro must read whole, that
+a refresh dropped a lost orchestrator's timeline, that the timeline cap and
+the missing Codex timeline were silent, that a path reference was counted as
+a load, and that shell edits did not end the navigation count; all six were
+fixed, and the digest cap rose to 128 KB once locators made an ordinary run
+outgrow 64 KB.
+
 Superseded material is historical and non-executable: the
 [2026-09 orchestration design record](archive/agent-orchestration-2026-09.md),
 the [archived PRDs](prds/archive/README.md), the

@@ -7,6 +7,7 @@
 - [Review prompts](review-prompts/) (the fixed Codex review briefs `scripts/codex-review` renders; requesters fill only target slots)
 - [Roadmap contract](roadmaps/README.md)
 - [Capability lab contract](lab.md) (standing rules for `crates/v3-lab` and lab exploration runs)
+- [Process retro contract](retro.md) (how a retro over recent feature runs reads their transcripts and proposes workflow changes; records in `progress/retros/`)
 - [Roadmap templates](roadmaps/)
 - [Strategy](strategy/)
 - [Edge groups and per-edge learning design, 2026-10-13](strategy/edge-groups-and-learning-design-2026-10-13.md) (companion to the T25 track: edges and edge groups as domain objects, learning per edge and group, the two mutation layers, boundaries and feature contracts)

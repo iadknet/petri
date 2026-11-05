@@ -862,8 +862,10 @@ A retro reviews how the workflow ran, not what the features built. It reads
 the transcripts of every orchestrator, subagent and Codex job in the features
 it covers and proposes additions, changes and removals to this workflow, the
 agent definitions, the skills, the review templates, the hooks and settings,
-and the scripts. It runs on a count of closures, not per feature or per track,
-because tracks run concurrently and stall while closures arrive steadily.
+and the scripts. It asks first what went wrong or needed the user, and only
+then what it cost; its categories follow Matt Pocock's `retro` skill. It runs
+on a count of closures, not per feature or per track, because tracks run
+concurrently and stall while closures arrive steadily.
 
 **Trigger.** Close step 4 writes the feature's digest to the ignored
 `.bench-artifacts/retro/` and prints `make retro-due`. The count is derived,
@@ -873,54 +875,8 @@ never stored: distinct feature IDs in `close TNN.FNN` commit subjects on
 record's `Covers:` line lists. At six or more the line reads `retro due`. The
 user can ask for a retro at any count.
 
-**Run.** Open a new session in the main checkout on a clean `main`, Opus 5.5
-at effort `high`, and paste:
-
-```text
-Run the process retro in docs/workflow.md ("Process retro") over every feature make retro-due lists. Write one record under docs/progress/retros/ and commit only that file. Change nothing else. Done means the record is committed and git status on main is clean.
-```
-
-Executing it authorizes that one commit and nothing else.
-
-**Inputs**, in this order:
-
-1. `make retro-digest FEATURE=<id>` again for each listed feature, since a
-   closure digest misses the closing turns; a refresh keeps the sessions
-   whose transcripts are gone and marks the digest incomplete. Then
-   `make retro-aggregate`: sessions, totals by role, recurring commands and
-   command sequences, polling loops, model mismatches, hook blocks, grouped
-   tool errors and re-reads, each with the record it was first seen at. A
-   signal the source does not record reads `n/a`, never zero.
-2. The previous retro record, the listed specs' `Cost:` and `Exception:`
-   notes, and each readings file's findings table.
-3. Transcript records only at the locators the aggregate or a digest names,
-   through `node scripts/retro-digest.mjs show <file:line> --around N`. Never
-   read a whole transcript: one run is several megabytes of JSONL.
-
-**Look for**, each candidate with its evidence:
-
-- Tool economy: a command or sequence repeated across sessions or features
-  that one script or make target would replace, hand-written polling loops,
-  boilerplate every command carries, large outputs and re-reads.
-- Checks that came late: an error that a P1 review finding, a hook block or a
-  failed check caught, which a test, lint, hook or script would have caught
-  earlier. A mechanical rule becomes a check, not prose.
-- Role fit: a model or effort that differs from the role table or the agent
-  definition, a brief that made an agent rediscover what the orchestrator
-  knew, a tool an agent reached for and lacked, a pass that changed nothing.
-- Friction: permission denials, isolation refusals, blocked commands,
-  retried Codex jobs, usage-limit stalls.
-- Removals: a rule, brief clause, skill or step that changed no behavior in
-  the covered runs, or that agents routinely worked around.
-- Follow-through: for each change adopted from the previous retro, whether
-  its signal moved.
-
-**Output.** The record follows
-[`docs/progress/retros/README.md`](progress/retros/README.md), proposals
-ranked by expected saving. The retro applies none of them: the user chooses,
-and each adopted change lands by its own route, a workflow or template edit in
-a commit of its own with a dated entry in `docs/workflow-history.md`, code as
-a roadmap row through [Change the roadmap](#change-the-roadmap).
+The retro itself runs in a session of its own under the
+[retro contract](retro.md); no feature run reads it.
 
 ## Codex, rationale, and history
 
