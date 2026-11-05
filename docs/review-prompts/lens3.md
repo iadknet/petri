@@ -35,6 +35,12 @@ Check, beyond the skill's smells:
 - A function grown toward the `too_many_lines` threshold in `clippy.toml`, or
   given a new `#[allow(clippy::too_many_lines)]`.
 - Hand-mirrored enums or tables with no test that keeps them in step.
+- Reinvention across the workspace: for each function or type the diff adds,
+  search `crates/` once by its name and once by its key operation for an
+  existing equivalent outside the diff. An equivalent is a `duplication` P2
+  naming both paths, with reuse of the existing one as the smallest fix. So is
+  an entry the diff adds to `scripts/clone-baseline.json`, the accepted-clone
+  list of `make clone-check`, unless the spec records a `Decision:` for it.
 - Compatibility shims: backward compatibility is not a default goal, so a shim
   for old genomes, configs or decoding that nothing uses and the spec does not
   require is cruft.
