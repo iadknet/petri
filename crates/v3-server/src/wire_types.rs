@@ -72,7 +72,6 @@ fn render_roots(render: &mut Render<'_>) {
     render.visit::<crate::http::paint::PaintResponse>();
     render.visit::<crate::http::pattern::PatternRequest>();
     render.visit::<crate::http::pattern::PreviewResponse>();
-    render.visit::<crate::http::pattern::ApplyResponse>();
     render.visit::<crate::error::ErrorEnvelope>();
 }
 

@@ -1,4 +1,3 @@
-import type { ApplyResponse } from "../types/generated/ApplyResponse.ts";
 import type { ConfigResponse } from "../types/generated/ConfigResponse.ts";
 import type { CreatureDetailResponse } from "../types/generated/CreatureDetailResponse.ts";
 import type { DefaultsResponse } from "../types/generated/DefaultsResponse.ts";
@@ -159,7 +158,7 @@ class ApiClient {
 		});
 	}
 
-	async patternApply(req: PatternRequest): Promise<ApplyResponse> {
+	async patternApply(req: PatternRequest): Promise<PaintResponse> {
 		return this.request("/v3/simulation/pattern/apply", {
 			method: "POST",
 			body: JSON.stringify(req),

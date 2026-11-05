@@ -9,10 +9,9 @@ use v3_core::kernel::paint::{PaintPoint, PaintTool};
 use v3_core::patterns::generate_pattern_seeded;
 
 use crate::error::{AppError, FieldError};
-use crate::http::paint::PaintStatsResponse;
-use crate::query::cache::{world_static_changed, DirtyRect};
-use crate::state::build_ws_frame;
-use crate::state::{AppState, SimulationStatus};
+use crate::http::paint::{apply_and_publish, lock_unless_running};
+use crate::query::cache::DirtyRect;
+use crate::state::AppState;
 use crate::types::PROTOCOL_VERSION;
 
 const MAX_PATTERN_AREA: u32 = 1_000_000;
@@ -32,15 +31,6 @@ pub struct PreviewResponse {
     pub bounds: PatternBounds,
     pub bitmap: String,
     pub cell_count: u32,
-}
-
-#[derive(Debug, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub struct ApplyResponse {
-    pub protocol_version: &'static str,
-    pub stats: PaintStatsResponse,
-    pub dirty_rect: DirtyRect,
-    pub world_static_changed: bool,
 }
 
 fn validate_request(
@@ -128,51 +118,29 @@ pub async fn apply(
     let req: PatternRequest = serde_json::from_slice(&body)
         .map_err(|e| AppError::InvalidRequest(format!("invalid JSON: {e}")))?;
 
-    let mut handle = app.sim.lock().await;
-
-    if handle.status == SimulationStatus::Running {
-        return Err(AppError::InvalidStateTransition {
-            expected: Some("idle or paused".into()),
-            current: "running".into(),
-        });
-    }
+    let handle = lock_unless_running(&app).await?;
 
     let (w, h) = (handle.sim.world.width, handle.sim.world.height);
     let clipped = validate_request(&req, w, h)?;
     let points = generate_pattern_seeded(clipped, &req.params, req.seed);
 
-    if points.is_empty() {
-        return Ok(Json(ApplyResponse {
-            protocol_version: PROTOCOL_VERSION,
-            stats: PaintStatsResponse::default(),
-            dirty_rect: DirtyRect::empty(),
-            world_static_changed: false,
-        }));
-    }
-
-    // Apply pattern as barriers via Simulation::apply_paint.
-    // brush_half_extent=0 since pattern cells are already at final positions.
-    let stats = handle.sim.apply_paint(PaintTool::Barrier, 0, &points);
-    let static_changed = world_static_changed(PaintTool::Barrier, &stats);
-
-    // Construct dirty rect directly from the bounds (no need to iterate points).
+    // The dirty rect is the clipped bounds (no need to iterate points).
     let dirty_rect = DirtyRect {
         x: clipped.x,
         y: clipped.y,
         width: clipped.width,
         height: clipped.height,
     };
-
-    let frame = build_ws_frame(&handle);
-    drop(handle);
-    app.publish_ws_frame_update(frame, Some(dirty_rect));
-
-    Ok(Json(ApplyResponse {
-        protocol_version: PROTOCOL_VERSION,
-        stats: PaintStatsResponse::from(&stats),
+    // The pattern paints barriers with brush_half_extent 0: its cells are
+    // already at their final positions.
+    Ok(Json(apply_and_publish(
+        &app,
+        handle,
+        PaintTool::Barrier,
+        0,
+        &points,
         dirty_rect,
-        world_static_changed: static_changed,
-    }))
+    )))
 }
 
 #[cfg(test)]

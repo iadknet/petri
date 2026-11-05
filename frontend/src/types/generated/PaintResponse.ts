@@ -2,6 +2,9 @@
 import type { DirtyRect } from "./DirtyRect.ts";
 import type { PaintStatsResponse } from "./PaintStatsResponse.ts";
 
+/**
+ * What a paint stroke or a pattern apply returns.
+ */
 export type PaintResponse = {
 	protocol_version: string;
 	stats: PaintStatsResponse;

@@ -11,6 +11,8 @@ mod noise;
 mod spiral;
 mod star;
 
+use std::collections::HashSet;
+
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
@@ -138,6 +140,31 @@ pub fn generate_pattern_seeded(
 ) -> Vec<PaintPoint> {
     let mut rng = SmallRng::seed_from_u64(seed);
     generate_pattern(bounds, params, &mut rng)
+}
+
+/// Adds the cell holding point `(x, y)` to `cells` when it lies inside
+/// `bounds`.
+fn insert_cell_at(cells: &mut HashSet<(u16, u16)>, bounds: PatternBounds, x: f64, y: f64) {
+    let (cell_x, cell_y) = (x.floor() as i32, y.floor() as i32);
+    if bounds.contains(cell_x, cell_y) {
+        cells.insert((cell_x as u16, cell_y as u16));
+    }
+}
+
+/// A generator's cell set as the paint points it returns, one per cell, in
+/// the set's iteration order.
+///
+/// WORKAROUND(T30.F24): the points should leave in one fixed (row-major)
+/// order so a pattern apply is reproducible. They leave in the `HashSet`'s
+/// per-instance hash order, and through the server's pattern apply that
+/// order orders `Simulation::apply_paint`'s creature removals (the removal
+/// loss sum, carried-item settlement, the mutation-outcome baseline and the
+/// slot free list, hence later creature ids).
+fn into_paint_points(cells: HashSet<(u16, u16)>) -> Vec<PaintPoint> {
+    cells
+        .into_iter()
+        .map(|(x, y)| PaintPoint { x, y })
+        .collect()
 }
 
 #[cfg(test)]

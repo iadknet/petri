@@ -138,10 +138,7 @@ pub(super) fn generate(
     // Add edge openings (one corridor-width gap per edge).
     add_edge_openings(bounds, cw, &mut cells, rng);
 
-    cells
-        .into_iter()
-        .map(|(x, y)| PaintPoint { x, y })
-        .collect()
+    super::into_paint_points(cells)
 }
 
 /// Clear a corridor-width gap on each edge of the bounds.

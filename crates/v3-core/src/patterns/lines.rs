@@ -65,24 +65,12 @@ pub(super) fn generate(
 
             // Place thickness band perpendicular to line direction.
             for w in -half_t..=(half_t + thickness % 2 - 1) {
-                let cell_x = (px + w as f64 * nx).floor() as i32;
-                let cell_y = (py + w as f64 * ny).floor() as i32;
-
-                if cell_x >= bounds.x as i32
-                    && cell_x < (bounds.x + bounds.width) as i32
-                    && cell_y >= bounds.y as i32
-                    && cell_y < (bounds.y + bounds.height) as i32
-                {
-                    cells.insert((cell_x as u16, cell_y as u16));
-                }
+                super::insert_cell_at(&mut cells, bounds, px + w as f64 * nx, py + w as f64 * ny);
             }
         }
     }
 
-    cells
-        .into_iter()
-        .map(|(x, y)| PaintPoint { x, y })
-        .collect()
+    super::into_paint_points(cells)
 }
 
 #[cfg(test)]

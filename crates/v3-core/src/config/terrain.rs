@@ -26,6 +26,17 @@ impl PatternBounds {
             ..self
         }
     }
+
+    /// Whether cell `(x, y)` lies inside these bounds: from the origin up
+    /// to, not including, the origin plus each extent. Computed in `i32`,
+    /// so a cell left of or above the world, or a far edge past `u16`, is
+    /// compared without wrapping.
+    #[must_use]
+    pub fn contains(self, x: i32, y: i32) -> bool {
+        let (left, top) = (i32::from(self.x), i32::from(self.y));
+        (left..left + i32::from(self.width)).contains(&x)
+            && (top..top + i32::from(self.height)).contains(&y)
+    }
 }
 
 /// Pattern configuration. The enum discriminant serves as the pattern type tag.
@@ -135,5 +146,53 @@ mod tests {
             let fit_height = (u32::from(y) + u32::from(height)).min(u32::from(world_height)).saturating_sub(u32::from(y));
             prop_assert_eq!((u32::from(clipped.width), u32::from(clipped.height)), (fit_width, fit_height));
         }
+
+        /// A cell is inside exactly when its offset from the origin is
+        /// below the extent on both axes, whatever the bounds and cell.
+        #[test]
+        fn contains_is_offset_below_extent(
+            x in any::<u16>(),
+            y in any::<u16>(),
+            width in any::<u16>(),
+            height in any::<u16>(),
+            cell_x in -70_000i32..140_000,
+            cell_y in -70_000i32..140_000,
+        ) {
+            let bounds = PatternBounds { x, y, width, height };
+            let dx = i64::from(cell_x) - i64::from(x);
+            let dy = i64::from(cell_y) - i64::from(y);
+            let inside = (0..i64::from(width)).contains(&dx) && (0..i64::from(height)).contains(&dy);
+            prop_assert_eq!(bounds.contains(cell_x, cell_y), inside);
+        }
+    }
+
+    /// The origin row and column are inside; the cell one past each far
+    /// edge and the cell one before the origin are outside.
+    #[test]
+    fn contains_includes_origin_and_excludes_far_edges() {
+        let bounds = PatternBounds {
+            x: 4,
+            y: 10,
+            width: 3,
+            height: 2,
+        };
+        assert!(bounds.contains(4, 10));
+        assert!(bounds.contains(6, 11));
+        assert!(!bounds.contains(7, 10));
+        assert!(!bounds.contains(4, 12));
+        assert!(!bounds.contains(3, 10));
+        assert!(!bounds.contains(4, 9));
+        assert!(!bounds.contains(-1, -1));
+
+        let empty = PatternBounds { width: 0, ..bounds };
+        assert!(!empty.contains(4, 10));
+
+        let far = PatternBounds {
+            x: u16::MAX,
+            y: u16::MAX,
+            width: u16::MAX,
+            height: 1,
+        };
+        assert!(far.contains(i32::from(u16::MAX) + 1, i32::from(u16::MAX)));
     }
 }

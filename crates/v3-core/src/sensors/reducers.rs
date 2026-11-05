@@ -208,6 +208,23 @@ fn reduce_barrier(
     result
 }
 
+/// Each visible cell another creature occupies, with its occupant, in
+/// `visible` order: the observer's own cell and the observer are skipped.
+/// The occupancy summary and the nearby-creature ranking both read it.
+fn visible_others<'a>(
+    visible: &'a [VisibleCell],
+    world: &'a WorldState,
+    observer_id: CreatureId,
+) -> impl Iterator<Item = (&'a VisibleCell, CreatureId)> + 'a {
+    visible
+        .iter()
+        .filter(|cell| cell.dx != 0 || cell.dy != 0)
+        .filter_map(move |cell| {
+            let creature_id = world.creature_at(cell.pos)?;
+            (creature_id != observer_id).then_some((cell, creature_id))
+        })
+}
+
 /// Reduce occupancy area summary per v3-sensor-spec.md Section 6.3.
 fn reduce_occupancy(
     visible: &[VisibleCell],
@@ -230,21 +247,7 @@ fn reduce_occupancy(
     let mut nearest_dx = 0.0f32;
     let mut nearest_dy = 0.0f32;
 
-    for cell in visible {
-        // Skip self cell
-        if cell.dx == 0 && cell.dy == 0 {
-            continue;
-        }
-
-        let Some(creature_id) = world.creature_at(cell.pos) else {
-            continue;
-        };
-
-        // Skip self
-        if creature_id == observer_id {
-            continue;
-        }
-
+    for (cell, _) in visible_others(visible, world, observer_id) {
         count += 1.0;
 
         let dx_norm = if r > 0.0 { cell.dx as f32 / r } else { 0.0 };
@@ -310,16 +313,7 @@ fn rank_nearby_creatures(
     max_dist: f32,
 ) -> [f32; nearby_idx::WIDTH] {
     let mut candidates: Vec<NearbyCandidate> = Vec::new();
-    for cell in visible {
-        if cell.dx == 0 && cell.dy == 0 {
-            continue;
-        }
-        let Some(cid) = world.creature_at(cell.pos) else {
-            continue;
-        };
-        if cid == observer_id {
-            continue;
-        }
+    for (cell, cid) in visible_others(visible, world, observer_id) {
         let euclidean = ((cell.dx * cell.dx + cell.dy * cell.dy) as f32).sqrt();
         let chebyshev = cell.dx.abs().max(cell.dy.abs());
         candidates.push(NearbyCandidate {

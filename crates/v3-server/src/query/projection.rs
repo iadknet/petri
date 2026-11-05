@@ -1,6 +1,6 @@
 //! Projection-backed read model.
 
-use crate::query::cache::{build_barrier_mask, build_food_density_planes};
+use crate::query::cache::{build_barrier_mask, FoodDensityPlanes};
 use crate::query::spatial_index::{CreatureTileIndex, DEFAULT_TILE_SIZE};
 use crate::state::{build_ws_frame, SimHandle, WsFrame};
 
@@ -15,7 +15,7 @@ pub struct ProjectionSnapshot {
     /// barrier-only change as a mask update.
     pub static_base_revision: u64,
     pub ws_frame: WsFrame,
-    pub food_density_planes: Box<[f32]>,
+    pub food_density_planes: FoodDensityPlanes,
     pub food_fertility_u8: std::sync::Arc<[u8]>,
     /// Shared with the previous snapshot while no barrier changes (T28.F03),
     /// so retained snapshots and sessions holding it share one mask.
@@ -130,7 +130,7 @@ impl ProjectionSnapshot {
         static_base_revision: u64,
         ws_frame: WsFrame,
     ) -> Self {
-        let food_density_planes = build_food_density_planes(&ws_frame.frame);
+        let food_density_planes = FoodDensityPlanes::from_frame(&ws_frame.frame);
         let food_fertility_u8 = ws_frame.frame.food_fertility_u8.clone();
         let barrier_mask = build_barrier_mask(&ws_frame.frame).into();
         let creature_tile_index =
@@ -160,170 +160,64 @@ fn same_static_base(current: &ProjectionSnapshot, next: &ProjectionSnapshot) -> 
 #[cfg(test)]
 mod tests {
     use crate::state::{
-        BarrierCell, CreatureSnapshot, FoodCell, FoodTypeSnapshot, FramePayload, HealthPayload,
-        LastTickActions, SimulationStatus, StatusPayload, WsFrame,
+        BarrierCell, CreatureSnapshot, FoodCell, FoodTypeSnapshot, FramePayload, WsFrame,
     };
 
     use super::{ProjectionSnapshot, ProjectionStore, WorldStaticChange};
 
     fn sample_ws_frame() -> WsFrame {
-        WsFrame {
-            tick: 12,
-            status: StatusPayload {
-                state: SimulationStatus::Paused,
-                population: 1,
-                mean_energy: 5.0,
-                last_tick_actions: LastTickActions {
-                    move_count: 0,
-                    eat: 0,
-                    reproduce: 0,
-                    noop: 0,
-                    steal: 0,
-                    give: 0,
-                    pick_up: 0,
-                    place: 0,
-                    predation_kills: 0,
+        WsFrame::paused_for_tests(FramePayload {
+            width: 2,
+            height: 2,
+            creatures: vec![CreatureSnapshot {
+                id: 1,
+                x: 0,
+                y: 0,
+                energy: 10.0,
+                generation: 1,
+                phenotype_rgb: [1, 2, 3],
+            }],
+            food_types: vec![
+                FoodTypeSnapshot {
+                    type_idx: 0,
+                    name: "Primary".to_string(),
+                    color: "#22c55e".to_string(),
+                    growth_inhibitor: 0.2,
                 },
-                reproduction_actions_attempted_total: 0,
-                reproduction_actions_spawned_total: 0,
-                reproduction_actions_rejected_total: 0,
-                predation_actions_attempted_total: 0,
-                predation_actions_transferred_total: 0,
-                predation_actions_rejected_total: 0,
-                predation_kills_total: 0,
-                give_actions_attempted_total: 0,
-                give_actions_transferred_total: 0,
-                give_actions_rejected_total: 0,
-                last_tick_compute_total_mean: 0.0,
-                last_tick_compute_total_min: 0.0,
-                last_tick_compute_total_max: 0.0,
-                last_tick_compute_vm_mean: 0.0,
-                last_tick_compute_graph_mean: 0.0,
-                last_tick_food_occupancy_depletion_mean: 0.0,
-                last_tick_food_occupancy_depletion_occupied_cells: 0,
-                last_tick_food_growth_suppressed_by_occupancy_depletion: 0.0,
-                last_tick_food_cells_with_type_inhibition: 0,
-                last_tick_food_growth_suppressed_by_type_inhibition: 0.0,
-            },
-            frame: FramePayload {
-                width: 2,
-                height: 2,
-                creatures: vec![CreatureSnapshot {
-                    id: 1,
+                FoodTypeSnapshot {
+                    type_idx: 1,
+                    name: "Secondary".to_string(),
+                    color: "#0ea5e9".to_string(),
+                    growth_inhibitor: 0.3,
+                },
+            ],
+            food: vec![
+                FoodCell {
                     x: 0,
                     y: 0,
-                    energy: 10.0,
-                    generation: 1,
-                    phenotype_rgb: [1, 2, 3],
-                }],
-                food_types: vec![
-                    FoodTypeSnapshot {
-                        type_idx: 0,
-                        name: "Primary".to_string(),
-                        color: "#22c55e".to_string(),
-                        growth_inhibitor: 0.2,
-                    },
-                    FoodTypeSnapshot {
-                        type_idx: 1,
-                        name: "Secondary".to_string(),
-                        color: "#0ea5e9".to_string(),
-                        growth_inhibitor: 0.3,
-                    },
-                ],
-                food: vec![
-                    FoodCell {
-                        x: 0,
-                        y: 0,
-                        type_idx: 0,
-                        density: 0.5,
-                    },
-                    FoodCell {
-                        x: 1,
-                        y: 1,
-                        type_idx: 1,
-                        density: 1.0,
-                    },
-                ],
-                barriers: vec![BarrierCell { x: 1, y: 0 }],
-                food_fertility_u8: vec![7u8; 4].into(),
-            },
-            health: HealthPayload {
-                population: 1,
-                mean_energy: 5.0,
-                last_tick_food_occupancy_depletion_mean: 0.0,
-                last_tick_food_occupancy_depletion_occupied_cells: 0,
-                last_tick_food_growth_suppressed_by_occupancy_depletion: 0.0,
-                last_tick_food_cells_with_type_inhibition: 0,
-                last_tick_food_growth_suppressed_by_type_inhibition: 0.0,
-                mutation_events_attempted_total: 0,
-                mutation_events_applied_total: 0,
-                mutation_events_skipped_total: 0,
-                mutation_events_attempted_total_by_domain: Default::default(),
-                mutation_events_applied_total_by_domain: Default::default(),
-                mutation_events_attempted_total_by_operator: Default::default(),
-                mutation_events_applied_total_by_operator: Default::default(),
-                mutation_events_skipped_total_by_operator: Default::default(),
-                mutation_operator_funnel_total_by_operator: Default::default(),
-                mutation_skip_reasons_total_by_operator: Default::default(),
-                mutation_added_node_input_classes_total_by_operator: Default::default(),
-                mutation_added_node_world_inputs_total_by_operator: Default::default(),
-                vm_live_read_world_inputs_current: Default::default(),
-                mutation_target_reachability_total: Default::default(),
-                mutation_value_totals_by_operator: Default::default(),
-                mutation_outcome_summary: Default::default(),
-                reproduction_actions_attempted_total: 0,
-                reproduction_actions_spawned_total: 0,
-                reproduction_actions_rejected_total: 0,
-                reproduction_actions_rejected_total_by_reason: Default::default(),
-                reproduction_actions_rejected_invalid_target_total_by_cause: Default::default(),
-                reproduction_actions_rejected_invalid_target_avoidable_total_by_reader_state:
-                    Default::default(),
-                mutation_events_skipped_total_by_reason: Default::default(),
-                move_actions_blocked_total_by_cause: Default::default(),
-                move_actions_blocked_avoidable_total_by_reader_state: Default::default(),
-                move_attempts_with_barrier_neighbor_total_by_reader_state: Default::default(),
-                move_blocked_barrier_with_barrier_neighbor_total_by_reader_state: Default::default(
-                ),
-                reproduction_attempts_with_barrier_neighbor_total_by_reader_state: Default::default(
-                ),
-                reproduction_invalid_target_barrier_with_barrier_neighbor_total_by_reader_state:
-                    Default::default(),
-                predation_actions_attempted_total: 0,
-                predation_actions_transferred_total: 0,
-                predation_actions_rejected_total: 0,
-                predation_kills_total: 0,
-                predation_actions_by_result: Default::default(),
-                give_actions_attempted_total: 0,
-                give_actions_transferred_total: 0,
-                give_actions_rejected_total: 0,
-                give_actions_by_result: Default::default(),
-                genome_complexity_mean: 0.0,
-                genome_complexity_min: 0,
-                genome_complexity_max: 0,
-                deaths_total: 0,
-                deaths_total_by_cause: Default::default(),
-                food_total_density_by_type: Vec::new(),
-                generation_mean: 0.0,
-                generation_max: 0,
-                genome_size_mean: 0.0,
-                lineages_alive: 0,
-                lineages_effective: 0.0,
-                world_inputs_read_mean: 0.0,
-                plasticity_changes_total: 0,
-                shared_memory_writes_changed_total: 0,
-                creature_ticks_total: 0,
-            },
-            predation_events: Vec::new(),
-        }
+                    type_idx: 0,
+                    density: 0.5,
+                },
+                FoodCell {
+                    x: 1,
+                    y: 1,
+                    type_idx: 1,
+                    density: 1.0,
+                },
+            ],
+            barriers: vec![BarrierCell { x: 1, y: 0 }],
+            food_fertility_u8: vec![7u8; 4].into(),
+        })
     }
 
     #[test]
     fn projection_snapshot_builds_typed_density_planes() {
         let snapshot = ProjectionSnapshot::from_ws_frame(7, 3, 3, sample_ws_frame());
 
-        assert_eq!(snapshot.food_density_planes.len(), 8);
-        assert_eq!(&snapshot.food_density_planes[..4], &[0.5, 0.0, 0.0, 0.0]);
-        assert_eq!(&snapshot.food_density_planes[4..], &[0.0, 0.0, 0.0, 1.0]);
+        let planes = snapshot.food_density_planes.as_slice();
+        assert_eq!(planes.len(), 8);
+        assert_eq!(&planes[..4], &[0.5, 0.0, 0.0, 0.0]);
+        assert_eq!(&planes[4..], &[0.0, 0.0, 0.0, 1.0]);
         assert_eq!(snapshot.barrier_mask.len(), 1);
         assert_eq!(snapshot.food_fertility_u8.len(), 4);
     }

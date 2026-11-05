@@ -1,5 +1,6 @@
 //! Query-side simulation caches.
 
+use crate::query::spatial_index::ViewRect;
 use crate::state::FramePayload;
 use crate::transport::session::ViewSubscription;
 use v3_core::config::OrdinaryFoodTypeId;
@@ -88,30 +89,83 @@ pub fn world_static_changed(tool: PaintTool, stats: &PaintStats) -> bool {
         && (stats.barrier_set_cells > 0 || stats.barrier_cleared_cells > 0)
 }
 
-#[must_use]
-pub fn build_food_density_planes(frame: &FramePayload) -> Box<[f32]> {
-    let cell_count = frame.width as usize * frame.height as usize;
-    let type_count = frame.food_types.len();
-    let mut dense = vec![0.0f32; type_count * cell_count];
+/// A frame's food densities, plane-major: one plane per food type in type
+/// order, each plane the world's cells row by row, zero where a type has no
+/// positive density.
+#[derive(Clone, Debug)]
+pub struct FoodDensityPlanes {
+    world_width: u16,
+    type_count: usize,
+    cell_count: usize,
+    densities: Box<[f32]>,
+}
 
-    if cell_count == 0 || type_count == 0 {
-        return dense.into_boxed_slice();
+impl FoodDensityPlanes {
+    /// The planes of `frame`'s positive densities; a cell of an undeclared
+    /// food type is left out.
+    #[must_use]
+    pub fn from_frame(frame: &FramePayload) -> Self {
+        let cell_count = frame.width as usize * frame.height as usize;
+        let type_count = frame.food_types.len();
+        let mut dense = vec![0.0f32; type_count * cell_count];
+
+        if cell_count > 0 && type_count > 0 {
+            for cell in &frame.food {
+                let type_idx = usize::from(cell.type_idx);
+                if type_idx >= type_count {
+                    continue;
+                }
+                if cell.density <= 0.0 {
+                    continue;
+                }
+                let cell_index = cell.y as usize * frame.width as usize + cell.x as usize;
+                let plane_offset = type_idx * cell_count;
+                dense[plane_offset + cell_index] = cell.density;
+            }
+        }
+
+        Self {
+            world_width: frame.width,
+            type_count,
+            cell_count,
+            densities: dense.into_boxed_slice(),
+        }
     }
 
-    for cell in &frame.food {
-        let type_idx = usize::from(cell.type_idx);
-        if type_idx >= type_count {
-            continue;
-        }
-        if cell.density <= 0.0 {
-            continue;
-        }
-        let cell_index = cell.y as usize * frame.width as usize + cell.x as usize;
-        let plane_offset = type_idx * cell_count;
-        dense[plane_offset + cell_index] = cell.density;
+    /// The densities in plane-major order.
+    #[must_use]
+    pub fn as_slice(&self) -> &[f32] {
+        &self.densities
     }
 
-    dense.into_boxed_slice()
+    /// Each positive density inside `rect` as `(x, y, type_idx, density)`:
+    /// by type, then row, then column. Types past `u16` are not walked.
+    pub fn positive_in(&self, rect: ViewRect) -> impl Iterator<Item = (u16, u16, u16, f32)> + '_ {
+        let world_width = usize::from(self.world_width);
+        (0..self.type_count)
+            .map_while(|type_idx| {
+                u16::try_from(type_idx)
+                    .ok()
+                    .map(|type_idx_u16| (type_idx * self.cell_count, type_idx_u16))
+            })
+            .flat_map(move |(plane_start, type_idx)| {
+                (rect.y..rect.y.saturating_add(rect.height)).flat_map(move |y| {
+                    let row_start = plane_start + usize::from(y) * world_width;
+                    (rect.x..rect.x.saturating_add(rect.width)).filter_map(move |x| {
+                        let density = self
+                            .densities
+                            .get(row_start + usize::from(x))
+                            .copied()
+                            .unwrap_or(0.0);
+                        if density <= 0.0 {
+                            None
+                        } else {
+                            Some((x, y, type_idx, density))
+                        }
+                    })
+                })
+            })
+    }
 }
 
 #[must_use]
@@ -227,8 +281,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        barrier_mask_diff, build_food_density_planes, build_food_fertility_u8, paint_dirty_rect,
-        view_intersects_dirty_rect, world_static_changed, BarrierMaskDiff, DirtyRect,
+        barrier_mask_diff, build_food_fertility_u8, paint_dirty_rect, view_intersects_dirty_rect,
+        world_static_changed, BarrierMaskDiff, DirtyRect, FoodDensityPlanes,
     };
 
     /// `previous` with `diff`'s cells set and cleared: the client's patch.
@@ -419,7 +473,7 @@ mod tests {
     }
 
     #[test]
-    fn build_food_density_planes_is_plane_major_and_zero_filled() {
+    fn food_density_planes_are_plane_major_and_zero_filled() {
         let frame = FramePayload {
             width: 2,
             height: 2,
@@ -469,7 +523,8 @@ mod tests {
             food_fertility_u8: vec![0u8; 4].into(),
         };
 
-        let result = build_food_density_planes(&frame);
+        let planes = FoodDensityPlanes::from_frame(&frame);
+        let result = planes.as_slice();
 
         assert_eq!(result.len(), 8);
         assert_eq!(&result[..4], &[0.25, 0.0, 0.0, 0.0]);

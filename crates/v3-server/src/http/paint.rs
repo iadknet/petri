@@ -2,12 +2,13 @@ use axum::extract::State;
 use axum::response::IntoResponse;
 use axum::Json;
 use serde::{Deserialize, Serialize};
+use tokio::sync::MutexGuard;
 use v3_core::kernel::paint::{PaintPoint, PaintStats, PaintTool};
 
 use crate::error::{AppError, FieldError};
 use crate::query::cache::{paint_dirty_rect, world_static_changed, DirtyRect};
 use crate::state::build_ws_frame;
-use crate::state::{AppState, SimulationStatus};
+use crate::state::{AppState, SimHandle, SimulationStatus};
 use crate::types::PROTOCOL_VERSION;
 
 /// The tool a paint stroke applies (G22: the wire form of `PaintTool`).
@@ -73,6 +74,7 @@ pub struct PaintPointDto {
     pub y: u16,
 }
 
+/// What a paint stroke or a pattern apply returns.
 #[derive(Debug, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct PaintResponse {
@@ -80,6 +82,60 @@ pub(crate) struct PaintResponse {
     stats: PaintStatsResponse,
     dirty_rect: DirtyRect,
     world_static_changed: bool,
+}
+
+/// The simulation locked for a paint, which only an idle or paused world
+/// takes.
+///
+/// # Errors
+///
+/// [`AppError::InvalidStateTransition`] while the simulation runs.
+pub(crate) async fn lock_unless_running(
+    app: &AppState,
+) -> Result<MutexGuard<'_, SimHandle>, AppError> {
+    let handle = app.sim.lock().await;
+    if handle.status == SimulationStatus::Running {
+        return Err(AppError::InvalidStateTransition {
+            expected: Some("idle or paused".into()),
+            current: "running".into(),
+        });
+    }
+    Ok(handle)
+}
+
+/// Paints `points` with `tool` under the held lock, releases it, publishes
+/// the frame with `dirty_rect`, and returns what changed. No points is the
+/// empty response: nothing is painted or published.
+pub(crate) fn apply_and_publish(
+    app: &AppState,
+    mut handle: MutexGuard<'_, SimHandle>,
+    tool: PaintTool,
+    brush_half_extent: u8,
+    points: &[PaintPoint],
+    dirty_rect: DirtyRect,
+) -> PaintResponse {
+    if points.is_empty() {
+        return PaintResponse {
+            protocol_version: PROTOCOL_VERSION,
+            stats: PaintStatsResponse::default(),
+            dirty_rect: DirtyRect::empty(),
+            world_static_changed: false,
+        };
+    }
+
+    let stats = handle.sim.apply_paint(tool, brush_half_extent, points);
+    let static_changed = world_static_changed(tool, &stats);
+
+    let frame = build_ws_frame(&handle);
+    drop(handle);
+    app.publish_ws_frame_update(frame, Some(dirty_rect));
+
+    PaintResponse {
+        protocol_version: PROTOCOL_VERSION,
+        stats: PaintStatsResponse::from(&stats),
+        dirty_rect,
+        world_static_changed: static_changed,
+    }
 }
 
 pub async fn paint(
@@ -120,14 +176,7 @@ pub async fn paint(
         });
     }
 
-    let mut handle = app.sim.lock().await;
-
-    if handle.status == SimulationStatus::Running {
-        return Err(AppError::InvalidStateTransition {
-            expected: Some("idle or paused".into()),
-            current: "running".into(),
-        });
-    }
+    let handle = lock_unless_running(&app).await?;
 
     let (w, h) = (handle.sim.world.width, handle.sim.world.height);
     let points: Vec<PaintPoint> = req
@@ -137,29 +186,14 @@ pub async fn paint(
         .map(|p| PaintPoint { x: p.x, y: p.y })
         .collect();
 
-    if points.is_empty() {
-        return Ok(Json(PaintResponse {
-            protocol_version: PROTOCOL_VERSION,
-            stats: PaintStatsResponse::default(),
-            dirty_rect: DirtyRect::empty(),
-            world_static_changed: false,
-        }));
-    }
-
     let dirty_rect =
         paint_dirty_rect(w, h, req.brush_half_extent, &points).unwrap_or_else(DirtyRect::empty);
-    let tool = PaintTool::from(req.tool);
-    let stats = handle.sim.apply_paint(tool, req.brush_half_extent, &points);
-    let static_changed = world_static_changed(tool, &stats);
-
-    let frame = build_ws_frame(&handle);
-    drop(handle);
-    app.publish_ws_frame_update(frame, Some(dirty_rect));
-
-    Ok(Json(PaintResponse {
-        protocol_version: PROTOCOL_VERSION,
-        stats: PaintStatsResponse::from(&stats),
+    Ok(Json(apply_and_publish(
+        &app,
+        handle,
+        PaintTool::from(req.tool),
+        req.brush_half_extent,
+        &points,
         dirty_rect,
-        world_static_changed: static_changed,
-    }))
+    )))
 }

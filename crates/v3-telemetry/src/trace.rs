@@ -23,7 +23,7 @@ use v3_core::config::SimulationConfig;
 use v3_core::simulation::stats::{FoodPassSpan, TickPhaseTimings};
 use v3_core::simulation::SimStats;
 
-use crate::{saturating_nanos, RunHandle, Switch, RUN_ID_KEY};
+use crate::{saturating_nanos, IdentityValue, RunHandle, Switch};
 
 /// The environment variable that turns tick traces off while telemetry is on.
 pub const TICK_TRACES_ENV: &str = "PETRI_TELEMETRY_TICK_TRACES";
@@ -115,6 +115,16 @@ impl Attributes {
         }
     }
 
+    /// `run`'s identity ([`RunHandle::identity`]) under `config_digest`.
+    pub(crate) fn run_identity(&mut self, run: &RunHandle, config_digest: &str) {
+        for (key, value) in run.identity(config_digest) {
+            match value {
+                IdentityValue::Text(text) => self.text(key, text),
+                IdentityValue::Int(number) => self.int(key, number),
+            }
+        }
+    }
+
     pub(crate) fn count(&mut self, key: impl Into<String>, value: usize) {
         self.int(key, u64::try_from(value).unwrap_or(u64::MAX));
     }
@@ -159,13 +169,7 @@ impl Attributes {
 /// The attributes every span of the trace carries.
 fn identity(run: &RunHandle, tick: u64, sample: TickSample) -> Attributes {
     let mut a = Attributes::default();
-    a.text(RUN_ID_KEY, run.id.clone());
-    a.int("petri.seed", run.seed);
-    a.text("petri.world", run.world.clone());
-    if let Some(recipe) = &run.recipe {
-        a.text("petri.recipe", recipe.clone());
-    }
-    a.text("petri.config_digest", run.config_digest.clone());
+    a.run_identity(run, &run.config_digest);
     a.int("petri.tick", tick);
     a.text("petri.sample_policy", sample.policy());
     a

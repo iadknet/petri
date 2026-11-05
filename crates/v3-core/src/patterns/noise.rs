@@ -46,11 +46,7 @@ pub(super) fn generate(
                 for dx in -r..=r {
                     let cx = sx as i32 + dx;
                     let cy = sy as i32 + dy;
-                    if cx < bounds.x as i32
-                        || cx >= (bounds.x + bounds.width) as i32
-                        || cy < bounds.y as i32
-                        || cy >= (bounds.y + bounds.height) as i32
-                    {
+                    if !bounds.contains(cx, cy) {
                         continue;
                     }
 
@@ -86,10 +82,7 @@ pub(super) fn generate(
         }
     }
 
-    cells
-        .into_iter()
-        .map(|(x, y)| PaintPoint { x, y })
-        .collect()
+    super::into_paint_points(cells)
 }
 
 #[cfg(test)]

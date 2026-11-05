@@ -43,10 +43,10 @@ preparatory audit A1–A11, with the jscpd clone pairs at its sites, is in the
 
 | # | Invariant |
 | --- | --- |
-| 1 | **One VM node lookup (A1).** One accessor beside the VM operators returns the target node's `VmBackendDef` and its declarations through one split borrow (`NodeMut::into_backend_edit`), or `Err(NoApplicableTarget)` for a missing or non-VM node, as `graph_node_mut` does for Graph nodes. All 15 `apply_*` operators in `mutation/vm/operators.rs` take their VM def through it, with no `node_mut(..).expect(..)`, no `if let BackendDef::Vm` guard and no second borrow for `register_count`, `constants.len()` or `input_refs().len()`. Every draw happens in today's order; `applicable_indices` stays the one selector of VM nodes, so the non-VM result (today `Ok(())` with no edit) is on a path no caller reaches. |
+| 1 | **One VM node lookup (A1).** One accessor beside the VM operators returns the target node's `VmBackendDef` and its declarations through one split borrow (`NodeMut::into_backend_edit`), or `Err(NoApplicableTarget)` for a missing or non-VM node, as `graph_node_mut` does for Graph nodes. All 15 `apply_*` operators in `mutation/vm/operators.rs` take their VM def through it (the two read motifs through one helper on it that also returns their declaration count, capped at 255, or `NoApplicableTarget` when the node has none), with no `node_mut(..).expect(..)`, no `if let BackendDef::Vm` guard and no second borrow for `register_count`, `constants.len()` or `input_refs().len()`. Every draw happens in today's order; `applicable_indices` stays the one selector of VM nodes, so the non-VM result (today `Ok(())` with no edit) is on a path no caller reaches. |
 | 2 | **One cohort setup (A2).** `neighborhood/mutation_effects` owns one setup that builds the one-event `MutationConfig`, the recorded contexts and their `extinct: no living creature at the terminal tick` error, the `Extension` and the founder cohort, and runs a caller's per-cohort reading over founder, drift and selected (the selected error mapped as today). Both `observe` functions use it; neither keeps its own copy. |
 | 3 | **One visible other creature (A3).** One iterator in `sensors/reducers.rs` yields each visible cell with its occupant, skipping the own cell and the observer, in `visible` order. `reduce_occupancy` and `rank_nearby_creatures` both read it; the ranking sort and its tie-break order are unchanged. |
-| 4 | **One bounds rule (A4).** `PatternBounds::contains(x: i32, y: i32) -> bool` in `config/terrain.rs`, beside `clipped_to`, is the one "cell inside the bounds" test; `lines`, `noise`, `spiral` and `star` call it and none spells the comparison. |
+| 4 | **One bounds rule (A4).** `PatternBounds::contains(x: i32, y: i32) -> bool` in `config/terrain.rs`, beside `clipped_to`, is the one "cell inside the bounds" test; `noise` calls it, and `lines`, `spiral` and `star` reach it through one cell insert in `patterns/mod.rs` that floors a point and adds it when inside; none spells the comparison. |
 | 5 | **One point tail (A5).** One function in `patterns/mod.rs` turns a generator's cell set into `Vec<PaintPoint>` as the five tails do today, in the set's iteration order; `lines`, `maze`, `noise`, `spiral` and `star` end in it. It carries the `WORKAROUND(T30.F24)` marker for A11: the points should leave in one fixed order. |
 | 6 | **One paint guard and apply step (A6).** `http/paint.rs` owns the lock with the not-`Running` guard (today's `InvalidStateTransition`, `expected: "idle or paused"`, `current: "running"`) and one step that applies points, computes `world_static_changed`, publishes the frame with its dirty rect and builds the response, including the empty-points response. `paint` and `pattern::apply` keep their own validation, point source and dirty rect, and use both. Lock order and what is held across the publish are unchanged. |
 | 7 | **One paint response (A7).** Both handlers return `PaintResponse`; `ApplyResponse` is deleted with its generated `ApplyResponse.ts`, `wire_types.rs` renders one type, and `frontend/src/api/rest.ts` `patternApply` returns `PaintResponse`. Both responses' JSON is byte-identical to today's. |
@@ -94,22 +94,22 @@ shows it wrong.
 
 ## Implementation Tasks
 
-- [ ] A1: the VM node accessor and the 15 operators through it (invariant 1).
-- [ ] A2: the shared cohort setup in `mutation_effects`; both `observe`s use it (invariant 2).
-- [ ] A3: the visible-other-creature iterator; both reducers use it (invariant 3).
-- [ ] A4–A5: `PatternBounds::contains` and the shared point tail; the five generators use them (invariants 4–5).
-- [ ] A6–A7: the paint guard and apply step, one `PaintResponse`, regenerated types and `rest.ts` (invariants 6–7).
-- [ ] A8: the food-plane type and its rect walk; both payloads use it (invariant 8).
-- [ ] A9: run identity from `RunHandle` for spans and records (invariant 9).
-- [ ] A10: the `WsFrame` test constructor; both test modules use it (invariant 10).
-- [ ] Tests for what is new: the accessor's non-VM result, the bounds rule's edges, and the detail payload's food order and an overview bucket's summed density over more than one cell, pinned on today's code before A8 (invariant 8); existing tests pass unchanged in what they assert (invariant 11).
-- [ ] A11: the `WORKAROUND(T30.F24)` comment at the point tail (invariant 5).
-- [ ] `scripts/clone-check --update-baseline` after the refactor, for a commit of its own (invariant 12).
+- [x] A1: the VM node accessor and the 15 operators through it (invariant 1).
+- [x] A2: the shared cohort setup in `mutation_effects`; both `observe`s use it (invariant 2).
+- [x] A3: the visible-other-creature iterator; both reducers use it (invariant 3).
+- [x] A4–A5: `PatternBounds::contains` and the shared point tail; the five generators use them (invariants 4–5).
+- [x] A6–A7: the paint guard and apply step, one `PaintResponse`, regenerated types and `rest.ts` (invariants 6–7).
+- [x] A8: the food-plane type and its rect walk; both payloads use it (invariant 8).
+- [x] A9: run identity from `RunHandle` for spans and records (invariant 9).
+- [x] A10: the `WsFrame` test constructor; both test modules use it (invariant 10).
+- [x] Tests for what is new: the accessor's non-VM result, the bounds rule's edges, and the detail payload's food order and an overview bucket's summed density over more than one cell, pinned on today's code before A8 (invariant 8); existing tests pass unchanged in what they assert (invariant 11).
+- [x] A11: the `WORKAROUND(T30.F24)` comment at the point tail (invariant 5).
+- [x] `scripts/clone-check --update-baseline` after the refactor, for a commit of its own (invariant 12).
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core`, `-p v3-server`, `-p v3-telemetry` -> results in the [readings](../../progress/readings/t30-f24.md).
-- [ ] Clones: jscpd over the touched files -> none of the readings' listed pairs; `scripts/clone-check` -> pass on the rewritten baseline; both in the readings.
+- [x] Focused tests: `cargo test -p v3-core`, `-p v3-server`, `-p v3-telemetry` -> results in the [readings](../../progress/readings/t30-f24.md).
+- [x] Clones: jscpd over the touched files -> none of the readings' listed pairs; `scripts/clone-check` -> pass on the rewritten baseline; both in the readings.
 - [ ] Gate: summary at `docs/progress/features/t30-f24.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
 
 ## Performance and Goal Impact

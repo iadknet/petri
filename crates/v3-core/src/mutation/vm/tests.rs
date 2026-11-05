@@ -3206,3 +3206,28 @@ proptest! {
         );
     }
 }
+
+/// The VM node accessor lends a VM node's def beside its declarations and
+/// finds no applicable target on a graph node or past the genome's nodes.
+#[test]
+fn vm_node_accessor_rejects_graph_and_missing_nodes() {
+    use super::operators::vm_node_mut;
+
+    let mut genome = v3alpha1_founder_genome();
+    let node_count = genome.nodes().len();
+    let declared = genome.nodes()[1].input_refs().len();
+    let (vm, input_refs) = vm_node_mut(&mut genome, 1).unwrap();
+    assert_eq!(input_refs.len(), declared);
+    assert!(!vm.program.is_empty());
+
+    *genome.node_mut(1).unwrap().into_backend_edit().1 =
+        BackendDef::Graph(crate::genome::cgp::CgpGraphBackendDef::new_with_fixed_outputs());
+    assert_eq!(
+        vm_node_mut(&mut genome, 1).err(),
+        Some(MutationSkipReason::NoApplicableTarget)
+    );
+    assert_eq!(
+        vm_node_mut(&mut genome, node_count).err(),
+        Some(MutationSkipReason::NoApplicableTarget)
+    );
+}

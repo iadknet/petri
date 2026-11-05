@@ -323,6 +323,35 @@ impl RunHandle {
     pub fn id(&self) -> &str {
         &self.id
     }
+
+    /// The run's identity attributes, in the order every span and record
+    /// carries them: `petri.run_id`, `petri.seed`, `petri.world`,
+    /// `petri.recipe` when the run has one, and `petri.config_digest` as
+    /// `config_digest`, the digest the writer stamps.
+    pub(crate) fn identity<'a>(
+        &'a self,
+        config_digest: &'a str,
+    ) -> impl Iterator<Item = (&'static str, IdentityValue<'a>)> + 'a {
+        [
+            Some((RUN_ID_KEY, IdentityValue::Text(&self.id))),
+            Some(("petri.seed", IdentityValue::Int(self.seed))),
+            Some(("petri.world", IdentityValue::Text(&self.world))),
+            self.recipe
+                .as_deref()
+                .map(|recipe| ("petri.recipe", IdentityValue::Text(recipe))),
+            Some(("petri.config_digest", IdentityValue::Text(config_digest))),
+        ]
+        .into_iter()
+        .flatten()
+    }
+}
+
+/// One run identity attribute's value, which each writer renders in its
+/// own value type.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum IdentityValue<'a> {
+    Text(&'a str),
+    Int(u64),
 }
 
 /// What `measurement.started` records about a measurement command
@@ -839,6 +868,7 @@ impl Telemetry {
         let (key, id) = entropy_id();
         active.register(key, &id);
         let mut attributes = vec![
+            (Key::from_static_str(RUN_ID_KEY), AnyValue::from(id.clone())),
             (Key::from_static_str("petri.tick"), AnyValue::Int(0)),
             (
                 "petri.command".into(),
@@ -864,7 +894,7 @@ impl Telemetry {
             let joined: Vec<String> = seeds.iter().map(u64::to_string).collect();
             attributes.push(("petri.seeds".into(), AnyValue::from(joined.join(","))));
         }
-        active.emit_record(&id, "measurement.started", attributes, None);
+        active.emit_record("measurement.started", attributes, None);
         active.shared.add_self_time(key, began.elapsed());
         Some(MeasurementHandle {
             key,
@@ -882,6 +912,10 @@ impl Telemetry {
         };
         let began = Instant::now();
         let mut attributes = vec![
+            (
+                Key::from_static_str(RUN_ID_KEY),
+                AnyValue::from(measurement.id.clone()),
+            ),
             (Key::from_static_str("petri.tick"), AnyValue::Int(0)),
             (
                 "petri.exit_code".into(),
@@ -909,7 +943,7 @@ impl Telemetry {
         if let Some(raw_bytes) = end.raw_bytes {
             attributes.push(("petri.raw_bytes".into(), u64_value(raw_bytes)));
         }
-        active.emit_record(&measurement.id, "measurement.ended", attributes, end.body);
+        active.emit_record("measurement.ended", attributes, end.body);
         active
             .shared
             .add_self_time(measurement.key, began.elapsed());
@@ -1007,30 +1041,24 @@ impl Active {
         more: impl IntoIterator<Item = (Key, AnyValue)>,
         body: Option<String>,
     ) {
-        let mut identity = vec![
-            ("petri.seed", u64_value(run.seed)),
-            ("petri.world", AnyValue::from(run.world.clone())),
-        ];
-        if let Some(recipe) = &run.recipe {
-            identity.push(("petri.recipe", AnyValue::from(recipe.clone())));
-        }
-        identity.push((
-            "petri.config_digest",
-            AnyValue::from(run.config_digest.clone()),
-        ));
-        identity.push(("petri.tick", u64_value(tick)));
+        let identity = run
+            .identity(&run.config_digest)
+            .map(|(key, value)| match value {
+                IdentityValue::Text(text) => (key, AnyValue::from(text.to_owned())),
+                IdentityValue::Int(number) => (key, u64_value(number)),
+            });
         let attributes = identity
-            .into_iter()
+            .chain([("petri.tick", u64_value(tick))])
             .chain(extra)
             .map(|(key, value)| (Key::from_static_str(key), value))
             .chain(more);
-        self.emit_record(&run.id, event, attributes, body);
+        self.emit_record(event, attributes, body);
     }
 
-    /// One log record named `event` for run `run_id`, stamped now.
+    /// One log record named `event`, stamped now; `attributes` lead with
+    /// the `petri.run_id` it belongs to.
     fn emit_record(
         &self,
-        run_id: &str,
         event: &'static str,
         attributes: impl IntoIterator<Item = (Key, AnyValue)>,
         body: Option<String>,
@@ -1045,7 +1073,6 @@ impl Active {
         // Loki 3.7 drops the OTLP `event_name` field; the attribute keeps the
         // record's name queryable there as `event_name`.
         record.add_attribute("event.name", event);
-        record.add_attribute(RUN_ID_KEY, run_id.to_owned());
         for (key, value) in attributes {
             record.add_attribute(key, value);
         }

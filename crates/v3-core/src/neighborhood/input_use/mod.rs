@@ -34,9 +34,10 @@ use crate::genome::CreatureGenome;
 
 use super::battery::{first_action_difference, run_panel, Scenario};
 use super::mesh_execution::indices_for_node_ids;
-use super::mutation_effects::contexts::{recorded_contexts, Extension};
+use super::mutation_effects::contexts::Extension;
 use super::mutation_effects::{
-    genome_identity, proposal_seed_base, Cohort, CohortParent, Proposals, Sizes, WorldInputs,
+    genome_identity, proposal_seed_base, Cohort, CohortParent, CohortSetup, Proposals, Sizes,
+    WorldInputs,
 };
 use super::{Battery, EvalContext};
 use catalog::{addressed, shared_memory, Addressed, Channel, Declaration, Family};
@@ -535,54 +536,32 @@ pub fn observe(
     sizes: Sizes,
     retention_children: u32,
 ) -> Reading {
-    let one_event = MutationConfig {
-        per_unit_rate: 1.0,
-        ..mutation.clone()
-    };
-    let recorded = recorded_contexts(
-        inputs.sim,
-        inputs.world_seed,
-        sizes.recorded_contexts as usize,
-    );
-    let recorded_contexts = if recorded.is_empty() {
-        Err("extinct: no living creature at the terminal tick".to_string())
-    } else {
-        Ok(recorded.len() as u32)
-    };
-    let extension = Extension::new(recorded, battery);
+    let setup = CohortSetup::new(inputs, battery, mutation, sizes);
     let scenes = Scenes {
         battery,
-        extension: &extension,
+        extension: &setup.extension,
         context,
     };
-    let cohort = |cohort, parents: &[CohortParent], requested| {
+    let cohorts = setup.read_cohorts(inputs, sizes, |cohort, parents, requested| {
         observe_cohort(
             cohort,
             parents,
             requested,
             &scenes,
-            &one_event,
+            &setup.one_event,
             sizes,
             retention_children,
         )
-    };
-    let founder = [CohortParent {
-        index: 0,
-        depth_or_generation: 0,
-        genome: inputs.founder.clone(),
-    }];
+    });
     Reading {
-        founder: cohort(Cohort::Founder, &founder, 1),
-        drift: cohort(Cohort::Drift, inputs.drift, inputs.drift.len() as u32),
-        selected: inputs
-            .selected
-            .map(|parents| cohort(Cohort::Selected, parents, sizes.parents))
-            .map_err(str::to_string),
+        founder: cohorts.founder,
+        drift: cohorts.drift,
+        selected: cohorts.selected,
         original_executions: scenes.original_executions() as u32,
         extended_executions: scenes.extended_executions() as u32,
         recorded_requested: sizes.recorded_contexts,
-        recorded_contexts,
-        sequence_source: extension.sequence_source(),
+        recorded_contexts: setup.recorded_contexts,
+        sequence_source: setup.extension.sequence_source(),
         retention_children,
     }
 }

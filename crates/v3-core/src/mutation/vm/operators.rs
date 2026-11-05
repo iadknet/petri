@@ -2,7 +2,7 @@ use rand::Rng;
 
 use crate::config::MutationConfig;
 use crate::contracts::votes::{ACTION_PARAM_FIELD_COUNT, VOTE_SINK_COUNT};
-use crate::contracts::{MAX_GATE_SLOTS, SIGNAL_CHANNEL_COUNT};
+use crate::contracts::{InputReference, MAX_GATE_SLOTS, SIGNAL_CHANNEL_COUNT};
 use crate::genome::analysis::{
     vm_backward_slice, vm_forward_slice, vm_is_output_instruction, vm_is_terminal_instruction,
     vm_register_write,
@@ -11,8 +11,27 @@ use crate::genome::vm_edit::{
     insert_new_instruction_with_reference_repair, splice_program_with_reference_repair,
     RegisterResize, SpliceInstruction,
 };
-use crate::genome::{BackendDef, CreatureGenome, VmInstruction, VM_OPCODE_COUNT};
+use crate::genome::{BackendDef, CreatureGenome, VmBackendDef, VmInstruction, VM_OPCODE_COUNT};
 use crate::mutation::event::MutationSkipReason;
+
+/// The target node's VM backend def beside its declarations, through the
+/// node's split borrow ([`crate::genome::NodeGenome::backend_edit`]), as
+/// the graph operators' `graph_node_mut` reads a graph node. A missing or
+/// non-VM node is no applicable target; `VmMutator::applicable_indices`
+/// selects VM nodes only, so no caller reaches that path.
+#[inline]
+pub(super) fn vm_node_mut(
+    genome: &mut CreatureGenome,
+    node_idx: usize,
+) -> Result<(&mut VmBackendDef, &[InputReference]), MutationSkipReason> {
+    let node = genome
+        .node_mut(node_idx)
+        .ok_or(MutationSkipReason::NoApplicableTarget)?;
+    match node.into_backend_edit() {
+        (input_refs, BackendDef::Vm(def)) => Ok((def, input_refs)),
+        (_, BackendDef::Graph(_)) => Err(MutationSkipReason::NoApplicableTarget),
+    }
+}
 
 /// Nudge one constant of the node's VM pool by a share of its scale.
 ///
@@ -27,17 +46,13 @@ pub(super) fn apply_constant_mutation(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.constants.is_empty() {
-            vm.constants.push(rng.gen_range(-1.0f32..=1.0));
-        } else {
-            let idx = rng.gen_range(0..vm.constants.len());
-            let constant = &mut vm.constants[idx];
-            *constant += rng.gen_range(-0.1f32..=0.1) * constant.abs().max(1.0);
-        }
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    if vm.constants.is_empty() {
+        vm.constants.push(rng.gen_range(-1.0f32..=1.0));
+    } else {
+        let idx = rng.gen_range(0..vm.constants.len());
+        let constant = &mut vm.constants[idx];
+        *constant += rng.gen_range(-0.1f32..=0.1) * constant.abs().max(1.0);
     }
     Ok(())
 }
@@ -47,25 +62,21 @@ pub(super) fn apply_register_count_mutation(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        // The direction is drawn only among the feasible ones, so a def with
-        // either move available never skips here.
-        let grow = match vm.register_count_moves() {
-            (true, true) => rng.gen_bool(0.5),
-            (true, false) => true,
-            (false, true) => false,
-            (false, false) => return Err(MutationSkipReason::NoApplicableTarget),
-        };
-        let resize = if grow {
-            RegisterResize::Grow
-        } else {
-            RegisterResize::Shrink
-        };
-        vm.resize_registers(resize)?;
-    }
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    // The direction is drawn only among the feasible ones, so a def with
+    // either move available never skips here.
+    let grow = match vm.register_count_moves() {
+        (true, true) => rng.gen_bool(0.5),
+        (true, false) => true,
+        (false, true) => false,
+        (false, false) => return Err(MutationSkipReason::NoApplicableTarget),
+    };
+    let resize = if grow {
+        RegisterResize::Grow
+    } else {
+        RegisterResize::Shrink
+    };
+    vm.resize_registers(resize)?;
     Ok(())
 }
 
@@ -428,48 +439,55 @@ pub(super) fn apply_instruction_mutation(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    // Extract context values before entering mutable borrow on the node
-    // (own-borrow-over-clone: avoid conflicting borrows on the node).
-    let (register_count, constants_len, input_refs_len) = {
-        let node = &genome.nodes()[node_idx];
-        let (rc, cl) = if let BackendDef::Vm(ref vm) = node.backend_def() {
-            (vm.register_count, vm.constants.len())
-        } else {
-            return Ok(());
-        };
-        (rc, cl, node.input_refs().len())
-    };
+    let (vm, input_refs) = vm_node_mut(genome, node_idx)?;
+    let (register_count, constants_len, input_refs_len) =
+        (vm.register_count, vm.constants.len(), input_refs.len());
+    if vm.program.is_empty() {
+        // Edge case: empty program — insert a random instruction.
+        insert_new_instruction_with_reference_repair(
+            &mut vm.program,
+            0,
+            random_vm_instruction(rng, register_count, constants_len, input_refs_len),
+        )?;
+        return Ok(());
+    }
 
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.program.is_empty() {
-            // Edge case: empty program — insert a random instruction.
-            insert_new_instruction_with_reference_repair(
-                &mut vm.program,
-                0,
-                random_vm_instruction(rng, register_count, constants_len, input_refs_len),
-            )?;
-            return Ok(());
+    // Choose: insert (0), replace (1), delete (2).
+    let choice = rng.gen_range(0u8..3);
+    match choice {
+        0 => {
+            // Insert: push a random instruction at a random position.
+            let pos = rng.gen_range(0..=vm.program.len());
+            let instr = random_vm_instruction(rng, register_count, constants_len, input_refs_len);
+            insert_new_instruction_with_reference_repair(&mut vm.program, pos, instr)?;
         }
-
-        // Choose: insert (0), replace (1), delete (2).
-        let choice = rng.gen_range(0u8..3);
-        match choice {
-            0 => {
-                // Insert: push a random instruction at a random position.
-                let pos = rng.gen_range(0..=vm.program.len());
-                let instr =
-                    random_vm_instruction(rng, register_count, constants_len, input_refs_len);
-                insert_new_instruction_with_reference_repair(&mut vm.program, pos, instr)?;
-            }
-            1 => {
-                // Replace: replace a random instruction with a random one.
+        1 => {
+            // Replace: replace a random instruction with a random one.
+            let idx = rng.gen_range(0..vm.program.len());
+            splice_program_with_reference_repair(
+                &mut vm.program,
+                idx..idx + 1,
+                vec![SpliceInstruction {
+                    instruction: random_vm_instruction(
+                        rng,
+                        register_count,
+                        constants_len,
+                        input_refs_len,
+                    ),
+                    source_index: None,
+                }],
+            )?;
+        }
+        _ => {
+            // Delete: remove a random instruction, keep at least 1.
+            if vm.program.len() > 1 {
                 let idx = rng.gen_range(0..vm.program.len());
+                splice_program_with_reference_repair(&mut vm.program, idx..idx + 1, vec![])?;
+            } else {
+                // Single instruction — replace with random rather than emptying the program.
                 splice_program_with_reference_repair(
                     &mut vm.program,
-                    idx..idx + 1,
+                    0..1,
                     vec![SpliceInstruction {
                         instruction: random_vm_instruction(
                             rng,
@@ -481,28 +499,6 @@ pub(super) fn apply_instruction_mutation(
                     }],
                 )?;
             }
-            _ => {
-                // Delete: remove a random instruction, keep at least 1.
-                if vm.program.len() > 1 {
-                    let idx = rng.gen_range(0..vm.program.len());
-                    splice_program_with_reference_repair(&mut vm.program, idx..idx + 1, vec![])?;
-                } else {
-                    // Single instruction — replace with random rather than emptying the program.
-                    splice_program_with_reference_repair(
-                        &mut vm.program,
-                        0..1,
-                        vec![SpliceInstruction {
-                            instruction: random_vm_instruction(
-                                rng,
-                                register_count,
-                                constants_len,
-                                input_refs_len,
-                            ),
-                            source_index: None,
-                        }],
-                    )?;
-                }
-            }
         }
     }
     Ok(())
@@ -513,16 +509,12 @@ pub(super) fn apply_delete_instruction(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.program.len() <= 1 {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let idx = rng.gen_range(0..vm.program.len());
-        splice_program_with_reference_repair(&mut vm.program, idx..idx + 1, vec![])?;
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    if vm.program.len() <= 1 {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let idx = rng.gen_range(0..vm.program.len());
+    splice_program_with_reference_repair(&mut vm.program, idx..idx + 1, vec![])?;
     Ok(())
 }
 
@@ -532,12 +524,7 @@ pub(super) fn apply_instruction_raw_field_mutation(
     rng: &mut impl Rng,
     _config: &MutationConfig,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    let BackendDef::Vm(vm) = node.backend_edit().1 else {
-        return Ok(());
-    };
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
     let eligible: Vec<usize> = vm
         .program
         .iter()
@@ -570,17 +557,13 @@ pub(super) fn apply_copy_instruction_block(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.program.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let block_size = rng.gen_range(2..=32).min(vm.program.len());
-        let source_start = rng.gen_range(0..=vm.program.len() - block_size);
-        vm.copy_to_dormant_tail(source_start..source_start + block_size)?;
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    if vm.program.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let block_size = rng.gen_range(2..=32).min(vm.program.len());
+    let source_start = rng.gen_range(0..=vm.program.len() - block_size);
+    vm.copy_to_dormant_tail(source_start..source_start + block_size)?;
     Ok(())
 }
 
@@ -589,29 +572,20 @@ pub(super) fn apply_copy_instruction_block_remapped(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let register_count = if let BackendDef::Vm(ref vm) = genome.nodes()[node_idx].backend_def() {
-        vm.register_count
-    } else {
-        return Ok(());
-    };
-
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.program.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let block_size = rng.gen_range(2..=32).min(vm.program.len());
-        let source_start = rng.gen_range(0..=vm.program.len() - block_size);
-        let reg_offset = rng.gen_range(1..register_count.max(2));
-        let insert_at = rng.gen_range(0..=vm.program.len());
-        vm.copy_block_remapped(
-            source_start..source_start + block_size,
-            reg_offset,
-            insert_at,
-        )?;
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    let register_count = vm.register_count;
+    if vm.program.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let block_size = rng.gen_range(2..=32).min(vm.program.len());
+    let source_start = rng.gen_range(0..=vm.program.len() - block_size);
+    let reg_offset = rng.gen_range(1..register_count.max(2));
+    let insert_at = rng.gen_range(0..=vm.program.len());
+    vm.copy_block_remapped(
+        source_start..source_start + block_size,
+        reg_offset,
+        insert_at,
+    )?;
     Ok(())
 }
 
@@ -620,19 +594,15 @@ pub(super) fn apply_copy_constant_block(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.constants.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let block_size = rng.gen_range(1..=16).min(vm.constants.len());
-        let source_start = rng.gen_range(0..=vm.constants.len() - block_size);
-        let block: Vec<f32> = vm.constants[source_start..source_start + block_size].to_vec();
-        // Append-only: inserting mid-pool would invalidate existing const_idx references.
-        vm.constants.extend_from_slice(&block);
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    if vm.constants.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let block_size = rng.gen_range(1..=16).min(vm.constants.len());
+    let source_start = rng.gen_range(0..=vm.constants.len() - block_size);
+    let block: Vec<f32> = vm.constants[source_start..source_start + block_size].to_vec();
+    // Append-only: inserting mid-pool would invalidate existing const_idx references.
+    vm.constants.extend_from_slice(&block);
     Ok(())
 }
 
@@ -660,18 +630,14 @@ pub(super) fn apply_copy_gene_backward_slice(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.program.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let anchor = draw_anchor(&vm.program, vm_is_output_instruction, rng)?;
-        let gene =
-            vm_backward_slice(&vm.program, anchor).ok_or(MutationSkipReason::NoApplicableTarget)?;
-        vm.copy_to_dormant_tail(gene.indices)?;
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    if vm.program.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let anchor = draw_anchor(&vm.program, vm_is_output_instruction, rng)?;
+    let gene =
+        vm_backward_slice(&vm.program, anchor).ok_or(MutationSkipReason::NoApplicableTarget)?;
+    vm.copy_to_dormant_tail(gene.indices)?;
     Ok(())
 }
 
@@ -680,56 +646,52 @@ pub(super) fn apply_copy_gene_forward_slice(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        if vm.program.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let seed = draw_anchor(&vm.program, |instr| vm_register_write(instr).is_some(), rng)?;
-        let gene =
-            vm_forward_slice(&vm.program, seed).ok_or(MutationSkipReason::NoApplicableTarget)?;
-        vm.copy_to_dormant_tail(gene.indices)?;
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    if vm.program.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let seed = draw_anchor(&vm.program, |instr| vm_register_write(instr).is_some(), rng)?;
+    let gene = vm_forward_slice(&vm.program, seed).ok_or(MutationSkipReason::NoApplicableTarget)?;
+    vm.copy_to_dormant_tail(gene.indices)?;
     Ok(())
 }
 
 // ── Slot Motif Operators ──
+
+/// The read motifs' target: the node's VM def and the bound of their
+/// `ReadInput` reference draw, its declaration count capped at 255. A node
+/// that declares nothing has nothing to read and is no applicable target.
+fn vm_node_with_reads(
+    genome: &mut CreatureGenome,
+    node_idx: usize,
+) -> Result<(&mut VmBackendDef, u16), MutationSkipReason> {
+    let (vm, input_refs) = vm_node_mut(genome, node_idx)?;
+    if input_refs.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
+    }
+    Ok((vm, input_refs.len().min(255) as u16))
+}
 
 pub(super) fn apply_insert_read_store_motif(
     genome: &mut CreatureGenome,
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let input_refs_len = genome.nodes()[node_idx].input_refs().len();
-    if input_refs_len == 0 {
-        return Err(MutationSkipReason::NoApplicableTarget);
-    }
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        let rc = vm.register_count.max(1);
-        let il = input_refs_len.min(255) as u16;
-        let dst = rng.gen_range(0..rc);
-        let slot_idx = rng.gen_range(0u8..16);
-        let pair = [
-            VmInstruction::ReadInput {
-                dst,
-                ref_idx: rng.gen_range(0..il),
-                sub_idx: 0,
-            },
-            VmInstruction::StoreSlotImm { slot_idx, src: dst },
-        ];
-        let pos = rng.gen_range(0..=vm.program.len());
-        for (offset, instruction) in pair.into_iter().enumerate() {
-            insert_new_instruction_with_reference_repair(
-                &mut vm.program,
-                pos + offset,
-                instruction,
-            )?;
-        }
+    let (vm, il) = vm_node_with_reads(genome, node_idx)?;
+    let rc = vm.register_count.max(1);
+    let dst = rng.gen_range(0..rc);
+    let slot_idx = rng.gen_range(0u8..16);
+    let pair = [
+        VmInstruction::ReadInput {
+            dst,
+            ref_idx: rng.gen_range(0..il),
+            sub_idx: 0,
+        },
+        VmInstruction::StoreSlotImm { slot_idx, src: dst },
+    ];
+    let pos = rng.gen_range(0..=vm.program.len());
+    for (offset, instruction) in pair.into_iter().enumerate() {
+        insert_new_instruction_with_reference_repair(&mut vm.program, pos + offset, instruction)?;
     }
     Ok(())
 }
@@ -739,48 +701,34 @@ pub(super) fn apply_insert_read_bid_motif(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let input_refs_len = genome.nodes()[node_idx].input_refs().len();
-    if input_refs_len == 0 {
-        return Err(MutationSkipReason::NoApplicableTarget);
-    }
+    let (vm, il) = vm_node_with_reads(genome, node_idx)?;
+    let rc = vm.register_count.max(1);
+    let dst = rng.gen_range(0..rc);
+    let pair = [
+        VmInstruction::ReadInput {
+            dst,
+            ref_idx: rng.gen_range(0..il),
+            sub_idx: 0,
+        },
+        VmInstruction::SetPriorityBid { src: dst },
+    ];
 
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        let rc = vm.register_count.max(1);
-        let il = input_refs_len.min(255) as u16;
-        let dst = rng.gen_range(0..rc);
-        let pair = [
-            VmInstruction::ReadInput {
-                dst,
-                ref_idx: rng.gen_range(0..il),
-                sub_idx: 0,
-            },
-            VmInstruction::SetPriorityBid { src: dst },
-        ];
+    let terminal_positions: Vec<usize> = vm
+        .program
+        .iter()
+        .enumerate()
+        .filter(|(_, instr)| vm_is_terminal_instruction(instr))
+        .map(|(idx, _)| idx)
+        .collect();
 
-        let terminal_positions: Vec<usize> = vm
-            .program
-            .iter()
-            .enumerate()
-            .filter(|(_, instr)| vm_is_terminal_instruction(instr))
-            .map(|(idx, _)| idx)
-            .collect();
+    let pos = if terminal_positions.is_empty() {
+        rng.gen_range(0..=vm.program.len())
+    } else {
+        terminal_positions[rng.gen_range(0..terminal_positions.len())]
+    };
 
-        let pos = if terminal_positions.is_empty() {
-            rng.gen_range(0..=vm.program.len())
-        } else {
-            terminal_positions[rng.gen_range(0..terminal_positions.len())]
-        };
-
-        for (offset, instruction) in pair.into_iter().enumerate() {
-            insert_new_instruction_with_reference_repair(
-                &mut vm.program,
-                pos + offset,
-                instruction,
-            )?;
-        }
+    for (offset, instruction) in pair.into_iter().enumerate() {
+        insert_new_instruction_with_reference_repair(&mut vm.program, pos + offset, instruction)?;
     }
     Ok(())
 }
@@ -790,34 +738,26 @@ pub(super) fn apply_insert_load_compare_motif(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        let rc = vm.register_count.max(1);
-        let load_dst = rng.gen_range(0..rc);
-        let slot_idx = rng.gen_range(0u8..16);
-        let cmp_dst = rng.gen_range(0..rc);
-        let cmp_b = rng.gen_range(0..rc);
-        let pair = [
-            VmInstruction::LoadSlotImm {
-                dst: load_dst,
-                slot_idx,
-            },
-            VmInstruction::CmpGt {
-                dst: cmp_dst,
-                a: load_dst,
-                b: cmp_b,
-            },
-        ];
-        let pos = rng.gen_range(0..=vm.program.len());
-        for (offset, instruction) in pair.into_iter().enumerate() {
-            insert_new_instruction_with_reference_repair(
-                &mut vm.program,
-                pos + offset,
-                instruction,
-            )?;
-        }
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    let rc = vm.register_count.max(1);
+    let load_dst = rng.gen_range(0..rc);
+    let slot_idx = rng.gen_range(0u8..16);
+    let cmp_dst = rng.gen_range(0..rc);
+    let cmp_b = rng.gen_range(0..rc);
+    let pair = [
+        VmInstruction::LoadSlotImm {
+            dst: load_dst,
+            slot_idx,
+        },
+        VmInstruction::CmpGt {
+            dst: cmp_dst,
+            a: load_dst,
+            b: cmp_b,
+        },
+    ];
+    let pos = rng.gen_range(0..=vm.program.len());
+    for (offset, instruction) in pair.into_iter().enumerate() {
+        insert_new_instruction_with_reference_repair(&mut vm.program, pos + offset, instruction)?;
     }
     Ok(())
 }
@@ -827,23 +767,19 @@ pub(super) fn apply_mutate_slot_address(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        let slot_indices: Vec<usize> = vm
-            .program
-            .iter()
-            .enumerate()
-            .filter(|(_, instr)| is_slot_instruction(instr))
-            .map(|(i, _)| i)
-            .collect();
-        if slot_indices.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let idx = slot_indices[rng.gen_range(0..slot_indices.len())];
-        mutate_slot_idx_field(&mut vm.program[idx], rng);
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    let slot_indices: Vec<usize> = vm
+        .program
+        .iter()
+        .enumerate()
+        .filter(|(_, instr)| is_slot_instruction(instr))
+        .map(|(i, _)| i)
+        .collect();
+    if slot_indices.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
     }
+    let idx = slot_indices[rng.gen_range(0..slot_indices.len())];
+    mutate_slot_idx_field(&mut vm.program[idx], rng);
     Ok(())
 }
 
@@ -852,21 +788,17 @@ pub(super) fn apply_mutate_paired_slot_address(
     node_idx: usize,
     rng: &mut impl Rng,
 ) -> Result<(), MutationSkipReason> {
-    let mut node = genome
-        .node_mut(node_idx)
-        .expect("node_idx is a genome node");
-    if let BackendDef::Vm(vm) = node.backend_edit().1 {
-        let eligible = paired_slot_groups(&vm.program);
-        if eligible.is_empty() {
-            return Err(MutationSkipReason::NoApplicableTarget);
-        }
-        let (old_slot, indices) = &eligible[rng.gen_range(0..eligible.len())];
-        let new_slot =
-            u8::try_from((u16::from(*old_slot) + 1 + u16::from(rng.gen_range(0u8..15))) % 16)
-                .expect("paired slot address is reduced modulo 16");
-        for &idx in indices {
-            set_slot_idx_field(&mut vm.program[idx], new_slot);
-        }
+    let (vm, _) = vm_node_mut(genome, node_idx)?;
+    let eligible = paired_slot_groups(&vm.program);
+    if eligible.is_empty() {
+        return Err(MutationSkipReason::NoApplicableTarget);
+    }
+    let (old_slot, indices) = &eligible[rng.gen_range(0..eligible.len())];
+    let new_slot =
+        u8::try_from((u16::from(*old_slot) + 1 + u16::from(rng.gen_range(0u8..15))) % 16)
+            .expect("paired slot address is reduced modulo 16");
+    for &idx in indices {
+        set_slot_idx_field(&mut vm.program[idx], new_slot);
     }
     Ok(())
 }

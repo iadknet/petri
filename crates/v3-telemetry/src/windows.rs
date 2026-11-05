@@ -40,7 +40,7 @@ use v3_core::simulation::Simulation;
 
 use crate::queue::Signal;
 use crate::trace::{self, Attributes};
-use crate::{saturating_nanos, Active, RunHandle, Switch, RUN_ID_KEY};
+use crate::{saturating_nanos, Active, RunHandle, Switch};
 
 /// Turns creature windows (and manual-sample export) off while telemetry is on.
 pub const CREATURE_WINDOWS_ENV: &str = "PETRI_TELEMETRY_CREATURE_WINDOWS";
@@ -353,13 +353,7 @@ fn identity(
     phase: &str,
 ) -> Attributes {
     let mut a = Attributes::default();
-    a.text(RUN_ID_KEY, run.id.clone());
-    a.int("petri.seed", run.seed);
-    a.text("petri.world", run.world.clone());
-    if let Some(recipe) = &run.recipe {
-        a.text("petri.recipe", recipe.clone());
-    }
-    a.text("petri.config_digest", digest.to_owned());
+    a.run_identity(run, digest);
     a.int("petri.tick", tick);
     a.text("petri.phase", phase.to_owned());
     a.text("petri.sample_policy", meta.policy.as_str());

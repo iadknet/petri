@@ -324,6 +324,113 @@ pub struct WsFrame {
     pub predation_events: Vec<PredationEventSnapshot>,
 }
 
+#[cfg(test)]
+impl WsFrame {
+    /// A paused test frame at tick 12 over `frame`: its status and health
+    /// are zero apart from a mean energy of 5.0 and the population, the
+    /// frame's creature count.
+    pub(crate) fn paused_for_tests(frame: FramePayload) -> Self {
+        let population = frame.creatures.len();
+        Self {
+            tick: 12,
+            status: StatusPayload {
+                state: SimulationStatus::Paused,
+                population,
+                mean_energy: 5.0,
+                last_tick_actions: LastTickActions::default(),
+                reproduction_actions_attempted_total: 0,
+                reproduction_actions_spawned_total: 0,
+                reproduction_actions_rejected_total: 0,
+                predation_actions_attempted_total: 0,
+                predation_actions_transferred_total: 0,
+                predation_actions_rejected_total: 0,
+                predation_kills_total: 0,
+                give_actions_attempted_total: 0,
+                give_actions_transferred_total: 0,
+                give_actions_rejected_total: 0,
+                last_tick_compute_total_mean: 0.0,
+                last_tick_compute_total_min: 0.0,
+                last_tick_compute_total_max: 0.0,
+                last_tick_compute_vm_mean: 0.0,
+                last_tick_compute_graph_mean: 0.0,
+                last_tick_food_occupancy_depletion_mean: 0.0,
+                last_tick_food_occupancy_depletion_occupied_cells: 0,
+                last_tick_food_growth_suppressed_by_occupancy_depletion: 0.0,
+                last_tick_food_cells_with_type_inhibition: 0,
+                last_tick_food_growth_suppressed_by_type_inhibition: 0.0,
+            },
+            frame,
+            health: HealthPayload {
+                population,
+                mean_energy: 5.0,
+                last_tick_food_occupancy_depletion_mean: 0.0,
+                last_tick_food_occupancy_depletion_occupied_cells: 0,
+                last_tick_food_growth_suppressed_by_occupancy_depletion: 0.0,
+                last_tick_food_cells_with_type_inhibition: 0,
+                last_tick_food_growth_suppressed_by_type_inhibition: 0.0,
+                mutation_events_attempted_total: 0,
+                mutation_events_applied_total: 0,
+                mutation_events_skipped_total: 0,
+                mutation_events_attempted_total_by_domain: Default::default(),
+                mutation_events_applied_total_by_domain: Default::default(),
+                mutation_events_attempted_total_by_operator: Default::default(),
+                mutation_events_applied_total_by_operator: Default::default(),
+                mutation_events_skipped_total_by_operator: Default::default(),
+                mutation_operator_funnel_total_by_operator: Default::default(),
+                mutation_skip_reasons_total_by_operator: Default::default(),
+                mutation_added_node_input_classes_total_by_operator: Default::default(),
+                mutation_added_node_world_inputs_total_by_operator: Default::default(),
+                vm_live_read_world_inputs_current: Default::default(),
+                mutation_target_reachability_total: Default::default(),
+                mutation_value_totals_by_operator: Default::default(),
+                mutation_outcome_summary: Default::default(),
+                reproduction_actions_attempted_total: 0,
+                reproduction_actions_spawned_total: 0,
+                reproduction_actions_rejected_total: 0,
+                reproduction_actions_rejected_total_by_reason: Default::default(),
+                reproduction_actions_rejected_invalid_target_total_by_cause: Default::default(),
+                reproduction_actions_rejected_invalid_target_avoidable_total_by_reader_state:
+                    Default::default(),
+                mutation_events_skipped_total_by_reason: Default::default(),
+                move_actions_blocked_total_by_cause: Default::default(),
+                move_actions_blocked_avoidable_total_by_reader_state: Default::default(),
+                move_attempts_with_barrier_neighbor_total_by_reader_state: Default::default(),
+                move_blocked_barrier_with_barrier_neighbor_total_by_reader_state: Default::default(
+                ),
+                reproduction_attempts_with_barrier_neighbor_total_by_reader_state: Default::default(
+                ),
+                reproduction_invalid_target_barrier_with_barrier_neighbor_total_by_reader_state:
+                    Default::default(),
+                predation_actions_attempted_total: 0,
+                predation_actions_transferred_total: 0,
+                predation_actions_rejected_total: 0,
+                predation_kills_total: 0,
+                predation_actions_by_result: Default::default(),
+                give_actions_attempted_total: 0,
+                give_actions_transferred_total: 0,
+                give_actions_rejected_total: 0,
+                give_actions_by_result: Default::default(),
+                genome_complexity_mean: 0.0,
+                genome_complexity_min: 0,
+                genome_complexity_max: 0,
+                deaths_total: 0,
+                deaths_total_by_cause: Default::default(),
+                food_total_density_by_type: Vec::new(),
+                generation_mean: 0.0,
+                generation_max: 0,
+                genome_size_mean: 0.0,
+                lineages_alive: 0,
+                lineages_effective: 0.0,
+                world_inputs_read_mean: 0.0,
+                plasticity_changes_total: 0,
+                shared_memory_writes_changed_total: 0,
+                creature_ticks_total: 0,
+            },
+            predation_events: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub sim: Arc<Mutex<SimHandle>>,
