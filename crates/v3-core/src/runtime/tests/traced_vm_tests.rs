@@ -113,57 +113,7 @@ fn result_equivalence_emit_eat() {
             VmInstruction::Halt,
         ],
     };
-    let input_refs: Vec<InputReference> = vec![];
-    let upstream = [0.0f32; OUTPUT_SLOT_COUNT];
-    let ss = empty_ss();
-    let cfg = config();
-
-    let prev_mem = [0.0f32; 16];
-
-    // Run non-traced
-    let mut energy_a = 100.0f32;
-    let mut memory_a = [0.0f32; 16];
-    let mut aq_a = MeshSideOutputs::new(cfg.max_actions_per_turn);
-    let result_a = execute_vm_node(
-        &def,
-        &input_refs,
-        DispatchCtx {
-            sensors: &ss,
-            config: &cfg,
-            upstream_slots: &upstream,
-            prev_shared_memory: &prev_mem,
-            energy_consumed: 0.0,
-            energy: &mut energy_a,
-            shared_memory: &mut memory_a,
-            side_outputs: &mut aq_a,
-        },
-    );
-
-    // Run traced
-    let mut energy_b = 100.0f32;
-    let mut memory_b = [0.0f32; 16];
-    let mut aq_b = MeshSideOutputs::new(cfg.max_actions_per_turn);
-    let (result_b, _trace) = execute_vm_node_traced(
-        &def,
-        &input_refs,
-        DispatchCtx {
-            sensors: &ss,
-            config: &cfg,
-            upstream_slots: &upstream,
-            prev_shared_memory: &prev_mem,
-            energy_consumed: 0.0,
-            energy: &mut energy_b,
-            shared_memory: &mut memory_b,
-            side_outputs: &mut aq_b,
-        },
-    );
-
-    assert_eq!(result_a, result_b);
-    assert!(
-        (energy_a - energy_b).abs() < 1e-6,
-        "energy: {energy_a} vs {energy_b}"
-    );
-    assert_eq!(memory_a, memory_b);
+    assert_equivalent("emit_eat", def, vec![], [0.0; OUTPUT_SLOT_COUNT], [0.0; 16]);
 }
 
 /// Trace contains correct instruction sequence.
