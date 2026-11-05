@@ -260,8 +260,10 @@ impl FoodResource {
     /// `tick`, so the result does not depend on the rayon pool.
     /// `barrier_revision` must move whenever `barriers` changes: the
     /// recovery pass keeps the fertile sets it derives from the grid until
-    /// it moves (T33.F01).
-    pub fn grow<T: Clone + Sync>(
+    /// it moves (T33.F01). The public pass is
+    /// [`WorldState::grow_food`](crate::kernel::WorldState::grow_food), which
+    /// supplies the grid it owns with that grid's revision.
+    pub(in crate::kernel) fn grow<T: Clone + Sync>(
         &mut self,
         barriers: &Grid<bool>,
         barrier_revision: u64,

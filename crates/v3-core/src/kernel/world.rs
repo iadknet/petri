@@ -186,10 +186,23 @@ impl WorldState {
         self.food.seed_density(&self.barriers, rng);
     }
 
-    /// Grow food phase (transitional delegate).
+    /// The only public food growth pass. The world hands the food kernel the
+    /// barrier grid it owns together with that grid's revision, which every
+    /// barrier change moves, so the recovery pass never keeps a fertile set
+    /// built from an older grid (T33.F01). Every food draw comes from `key`'s
+    /// stream for `tick` (T24.F02).
     ///
-    /// Reads barriers internally so callers do not need to pass them. Every
-    /// food draw comes from `key`'s stream for `tick` (T24.F02).
+    /// [`FoodResource`]'s own growth pass is kernel-private, so no caller can
+    /// pair a grid with a revision that does not follow it:
+    ///
+    /// ```compile_fail,E0624
+    /// use v3_core::config::{FoodConfig, WorldEdgeMode};
+    /// use v3_core::kernel::{FoodResource, FoodStreamKey, Grid};
+    /// let mut food = FoodResource::new(4, 4, FoodConfig::default(), WorldEdgeMode::Wrap);
+    /// let barriers = Grid::new(4, 4, false);
+    /// let occupancy: Grid<Option<()>> = Grid::new(4, 4, None);
+    /// let _ = food.grow(&barriers, 0, &occupancy, 0, FoodStreamKey::from_run_seed(1));
+    /// ```
     pub fn grow_food(&mut self, tick: u64, key: FoodStreamKey) -> FoodGrowthSummary {
         self.food.grow(
             &self.barriers,

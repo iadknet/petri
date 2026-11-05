@@ -312,11 +312,11 @@ impl ClaimCell {
     };
 }
 
-/// The per-cell buffers of `grow`, kept between ticks so the timed path
-/// allocates nothing grid-sized (spec invariant 5). Every pass that reads a
-/// buffer is preceded in the same call by a pass that writes all of it; the
-/// recovery pass's fertile sets carry the key they were built under
-/// (T33.F01).
+/// The buffers of `grow`, kept between ticks. The four per-cell buffers are
+/// sized once and reused, and every pass that reads one is preceded in the
+/// same call by a pass that writes all of it. The recovery pass's fertile
+/// sets carry the key they were built under (T33.F01) and are rebuilt, with
+/// their row vectors, inside the recovery timer when that key misses.
 #[derive(Default)]
 pub(super) struct GrowthScratch {
     claims: Vec<ClaimCell>,

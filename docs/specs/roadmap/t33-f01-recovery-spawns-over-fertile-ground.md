@@ -113,7 +113,8 @@ the barrier grid, owned by `World` (`kernel/world.rs`, single raw write
 `set_barrier`). The feature makes the resolved habitat one resolver in
 `ordinary_food` that those three sites and `E` call, and gives the barrier
 grid a revision that `World` bumps in `set_barrier` whenever a write changes
-a cell and hands to `FoodResource::grow` with the grid. The raw fertility
+a cell and hands with the grid from `WorldState::grow_food`, the only public
+growth pass, to the kernel-private `FoodResource::grow`. The raw fertility
 grids get a revision that `OrdinaryFoodState` bumps in `set_fertility_grid`
 and `resize_type_storage`, so a reseed or a catalog change invalidates `E`
 inside the food state's own operations. The food resource owns `E` and its
@@ -222,10 +223,11 @@ reference the profiles compare against.
       `a_dig_and_a_build_move_the_recovery_fertile_set_with_the_barrier`).
 - [x] `cargo test -p v3-core --test viability` before the gate, then
       `cargo test -p v3-core --test reproducibility`; 30 passed, then 4 passed.
-- [x] Build hygiene: `cargo test -p v3-core --no-fail-fast` (2,486 passed, 0 failed),
+- [x] Build hygiene: `cargo test -p v3-core --no-fail-fast` (2,487 passed, 0
+      failed),
       `cargo test -p v3-core --features telemetry-seams --lib` (2,423 passed),
-      `cargo test -p v3-cli -p v3-telemetry --no-fail-fast` (351 passed, 0
-      failed: the census pins and the `#E = N` telemetry tests hold),
+      `cargo test -p v3-cli -p v3-server -p v3-telemetry --no-fail-fast` (549
+      passed, 0 failed: the census pins and the `#E = N` telemetry tests hold),
       `cargo fmt --all --check`, `make rust-clippy` and
       `cargo check --workspace --all-targets` exit 0. `make check` is not run
       yet.
@@ -288,3 +290,5 @@ and goal's `severe` flag as the profiles define it.
 ## Notes for AI Agents
 
 - Decision: user override in the 2026-11-04 goal command, "Claude usage is low: spawn roadmap-spec-owner with model opus and effort high in place of its Fable definition, and use an Opus advisor wherever the workflow names Fable": the spec owner runs as Opus 5.5 at effort high in place of its Fable definition, and wherever the workflow names a Fable advisor an Opus advisor is used instead.
+- Deferred: review finding, correctness lens P2: Codex flagged the Opus override bullet as an unrecorded premise. It stands, because the override is quoted from the user's goal command for this run.
+- Decision: design-lens P1 (public `grow` needing a caller-synchronized barrier revision) is remediated: `FoodResource::grow` is `pub(in crate::kernel)`, sealed by a `compile_fail` doctest on `WorldState::grow_food`, the sole public growth pass.
