@@ -114,7 +114,7 @@ shows it wrong.
 - [x] Frontend (A7 wire type): `biome check src/`, `tsc --noEmit -p .`, `vitest run` -> pass; readings.
 - [x] Clones: jscpd over the touched files -> none of the readings' listed pairs; `scripts/clone-check` -> pass on the rewritten baseline; both in the readings.
 - [x] Self-review: `simplify` over `5351992d8..HEAD` -> two fixes (`HealthPayload` derives `Default` under `cfg(test)`; `FoodDensityPlanes::from_frame` has one skip condition); reruns in the readings.
-- [ ] Gate: summary at `docs/progress/features/t30-f24.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
+- [x] Gate: summary at `docs/progress/features/t30-f24.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
 
 ## Performance and Goal Impact
 
@@ -125,7 +125,7 @@ the parent's. No compute cost is predeclared: the reducer iterator and the VM
 accessor compile to today's loops, so the tick time is expected unchanged
 within noise. No indicator is expected to move; any moved indicator is a defect. The epoch is not re-pinned.
 
-**Measured verdict.** Pending the gate run.
+**Measured verdict.** Gate passed, as predeclared. Command `make bench PROFILE=gate FEATURE=t30-f24` at `ea78bf70a`; CLI exit 0 (`measurement_evidence.cli_exit`), outer `make` exit 0 (observed in the command log); `severe` false against `t27-f02.json` and `t33-f01.json`, every counter at 0.000000 % delta, `deterministic` block equal to both. Raw `.bench-artifacts/t30-f24/gate.json` (local, 195,378 bytes, sha256 `f99c7695d8a2603674697a4542f4469f706af33a281f8b273182500f5b87a051`, `verified_local`); summary 49,535 bytes. No wall-clock comparison entry, so no tick-time flag. No indicator moved; epoch not re-pinned.
 
 - Summaries of the declared profiles: [gate](../../progress/features/t30-f24.json).
 - Full readings: [`docs/progress/readings/t30-f24.md`](../../progress/readings/t30-f24.md).
