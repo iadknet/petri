@@ -13,6 +13,7 @@ use v3_core::contracts::{
 };
 use v3_core::genome::cgp as core_cgp;
 use v3_core::genome::mesh_annotations as core_mesh;
+use v3_core::genome::vm_isa as core_isa;
 use v3_core::genome::{HebbianRule as CoreHebbianRule, VmInstruction as CoreVmInstruction};
 
 // ── Input references ────────────────────────────────────────────────────────
@@ -425,9 +426,9 @@ pub enum MeshWriteClass {
     Signal,
 }
 
-impl From<core_mesh::MeshWriteClass> for MeshWriteClass {
-    fn from(class: core_mesh::MeshWriteClass) -> Self {
-        use core_mesh::MeshWriteClass as C;
+impl From<core_isa::MeshWriteClass> for MeshWriteClass {
+    fn from(class: core_isa::MeshWriteClass) -> Self {
+        use core_isa::MeshWriteClass as C;
         match class {
             C::Route => Self::Route,
             C::Action => Self::Action,
@@ -806,7 +807,7 @@ mod tests {
         assert_same_variants::<CoreHebbianRule, HebbianRule>();
         assert_same_variants::<CoreOutcomeChannel, OutcomeChannel>();
         assert_same_variants::<core_mesh::MeshReadClass, MeshReadClass>();
-        assert_same_variants::<core_mesh::MeshWriteClass, MeshWriteClass>();
+        assert_same_variants::<core_isa::MeshWriteClass, MeshWriteClass>();
         assert_same_variants::<CoreVmInstruction, VmInstruction>();
         assert_eq!(
             variant_names::<CoreVmInstruction>().len(),
@@ -821,7 +822,7 @@ mod tests {
         assert_mirrors_all::<_, HebbianRule>(&CoreHebbianRule::ALL);
         assert_mirrors_all::<_, OutcomeChannel>(&CoreOutcomeChannel::ALL);
         assert_mirrors_all::<_, MeshReadClass>(&core_mesh::MeshReadClass::ALL);
-        assert_mirrors_all::<_, MeshWriteClass>(&core_mesh::MeshWriteClass::ALL);
+        assert_mirrors_all::<_, MeshWriteClass>(&core_isa::MeshWriteClass::ALL);
         // The fixed sink catalog holds every sink kind and every vote sink.
         for sink in core_cgp::CgpGraphBackendDef::new_with_fixed_outputs()
             .output_sinks()

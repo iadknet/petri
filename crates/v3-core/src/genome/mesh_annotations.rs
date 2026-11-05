@@ -5,7 +5,7 @@ use crate::contracts::{InputReference, NodeId, WorldInputKey, OUTPUT_SLOT_COUNT}
 use super::analysis::{mesh_reachable_nodes, vm_backward_slice, vm_is_output_instruction};
 use super::cgp::{GraphSource, OutputSinkKind};
 use super::cgp_analysis::wired_surface_edges;
-use super::vm_isa::{OperandRole, OperandValue, VmEffect};
+use super::vm_isa::{MeshWriteClass, OperandRole, OperandValue, VmEffect};
 use super::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef};
 
 #[derive(
@@ -36,30 +36,6 @@ impl MeshReadClass {
         Self::Upstream,
         Self::ActionQueue,
         Self::Decision,
-    ];
-}
-
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum MeshWriteClass {
-    Route,
-    Action,
-    Memory,
-    Payload,
-    /// Held signal channels (T27.F02).
-    Signal,
-}
-
-impl MeshWriteClass {
-    /// Every write class, in declaration order.
-    pub const ALL: [Self; 5] = [
-        Self::Route,
-        Self::Action,
-        Self::Memory,
-        Self::Payload,
-        Self::Signal,
     ];
 }
 

@@ -189,6 +189,6 @@ is not run (Verification Plan).
 
 ## Notes for AI Agents
 
-- Decision: the spec owner ran as Opus 5.5 at effort high in place of the Fable definition (user usage override, 2026-11-05).
+- Decision: the spec owner ran as Opus 5.5 at effort high in place of the Fable definition; source: the user's /goal command in the orchestrating session, 2026-11-05 ("one usage override (user, 2026-11-05): spawn roadmap-spec-owner with model opus and effort high in place of its Fable definition").
 - Decision: in-feature refactors A1–A5 of the [audit](../../progress/readings/t30-f21.md) are this feature's scope; each maps to an Implementation Task above.
 - Decision: the field walk's selection draw is mutation's rule over the operand list (rule 4: mutation samples); the two mixed-width lists keep today's draws because T30 rows leave draw streams unchanged, and a new opcode gets the generic draw.

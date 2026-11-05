@@ -7,13 +7,12 @@ use crate::genome::analysis::{
     vm_backward_slice, vm_forward_slice, vm_is_output_instruction, vm_is_terminal_instruction,
     vm_register_write,
 };
-use crate::genome::mesh_annotations::MeshWriteClass;
 use crate::genome::vm_edit::{
     insert_new_instruction_with_reference_repair, splice_program_with_reference_repair,
     RegisterResize, SpliceInstruction,
 };
 use crate::genome::vm_isa::{
-    OperandField, OperandRole, OperandValue, OperandWidth, VmEffect, MAX_OPERANDS,
+    MeshWriteClass, OperandField, OperandRole, OperandValue, OperandWidth, VmEffect, MAX_OPERANDS,
 };
 use crate::genome::{BackendDef, CreatureGenome, VmBackendDef, VmInstruction, VM_OPCODE_COUNT};
 use crate::mutation::event::MutationSkipReason;

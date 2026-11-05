@@ -6,12 +6,17 @@
 //! passing on the code before the walk was derived from the instruction
 //! declaration; a moved pin is a draw-stream change, never a re-pin.
 
+use super::test_support::single_vm_node_genome;
 use super::*;
-use crate::contracts::NodeId;
-use crate::genome::{NodeGenome, VmInstruction};
+use crate::genome::vm_isa::strategies::vm_opcode_strategies;
+use crate::genome::{VmInstruction, VM_OPCODE_COUNT};
 use crate::neighborhood::recruitment::json_sha256;
+use proptest::strategy::{Strategy, ValueTree};
+use proptest::test_runner::TestRunner;
 use rand::rngs::{SmallRng, StdRng};
 use rand::{RngCore, SeedableRng};
+use std::collections::HashSet;
+use std::mem::Discriminant;
 
 const SEEDS: std::ops::Range<u64> = 0..8;
 
@@ -164,23 +169,6 @@ fn field_walk_pins() -> Vec<String> {
         .collect()
 }
 
-fn slot_genome(program: Vec<VmInstruction>) -> CreatureGenome {
-    CreatureGenome::new(
-        NodeId::new(0),
-        vec![NodeGenome::new(
-            NodeId::new(0),
-            vec![],
-            BackendDef::Vm(VmBackendDef {
-                register_count: 4,
-                constants: vec![],
-                program,
-            }),
-            vec![],
-        )],
-        crate::creature::founder::default_founder_body(),
-    )
-}
-
 type SlotOperator = fn(&mut CreatureGenome, usize, &mut SmallRng) -> Result<(), MutationSkipReason>;
 type StdSlotOperator =
     fn(&mut CreatureGenome, usize, &mut StdRng) -> Result<(), MutationSkipReason>;
@@ -213,7 +201,7 @@ fn slot_records<R: RngCore + SeedableRng>(
 ) -> Vec<(Vec<VmInstruction>, bool, u64)> {
     SEEDS
         .map(|seed| {
-            let mut genome = slot_genome(program.to_vec());
+            let mut genome = single_vm_node_genome(4, program.to_vec());
             let mut rng = R::seed_from_u64(seed);
             let applied = operator(&mut genome, 0, &mut rng).is_ok();
             let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
@@ -222,6 +210,32 @@ fn slot_records<R: RngCore + SeedableRng>(
             (vm.program.clone(), applied, rng.next_u64())
         })
         .collect()
+}
+
+/// The opcodes of `instructions`, asserting each appears once.
+fn unique_opcodes(instructions: &[VmInstruction]) -> HashSet<Discriminant<VmInstruction>> {
+    let opcodes: HashSet<_> = instructions.iter().map(std::mem::discriminant).collect();
+    assert_eq!(opcodes.len(), instructions.len(), "an opcode repeats");
+    opcodes
+}
+
+#[test]
+fn every_fixture_covers_each_opcode_once() {
+    let mut runner = TestRunner::deterministic();
+    let strategy_instructions: Vec<VmInstruction> = vm_opcode_strategies()
+        .iter()
+        .map(|strategy| {
+            strategy
+                .new_tree(&mut runner)
+                .expect("an opcode strategy draws")
+                .current()
+        })
+        .collect();
+    let catalog = unique_opcodes(&strategy_instructions);
+    assert_eq!(catalog.len(), VM_OPCODE_COUNT);
+    for fixture in fixtures() {
+        assert_eq!(unique_opcodes(&fixture), catalog);
+    }
 }
 
 #[test]

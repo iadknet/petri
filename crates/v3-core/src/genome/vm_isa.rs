@@ -5,11 +5,36 @@
 //! reader that classifies an instruction reads them, so a new opcode does not
 //! compile until it is declared here.
 
-use super::mesh_annotations::MeshWriteClass;
 use super::VmInstruction;
 
 /// The most operands any opcode carries (`CmpEq`).
 pub const MAX_OPERANDS: usize = 4;
+
+/// What a write effect targets: the class a mesh annotation reports for an
+/// instruction or graph sink that writes.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
+#[serde(rename_all = "snake_case")]
+pub enum MeshWriteClass {
+    Route,
+    Action,
+    Memory,
+    Payload,
+    /// Held signal channels (T27.F02).
+    Signal,
+}
+
+impl MeshWriteClass {
+    /// Every write class, in declaration order.
+    pub const ALL: [Self; 5] = [
+        Self::Route,
+        Self::Action,
+        Self::Memory,
+        Self::Payload,
+        Self::Signal,
+    ];
+}
 
 /// What an operand addresses. A role fixes the operand's width
 /// ([`OperandRole::width`]).

@@ -10,8 +10,9 @@ use v3_core::creature::carry::Carried;
 use v3_core::creature::colour::channels_to_rgb;
 use v3_core::genome::mesh_annotations::{
     derive_mesh_annotations_with_reachable_indices, node_bus_slots, MeshNodeAnnotation,
-    MeshReadClass, MeshWriteClass,
+    MeshReadClass,
 };
+use v3_core::genome::vm_isa::MeshWriteClass;
 use v3_core::sensors::static_inputs::assemble_static_inputs;
 use v3_core::simulation::recording::ActiveTrace;
 

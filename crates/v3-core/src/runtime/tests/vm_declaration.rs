@@ -8,9 +8,8 @@ use proptest::prelude::*;
 
 use super::*;
 use crate::genome::analysis::vm_register_write;
-use crate::genome::mesh_annotations::MeshWriteClass;
 use crate::genome::vm_isa::strategies::any_vm_instruction;
-use crate::genome::vm_isa::VmEffect;
+use crate::genome::vm_isa::{MeshWriteClass, VmEffect};
 
 /// The registers before and after the first execution of the step at `pc`.
 struct StepCapture {

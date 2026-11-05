@@ -4,8 +4,7 @@
 use crate::genome::analysis::{functional_complexity, mesh_reachable_nodes};
 use crate::genome::cgp::{GraphSource, NodeClass, OutputSinkKind};
 use crate::genome::learning::LearningLayout;
-use crate::genome::mesh_annotations::MeshWriteClass;
-use crate::genome::vm_isa::VmEffect;
+use crate::genome::vm_isa::{MeshWriteClass, VmEffect};
 use crate::genome::{BackendDef, CreatureGenome};
 
 /// Structural facts about a genome's reachable mesh, independent of any
