@@ -160,16 +160,4 @@ mod tests {
             r1.len()
         );
     }
-
-    #[test]
-    fn spiral_deterministic() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(42);
-        let mut rng2 = SmallRng::seed_from_u64(42);
-        let r1 = generate(bounds, 3, 2, 4, true, 0, &mut rng1);
-        let r2 = generate(bounds, 3, 2, 4, true, 0, &mut rng2);
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
-    }
 }

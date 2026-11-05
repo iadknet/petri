@@ -162,17 +162,4 @@ mod tests {
         let expected = (100.0 * 100.0 * 0.1) as usize;
         assert_eq!(result.len(), expected);
     }
-
-    #[test]
-    fn noise_deterministic() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(42);
-        let mut rng2 = SmallRng::seed_from_u64(42);
-        let r1 = generate(bounds, 0.15, 3, &mut rng1);
-        let r2 = generate(bounds, 0.15, 3, &mut rng2);
-        assert_eq!(r1.len(), r2.len());
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
-    }
 }

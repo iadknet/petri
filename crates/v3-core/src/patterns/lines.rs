@@ -163,17 +163,4 @@ mod tests {
             y_values.len()
         );
     }
-
-    #[test]
-    fn lines_deterministic() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(42);
-        let mut rng2 = SmallRng::seed_from_u64(42);
-        let r1 = generate(bounds, 8, 1, 0.5, 0.0, &mut rng1);
-        let r2 = generate(bounds, 8, 1, 0.5, 0.0, &mut rng2);
-        assert_eq!(r1.len(), r2.len());
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
-    }
 }

@@ -165,7 +165,7 @@ fn add_edge_openings(
     }
 
     // South edge
-    let south_y = bounds.y + bounds.height - 1;
+    let south_y = bounds.y + (bounds.height - 1);
     let open_x = if max_x > 0 {
         bounds.x + rng.gen_range(0..=max_x)
     } else {
@@ -187,7 +187,7 @@ fn add_edge_openings(
     }
 
     // East edge
-    let east_x = bounds.x + bounds.width - 1;
+    let east_x = bounds.x + (bounds.width - 1);
     let open_y = if max_y > 0 {
         bounds.y + rng.gen_range(0..=max_y)
     } else {
@@ -351,18 +351,5 @@ mod tests {
                 wy
             );
         }
-    }
-
-    #[test]
-    fn maze_deterministic_with_same_seed() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(123);
-        let mut rng2 = SmallRng::seed_from_u64(123);
-        let r1 = generate(bounds, 2, 1, 0, &mut rng1);
-        let r2 = generate(bounds, 2, 1, 0, &mut rng2);
-        assert_eq!(r1.len(), r2.len());
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
     }
 }

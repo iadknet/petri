@@ -20,9 +20,29 @@ impl PatternBounds {
     /// cannot overflow or wrap.
     #[must_use]
     pub fn clipped_to(self, width: u16, height: u16) -> Self {
+        self.clipped_to_ends(u32::from(width), u32::from(height))
+    }
+
+    /// These bounds intersected with `u16` cell space: each extent is cut to
+    /// end at most at 65,536, so cell 65,535 stays addressable and no origin
+    /// plus offset below the extent passes `u16::MAX`. The origin is
+    /// unchanged.
+    #[must_use]
+    pub fn clipped_to_cells(self) -> Self {
+        const CELL_SPACE_END: u32 = 1 << u16::BITS;
+        self.clipped_to_ends(CELL_SPACE_END, CELL_SPACE_END)
+    }
+
+    /// The one extent rule: each extent cut so the bounds end at most at the
+    /// exclusive `end_x`, `end_y`, saturating at zero, origin unchanged.
+    fn clipped_to_ends(self, end_x: u32, end_y: u32) -> Self {
+        fn fit(origin: u16, extent: u16, end: u32) -> u16 {
+            let room = end.saturating_sub(u32::from(origin));
+            u16::try_from(room).map_or(extent, |room| extent.min(room))
+        }
         Self {
-            width: self.width.min(width.saturating_sub(self.x)),
-            height: self.height.min(height.saturating_sub(self.y)),
+            width: fit(self.x, self.width, end_x),
+            height: fit(self.y, self.height, end_y),
             ..self
         }
     }
@@ -149,6 +169,22 @@ mod tests {
             prop_assert_eq!((clipped.x, clipped.y), (x, y));
             let fit_width = (u32::from(x) + u32::from(width)).min(u32::from(world_width)).saturating_sub(u32::from(x));
             let fit_height = (u32::from(y) + u32::from(height)).min(u32::from(world_height)).saturating_sub(u32::from(y));
+            prop_assert_eq!((u32::from(clipped.width), u32::from(clipped.height)), (fit_width, fit_height));
+        }
+
+        /// The cell-space clip keeps the origin and cuts each extent to
+        /// end at most at 65,536, so cell 65,535 stays addressable.
+        #[test]
+        fn clipped_to_cells_ends_inside_cell_space(
+            x in any::<u16>(),
+            y in any::<u16>(),
+            width in any::<u16>(),
+            height in any::<u16>(),
+        ) {
+            let clipped = PatternBounds { x, y, width, height }.clipped_to_cells();
+            prop_assert_eq!((clipped.x, clipped.y), (x, y));
+            let fit_width = u32::from(width).min(65_536 - u32::from(x));
+            let fit_height = u32::from(height).min(65_536 - u32::from(y));
             prop_assert_eq!((u32::from(clipped.width), u32::from(clipped.height)), (fit_width, fit_height));
         }
 
