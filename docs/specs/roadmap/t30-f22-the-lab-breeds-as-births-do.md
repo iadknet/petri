@@ -1,6 +1,6 @@
 # T30.F22 — The Lab Breeds as Births Do
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T30.F22
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -166,13 +166,13 @@ would show it wrong.
 - [x] `cargo test -p v3-lab` -> result in the readings.
 - [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
       `make rust-clippy` and `make clone-check` -> results in the readings.
-- [ ] `make rust-test-slow` -> result in the readings.
+- [x] `make rust-test-slow` -> result in the readings.
 - [x] No direct engine call remains at the sites the inventory marks "calls
       the step" (`rg` over those files) -> recorded in the readings.
 - [x] Gate: summary stored at `docs/progress/features/t30-f22.json`, local raw
       hash/byte count and verification time checked, series entry points to
       the summary, and no new full report staged.
-- [ ] `make check`.
+- [x] `make check` (exit 0 at tested commit `5b1980882`) -> recorded in the readings.
 
 ## Performance and Goal Impact
 
@@ -201,11 +201,11 @@ Wall clock 0.002999 ms per creature-tick, -80.4% against `t30-f21`
 
 ## Success Criteria
 
-- [ ] `conceive`, `breed`, `mutants` and the birth reader's own-units births
+- [x] `conceive`, `breed`, `mutants` and the birth reader's own-units births
       mutate through the one birth-owned step (the call-site check), so a
       changed body bound reaches each of them through the clamp task 1 tests.
-- [ ] The drift walk and one-event screens keep their supply policies.
-- [ ] Gate deterministic blocks and work counters match the epoch; lab and
+- [x] The drift walk and one-event screens keep their supply policies.
+- [x] Gate deterministic blocks and work counters match the epoch; lab and
       slow-tier tests pass unchanged.
 
 ## Notes for AI Agents
@@ -213,3 +213,5 @@ Wall clock 0.002999 ms per creature-tick, -80.4% against `t30-f21`
 - Decision: the Plan step ran on Opus 5.5 at effort high in place of the Fable spec owner (user usage override, 2026-11-05).
 - Decision: in-feature preparatory refactors A1–A6 of the [audit](../../progress/readings/t30-f22.md#preparatory-refactor-audit) are part of this feature's scope (Implementation Tasks 1–6).
 - Decision: the drift walk's checkpoint births (`per_birth_*_on_units` on `walk_units`) stay on the engine without the clamp, as the drift walk's own supply policy the row keeps.
+- Deferred: final-review lens 1 P3 (the planning-model override has no record outside this spec) needs no change; the user gave the override in the 2026-11-05 goal, which the first `Decision:` records. Lenses 2 and 3 raised no findings.
+- Cost: 2 implementer passes (advisor consults 2 and 1), 0 spec-owner resumes after Plan, 2 Codex challenge rounds (final `ready`), final review lens 1 one P3 and lenses 2–3 none; gate ran twice, the second after the rebase onto `57fc6762a`; `/usage` totals not collected.

@@ -61,7 +61,7 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
   - Goal: A creature senses exactly what it senses today, with every brain input declared once in core's contracts and the mutation sampler's buckets, the readers' input-use families, the server's wire input keys and the inspector's input labels derived from that one declaration, so adding an input is one edit and no list can drift from another, with no behavior change.
 - [x] **T30.F21 — The VM Instruction Describes Itself** — Depends on: None
   - Goal: Brains run and offspring mutate exactly as before, with each VM instruction's operands and effects declared once by the genome, so the genome's analyses, the execution trace, the mutation field walk and the lab's readings read one declaration and a new opcode cannot be left out of any of them, with no behavior change.
-- [ ] **T30.F22 — The Lab Breeds as Births Do** — Depends on: None
+- [x] **T30.F22 — The Lab Breeds as Births Do** — Depends on: None
   - Goal: Offspring bred by the lab and by the birth reader mutate through the same step a production birth runs, owned by the birth constructor, rather than through hand-copied calls to the mutation engine, so a change to how births mutate reaches those readings by construction, with no simulation behavior change.
 - [x] **T30.F23 — One Context per Brain Dispatch** — Depends on: None
   - Goal: Brains run, spend energy and learn exactly as before, with every node dispatch reading one runtime-owned context in place of the same eleven arguments threaded through each execution mode and backend, so a new input to brain execution is one edit, with no behavior change.
