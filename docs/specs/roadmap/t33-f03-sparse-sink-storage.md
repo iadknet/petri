@@ -23,11 +23,8 @@ Graph node.
 - No change to the catalog itself (`OutputSinkKind`, `catalog_index`,
   `FIXED_SINK_COUNT`), the JSON wire, any fixture file, the server's wire
   types, mutation sampling, config or defaults.
-- `OriginRows` (`genome/learning.rs`) keeps one origin row per catalog sink:
-  it is built per edit, dropped after the birth and indexed by the unchanged
-  catalog surface index.
-- No other memory candidate from the memory note §3 (compact learner
-  records, out-of-line edge learning config, on-demand action logs).
+- `OriginRows` (`genome/learning.rs`) keeps one origin row per catalog
+  sink; it is transient, built per edit.
 - No change to `v3-lab` or `v3-server`: the logical reads keep their call
   sites compiling unchanged.
 
@@ -41,9 +38,7 @@ Graph node.
   §2 (`OutputSinks` is 136 × 32 B per Graph node, 33% of the live heap, with
   3.4 wired per node) and §3 option 1.
 - Dependency output (T33.F02, Complete): the runtime weight table is one
-  `Box<[f32]>` per mesh node in catalog-sink then edge order, built by
-  `CgpGraphBackendDef::sink_weight_table`; the effects pass takes each sink's
-  slice by its edge count from a running offset. F02's memory harness
+  `Box<[f32]>` per mesh node in catalog-sink then edge order. F02's memory harness
   (`v3-cli profile-ticks --goal-world <name> --ticks 2000 --hold`) and the
   readers' `BrainTotals` (`neighborhood/population.rs`) are on main; the
   gate and goal epoch baselines are `t27-f02`, which main reproduces.
@@ -221,8 +216,8 @@ cover the sampling domain) and no lab.
 - [x] Gate and goal summaries stored at `docs/progress/features/t33-f03-sparse-sink-storage.json`
       and `t33-f03-sparse-sink-storage-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
-- [ ] Memory reading and cognition pairs in the readings file: floor and pairs pass; residency
-      unmet after the retake (open, with the user).
+- [x] Memory reading and cognition pairs in the readings file: floor and pairs pass; residency
+      unmet after the retake, closed by the user's acceptance (Exception note).
 
 ## Performance and Goal Impact
 
@@ -255,7 +250,8 @@ Cognition: median pair ratio at most 1.05 on every goal world.
 **Measured verdict.** Gate and goal (exit 0): `severe` false, every deterministic block
 identical. Malloc bytes in use fall by 87.3 / 31.6 / 54.1 MB (floors 73.5 / 26.6 / 45.6 MB);
 cognition median `r` 0.601 / 0.929 / 0.866. Residency unmet after the retake (swapped malloc
-pages), so resident memory is not established; with the user.
+pages), so resident memory is not established; the user accepted closure without a further
+retake (Exception note).
 
 - Summaries of the declared profiles: [gate](../../progress/features/t33-f03-sparse-sink-storage.json),
   [goal](../../progress/features/t33-f03-sparse-sink-storage-goal.json).
@@ -293,3 +289,7 @@ pages), so resident memory is not established; with the user.
   catalog slots to the tracer around the wired records, so the trace keeps
   its per-slot shape without fixing the production loop's; Implementation
   Task 3.
+- Exception: the memory residency condition failed on the first attempt
+  and the retake; the user accepted closure on the bytes-in-use reading
+  without a further retake: "I changed my mind, it's good to merge without
+  the retest" (user decision, 2026-11-05).
