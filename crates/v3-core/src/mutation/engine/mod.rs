@@ -139,10 +139,12 @@ impl MutationEngine {
     /// Apply mutation events to a child genome using the configured number of
     /// available food types for typed input-ref/topology sampling.
     ///
-    /// Every production birth and reading comes through here: the supply
-    /// draws run on the genome's own [`ChromosomeUnits`], read once before
-    /// any event. The child starts as the parent's copy, so these are the
-    /// parent's. Body edits apply under `ranges` (`creature::body`).
+    /// The engine half of a birth: a production birth, and every reading
+    /// that promises one, reaches it through the birth constructor's
+    /// mutation step (`creature::birth::MutationStep`), which adds the body
+    /// clamp. The supply draws run on the genome's own [`ChromosomeUnits`],
+    /// read once before any event. The child starts as the parent's copy, so
+    /// these are the parent's. Body edits apply under `ranges` (`creature::body`).
     /// Returns the summary beside the birth's inheritance mapping: every
     /// committed event's mapping composed in order (T29.F01 invariant 5);
     /// callers that only screen genomes ignore it.

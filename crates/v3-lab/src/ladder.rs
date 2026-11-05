@@ -174,7 +174,7 @@ pub fn status(successes: u64, trials: u64, rate: f64) -> Status {
 /// skip reason; only keys that fired.
 pub type Keyed = BTreeMap<String, u64>;
 
-fn add_keyed(into: &mut Keyed, from: &Keyed) {
+pub(crate) fn add_keyed(into: &mut Keyed, from: &Keyed) {
     for (key, count) in from {
         *into.entry(key.clone()).or_default() += count;
     }

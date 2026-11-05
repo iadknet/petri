@@ -279,37 +279,44 @@ fn provisioning_is_the_parents_premutation_mask_and_uptake_the_childs_mutated_ma
     );
 }
 
-/// An instrument's mutated genome equals conception's for the same draws
-/// (T29.F02 invariant 3, B11): the engine entry under the config's body
-/// ranges is conception's mutation, and conception's clamp is idempotent
-/// under unchanged bounds.
-#[test]
-fn an_instruments_mutated_genome_equals_conceptions_for_the_same_draws() {
-    let parent = learned_parent([0.0; 16]);
-    let mut config = SimulationConfig::default();
-    config.mutation.per_unit_rate = 0.3;
-    config.mutation.body_per_unit_rate = 0.3;
-    for seed in 0..64 {
-        let (zygote, summary) =
-            Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
-        let mut genome = parent.genome().clone();
-        let executed = |window| {
-            parent
-                .graph_runtime()
-                .dispatch_record
-                .executed_indices(parent.age, window)
-        };
-        let (reading, _) = MutationEngine::apply_mutations_in(
-            &mut genome,
-            &config.mutation,
-            &crate::creature::body::body_ranges(&config),
-            parent.reachable_nodes(),
-            ParentExecuted::Query(&executed),
-            &mut SmallRng::seed_from_u64(seed),
-            &config.sensor_context(config.world.food.types.len()),
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The mutation step clamps the child's body into the config's ranges
+    /// (T30.F22 invariant 1): a parent whose scalars lie outside them, with
+    /// no event drawn, yields its own genome with the body clamped, so a lab
+    /// or reader birth meets a changed bound as conception does.
+    #[test]
+    fn the_step_clamps_an_out_of_range_parent_body_without_an_event(
+        excess in 1.0f32..1_000.0,
+    ) {
+        let mut config = SimulationConfig::default();
+        config.mutation.per_unit_rate = 0.0;
+        config.mutation.body_per_unit_rate = 0.0;
+        let step = MutationStep::of(&config);
+        let ranges = *step.body_ranges();
+        let mut parent = v3alpha1_founder_genome();
+        *parent.body_mut() = parent
+            .body()
+            .with_capacity(ranges.capacity.1 + excess)
+            .with_steal_share(ranges.share.0 - excess)
+            .with_give_share(ranges.share.1 + excess);
+        let reachable = crate::genome::analysis::mesh_reachable_nodes(&parent);
+
+        let (child, summary, _) = step.apply(
+            &parent,
+            &reachable,
+            ParentExecuted::Indices(&[]),
+            &mut SmallRng::seed_from_u64(0),
         );
-        assert_eq!(&genome, zygote.genome(), "seed {seed}");
-        assert_eq!(reading.events, summary.events);
+
+        prop_assert_eq!(summary.applied_events, 0);
+        prop_assert_eq!(child.body().capacity(), ranges.capacity.1);
+        prop_assert_eq!(child.body().steal_share(), ranges.share.0);
+        prop_assert_eq!(child.body().give_share(), ranges.share.1);
+        let mut expected = parent.clone();
+        expected.body_mut().clamp(&ranges);
+        prop_assert_eq!(&child, &expected);
     }
 }
 

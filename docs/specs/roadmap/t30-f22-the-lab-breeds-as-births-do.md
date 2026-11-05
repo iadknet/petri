@@ -138,34 +138,34 @@ would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] 1. Test first: the step returns a child whose body is clamped into the
+- [x] 1. Test first: the step returns a child whose body is clamped into the
       ranges when the parent's body lies outside them and no event applies;
       `an_instruments_mutated_genome_equals_conceptions_for_the_same_draws`
       is replaced by it (audit A2).
-- [ ] 2. Add the step and its config-resolved value to `creature/birth.rs`;
+- [x] 2. Add the step and its config-resolved value to `creature/birth.rs`;
       `Zygote::conceive` calls it (invariants 1 and 3; audit A1).
-- [ ] 3. `EvalContext::from_config` reads the value's ranges and sensors; the
+- [x] 3. `EvalContext::from_config` reads the value's ranges and sensors; the
       crate-private parts constructor serves the reader (invariant 2; A4).
-- [ ] 4. Route the birth reader's own-units births through the step and keep
+- [x] 4. Route the birth reader's own-units births through the step and keep
       the `walk_units` path on the engine, in one loop (invariant 5; A3);
       `births.rs:492`'s expectation calls the step.
-- [ ] 5. `breed`, `mutants`, `campaign.rs:1304` and the three exploration
+- [x] 5. `breed`, `mutants`, `campaign.rs:1304` and the three exploration
       probes call the step, resolved once per call (invariant 4; A1, A5).
-- [ ] 6. `Events::add` calls `add_keyed` (invariant 6; A6).
-- [ ] 7. Doc comments that name the engine as the birth path
+- [x] 6. `Events::add` calls `add_keyed` (invariant 6; A6).
+- [x] 7. Doc comments that name the engine as the birth path
       (`neighborhood/births.rs` module doc, `MutationEngine::apply_mutations_in`'s
       "every production birth" sentence, `EvalContext.body_ranges`) name the
       step instead.
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core creature::birth` and
+- [x] Focused tests: `cargo test -p v3-core creature::birth` and
       `cargo test -p v3-core neighborhood::births` -> result in the readings.
-- [ ] `cargo test -p v3-core --test viability` (birth path) -> result in the
+- [x] `cargo test -p v3-core --test viability` (birth path) -> result in the
       readings.
 - [ ] `cargo test -p v3-lab` and `make rust-test-slow` -> result in the
       readings.
-- [ ] No direct engine call remains at the sites the inventory marks "calls
+- [x] No direct engine call remains at the sites the inventory marks "calls
       the step" (`rg` over those files) -> recorded in the readings.
 - [ ] Gate: summary stored at `docs/progress/features/t30-f22.json`, local raw
       hash/byte count and verification time checked, series entry points to

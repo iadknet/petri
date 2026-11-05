@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 
 use crate::arena::{Policy, Role};
+use crate::ladder::add_keyed;
 use crate::readings::{ReplicateReadings, SignatureArms};
 use crate::scene::Assay;
 
@@ -322,18 +323,12 @@ impl Events {
         self.requested += other.requested;
         self.applied += other.applied;
         self.skipped += other.skipped;
-        for (into, from) in [
-            (
-                &mut self.requested_by_operator,
-                &other.requested_by_operator,
-            ),
-            (&mut self.applied_by_operator, &other.applied_by_operator),
-            (&mut self.skipped_by_operator, &other.skipped_by_operator),
-        ] {
-            for (key, count) in from {
-                *into.entry(key.clone()).or_default() += count;
-            }
-        }
+        add_keyed(
+            &mut self.requested_by_operator,
+            &other.requested_by_operator,
+        );
+        add_keyed(&mut self.applied_by_operator, &other.applied_by_operator);
+        add_keyed(&mut self.skipped_by_operator, &other.skipped_by_operator);
         self.offspring += other.offspring;
         self.identical_offspring += other.identical_offspring;
     }

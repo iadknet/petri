@@ -13,6 +13,7 @@ use rand::SeedableRng;
 use rayon::prelude::*;
 use serde_json::json;
 use v3_core::contracts::InputReference;
+use v3_core::creature::birth::MutationStep;
 use v3_core::creature::founder::founder_genome_with_age_gate;
 use v3_core::genome::analysis::mesh_reachable_nodes;
 use v3_core::genome::cgp::{
@@ -20,7 +21,6 @@ use v3_core::genome::cgp::{
 };
 use v3_core::genome::{BackendDef, CreatureGenome};
 use v3_core::mutation::reachability::ParentExecuted;
-use v3_core::mutation::MutationEngine;
 use v3_lab::arena::arena_config;
 use v3_lab::eval::{evaluate_genome, Frozen, Setup};
 use v3_lab::scene::{Scene, SceneSpec};
@@ -98,7 +98,7 @@ fn e3_fixed_pool_selection_audit() {
     let reachable = mesh_reachable_nodes(&founder);
     let bank = scenes(0xE3_BA_4C, 32, &setup);
     let founder_bank = scores(&setup, &founder, &bank);
-    let food_types = setup.config.world.food.types.len();
+    let step = MutationStep::of(&setup.config);
     let mut rows = Vec::new();
     let mut summary_pools = Vec::new();
     for pool in 0..POOLS {
@@ -111,18 +111,13 @@ fn e3_fixed_pool_selection_audit() {
         let children: Vec<(bool, u32, f64, f64, f64, f64)> = (0..POOL)
             .into_par_iter()
             .map(|i| {
-                let mut child = founder.clone();
                 let mut rng = SmallRng::seed_from_u64(0xE3_C0_00_00 + pool * 1_000 + i as u64);
-                let summary = MutationEngine::apply_mutations_in(
-                    &mut child,
-                    &setup.config.mutation,
-                    &v3_core::creature::body::body_ranges(&setup.config),
+                let (child, summary, _) = step.apply(
+                    &founder,
                     &reachable,
                     ParentExecuted::Query(&|window| frozen.executed_indices(window)),
                     &mut rng,
-                    &setup.config.sensor_context(food_types),
-                )
-                .0;
+                );
                 if child == founder {
                     return (true, summary.applied_events, 0.0, 0.0, 0.0, 0.0);
                 }
@@ -253,7 +248,7 @@ fn e4_elite_neighbourhood_audit() {
     );
     let bank = scenes(0xE3_BA_4C, 32, &setup);
     let batch = scenes(0xE4_A0_00, 4, &setup);
-    let food_types = setup.config.world.food.types.len();
+    let step = MutationStep::of(&setup.config);
     let dir = std::env::var("PETRI_E4_ELITES").expect("PETRI_E4_ELITES");
     let mut parents: Vec<(String, CreatureGenome)> = vec![("founder".into(), founder.clone())];
     for arm in ["native", "shuffled-score"] {
@@ -273,18 +268,13 @@ fn e4_elite_neighbourhood_audit() {
         let kids: Vec<(bool, f64, Vec<String>, Vec<bool>)> = (0..CHILDREN)
             .into_par_iter()
             .map(|i| {
-                let mut child = parent.clone();
                 let mut rng = SmallRng::seed_from_u64(0xE4_C0_00_00 + i);
-                let summary = MutationEngine::apply_mutations_in(
-                    &mut child,
-                    &setup.config.mutation,
-                    &v3_core::creature::body::body_ranges(&setup.config),
+                let (child, summary, _) = step.apply(
+                    parent,
                     &reachable,
                     ParentExecuted::Query(&|window| frozen.executed_indices(window)),
                     &mut rng,
-                    &setup.config.sensor_context(food_types),
-                )
-                .0;
+                );
                 let ops: Vec<String> = summary
                     .events
                     .iter()
@@ -347,20 +337,14 @@ fn elite(dir: &str, name: &str) -> CreatureGenome {
 }
 
 fn child_of(setup: &Setup, parent: &CreatureGenome, frozen: &Frozen, seed: u64) -> CreatureGenome {
-    let mut child = parent.clone();
-    let mut rng = SmallRng::seed_from_u64(seed);
-    MutationEngine::apply_mutations_in(
-        &mut child,
-        &setup.config.mutation,
-        &v3_core::creature::body::body_ranges(&setup.config),
-        &mesh_reachable_nodes(parent),
-        ParentExecuted::Query(&|window| frozen.executed_indices(window)),
-        &mut rng,
-        &setup
-            .config
-            .sensor_context(setup.config.world.food.types.len()),
-    );
-    child
+    MutationStep::of(&setup.config)
+        .apply(
+            parent,
+            &mesh_reachable_nodes(parent),
+            ParentExecuted::Query(&|window| frozen.executed_indices(window)),
+            &mut SmallRng::seed_from_u64(seed),
+        )
+        .0
 }
 
 /// E7, two-step neighbourhood of the plateau (H3) plus the sterility check.

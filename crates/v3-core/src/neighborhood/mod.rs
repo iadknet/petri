@@ -5,8 +5,8 @@
 //! paths (`drives`) sit beside the mutational-neighborhood indicator
 //! (T11.F01: how often a single mutation leaves a brain acting like its parent
 //! (silent), acting differently (changed), or not acting at all (dead), per
-//! operator at one event and per birth through the production mutation
-//! engine, on the fixed `neighborhood-v2` sensor battery) and its
+//! operator at one event and per birth through the production birth's
+//! mutation step, on the fixed `neighborhood-v2` sensor battery) and its
 //! descendants.
 //!
 //! Readers sit above every simulation domain: they may import the genome,
@@ -54,9 +54,9 @@ pub use sample::{
     evolved_sample_ranks, read_sample_ranks, READ_GENOME_MULTIPLIER, READ_SEED_BASE, SAMPLE_SIZE,
 };
 
-use crate::config::{RuntimeConfig, SimulationConfig};
+use crate::config::{MutationConfig, RuntimeConfig, SimulationConfig};
 use crate::contracts::SensorContext;
-use crate::creature::body::body_ranges;
+use crate::creature::birth::MutationStep;
 use crate::genome::body::BodyRanges;
 
 /// Multiplier for an evolved genome's seed offset:
@@ -83,20 +83,29 @@ pub struct EvalContext<'a> {
     pub shared_memory_decay_rate: f32,
     /// The run's sensor descriptor context (T25.F11).
     pub sensors: SensorContext,
-    /// The ranges a body edit applies under (T29.F02), resolved from the
-    /// run's config as conception resolves them.
+    /// The ranges a body edit applies under (T29.F02), taken from the run's
+    /// [`MutationStep`], the one conception applies.
     pub body_ranges: BodyRanges,
 }
 
 impl<'a> EvalContext<'a> {
     #[must_use]
     pub fn from_config(config: &'a SimulationConfig) -> Self {
+        let step = MutationStep::of(config);
         Self {
             runtime: &config.runtime,
             shared_memory_decay_rate: config.shared_memory.decay_rate,
-            sensors: config.sensor_context(config.world.food.types.len()),
-            body_ranges: body_ranges(config),
+            sensors: step.sensors(),
+            body_ranges: *step.body_ranges(),
         }
+    }
+
+    /// The production birth's mutation step under `mutation` and this
+    /// context's body ranges and sensors (T30.F22): the birth reader's
+    /// mutation config arrives apart from its context.
+    #[must_use]
+    pub fn mutation_step<'m>(&self, mutation: &'m MutationConfig) -> MutationStep<'m> {
+        MutationStep::from_parts(mutation, self.body_ranges, self.sensors)
     }
 }
 

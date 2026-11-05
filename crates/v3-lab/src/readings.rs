@@ -16,13 +16,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use v3_core::config::SimulationConfig;
 use v3_core::contracts::{InputReference, NodeId};
+use v3_core::creature::birth::MutationStep;
 use v3_core::genome::analysis::{functional_complexity, mesh_reachable_nodes};
 use v3_core::genome::cgp::GraphSource;
 use v3_core::genome::sensor_analysis::{sensor_census, DecisionInputKey};
 use v3_core::genome::vm_isa::{OperandField, OperandRole, OperandValue, VmEffect};
 use v3_core::genome::{BackendDef, CreatureGenome};
 use v3_core::mutation::reachability::ParentExecuted;
-use v3_core::mutation::MutationEngine;
 use v3_core::neighborhood::input_use::catalog::Family;
 use v3_core::neighborhood::steering::{SteeringBattery, SteeringReading};
 use v3_core::neighborhood::{classify, Battery, Class, Signature as BatterySignature};
@@ -741,8 +741,8 @@ fn fold_mutants(elite_scalar: f64, results: &[(Class, f64, bool)]) -> Mutants {
     }
 }
 
-/// `n` fresh mutants of the elite: each passed once through the engine as
-/// breeding passes a child, classed on `neighborhood-v2` against the masked
+/// `n` fresh mutants of the elite: each passed once through the production
+/// birth's mutation step as breeding passes a child, classed on `neighborhood-v2` against the masked
 /// elite and scored on the training scenes (identical ones silent and
 /// scored by copy); with the production creature-ticks spent.
 fn mutants(
@@ -755,20 +755,17 @@ fn mutants(
 ) -> (Mutants, u64) {
     let config = &setup.config;
     let frozen = elite.breeding_frozen();
+    let step = MutationStep::of(config);
     let genomes: Vec<CreatureGenome> = (0..n)
         .into_par_iter()
         .map(|k| {
-            let mut child = elite.genome.clone();
-            MutationEngine::apply_mutations_in(
-                &mut child,
-                &config.mutation,
-                &v3_core::creature::body::body_ranges(config),
+            step.apply(
+                elite.genome,
                 reachable,
                 ParentExecuted::Query(&|window| frozen.executed_indices(window)),
                 &mut seed.rng(k),
-                &config.sensor_context(config.world.food.types.len()),
-            );
-            child
+            )
+            .0
         })
         .collect();
     let identical: Vec<bool> = genomes
