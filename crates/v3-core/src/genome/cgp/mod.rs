@@ -364,8 +364,11 @@ mod tests {
         let first_param = FIRST_ACTION_VOTE_SINK + VOTE_SINK_COUNT;
         assert_eq!(first_param, 121);
         let first_signal = first_param + ACTION_PARAM_FIELD_COUNT;
-        let params: Vec<OutputSinkKind> = def.output_sinks()[first_param..first_signal]
+        let params: Vec<OutputSinkKind> = def
+            .output_sinks()
             .iter()
+            .skip(first_param)
+            .take(first_signal - first_param)
             .map(|sink| sink.kind)
             .collect();
         assert_eq!(
@@ -374,8 +377,10 @@ mod tests {
         );
         // The eight signal sinks occupy 128..136 in channel order (T27.F02).
         assert_eq!(first_signal, 128);
-        let signals: Vec<OutputSinkKind> = def.output_sinks()[first_signal..]
+        let signals: Vec<OutputSinkKind> = def
+            .output_sinks()
             .iter()
+            .skip(first_signal)
             .map(|sink| sink.kind)
             .collect();
         assert_eq!(

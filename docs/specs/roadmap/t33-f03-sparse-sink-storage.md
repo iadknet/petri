@@ -174,26 +174,26 @@ cover the sampling domain) and no lab.
 
 ## Implementation Tasks
 
-- [ ] Sparse storage and logical reads (audit A1): `OutputSinks` per the
+- [x] Sparse storage and logical reads (audit A1): `OutputSinks` per the
   "Rule after" table; the `read_only_list!` façade over it is removed; the
   container's own reads use `wired()` or the logical reads.
-- [ ] One sink-edit path (audit A2, invariant 2): every container primitive
+- [x] One sink-edit path (audit A2, invariant 2): every container primitive
   that edits a sink's inputs goes through it, including `with_sink_inputs`
   with empty inputs (which drops the record); whole-graph edge loops
   (`for_each_edge_mut`, `drop_bundle_record`, `take_members`) reach the
   stored records only.
-- [ ] Walks over wired records (audit A3): `enters_visit`, `edge_sites`,
+- [x] Walks over wired records (audit A3): `enters_visit`, `edge_sites`,
   `sink_weight_table`, `members`, `validate_graph` and
   `check_local_invariants` walk the stored records with their catalog index;
   the effects pass walks `wired()` and reports unwired slots to the tracer
   around them (audit A4, invariant 5).
-- [ ] Call sites that read storage positions move to the logical reads,
+- [x] Call sites that read storage positions move to the logical reads,
   keeping their assertions: the `genome/cgp/mod.rs` catalog tests read
   ranges through `iter()`, and the container's private test fixtures that
   index the dense storage (`container_tests.rs`, the merge and partition
   reference tests among them) read by catalog index through the logical
   reads; every site outside the container compiles unchanged.
-- [ ] Tests: a property test that applies random sequences of the
+- [x] Tests: a property test that applies random sequences of the
   container's public sink and bundle edits to a graph and asserts after each
   edit that invariant 1 holds and that invariant 3's reads agree with the
   136-record list `iter()` yields: `Index`, `get` and `sink(kind)` with its
@@ -210,10 +210,13 @@ cover the sampling domain) and no lab.
 
 ## Verification
 
-- [ ] `cargo test -p v3-core --test viability` -> passed before the gate.
-- [ ] Focused tests (the property and unit tests above) -> passed, with the
-      identity hash, census pins, tick-trace tests and reproducibility
-      unchanged and not re-pinned; commands and results in
+- [x] `cargo test -p v3-core --test viability` -> passed before the gate.
+- [x] Focused tests (the property and unit tests above) and
+      `cargo test -p v3-core` -> passed, with the identity hash, census pins,
+      tick-trace tests and reproducibility unchanged and not re-pinned.
+- [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
+      `make rust-clippy`, `make roadmap-check`, `make clone-check` -> exit 0
+      on the working tree after the `simplify` pass; commands and results in
       [`docs/progress/readings/t33-f03.md`](../../progress/readings/t33-f03.md).
 - [ ] `make check` -> exit 0 at the tested commit.
 - [ ] Gate and goal summaries stored at `docs/progress/features/t33-f03.json`

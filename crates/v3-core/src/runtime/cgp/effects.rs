@@ -3,7 +3,9 @@
 use crate::contracts::votes::{VoteVector, VOTE_SINK_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, SHARED_MEMORY_SLOTS};
-use crate::genome::cgp::{CgpGraphBackendDef, EdgeSurface, GraphEdge, OutputSinkKind};
+use crate::genome::cgp::{
+    CgpGraphBackendDef, EdgeSurface, GraphEdge, OutputSinkKind, FIXED_SINK_COUNT,
+};
 use crate::runtime::cgp::sources::resolve_source_post_convergence;
 use crate::runtime::cgp::tracer::GraphTracer;
 use crate::runtime::inputs::ResolveCtx;
@@ -58,8 +60,9 @@ fn edges_wsum(
     wsum
 }
 
-/// Apply post-convergence effects from CGP graph evaluation: the sinks in
-/// catalog order, each reported to `tracer`. Returns the visit's result and
+/// Apply post-convergence effects from CGP graph evaluation: the wired sinks
+/// in catalog order, every catalog sink reported to `tracer` (an unwired one
+/// as unwired, T33.F03). Returns the visit's result and
 /// its vote contribution, which the caller stages.
 #[inline]
 #[allow(clippy::too_many_arguments)]
@@ -85,10 +88,16 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
     // each wired `ActionVote` sink, 0 for an unwired one. Staged by the
     // caller once the effects ran, which they only do when the visit commits.
     let mut contribution: VoteVector = [0.0; VOTE_SINK_COUNT];
-    // Each sink's weights are the next `inputs.len()` entries of the flat
-    // table (T33.F02); the row lengths are the genome's.
+    // Each wired sink's weights are the next `inputs.len()` entries of the
+    // flat table (T33.F02); the row lengths are the genome's.
     let mut offset = 0;
-    for (sink_idx, sink) in def.output_sinks().iter().enumerate() {
+    // The next catalog sink the tracer has not seen.
+    let mut traced = 0;
+    for (sink_idx, sink) in def.output_sinks().wired() {
+        for _ in traced..sink_idx {
+            tracer.on_sink(false, &[], 0.0, 0.0);
+        }
+        traced = sink_idx + 1;
         let weights = &sink_weights[offset..offset + sink.inputs.len()];
         offset += sink.inputs.len();
         debug_assert!(
@@ -97,10 +106,6 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
             }),
             "the weight table is the genome's: rebuild runtime state after editing the genome"
         );
-        if sink.inputs.is_empty() {
-            tracer.on_sink(false, &[], 0.0, 0.0);
-            continue;
-        }
 
         // Members are ordinary sink edges at their applied weights (T25.F03,
         // T25.F07), summed in the sink's I10 order.
@@ -160,6 +165,9 @@ pub(crate) fn apply_cgp_graph_effects<T: GraphTracer>(
         };
 
         tracer.on_sink(true, buf, value, applied_value);
+    }
+    for _ in traced..FIXED_SINK_COUNT {
+        tracer.on_sink(false, &[], 0.0, 0.0);
     }
     debug_assert_eq!(
         offset,
