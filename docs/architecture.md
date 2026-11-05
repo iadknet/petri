@@ -3,7 +3,7 @@
 **State**: desired. This file describes where the system is going, not what
 the code does today. [Known debts](#5-known-debts) lists where the code
 differs and the row that pays each debt.
-**Last updated**: 2026-11-04
+**Last updated**: 2026-11-05
 
 ## Use this file
 
@@ -107,7 +107,7 @@ behavior depending on readers. Two prohibitions it does not say:
 | configuration schema, pattern parameters included | `config` |
 | energy and material accounting primitives (death cause, debits, cognition energy, stock and sink records) | energy ledger (`ledger/`) |
 | world state and world-edit primitives | world (`kernel`) |
-| genome structure: chromosomes, nodes, declarations, edges, bundles and wiring; edits that validate and return their effects on inherited values; deterministic analysis, the learning layout among it | genome (the Graph is the aggregate root of edges and bundles) |
+| genome structure: chromosomes, nodes, declarations, edges, bundles and wiring; the VM instruction set with each opcode's operand roles and effect class, declared once; edits that validate and return their effects on inherited values; deterministic analysis, the learning layout among it | genome (the Graph is the aggregate root of edges and bundles) |
 | mutation supply, dispatch and every birth draw | `mutation` (samples; owners apply) |
 | perception | `sensors` |
 | brain execution, its state, learned values and the learning update law | `runtime` |
