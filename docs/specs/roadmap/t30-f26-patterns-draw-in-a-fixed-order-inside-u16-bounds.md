@@ -83,16 +83,19 @@ differs from the parent's shows it wrong.
 
 ## Implementation Tasks
 
-- [ ] Tests first, red on `821ed6622`: the `Vec` determinism test over the six pattern types and the six-type `u16`-edge property (invariant 6).
-- [ ] P4: the cell-space clip on `PatternBounds`, sharing `clipped_to`'s extent rule, with its property (invariants 2 and 6).
-- [ ] P2, P3: `generate_pattern` clips once at entry; the fBm branch's clip is deleted; maze's far edges as origin plus (extent minus one); the marker at `generate_pattern` goes (invariants 2–4).
-- [ ] P1: the point tail returns ascending `(y, x)`; its marker goes (invariant 1).
-- [ ] P5, P6: the six set-based determinism tests replaced; `traced_patterns_stay_inside_bounds` covers all six types and its overflow comment goes (invariant 6).
+- [x] Tests first, red on `821ed6622`: `same_seed_returns_identical_points` (the `Vec` determinism test over the six pattern types) and the six-type `traced_patterns_stay_inside_bounds` (invariant 6), in `patterns/mod.rs`.
+- [x] P4: `PatternBounds::clipped_to_cells` beside `clipped_to`, both calling one private extent rule `clipped_to_ends`, with the property `clipped_to_cells_ends_inside_cell_space` (invariants 2 and 6).
+- [x] P2, P3: `generate_pattern` clips once at entry; the fBm branch's clip is deleted; maze's far edges are origin plus (extent minus one); the marker at `generate_pattern` is gone (invariants 2–4).
+- [x] P1: `into_paint_points` returns ascending `(y, x)`; its marker is gone (invariant 1).
+- [x] P5, P6: the six set-based determinism tests are replaced; `traced_patterns_stay_inside_bounds` covers all six types, asserts strict `(y, x)` order, and its overflow comment is gone (invariant 6).
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core patterns`, `cargo test -p v3-core --test terrain --test baseline_worlds` (the recipe map pins among them), `cargo test -p v3-core config::terrain`, `cargo test -p v3-server pattern` -> pass, with the red runs on `821ed6622` recorded in the readings.
-- [ ] Markers: `grep -rn 'WORKAROUND(T30.F26)' crates` -> no match.
+Code at `887d1f0ad`.
+
+- [x] Focused tests: `cargo test -p v3-core patterns` -> pass; `cargo test -p v3-core --test terrain --test baseline_worlds` -> 20 passed, 1 ignored, and 10 passed (`recipe_seed_time_maps_are_pinned` ok); `cargo test -p v3-core config::terrain` -> pass; `cargo test -p v3-server pattern` -> 5 and 4 passed. Red runs on `821ed6622` are in the readings.
+- [x] Markers: `grep -rn 'WORKAROUND(T30.F26)' crates` -> no match.
+- [x] Build: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
 - [ ] Gate: summary at `docs/progress/features/t30-f26.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
 
 ## Performance and Goal Impact
