@@ -111,11 +111,13 @@ inside `runtime`, which owns brain execution and its state (section 3), and
 its one reader, the input-use reader (`neighborhood/`), which sits above
 `runtime` and implements the runtime-owned `MeshExecutionMode` as today.
 Dependencies keep pointing down; no import is added across a domain. The
-shared rule it changes is how a dispatch resolves its inputs: its owner is
-`runtime/inputs.rs` (`ResolveCtx`, `resolve_input`), applied today by three
-literals (`runtime/vm.rs` `ReadInput`, `runtime/cgp/execute.rs`'s visit
-context, `runtime/traced_mesh.rs` `decision_inputs`), which invariant 3
-replaces with one constructor. No section 5 debt is paid or extended and no
+shared rule it changes is how a dispatch resolves its inputs. The rule's
+owner stays `runtime/inputs.rs` (the `ResolveCtx` type and `resolve_input`);
+a dispatch's `ResolveCtx` is built in one place beside the context it reads,
+`DispatchCtx::resolve_ctx` in `runtime/dispatch.rs`, which `runtime/vm.rs`
+`ReadInput`, the Graph visit in `runtime/cgp/execute.rs` and
+`runtime/traced_mesh.rs` `decision_inputs` call in place of three literals
+(invariant 3). Both modules are runtime's, so the rule keeps one owner. No section 5 debt is paid or extended and no
 boundary moves, so the file is not edited. T30.F21 edits
 `runtime/traced_vm.rs` (`written_register`) in a concurrent session; the two
 are reconciled at integration, F23 owning the function signatures there.
