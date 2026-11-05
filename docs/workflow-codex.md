@@ -271,7 +271,9 @@ git worktree remove .worktrees/<tnn-fnn>
 git branch -d codex/<tnn-fnn>
 ```
 
-Perform these sequentially, stopping on failure. Never force removal. Confirm
+Perform these sequentially, stopping on failure. Never force removal. Then run
+the shared Close step 4 (`make retro-digest FEATURE=<TNN.FNN>` and
+`make retro-due`) and report its `make retro-due` line. Confirm
 main's HEAD equals the tested commit, the checked roadmap row and Complete
 spec exist there, main is clean, and neither the worktree nor branch remains.
 Report command results and verification evidence in the parent task before

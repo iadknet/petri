@@ -392,6 +392,34 @@ that exemption, inherited from 6a1987d0, because it let the author set the
 severity before the review. The reviewer reports such coupling as P1, and the
 exception is judged at triage.
 
+On 2026-11-04 the user added a process retro, after Matt Pocock's `retro`
+skill, which proposes changes to an agent's environment rather than its
+code. Nothing in the workflow had read how its own agents worked: the Cost
+record counts spend, and reviewers read diffs, not transcripts. The user
+asked that the retro read every subagent transcript and look for workflow,
+skill, agent and script changes, above all tool calls that agents keep
+repeating and a deterministic script could absorb. A first pass over the
+T33.F01 and T33.F02 runs (26 sessions, about 100M context tokens once split
+assistant entries are counted once) found 405 commands carrying `cd` or
+`PATH` boilerplate, 64 hand-written polling loops, 42 worktree-isolation
+refusals spread over every role, and a benchmark specialist reaching for a
+Monitor tool it lacked. Transcripts are megabytes each, so a script reduces
+them first (`scripts/retro-digest.mjs`) and the retro opens records only at
+the locators it names. A retro per feature would read noise and cost a session
+each time, and tracks run concurrently and stall, so a track end is no clock.
+The user chose a count instead: a retro is due once six features have closed
+since the last one. The count is derived from closure commits and the
+records' `Covers:` lines rather than stored, as the next-feature rule is, so
+concurrent Claude and Codex closures cannot race on it. The retro proposes and
+applies nothing; the user decides, and adopted changes land by their usual
+routes. A Codex Sol design review before adoption found seven defects in the
+draft, all fixed: the digest now enforces the telemetry rule's byte cap, counts
+recurrence on one path, gives every signal a locator, keeps sessions whose
+transcripts have gone, reports signals Codex does not record as unavailable
+rather than zero, and admits a Codex session by its goal prompt or review
+heading, its checkout and its parent thread instead of by a mention of the
+feature or a seven-day window.
+
 Superseded material is historical and non-executable: the
 [2026-09 orchestration design record](archive/agent-orchestration-2026-09.md),
 the [archived PRDs](prds/archive/README.md), the

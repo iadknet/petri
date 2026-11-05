@@ -16,7 +16,7 @@ export PATH := $(AQUA_ROOT_DIR)/bin:$(PATH)
 # Trust the local aqua registry (cargo-mutants) without a per-user allow step.
 export AQUA_POLICY_CONFIG := $(CURDIR)/aqua-policy.yaml
 
-.PHONY: help setup run build rust-check rust-format-check rust-viability rust-test-all rust-test-core-unit rust-test-creature-workflow rust-test-temporal-fixtures rust-test-priority-bid rust-test-terrain rust-test-baseline-worlds rust-test-reproducibility rust-test-vm-all-opcodes rust-test-slow rust-test-cli rust-test-server rust-test-lab rust-test-telemetry rust-test-doc rust-clippy rust-mutants rust-mutants-ci frontend-check frontend-lint frontend-test frontend-build roadmap-check roadmap-check-test architecture-check architecture-check-test implementer-gate-test compile-check-test dependency-policy-check-test tracked-size-check-test policy-check quality-check dependency-audit skill-check check check-docs audit precommit project-precommit format clean bench lab telemetry-up telemetry-down telemetry-clean
+.PHONY: help setup run build rust-check rust-format-check rust-viability rust-test-all rust-test-core-unit rust-test-creature-workflow rust-test-temporal-fixtures rust-test-priority-bid rust-test-terrain rust-test-baseline-worlds rust-test-reproducibility rust-test-vm-all-opcodes rust-test-slow rust-test-cli rust-test-server rust-test-lab rust-test-telemetry rust-test-doc rust-clippy rust-mutants rust-mutants-ci frontend-check frontend-lint frontend-test frontend-build roadmap-check roadmap-check-test architecture-check architecture-check-test implementer-gate-test compile-check-test dependency-policy-check-test tracked-size-check-test retro-digest retro-due retro-aggregate retro-digest-test policy-check quality-check dependency-audit skill-check check check-docs audit precommit project-precommit format clean bench lab telemetry-up telemetry-down telemetry-clean
 
 help: ## Show the stable project command interface.
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-18s %s\\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -153,8 +153,21 @@ dependency-policy-check-test: ## Run dependency-policy regression tests.
 tracked-size-check-test: ## Run tracked-file size limit regression tests.
 	@scripts/tracked-size-check-test
 
+retro-digest: ## Digest one feature's Claude and Codex transcripts for the process retro (FEATURE=TNN.FNN).
+	@[ -n "$(FEATURE)" ] || { echo 'retro-digest: set FEATURE=TNN.FNN' >&2; exit 2; }
+	@$(AQUA_ROOT_DIR)/bin/node scripts/retro-digest.mjs digest "$(FEATURE)"
+
+retro-due: ## Report whether a process retro is due (features closed since the last retro record).
+	@$(AQUA_ROOT_DIR)/bin/node scripts/retro-digest.mjs due
+
+retro-aggregate: ## Merge the digests of the features no retro record covers into one report.
+	@$(AQUA_ROOT_DIR)/bin/node scripts/retro-digest.mjs aggregate
+
+retro-digest-test: ## Run the retro digest regression suite.
+	@$(AQUA_ROOT_DIR)/bin/node --test scripts/retro-digest.test.mjs
+
 policy-check: ## Validate roadmap, repository, provenance, and retirement policy.
-	@$(MAKE) roadmap-check roadmap-check-test architecture-check architecture-check-test implementer-gate-test compile-check-test dependency-policy-check-test tracked-size-check-test
+	@$(MAKE) roadmap-check roadmap-check-test architecture-check architecture-check-test implementer-gate-test compile-check-test dependency-policy-check-test tracked-size-check-test retro-digest-test
 	@scripts/policy-check
 
 quality-check: ## Check whitespace, shell syntax, ShellCheck, and actionlint.
