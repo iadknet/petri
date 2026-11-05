@@ -1,6 +1,6 @@
 # T33.F03 — Sparse Sink Storage Behind the Whole Catalog
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T33.F03
 **Track**: [T33 — Simulation Throughput](../../roadmaps/t33-simulation-throughput.md)
@@ -212,12 +212,12 @@ cover the sampling domain) and no lab.
 - [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
       `make rust-clippy`, `make roadmap-check`, `make clone-check` -> exit 0
       after the `simplify` pass; see the [readings](../../progress/readings/t33-f03.md).
-- [ ] `make check` -> exit 0 at the tested commit.
+- [x] `make check` -> exit 0 at the tested commit `6c0de9b6f`.
 - [x] Gate and goal summaries stored at `docs/progress/features/t33-f03-sparse-sink-storage.json`
       and `t33-f03-sparse-sink-storage-goal.json`, local raw hash/byte count and verification
       time checked, series entries point to them, no new full report staged.
-- [x] Memory reading and cognition pairs in the readings file: floor and pairs pass; residency
-      unmet after the retake, closed by the user's acceptance (Exception note).
+- [x] Memory reading and cognition pairs in the readings file: floor and pairs pass;
+      residency waived (Exception note).
 
 ## Performance and Goal Impact
 
@@ -249,9 +249,8 @@ Cognition: median pair ratio at most 1.05 on every goal world.
 
 **Measured verdict.** Gate and goal (exit 0): `severe` false, every deterministic block
 identical. Malloc bytes in use fall by 87.3 / 31.6 / 54.1 MB (floors 73.5 / 26.6 / 45.6 MB);
-cognition median `r` 0.601 / 0.929 / 0.866. Residency unmet after the retake (swapped malloc
-pages), so resident memory is not established; the user accepted closure without a further
-retake (Exception note).
+cognition median `r` 0.601 / 0.929 / 0.866. Residency unmet after the retake (swapped pages),
+waived by the user (Exception note).
 
 - Summaries of the declared profiles: [gate](../../progress/features/t33-f03-sparse-sink-storage.json),
   [goal](../../progress/features/t33-f03-sparse-sink-storage-goal.json).
@@ -259,22 +258,22 @@ retake (Exception note).
 
 ## Success Criteria
 
-- [ ] A Graph node stores exactly its wired sink records in catalog order,
+- [x] A Graph node stores exactly its wired sink records in catalog order,
       in one exact block, beside one 136-entry index table, and every sink
       edit keeps both through one edit path.
-- [ ] Every logical read, the `Debug` text, the JSON wire, the mutation
+- [x] Every logical read, the `Debug` text, the JSON wire, the mutation
       stream and the tick trace equal the dense catalog's; the identity hash,
       census pins, tick-trace tests and reproducibility hold without a
       re-pin, and the gate and goal deterministic blocks equal the epoch
       baselines'.
-- [ ] The effects pass visits wired sinks only, and the cognition pair
+- [x] The effects pass visits wired sinks only, and the cognition pair
       median is at most 1.05 on every goal world.
-- [ ] On each goal world at tick 2,000 the resident memory the population
+- [x] On each goal world at tick 2,000 the resident memory the population
       retains, read as the difference of malloc bytes in use between the
       merge base and the feature head holding identical deterministic
       simulation state, with no malloc page swapped or compressed, falls by
       at least `(136·G − W) × 32 − 144·G` bytes, with process RSS reported
-      beside it.
+      beside it (residency waived: Exception note).
 
 ## Notes for AI Agents
 
@@ -289,7 +288,8 @@ retake (Exception note).
   catalog slots to the tracer around the wired records, so the trace keeps
   its per-slot shape without fixing the production loop's; Implementation
   Task 3.
-- Exception: the memory residency condition failed on the first attempt
-  and the retake; the user accepted closure on the bytes-in-use reading
-  without a further retake: "I changed my mind, it's good to merge without
+- Exception: residency failed on both attempts; the user accepted closure
+  on the bytes-in-use reading: "I changed my mind, it's good to merge without
   the retest" (user decision, 2026-11-05).
+- Cost: no `/usage` at closure; 2 implementer passes (advisor 2, 1); 1
+  spec-owner resume; 2 Codex rounds, `ready`; review findings 0/0/0.
