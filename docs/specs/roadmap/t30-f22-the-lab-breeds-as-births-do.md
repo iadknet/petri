@@ -163,13 +163,16 @@ would show it wrong.
       `cargo test -p v3-core neighborhood::births` -> result in the readings.
 - [x] `cargo test -p v3-core --test viability` (birth path) -> result in the
       readings.
-- [ ] `cargo test -p v3-lab` and `make rust-test-slow` -> result in the
-      readings.
+- [x] `cargo test -p v3-lab` -> result in the readings.
+- [x] `cargo check --workspace --all-targets`, `cargo fmt --all --check`,
+      `make rust-clippy` and `make clone-check` -> results in the readings.
+- [ ] `make rust-test-slow` -> result in the readings.
 - [x] No direct engine call remains at the sites the inventory marks "calls
       the step" (`rg` over those files) -> recorded in the readings.
 - [ ] Gate: summary stored at `docs/progress/features/t30-f22.json`, local raw
       hash/byte count and verification time checked, series entry points to
       the summary, and no new full report staged.
+- [ ] `make check`.
 
 ## Performance and Goal Impact
 

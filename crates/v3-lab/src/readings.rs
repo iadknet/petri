@@ -742,9 +742,10 @@ fn fold_mutants(elite_scalar: f64, results: &[(Class, f64, bool)]) -> Mutants {
 }
 
 /// `n` fresh mutants of the elite: each passed once through the production
-/// birth's mutation step as breeding passes a child, classed on `neighborhood-v2` against the masked
-/// elite and scored on the training scenes (identical ones silent and
-/// scored by copy); with the production creature-ticks spent.
+/// birth's mutation step as breeding passes a child, classed on
+/// `neighborhood-v2` against the masked elite and scored on the training
+/// scenes (identical ones silent and scored by copy); with the production
+/// creature-ticks spent.
 fn mutants(
     setup: &Setup,
     batteries: &Batteries,
