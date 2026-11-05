@@ -109,8 +109,11 @@ and fix the build before moving on.
 ## Completion gate
 
 A hook runs `scripts/implementer-gate` when you try to stop. If roadmap
-documents in your worktree fail `make roadmap-check`, the hook returns the
-checker output and you keep working until it passes. Do not try to bypass it.
+documents in your worktree fail `make roadmap-check`, or Rust under `crates/`
+adds a copy-paste clone that `make clone-check` reports, the hook returns the
+output and you keep working until it passes: reuse or extract the copied code.
+Do not try to bypass it, and do not edit `scripts/clone-baseline.json`; a clone
+kept on purpose is a question for the spec owner.
 
 ## Reporting back
 

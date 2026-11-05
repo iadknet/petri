@@ -1,11 +1,18 @@
 # Local aqua registry for tools absent from the standard registry.
-# cargo-mutants publishes no arm64 macOS binary, so aqua builds it with
-# `cargo install --locked`. Update the version in aqua.yaml.
+# cargo-mutants and jscpd publish no arm64 macOS binary here, so aqua builds
+# them with `cargo install --locked`. Update the versions in aqua.yaml.
 packages:
   - name: crates.io/cargo-mutants
     type: cargo
     repo_owner: sourcefrog
     repo_name: cargo-mutants
     crate: cargo-mutants
+    cargo:
+      locked: true
+  - name: crates.io/jscpd
+    type: cargo
+    repo_owner: kucherenko
+    repo_name: jscpd
+    crate: jscpd
     cargo:
       locked: true

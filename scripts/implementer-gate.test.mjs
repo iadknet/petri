@@ -39,12 +39,21 @@ function repo() {
   return repository;
 }
 
-function run(cwd, input = JSON.stringify({ cwd, hook_event_name: 'SubagentStop' })) {
+function run(cwd, input = JSON.stringify({ cwd, hook_event_name: 'SubagentStop' }), env = {}) {
   return spawnSync('sh', [gate], {
     input,
     encoding: 'utf8',
-    env: { ...process.env, NODE: process.execPath },
+    env: { ...process.env, NODE: process.execPath, ...env },
   });
+}
+
+// A stand-in for jscpd: reports one new clone when the fixture holds a file named
+// CLONE, as the real tool does for a copy outside the baseline.
+function stubJscpd(repository) {
+  const stub = join(repository, '.stub-jscpd');
+  writeFileSync(stub, '#!/bin/sh\nif [ -f crates/a/src/CLONE ]; then\n  printf \'Clone found (rust) [NEW]\\n - crates/a/src/copy.rs [1:1 - 20:1]\\n   crates/a/src/lib.rs [1:1 - 20:1]\\n\'\n  exit 1\nfi\nexit 0\n', { mode: 0o755 });
+  write(repository, 'scripts/clone-baseline.json', '{"version":1,"fingerprints":{}}\n');
+  return stub;
 }
 
 function breakTrack(repository) {
@@ -100,5 +109,46 @@ test('missing or unusable cwd never blocks', () => {
   try {
     assert.equal(run(repository, '{"hook_event_name":"SubagentStop"}').status, 0);
     assert.equal(run(repository, JSON.stringify({ cwd: join(repository, 'does-not-exist') })).status, 0);
+  } finally { rmSync(repository, { recursive: true, force: true }); }
+});
+
+test('Rust change with a new clone: exit 2 with the clone-check output', () => {
+  const repository = repo();
+  try {
+    const JSCPD = stubJscpd(repository);
+    write(repository, 'crates/a/src/copy.rs', 'pub fn two() -> u8 { 2 }\n');
+    write(repository, 'crates/a/src/CLONE', '');
+    let result = run(repository, undefined, { JSCPD });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /clone-check failed/);
+    assert.match(result.stderr, /\[NEW\]/);
+
+    rmSync(join(repository, 'crates/a/src/CLONE'));
+    result = run(repository, undefined, { JSCPD });
+    assert.equal(result.status, 0, result.stderr);
+  } finally { rmSync(repository, { recursive: true, force: true }); }
+});
+
+test('roadmap breakage and a new clone are both reported', () => {
+  const repository = repo();
+  try {
+    const JSCPD = stubJscpd(repository);
+    breakTrack(repository);
+    write(repository, 'crates/a/src/copy.rs', 'pub fn two() -> u8 { 2 }\n');
+    write(repository, 'crates/a/src/CLONE', '');
+    const result = run(repository, undefined, { JSCPD });
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /invalid Status/);
+    assert.match(result.stderr, /clone-check failed/);
+  } finally { rmSync(repository, { recursive: true, force: true }); }
+});
+
+test('Rust change with jscpd unavailable never blocks', () => {
+  const repository = repo();
+  try {
+    write(repository, 'crates/a/src/copy.rs', 'pub fn two() -> u8 { 2 }\n');
+    const result = run(repository, undefined, { JSCPD: join(repository, 'no-such-jscpd') });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stderr, /jscpd unavailable/);
   } finally { rmSync(repository, { recursive: true, force: true }); }
 });

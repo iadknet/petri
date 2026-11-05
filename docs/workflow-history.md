@@ -448,6 +448,27 @@ a load, and that shell edits did not end the navigation count; all six were
 fixed, and the digest cap rose to 128 KB once locators made an ordinary run
 outgrow 64 KB.
 
+The same day the user asked for a DRY review. The code-health lens reported
+duplication inside a diff, but nothing caught a feature rewriting what an
+earlier feature had written elsewhere. A trial over the 180,000 lines under
+`crates/*/src` compared four tools. similarity-rs 0.5.0 compares functions only
+within one file, and its cross-file overlap mode ran past ten minutes. jscpd
+5.4.2's token scan took 0.17 s and found 149 clones, 54 across files and 20 of
+those in production code, most of them real: two hand-kept matches over every
+VM instruction, a stats struct mirrored in the server, the traced and untraced
+runtimes, two assays' shared setup. Its syntax-tree mode mostly matched idiom
+(enum key matches, `Default` impls). Its semantic mode, a local embedding
+model, took five minutes and found 404 cross-file pairs, a few real ones the
+token scan missed among much idiom. So `make check` and the implementer's
+completion gate now run the token scan as a ratchet over a baseline of the
+existing clones (`scripts/clone-check`, jscpd pinned through aqua): only a new
+clone fails, and one kept on purpose needs a spec `Decision:` and a baseline
+commit of its own. Reinvention without copied text is the code-health lens's:
+its template now searches the workspace for an existing equivalent of each
+function or type a diff adds. The semantic and overlap modes stay ad hoc
+tools, and the duplicates the trial found went to triage as refactor
+candidates rather than into this change.
+
 Superseded material is historical and non-executable: the
 [2026-09 orchestration design record](archive/agent-orchestration-2026-09.md),
 the [archived PRDs](prds/archive/README.md), the

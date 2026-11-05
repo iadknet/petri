@@ -1,0 +1,81 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+checker=$script_dir/clone-check
+test_root=$(mktemp -d "${TMPDIR:-/tmp}/petri-clone-check-test.XXXXXX")
+trap 'rm -rf "$test_root"' EXIT HUP INT TERM
+
+fail() {
+  printf 'clone-check-test: %s\n' "$*" >&2
+  exit 1
+}
+
+run_checker() {
+  CLONE_CHECK_ROOT=$1 "$checker" ${2+"$2"} 2>&1
+}
+
+expect_pass() {
+  output=$(run_checker "$1") || { printf '%s\n' "$output" >&2; fail "$2: unexpectedly failed"; }
+}
+
+expect_failure() {
+  if output=$(run_checker "$1"); then
+    fail "$2: unexpectedly passed"
+  fi
+  printf '%s\n' "$output" | grep -F "$3" >/dev/null || {
+    printf '%s\n' "$output" >&2
+    fail "$2: missing expected diagnostic: $3"
+  }
+}
+
+# A function long enough to count as a clone when copied: well over 70 tokens.
+body() {
+  cat <<EOF
+pub fn $1(values: &[u64], scale: u64, offset: u64) -> Vec<u64> {
+    let mut out = Vec::with_capacity(values.len());
+    for (index, value) in values.iter().enumerate() {
+        let shifted = value.saturating_add(offset);
+        let scaled = shifted.saturating_mul(scale);
+        if index % 2 == 0 {
+            out.push(scaled.saturating_sub(index as u64));
+        } else {
+            out.push(scaled.saturating_add(index as u64));
+        }
+    }
+    out.sort_unstable();
+    out.dedup();
+    out
+}
+EOF
+}
+
+fixture=$test_root/repo
+mkdir -p "$fixture/crates/alpha/src" "$fixture/crates/beta/src" "$fixture/crates/beta/tests" "$fixture/scripts"
+body first >"$fixture/crates/alpha/src/lib.rs"
+printf 'pub fn other() -> u8 {\n    1\n}\n' >"$fixture/crates/beta/src/lib.rs"
+
+expect_failure "$fixture" 'no baseline yet' 'clone-baseline.json is missing'
+run_checker "$fixture" --update-baseline >/dev/null || fail 'baseline update failed'
+[ -f "$fixture/scripts/clone-baseline.json" ] || fail 'baseline update wrote no file'
+expect_pass "$fixture" 'tree matching its baseline'
+
+# A copy under tests/ is outside the scanned scope.
+body second >"$fixture/crates/beta/tests/copy.rs"
+expect_pass "$fixture" 'copy in a test file'
+
+# A copy in another crate's source is a new cross-file clone.
+body third >"$fixture/crates/beta/src/copy.rs"
+expect_failure "$fixture" 'copy in production source' '[NEW]'
+expect_failure "$fixture" 'copy in production source' 'Decision: in the spec'
+
+# Accepting it in the baseline makes the tree pass again.
+run_checker "$fixture" --update-baseline >/dev/null || fail 'second baseline update failed'
+expect_pass "$fixture" 'clone accepted into the baseline'
+
+if output=$(run_checker "$fixture" --bogus); then
+  fail 'unknown argument: unexpectedly passed'
+fi
+printf '%s\n' "$output" | grep -F 'unknown argument' >/dev/null || fail 'unknown argument: missing diagnostic'
+
+printf 'clone-check tests passed.\n'
