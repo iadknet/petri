@@ -12,8 +12,7 @@ use crate::runtime::types::NodeResult;
 pub(crate) struct RecordingTracer {
     passes: Vec<GraphPassTrace>,
     current_pass_evals: Vec<GraphNodeEvalTrace>,
-    /// The pass and node-evaluation capacities the first pass reserves.
-    max_passes: usize,
+    /// The node-evaluation capacity the visit's one pass reserves.
     node_count: usize,
     current_pass_cost: f32,
     current_pass_energy: f32,
@@ -26,11 +25,10 @@ impl RecordingTracer {
     /// A tracer that owns no buffer until its first pass starts, so a visit
     /// that never enters leaves a trace owning nothing: the recording byte
     /// budget charges a trace's retained capacity.
-    pub(crate) fn new(max_passes: u32, node_count: usize) -> Self {
+    pub(crate) fn new(node_count: usize) -> Self {
         Self {
             passes: Vec::new(),
             current_pass_evals: Vec::new(),
-            max_passes: max_passes as usize,
             node_count,
             current_pass_cost: 0.0,
             current_pass_energy: 0.0,
@@ -53,7 +51,8 @@ impl RecordingTracer {
 impl GraphTracer for RecordingTracer {
     fn on_pass_start(&mut self, _pass: u32, pass_cost: f32, energy_after: f32) {
         if self.passes.is_empty() {
-            self.passes.reserve_exact(self.max_passes);
+            // A Graph visit runs one pass.
+            self.passes.reserve_exact(1);
             self.current_pass_evals.reserve_exact(self.node_count);
         }
         self.current_pass_cost = pass_cost;
@@ -122,7 +121,7 @@ pub(crate) fn execute_graph_node_traced(
     graph_runtime: &mut GraphRuntimeState,
     dispatch: DispatchCtx<'_>,
 ) -> (NodeResult, GraphTrace) {
-    let mut tracer = RecordingTracer::new(1, def.compute_nodes().len());
+    let mut tracer = RecordingTracer::new(def.compute_nodes().len());
     let result = execute_graph_impl(
         &mut tracer,
         def,
