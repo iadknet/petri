@@ -1,7 +1,7 @@
 # T27 — Social Signals and Exchange
 
 **Status**: In Progress
-**Last updated**: 2026-11-03
+**Last updated**: 2026-11-04
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -30,7 +30,7 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   - Goal: Song and scent: a creature writes eight held signal channels and its neighbours read them, so meaning can arise from who sends what.
 - [x] **T27.F03 — Giving Energy** — Depends on: T26.F01
   - Goal: Trophallaxis and parental feeding: a creature can pass part of its store to a neighbour, and stealing takes part of the victim's the same way; how much is inherited and pushed by effort, so care and exploitation are both possible.
-- [ ] **T27.F04 — Own Signal Sense** — Depends on: T27.F02
+- [ ] **T27.F04 — Own Signal Sense** — Depends on: T27.F02, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Hearing one's own call: a creature senses the eight signal values it holds, the same values its neighbours read of it, so it can keep, vary or answer its own broadcast without routing a copy through memory.
 
 ## Notes for AI Agents
@@ -194,3 +194,13 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   The goal reading adds the own-signal inputs' use rows, including zero.
   Placement in T27 and the priority position after T28.F03 are planner
   proposals. Verification (proposal): viability first, gate + goal.
+  F04 also waits on T30.F21 and T30.F22 under the debt-first rule (user,
+  2026-11-04: "Add F21 and F22 to the roots") and on T30.F23 and T30.F24
+  as a scheduling choice (user, 2026-11-05: "Make F23/F24 roots"). Its spec declares one shared empty-`SensorSnapshot`
+  test constructor as an in-feature preparatory refactor (user,
+  2026-11-04: "Yes, declare it"): six test modules build that snapshot by
+  hand (`mutation/vm/f08_tests.rs`, `runtime/mesh.rs` and
+  `runtime/traced_mesh.rs` tests, `runtime/cgp/execute.rs` tests,
+  `runtime/tests/vm_tests.rs`, `runtime/tests/traced_vm_tests.rs`), and
+  every self input so far edited each copy (`85d4232f0`, `abebb1754`,
+  `42d26d43e`).

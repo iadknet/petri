@@ -1,7 +1,7 @@
 # T30 — Core Boundaries
 
-**Status**: Complete
-**Last updated**: 2026-11-02
+**Status**: In Progress
+**Last updated**: 2026-11-05
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -14,7 +14,7 @@ behavior.
 
 ## Track Success Criteria
 
-- [x] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
+- [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
 - [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
 - [x] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
 
@@ -58,6 +58,16 @@ behavior.
   - Goal: A person resetting a config field gets the simulation's own default, and the panel's founder-size text shows the core's founder unit counts, both read from a projection the server owns, so no default or anchor is copied by hand, with no behavior change.
 - [x] **T30.F20 — One Input Vocabulary** — Depends on: None
   - Goal: A creature senses exactly what it senses today, with every brain input declared once in core's contracts and the mutation sampler's buckets, the readers' input-use families, the server's wire input keys and the inspector's input labels derived from that one declaration, so adding an input is one edit and no list can drift from another, with no behavior change.
+- [ ] **T30.F21 — The VM Instruction Describes Itself** — Depends on: None
+  - Goal: Brains run and offspring mutate exactly as before, with each VM instruction's operands and effects declared once by the genome, so the genome's analyses, the execution trace, the mutation field walk and the lab's readings read one declaration and a new opcode cannot be left out of any of them, with no behavior change.
+- [ ] **T30.F22 — The Lab Breeds as Births Do** — Depends on: None
+  - Goal: Offspring bred by the lab and by the birth reader mutate through the same step a production birth runs, owned by the birth constructor, rather than through hand-copied calls to the mutation engine, so a change to how births mutate reaches those readings by construction, with no simulation behavior change.
+- [ ] **T30.F23 — One Context per Brain Dispatch** — Depends on: None
+  - Goal: Brains run, spend energy and learn exactly as before, with every node dispatch reading one runtime-owned context in place of the same eleven arguments threaded through each execution mode and backend, so a new input to brain execution is one edit, with no behavior change.
+- [ ] **T30.F24 — Small Shared Rules Kept Once** — Depends on: None
+  - Goal: Creatures sense, mutate and are painted, observed and traced exactly as before, with each of several small rules (a visible neighbour, the VM operators' node lookup, the cohort setup the mutation readers share, a pattern's bounds, the food-plane layout, the run's trace identity and the server's test frames) written once where it is copied today, with no behavior change.
+- [ ] **T30.F25 — The Drive Census Reads the Genome's Weights** — Depends on: None
+  - Goal: A person reading the drive census sees every drive path a creature's genome carries, each bundle member counted and signed by the weight the genome composes for it rather than by its own modifier alone, so a member the bundle carries is no longer missed or miscounted, with no simulation behavior change.
 
 ## Notes for AI Agents
 
@@ -455,9 +465,161 @@ behavior.
   the `input-use` version string, and T28.F01's four slot keys can then
   land as one declaration. Origin: T28.F01 audit row A8 and Codex rounds
   R1-SB1/R2-1 ([readings](../progress/readings/t28-f01.md); [design review](../progress/readings/t30-f20-design-review.md)).
+- F21 and F22 were added on 2026-11-04 from a duplicate-code review of the
+  workspace (jscpd 5.4.2 token and semantic modes, similarity-rs overlap
+  mode), at the user's direction: "Anything we find in this session that
+  should be a refactor should be handed off to a subagent for
+  triage/adding to the roadmap." The triage, the grouping into two rows,
+  their ids, G31 and their placement are assistant proposals
+  ([F21–F22 design review](../progress/readings/t30-f21-f22-design-review.md)
+  records the triage of every candidate). Both are behavior-preserving in
+  the T25.F01 shape.
+- F21 pays G31: every per-opcode fact of `VmInstruction` is kept by hand in
+  a separate match. The register written is `vm_register_write`
+  (`genome/analysis.rs`) and again `written_register`
+  (`runtime/traced_vm.rs`), whose `_ => None` arm would trace no register
+  change for a new opcode that writes one; the registers read are
+  `vm_register_read_mask`; the register fields are visited by
+  `for_each_register_ref` (`genome/vm_edit.rs`) and walked again, with the
+  other operand fields, by `mutate_one_instruction_field`
+  (`mutation/vm/operators.rs`); shared-memory reads and writes are
+  classified in `structural_companions` (`genome/companions.rs`),
+  `derive_node_annotation` (`genome/mesh_annotations.rs`), `sensor_census`
+  (`genome/sensor_analysis.rs`) and the lab's input-family walk
+  (`v3-lab/src/readings.rs`), three of them behind `_ => {}` arms. T27.F02's
+  `WriteSignal` (`038441a5d`) shows the cost: mesh annotations' wildcard
+  left it unclassified until review remediation `0d497ec38` made that one
+  match exhaustive; the other wildcards remain. Done means: the genome
+  declares once, exhaustively over `VmInstruction`, each opcode's operand
+  roles (register destination, register sources, the non-register operand
+  fields) and effect classes (shared-memory read and write, output,
+  terminal); the analyses, the register visitor, the trace's written
+  register, the slot classifications and the lab's walk derive from it, and
+  no remaining match classifies an operand or an effect behind a wildcard
+  arm. The interpreter and its opcode costs (`runtime/vm.rs`), the
+  sampler's `random_vm_instruction` and the server's wire mirror keep their
+  own matches, since each is one owner's rule per opcode. The field walk
+  derives from the declaration only if its draws stay byte-equal: today's
+  field order and each opcode's own selection draws (`JumpIfZero`'s
+  `gen_bool` among them); the spec inventories the remaining sites at Plan
+  time.
+- F22: two live routes that promise production births re-assemble
+  birth's mutation step by hand. The lab breeds through
+  `MutationEngine::apply_mutations_in` in `v3-lab/src/campaign.rs` `breed`
+  and `readings.rs` `mutants` (a third call, `campaign.rs:1304`, builds a
+  test's expectation), each passing the config's body ranges, sensor
+  context and the parent's dispatch query as `creature/birth.rs` does; the
+  birth reader `per_birth_result` (`neighborhood/births.rs`) does the same
+  through `apply_mutations_on_units` on the subject's own chromosome
+  counts. Birth then clamps the body into those ranges, which is how a
+  changed bound reaches a body without a mutation draw (T29.F02,
+  `52fe27e78`); none of the three copies clamps, so after a bound changes
+  an unmutated gene stays out of range in their offspring, and a new
+  argument or step reaches them only if someone copies it. Since the lab
+  contract makes a knob the lab needs a finding for the owning track, not a
+  core patch from lab work, F22 is a row. Done means: the birth
+  constructor exposes the mutation step it runs (mutation under the
+  config's ranges and sensor context, then the clamp) as one operation that
+  birth, the lab's two live sites and the birth reader call; the spec
+  inventories both engine entry points, and the drift walk's and the
+  one-event screens' own supply policies (`neighborhood/drift.rs`,
+  `mutation_effects`) stay as they are. The lab's `Events::add`
+  (`summary.rs`) calls `ladder.rs`'s `add_keyed` instead of repeating it.
+  A lab or birth-reader reading that moves is a defect unless the spec
+  traces it to the clamp those routes now receive and records it.
+- Dependencies (user, 2026-11-04, answering the review's F1 on the
+  debt-first rule, multiple choice): "Add F21 and F22 to the roots". The
+  remaining mechanisms' roots, T27.F04, T31.F02, T31.F03, T32.F01 and
+  T32.F03 (T32 stays on hold; the edges hold whenever it returns), depend
+  on F21 and F22, so the 2026-10-27 rule that every architecture debt is
+  paid before the remaining mechanisms start holds unchanged. The same
+  five rows also depend on F23 and F24 (user, 2026-11-05, after the
+  round-2 review: "Make F23/F24 roots"). This is a scheduling choice, not a
+  technical prerequisite: F23 and F24 pay no `docs/architecture.md` debt,
+  and no remaining mechanism's spec adds a common dispatch input F23 would
+  carry; the edges make every T30 refactor land before the remaining
+  mechanisms start, so concurrent starts cannot skip them.
+- F23 (user, 2026-11-04, answering the review's `step-back:` SB1,
+  multiple choice): "Add T30.F23". Every node dispatch threads the same
+  inputs (input references, node index, upstream slots, energy, energy
+  consumed, shared memory and its previous tick, graph runtime state,
+  sensors, runtime config, side outputs) as separate parameters through
+  `MeshExecutionMode::execute_node` and its four modes
+  (`UntracedMeshExecution`, `ObservedMeshExecution` in `runtime/mesh.rs`,
+  `RecordingMeshExecution` in `runtime/traced_mesh.rs`, the input-use
+  reader's `ReadRecording` in `neighborhood/input_use/reads.rs`, which calls
+  both backends directly), `execute_vm_node`,
+  `execute_vm_node_impl` (`runtime/vm.rs`), `execute_vm_node_traced`
+  (`runtime/traced_vm.rs`), `execute_graph_node`, `execute_graph_impl`
+  (`runtime/cgp/execute.rs`) and `execute_graph_node_traced`
+  (`runtime/cgp/traced.rs`); `runtime/` carries 23 non-test
+  `too_many_arguments` allowances (`mesh.rs` 6, `traced_mesh.rs` 4,
+  `cgp/execute.rs` 3, `cgp/sources.rs` 3, `vm.rs` 2, `cgp/effects.rs` 2,
+  `traced_vm.rs`, `cgp/traced.rs` and `cgp/tracer.rs` 1 each). New inputs
+  edited several of these signatures together: `8f9c115c9` (T30.F02, the
+  shared-memory width, every mode and both backends), `9e793b135`
+  (T25.F06, learning per edge, the Graph interfaces), `3b3d8f8af` (T19.F02,
+  live internal state). Done means: runtime owns one
+  dispatch context, the world-facing reads (sensors, config, upstream
+  slots) and the per-tick accounts (energy, shared memory, side outputs)
+  borrowed for one dispatch, which the mode trait and both backends take,
+  with each backend's own state (the Graph's runtime state, a trace sink)
+  kept outside it; the allowances it makes unnecessary are deleted, and the
+  spec says which of the 23 remain and why (the source-resolution and
+  effect helpers in `cgp/sources.rs` and `cgp/effects.rs` carry other
+  argument sets). No `docs/architecture.md` change: runtime already owns
+  brain execution and its state. F21 and F23 both edit
+  `runtime/traced_vm.rs`; concurrent sessions reconcile it at integration.
+- F24 (user, 2026-11-04, multiple choice "One sweep row" for the review's
+  small local duplicates): each item was confirmed in code by the
+  [triage](../progress/readings/t30-f21-f22-design-review.md). It covers
+  the VM operators' node lookup and backend guard repeated in 15 operators
+  (`mutation/vm/operators.rs`; `applicable_indices` already selects VM
+  nodes only); the `observe` prologue `neighborhood/input_use/mod.rs`
+  repeats from `mutation_effects/mod.rs` (one-event config, recorded
+  contexts and their extinction message, the founder cohort); the visible
+  other-creature scan in `reduce_occupancy` and `rank_nearby_creatures`
+  (`sensors/reducers.rs`), keeping the contract-visible candidate order;
+  the bounds check and point tail in `patterns/{lines,noise,spiral,star}.rs`;
+  the lock and running-state guard in `v3-server/src/http/paint.rs` and
+  `pattern.rs`; the food-plane walk in `transport/view_assembler.rs`'s
+  detail and overview payloads, with the plane-major layout
+  `query/cache.rs` writes kept beside the planes; the run-identity
+  attributes `v3-telemetry/src/trace.rs` and `windows.rs` each write; and
+  the whole `WsFrame` literals, `StatusPayload` and `HealthPayload` among
+  them, in two server test constructors (`query/projection.rs`
+  `sample_ws_frame`, `transport/view_assembler.rs` `sample_snapshot`),
+  which every new status or health field edits; production's
+  `build_ws_frame` (`state.rs`) is not a fixture and stays as it is. Pins, draws, readings and wire output stay
+  byte-equal. F21 and F24 both edit `mutation/vm/operators.rs`; concurrent
+  sessions reconcile it at integration.
+- F25 (user, 2026-11-05, after round 3's F1: "Add a census row"). The drive
+  census (`neighborhood/drives.rs`, `observe_graph_node`) counts and signs a
+  `Drive(K)` edge by `own_weight()`, which for a bundle member is only its
+  modifier: the genome composes a member's weight as `scale * pattern +
+  own` (`genome/cgp/bundle.rs` `compose`, read through `edge_weight` in
+  `genome/cgp/container.rs`), and a `DirectionPair` set puts members on the
+  drive. A member with zero own weight and a nonzero bundle term is missed,
+  and one whose bundle term outweighs its modifier is signed wrong. The ring
+  census (`neighborhood/ring_rules.rs`) already reads `edge_weight`. The
+  drive count reads the genome's weight; the fan-out count keeps excluding
+  members (T25.F03: a bundle's members are not a fan-out). This is the one
+  T30 row whose readings move by design: the spec declares the corrected
+  drive readings and the version bump from `drives-v2`, and every other
+  reading, the simulation's trajectories and its draws stay byte-equal.
+  Consumers are the goal summary's drives block (`v3-cli/src/bench/drives.rs`)
+  and the drive gauges in `v3-telemetry/src/metrics.rs`. F25 is not a
+  dependency of the remaining mechanisms (assistant proposal): it fixes a
+  reader, which no mechanism builds on.
 - Verification (assistant proposal): each row gate with pins unchanged; F01
   adds the frontend's own tests and the type-parity test; F19 declares
   `none` (server and frontend only, no simulation trajectory); F20 declares `gate`
   (sampling and reader code whose draws and readings must stay byte-equal),
   and slow tests `run` when its migration changes `crates/v3-lab` files,
-  `not run` otherwise.
+  `not run` otherwise. F21 and F22 declare `gate` and slow tests `run`,
+  since both change `crates/v3-lab` and code on the birth or analysis path;
+  F23 declares `gate` and reads the gate's tick time against the parent's,
+  since it rewrites the dispatch hot path; F24 declares `gate` with slow
+  tests `not run`, since it touches no `crates/v3-lab` file. F25 declares
+  `gate` with the drives readings re-pinned by the spec's declared change
+  and every other pin unchanged.

@@ -1,7 +1,7 @@
 # T31 — Reward Learning
 
 **Status**: In Progress
-**Last updated**: 2026-11-01
+**Last updated**: 2026-11-04
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -26,9 +26,9 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
 
 - [x] **T31.F01 — Which Reward Each Learner Listens To** — Depends on: None
   - Goal: An observer can read, per outcome channel and per surface, how many reward-modulated learners the population carries and whether each channel's share grows or shrinks over a run.
-- [ ] **T31.F02 — Reward Against Expectation** — Depends on: T31.F01, T30.F17, T30.F19
+- [ ] **T31.F02 — Reward Against Expectation** — Depends on: T31.F01, T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Phasic dopamine against a tonic baseline: a creature's synapses change when an outcome is better or worse than that synapse has come to expect, at a pace each lineage evolves, rather than on every raw gain or loss.
-- [ ] **T31.F03 — The Taste of a Meal** — Depends on: T30.F17, T30.F19
+- [ ] **T31.F03 — The Taste of a Meal** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Taste and a full gut: a creature senses how much it just ate, apart from everything else its body spent, and can use that sense for anything, a vote, a memory or a reward.
 - [ ] **T31.F04 — Rewards From What the Creature Senses** — Depends on: T31.F02, T31.F03
   - Goal: Learned cues: a synapse can take anything the creature senses or remembers as its reward, so a full belly, the smell of food or a value the brain wrote to memory can come to reinforce what led to it.
@@ -146,3 +146,8 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
 - Literature beyond Frémaux & Gerstner (2016) was read at abstract level
   for the note; a spec owner relying on Soltoggio, Miconi or Keramati reads
   the full text first.
+- F02 and F03 also depend on T30.F21 and T30.F22 (user, 2026-11-04: "Add
+  F21 and F22 to the roots"), so the debt-first rule in
+  `docs/roadmap.md` holds for them, and on T30.F23 and T30.F24 as a
+  scheduling choice (user, 2026-11-05: "Make F23/F24 roots"); F04 to F06
+  follow through F02 and F03.

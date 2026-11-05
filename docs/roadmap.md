@@ -1,7 +1,7 @@
 # Diverse Ecosystems and Complex Cognition
 
 **Status**: Active
-**Last updated**: 2026-11-02
+**Last updated**: 2026-11-04
 
 Program 2. Program 1 (2026-09-02 to 2026-10-12) is archived with what it
 closed, what made evolution start working and the findings it carried
@@ -24,7 +24,7 @@ attributed to the feature whose closure moved it.
 - [ ] **T27 — Social Signals and Exchange** — [Roadmap](roadmaps/t27-social-signals-and-exchange.md) — Depends on: T26, T29, T30
 - [x] **T28 — Niche Construction** — [Roadmap](roadmaps/t28-niche-construction.md) — Depends on: T26, T27, T29, T30
 - [x] **T29 — Heredity** — [Roadmap](roadmaps/t29-heredity.md) — Depends on: T25, T30
-- [x] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
+- [ ] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
 - [ ] **T31 — Reward Learning** — [Roadmap](roadmaps/t31-reward-learning.md) — Depends on: T25, T30
 - [ ] **T32 — Brain Composition** — [Roadmap](roadmaps/t32-brain-composition.md) — Depends on: T30
 - [ ] **T33 — Simulation Throughput** — [Roadmap](roadmaps/t33-simulation-throughput.md) — Depends on: None
@@ -81,7 +81,7 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T30.F20, T28.F01, T28.F02, T28.F03, T33.F01, T33.F02, T33.F03, T27.F04, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T30.F20, T28.F01, T28.F02, T28.F03, T33.F01, T33.F02, T33.F03, T30.F21, T30.F22, T30.F23, T30.F24, T30.F25, T27.F04, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
 
 - T33 (simulation throughput) was placed on 2026-11-03 at the user's
   direction ("Make R1 a feature") from the
@@ -98,6 +98,20 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   and an independent Codex read attributed 54% of a 14 GB live heap to the
   fixed 136-slot sink catalog on every Graph node. Placing them after
   T33.F01 and before T27.F04 is an assistant proposal.
+
+- T30.F21 and T30.F22 were added to the completed T30 track on 2026-11-04
+  from a duplicate-code review, at the user's direction ("Anything we find
+  in this session that should be a refactor should be handed off to a
+  subagent for triage/adding to the roadmap"); T30.F23 ("Add T30.F23") and
+  T30.F24 ("One sweep row") followed from the user's answers to its
+  track-design review. The
+  [design review](progress/readings/t30-f21-f22-design-review.md) records
+  the triage. Placing the four after T33.F03 and before T27.F04 is an
+  assistant proposal; all four are also dependencies of the remaining
+  mechanisms' roots (F21 and F22 for debt, F23 and F24 by the user's
+  scheduling choice). T30.F25 (drive census reads the genome's weights)
+  followed from the third review ("Add a census row"); placing it after
+  T30.F24 is an assistant proposal, and it is not a root.
 
 - T32 is on hold (user, 2026-11-02: "I'm still not entirely convinced that
   T32 is a good idea and I'd like to save that until later to think about
@@ -148,9 +162,14 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   (added 2026-10-29 with its debt G28, user: "Yes, add dependency") and
   T30.F19 (added 2026-10-29 with its debt G29, from the same requirement),
   and T28.F02 follows through T28.F01. Those chains cover every debt payer
-  in `docs/architecture.md` section 5. No remaining new mechanism can start
+  in `docs/architecture.md` section 5 up to G30. No remaining new mechanism can start
   before that debt is paid
   ([T27.F02 reorder review](progress/readings/t27-f02-reorder-design-review.md)).
+  On 2026-11-04 the user extended those roots: "Add F21 and F22 to the
+  roots", so T27.F04, T31.F02, T31.F03, T32.F01 and T32.F03 also depend on
+  T30.F21 (G31) and T30.F22; after the second review the user also made
+  them depend on T30.F23 and T30.F24 ("Make F23/F24 roots"), a scheduling
+  choice since those two pay no debt.
 
 - T30 (core boundaries) was placed on 2026-10-22 at the user's direction
   from the known debts in [`docs/architecture.md`](architecture.md) that no
