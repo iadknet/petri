@@ -1,6 +1,6 @@
 # T33.F01 — Recovery Spawns Over Fertile Ground
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-04
 **Feature**: T33.F01
 **Track**: [T33 — Simulation Throughput](../../roadmaps/t33-simulation-throughput.md)
@@ -228,7 +228,7 @@ reference the profiles compare against.
       `cargo test -p v3-cli -p v3-server -p v3-telemetry --no-fail-fast` (549
       passed: census pins and `#E = N` telemetry tests hold), `cargo fmt --all
       --check`, `make rust-clippy` and `cargo check --workspace --all-targets`
-      exit 0. `make check` is not run yet.
+      exit 0. `make check` exits 0 at tested commit b04d1a246; slow tier not declared.
 - [x] Gate and goal summaries at `docs/progress/features/t33-f01.json` and
       `t33-f01-goal.json`; raw hashes and byte counts in the readings file;
       series entries point to them; no full report staged.
@@ -276,18 +276,19 @@ Speedup: six pairs, median r 0.405, pass. Details: readings file.
 
 ## Success Criteria
 
-- [ ] Recovery is drawn over `E` only, by one binomial count of today's
+- [x] Recovery is drawn over `E` only, by one binomial count of today's
       attempts and uniform picks with repeats (invariants 1, 2, 5).
-- [ ] `E` uses the resolved-habitat rule recovery applies today and follows
+- [x] `E` uses the resolved-habitat rule recovery applies today and follows
       each change in invariant 4, each with a test.
-- [ ] Substrate speedup pairs pass at median `r ≤ 0.70`.
-- [ ] Reproducibility holds across processes and thread counts, with the
+- [x] Substrate speedup pairs pass at median `r ≤ 0.70`.
+- [x] Reproducibility holds across processes and thread counts, with the
       fixture's sparse `E` asserted.
-- [ ] Every trajectory matches its predeclaration; nothing re-pinned that the
+- [x] Every trajectory matches its predeclaration; nothing re-pinned that the
       parent reading did not predeclare.
 
 ## Notes for AI Agents
 
-- Decision: user override in the 2026-11-04 goal command, "Claude usage is low: spawn roadmap-spec-owner with model opus and effort high in place of its Fable definition, and use an Opus advisor wherever the workflow names Fable": the spec owner runs as Opus 5.5 at effort high in place of its Fable definition, and wherever the workflow names a Fable advisor an Opus advisor is used instead.
-- Deferred: review finding, correctness lens P2: Codex flagged the Opus override bullet as an unrecorded premise. It stands, because the override is quoted from the user's goal command for this run.
-- Decision: design-lens P1 (public `grow` needing a caller-synchronized barrier revision) is remediated: `FoodResource::grow` is `pub(in crate::kernel)`, sealed by a `compile_fail` doctest on `WorldState::grow_food`, the sole public growth pass.
+- Decision: user override in the 2026-11-04 goal command ("spawn roadmap-spec-owner with model opus and effort high in place of its Fable definition, and use an Opus advisor wherever the workflow names Fable").
+- Decision: design-lens P1 (caller-synchronized barrier revision on public `grow`) fixed: `FoodResource::grow` is `pub(in crate::kernel)`, sealed by a `compile_fail` doctest on `WorldState::grow_food`.
+- Deferred: correctness-lens P2 (override bullet unrecorded) stands on the goal-command quote; code-health P3 (stale scratch comment) fixed.
+- Cost: `/usage` not supplied; implementer passes 3, advisor consults 2/2/2; spec-owner resumes 1; challenge rounds 2, `ready`; review P2×1, P1×1, P3×1 (lenses 1–3).
