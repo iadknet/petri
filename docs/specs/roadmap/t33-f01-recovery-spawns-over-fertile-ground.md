@@ -223,19 +223,16 @@ reference the profiles compare against.
       `a_dig_and_a_build_move_the_recovery_fertile_set_with_the_barrier`).
 - [x] `cargo test -p v3-core --test viability` before the gate, then
       `cargo test -p v3-core --test reproducibility`; 30 passed, then 4 passed.
-- [x] Build hygiene: `cargo test -p v3-core --no-fail-fast` (2,487 passed, 0
-      failed),
-      `cargo test -p v3-core --features telemetry-seams --lib` (2,423 passed),
+- [x] Build hygiene: `cargo test -p v3-core --no-fail-fast` (2,487 passed),
+      `--features telemetry-seams --lib` (2,423 passed),
       `cargo test -p v3-cli -p v3-server -p v3-telemetry --no-fail-fast` (549
-      passed, 0 failed: the census pins and the `#E = N` telemetry tests hold),
-      `cargo fmt --all --check`, `make rust-clippy` and
-      `cargo check --workspace --all-targets` exit 0. `make check` is not run
-      yet.
-- [ ] Gate and goal summaries at `docs/progress/features/t33-f01.json` and
-      `t33-f01-goal.json`, local raw hash and byte count checked, series entry
-      points to the summary, no new full report staged.
-- [ ] Speedup pairs: every ratio, the median, measured time and the 1-minute
-      load before and after, in the readings file.
+      passed: census pins and `#E = N` telemetry tests hold), `cargo fmt --all
+      --check`, `make rust-clippy` and `cargo check --workspace --all-targets`
+      exit 0. `make check` is not run yet.
+- [x] Gate and goal summaries at `docs/progress/features/t33-f01.json` and
+      `t33-f01-goal.json`; raw hashes and byte counts in the readings file;
+      series entries point to them; no full report staged.
+- [x] Speedup pairs: six valid pairs, median r 0.405; table in the readings file.
 
 ## Performance and Goal Impact
 
@@ -269,7 +266,9 @@ about 0.6: the recovery pass was 41% of food growth there and about 94% of
 its attempts are wasted. Threshold: the speedup verdict above; the gate's
 and goal's `severe` flag as the profiles define it.
 
-**Measured verdict.** Pending.
+**Measured verdict.** Viability, gate and goal exit 0, `severe=false`, all
+deltas 0.000000 against the `t27-f02` baselines: no re-pin, as predeclared.
+Speedup: six pairs, median r 0.405, pass. Details: readings file.
 
 - Summaries: [gate](../../progress/features/t33-f01.json),
   [goal](../../progress/features/t33-f01-goal.json).
