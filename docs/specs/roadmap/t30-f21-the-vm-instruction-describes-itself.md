@@ -157,7 +157,7 @@ analyses would show it wrong.
       code lists only the declaration, the three Non-Goals owners and
       construction sites (invariant 3); the listing is in the readings.
 - [x] Pins unchanged: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs` empty.
-- [x] `make rust-test-slow` -> exit 0 at the tested commit `4fc73f355` (6 passed), in the readings.
+- [x] `make rust-test-slow` -> exit 0 at the tested commit `0bd2afcf9` after the rebase onto T30.F25 (6 passed), in the readings.
 - [x] Gate: summary at `docs/progress/features/t30-f21.json`, local raw hash
       and byte count checked, series entry points to it, no full report staged.
 
