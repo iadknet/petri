@@ -10,13 +10,14 @@ The code follows [`docs/architecture.md`](../architecture.md): `v3-core`
 dependencies point down with no cycles, each concept has its one owner, and
 the frontend reads a brain view the server owns rather than the genome's
 internal layout. Every row pays known debts and changes no simulation
-behavior.
+behavior in seeded worlds or benchmark pins; T30.F26 alone fixes the
+server's pattern-apply removal order and the overflow at the `u16` edge.
 
 ## Track Success Criteria
 
 - [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
 - [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
-- [x] Every row leaves trajectories, populations and draw streams unchanged: any pin that moves is a defect.
+- [x] Every row leaves seeded trajectories, populations and draw streams unchanged: any pin that moves is a defect. T30.F26's exception is the server's pattern-apply removal order and the draws for bounds past the `u16` edge, which no seeded world or pin reaches.
 
 ## Executable Features
 
@@ -68,6 +69,8 @@ behavior.
   - Goal: Creatures sense, mutate and are painted, observed and traced exactly as before, with each of several small rules (a visible neighbour, the VM operators' node lookup, the cohort setup the mutation readers share, a pattern's bounds, the food-plane layout, the run's trace identity and the server's test frames) written once where it is copied today, with no behavior change.
 - [x] **T30.F25 — The Drive Census Reads the Genome's Weights** — Depends on: None
   - Goal: A person reading the drive census sees every drive path a creature's genome carries, each bundle member counted and signed by the weight the genome composes for it rather than by its own modifier alone, so a member the bundle carries is no longer missed or miscounted, with no simulation behavior change.
+- [ ] **T30.F26 — Patterns Draw in a Fixed Order inside u16 Bounds** — Depends on: T30.F24
+  - Goal: A pattern applied to a paused live world places its barriers and removes the creatures it covers in the same order every time it is applied with the same seed, and a pattern whose bounds reach past the last addressable cell draws inside them instead of overflowing, with every seeded world's terrain unchanged.
 
 ## Notes for AI Agents
 
@@ -611,6 +614,42 @@ behavior.
   and the drive gauges in `v3-telemetry/src/metrics.rs`. F25 is not a
   dependency of the remaining mechanisms (assistant proposal): it fixes a
   reader, which no mechanism builds on.
+- F26 (user, 2026-11-05, at T30.F24's closure, choosing among "Add one
+  T30 row (Recommended)", "Two separate rows" and "Stop F24 here"): "Add one
+  T30 row (Recommended)", which accepted the proposal "one new T30 row:
+  'Patterns draw in a fixed order inside u16 bounds' (a sorted point tail
+  plus a u16 clip at generate_pattern's entry)". The title and both
+  mechanisms are assistant proposals from T30.F24's spec owner; the user
+  chose one row over two and over stopping. It pays T30.F24's two accepts
+  (A11 and A12 in its [readings](../progress/readings/t30-f24.md)), whose
+  `patterns/mod.rs` markers T30.F24's closure re-keys to
+  `WORKAROUND(T30.F26)`. A11:
+  `into_paint_points` returns cells in a `std` `HashSet`'s per-instance
+  order, and through the server's pattern apply (`v3-server/src/http/pattern.rs`)
+  that order orders `Simulation::apply_paint`'s creature removals (the
+  removal-loss sum, carried-item settlement, the mutation-outcome baseline
+  and the slot free list, hence later creature ids). A12: `noise`'s uniform
+  and fill draws, `star::distribute_centers` and `maze` add `u16`
+  coordinates that overflow for bounds whose far edge passes `u16::MAX`;
+  the fBm branch already clips its own. Done means: the point tail returns
+  points in ascending `(y, x)` order; `generate_pattern` clips the bounds
+  into `u16` space once at entry, replacing the fBm branch's clip, and no
+  generator sums a coordinate past `u16` (the clip allows an exclusive end
+  of 65,536, so maze's south and east edges are computed as origin plus
+  extent minus one, keeping cell 65,535); both markers are gone. No pin
+  moves: seeding's `set_barrier` and the preview bitmap are order-free, and
+  every bounds a caller passes already fits (seeding and the server clip
+  with `clipped_to`), so seeded terrain, draws and `deterministic` blocks
+  stay byte-equal. What changes is the server pattern apply's removal
+  order, today not reproducible, and the draws for bounds no caller passes.
+  The track Goal and its preservation criterion carry this exception (user,
+  2026-11-05, after the row's design review F2: "Qualify the Goal
+  (Recommended)", accepting "Qualify the T30 Goal and the criterion with
+  F26's exception: the guarantee holds for seeded worlds and benchmark pins,
+  and F26 fixes the server pattern-apply order and the overflow at the u16
+  edge. The criterion stays checked."). It depends on T30.F24, which builds
+  the shared tail and places the markers. It is not a dependency of the remaining mechanisms (assistant
+  proposal): no mechanism builds on pattern order.
 - Verification (assistant proposal): each row gate with pins unchanged; F01
   adds the frontend's own tests and the type-parity test; F19 declares
   `none` (server and frontend only, no simulation trajectory); F20 declares `gate`
@@ -622,4 +661,7 @@ behavior.
   since it rewrites the dispatch hot path; F24 declares `gate` with slow
   tests `not run`, since it touches no `crates/v3-lab` file. F25 declares
   `gate` with the drives readings re-pinned by the spec's declared change
-  and every other pin unchanged.
+  and every other pin unchanged. F26 declares `gate` with slow tests `not
+  run`: it changes the seeding path every seeded world runs, where the
+  gate's byte-equal blocks confirm the point order is free, and touches no
+  `crates/v3-lab` file.
