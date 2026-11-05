@@ -137,7 +137,11 @@ flowchart TD
   independent per-purpose streams were cut on 2026-10-22.
 - **Birth**: the birth constructor drafts the child (genome, mutation,
   inherited payload, provenance) and finalizes it; the simulation supplies
-  world context. Design: [T29](roadmaps/t29-heredity.md).
+  world context. Its mutation step (the engine under the config's body
+  ranges and sensor context, then the body clamp) is one operation, which
+  every route that promises a production birth, the lab's and the readers'
+  among them, calls. Design: [T29](roadmaps/t29-heredity.md),
+  [T30.F22](specs/roadmap/t30-f22-the-lab-breeds-as-births-do.md).
 - **Mutation**: the engine dispatches each event to an operator, which
   samples one edit; the genome validates and applies it. Sensor wiring:
   [T25.F11](roadmaps/t25-edge-groups-and-learning.md).
