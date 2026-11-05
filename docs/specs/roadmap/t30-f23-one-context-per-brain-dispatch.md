@@ -1,6 +1,6 @@
 # T30.F23 — One Context per Brain Dispatch
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T30.F23
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -217,10 +217,10 @@ Per-pair table in the readings.
 
 ## Success Criteria
 
-- [ ] Every node dispatch, in every execution mode and both backends, reads
+- [x] Every node dispatch, in every execution mode and both backends, reads
   one runtime-owned context, and the three dispatch-time `ResolveCtx`
   literals are one constructor.
-- [ ] Brains run, spend energy and learn exactly as before: gate counters
+- [x] Brains run, spend energy and learn exactly as before: gate counters
   and `deterministic` blocks equal to the reference, every trace and pin
   unchanged, and cognition time within the declared ratio of the parent.
 
@@ -235,3 +235,4 @@ Per-pair table in the readings.
   returns the resolve context beside `DispatchWrites` (shared memory,
   surfaces, work counters), the accounts it lends back so the Graph visit
   writes them while its context is live (invariant 3's split borrow).
+- Cost: closure 2026-11-05; /usage totals not available to the orchestrator (a user command); 3 implementer passes (build, self-review, remediation) with 2, 2 and 1 advisor consults; 1 spec-owner resume after Plan; 2 Codex challenge rounds, final `ready`; final review lens1 0, lens2 0, lens3 1 P2 (remediated at 8ea410be).
