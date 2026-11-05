@@ -44,11 +44,9 @@ pub(super) fn generate(
 
             for dy in -r..=r {
                 for dx in -r..=r {
-                    let cx = sx as i32 + dx;
-                    let cy = sy as i32 + dy;
-                    if !bounds.contains(cx, cy) {
+                    let Some(cell) = bounds.cell(i32::from(sx) + dx, i32::from(sy) + dy) else {
                         continue;
-                    }
+                    };
 
                     let dist2 = (dx * dx + dy * dy) as f64;
                     let max_dist2 = (r * r) as f64;
@@ -59,7 +57,7 @@ pub(super) fn generate(
                     // Quadratic falloff probability.
                     let prob = 1.0 - dist2 / max_dist2;
                     if rng.gen::<f64>() < prob {
-                        cells.insert((cx as u16, cy as u16));
+                        cells.insert(cell);
                     }
                 }
             }

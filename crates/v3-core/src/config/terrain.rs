@@ -27,15 +27,20 @@ impl PatternBounds {
         }
     }
 
-    /// Whether cell `(x, y)` lies inside these bounds: from the origin up
-    /// to, not including, the origin plus each extent. Computed in `i32`,
-    /// so a cell left of or above the world, or a far edge past `u16`, is
-    /// compared without wrapping.
+    /// The world cell at `(x, y)` when it lies inside these bounds, from the
+    /// origin up to, not including, the origin plus each extent, and is a
+    /// `u16` cell. Compared in `i32`, so a cell left of or above the world
+    /// is rejected, and a cell past `u16::MAX` under a far edge past `u16`
+    /// is rejected instead of wrapping.
     #[must_use]
-    pub fn contains(self, x: i32, y: i32) -> bool {
+    pub fn cell(self, x: i32, y: i32) -> Option<(u16, u16)> {
         let (left, top) = (i32::from(self.x), i32::from(self.y));
-        (left..left + i32::from(self.width)).contains(&x)
-            && (top..top + i32::from(self.height)).contains(&y)
+        let inside = (left..left + i32::from(self.width)).contains(&x)
+            && (top..top + i32::from(self.height)).contains(&y);
+        if !inside {
+            return None;
+        }
+        Some((u16::try_from(x).ok()?, u16::try_from(y).ok()?))
     }
 }
 
@@ -147,10 +152,11 @@ mod tests {
             prop_assert_eq!((u32::from(clipped.width), u32::from(clipped.height)), (fit_width, fit_height));
         }
 
-        /// A cell is inside exactly when its offset from the origin is
-        /// below the extent on both axes, whatever the bounds and cell.
+        /// A cell is returned exactly when its offset from the origin is
+        /// below the extent on both axes and it is a `u16` cell, and it is
+        /// returned unchanged, whatever the bounds and cell.
         #[test]
-        fn contains_is_offset_below_extent(
+        fn cell_is_offset_below_extent_and_representable(
             x in any::<u16>(),
             y in any::<u16>(),
             width in any::<u16>(),
@@ -161,31 +167,36 @@ mod tests {
             let bounds = PatternBounds { x, y, width, height };
             let dx = i64::from(cell_x) - i64::from(x);
             let dy = i64::from(cell_y) - i64::from(y);
-            let inside = (0..i64::from(width)).contains(&dx) && (0..i64::from(height)).contains(&dy);
-            prop_assert_eq!(bounds.contains(cell_x, cell_y), inside);
+            let inside = (0..i64::from(width)).contains(&dx)
+                && (0..i64::from(height)).contains(&dy)
+                && cell_x <= i32::from(u16::MAX)
+                && cell_y <= i32::from(u16::MAX);
+            let expected = inside.then_some((cell_x as u16, cell_y as u16));
+            prop_assert_eq!(bounds.cell(cell_x, cell_y), expected);
         }
     }
 
     /// The origin row and column are inside; the cell one past each far
-    /// edge and the cell one before the origin are outside.
+    /// edge, the cell one before the origin, and a cell past `u16::MAX`
+    /// under a far edge past `u16` are outside.
     #[test]
-    fn contains_includes_origin_and_excludes_far_edges() {
+    fn cell_includes_origin_and_excludes_far_edges() {
         let bounds = PatternBounds {
             x: 4,
             y: 10,
             width: 3,
             height: 2,
         };
-        assert!(bounds.contains(4, 10));
-        assert!(bounds.contains(6, 11));
-        assert!(!bounds.contains(7, 10));
-        assert!(!bounds.contains(4, 12));
-        assert!(!bounds.contains(3, 10));
-        assert!(!bounds.contains(4, 9));
-        assert!(!bounds.contains(-1, -1));
+        assert_eq!(bounds.cell(4, 10), Some((4, 10)));
+        assert_eq!(bounds.cell(6, 11), Some((6, 11)));
+        assert_eq!(bounds.cell(7, 10), None);
+        assert_eq!(bounds.cell(4, 12), None);
+        assert_eq!(bounds.cell(3, 10), None);
+        assert_eq!(bounds.cell(4, 9), None);
+        assert_eq!(bounds.cell(-1, -1), None);
 
         let empty = PatternBounds { width: 0, ..bounds };
-        assert!(!empty.contains(4, 10));
+        assert_eq!(empty.cell(4, 10), None);
 
         let far = PatternBounds {
             x: u16::MAX,
@@ -193,6 +204,8 @@ mod tests {
             width: u16::MAX,
             height: 1,
         };
-        assert!(far.contains(i32::from(u16::MAX) + 1, i32::from(u16::MAX)));
+        let last = i32::from(u16::MAX);
+        assert_eq!(far.cell(last, last), Some((u16::MAX, u16::MAX)));
+        assert_eq!(far.cell(last + 1, last), None);
     }
 }

@@ -27,6 +27,11 @@ pub fn generate_pattern(
     params: &PatternParams,
     rng: &mut impl Rng,
 ) -> Vec<PaintPoint> {
+    // WORKAROUND(T30.F24): the bounds should be clipped into `u16` space once
+    // here, as the fBm branch clips its own. `noise`'s uniform and fill
+    // draws, `star::distribute_centers` and `maze` still add `u16`
+    // coordinates unclipped, which overflow for bounds whose far edge passes
+    // the last `u16` cell (a debug panic, a release wrap).
     if bounds.width == 0 || bounds.height == 0 {
         return Vec::new();
     }
@@ -143,11 +148,10 @@ pub fn generate_pattern_seeded(
 }
 
 /// Adds the cell holding point `(x, y)` to `cells` when it lies inside
-/// `bounds`.
+/// `bounds` and is a `u16` cell.
 fn insert_cell_at(cells: &mut HashSet<(u16, u16)>, bounds: PatternBounds, x: f64, y: f64) {
-    let (cell_x, cell_y) = (x.floor() as i32, y.floor() as i32);
-    if bounds.contains(cell_x, cell_y) {
-        cells.insert((cell_x as u16, cell_y as u16));
+    if let Some(cell) = bounds.cell(x.floor() as i32, y.floor() as i32) {
+        cells.insert(cell);
     }
 }
 
@@ -405,6 +409,63 @@ mod tests {
         for p in &result {
             assert!(p.x >= bounds.x && p.x < bounds.x + bounds.width);
             assert!(p.y >= bounds.y && p.y < bounds.y + bounds.height);
+        }
+    }
+
+    /// Bounds whose far edge passes the last `u16` cell keep every emitted
+    /// point inside the rectangle: a cell past `u16::MAX` is dropped, not
+    /// wrapped to the world's near edge.
+    #[test]
+    fn bounds_past_the_last_cell_emit_no_wrapped_points() {
+        let bounds = PatternBounds {
+            x: u16::MAX,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
+        let params = PatternParams::ParallelLines {
+            spacing: 2,
+            thickness: 2,
+            jaggedness: 0.0,
+            angle_degrees: 0.0,
+        };
+        let points = generate_pattern_seeded(bounds, &params, 7);
+        assert!(!points.is_empty());
+        for p in &points {
+            assert_eq!(
+                (p.x, p.y < 2),
+                (u16::MAX, true),
+                "{p:?} is outside {bounds:?}"
+            );
+        }
+    }
+
+    proptest::proptest! {
+        /// Every point the line or spiral generator emits lies inside its
+        /// bounds, measured without `u16` endpoints, so bounds that end at or
+        /// past the last `u16` cell are covered too. (Star, noise and maze
+        /// still add `u16` origins and extents before tracing, so such bounds
+        /// overflow there, as they did before T30.F24.)
+        #[test]
+        fn traced_patterns_stay_inside_bounds(
+            x in 65_472u16..=u16::MAX,
+            y in 65_472u16..=u16::MAX,
+            width in 1u16..=96,
+            height in 1u16..=96,
+            seed in proptest::prelude::any::<u64>(),
+        ) {
+            let bounds = PatternBounds { x, y, width, height };
+            for params in [default_parallel_lines(), default_spiral()] {
+                for p in generate_pattern_seeded(bounds, &params, seed) {
+                    let dx = u32::from(p.x).checked_sub(u32::from(x));
+                    let dy = u32::from(p.y).checked_sub(u32::from(y));
+                    proptest::prop_assert!(
+                        dx.is_some_and(|d| d < u32::from(width))
+                            && dy.is_some_and(|d| d < u32::from(height)),
+                        "{:?} is outside {:?}", p, bounds
+                    );
+                }
+            }
         }
     }
 }
