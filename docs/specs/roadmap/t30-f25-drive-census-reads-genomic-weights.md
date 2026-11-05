@@ -163,7 +163,7 @@ differs from the epoch would show it wrong.
       `scripts/telemetry-dashboards-check` passes. Readings in the
       [readings](../../progress/readings/t30-f25.md).
 - [ ] `make check` exit 0 on the final code.
-- [ ] Gate: summary at `docs/progress/features/t30-f25.json`, local raw hash
+- [x] Gate: summary at `docs/progress/features/t30-f25.json`, local raw hash
       and byte count checked, series entry points to it, no full report
       staged.
 
@@ -186,7 +186,14 @@ summary's `drives` blocks carry `drives-v3`, which the goal comparison does
 not compare, so a later reading against a `drives-v2` epoch names the change
 by its version.
 
-**Measured verdict.** Pending.
+**Measured verdict.** Gate (`make bench PROFILE=gate FEATURE=t30-f25`, run at `db61b78bd`):
+CLI exit 0 (summary `cli_exit.code`), outer exit 0 (from the specialist's `gate.log`), `severe`
+false, no counter flagged, against both the `t27-f02` epoch and the previous
+reading `t33-f01`. All nine per-creature-tick counters delta 0.000000%, and
+the whole `deterministic` block equals both references', as predeclared. No
+re-pin. Raw 195,429 bytes (sha256 `f670250a...6c26c1`), summary 49,594 bytes.
+Wall-clock fields are informational. Series entry appended to the `gate`
+`closed` list.
 
 - Summaries of the declared profiles: [gate](../../progress/features/t30-f25.json).
 - Full readings: [`docs/progress/readings/t30-f25.md`](../../progress/readings/t30-f25.md).
