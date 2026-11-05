@@ -96,7 +96,7 @@ impl<'a> EvalContext<'a> {
             runtime: &config.runtime,
             shared_memory_decay_rate: config.shared_memory.decay_rate,
             sensors: step.sensors(),
-            body_ranges: *step.body_ranges(),
+            body_ranges: step.body_ranges(),
         }
     }
 

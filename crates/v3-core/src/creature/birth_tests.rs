@@ -294,7 +294,7 @@ proptest! {
         config.mutation.per_unit_rate = 0.0;
         config.mutation.body_per_unit_rate = 0.0;
         let step = MutationStep::of(&config);
-        let ranges = *step.body_ranges();
+        let ranges = step.body_ranges();
         let mut parent = v3alpha1_founder_genome();
         *parent.body_mut() = parent
             .body()

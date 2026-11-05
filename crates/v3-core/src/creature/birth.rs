@@ -67,8 +67,8 @@ impl<'a> MutationStep<'a> {
     /// The ranges a body edit applies under and the child's body is
     /// clamped to.
     #[must_use]
-    pub const fn body_ranges(&self) -> &BodyRanges {
-        &self.body_ranges
+    pub const fn body_ranges(&self) -> BodyRanges {
+        self.body_ranges
     }
 
     /// The sensor context typed input references are sampled under.
