@@ -27,7 +27,7 @@ pub fn generate_pattern(
     params: &PatternParams,
     rng: &mut impl Rng,
 ) -> Vec<PaintPoint> {
-    // WORKAROUND(T30.F24): the bounds should be clipped into `u16` space once
+    // WORKAROUND(T30.F26): the bounds should be clipped into `u16` space once
     // here, as the fBm branch clips its own. `noise`'s uniform and fill
     // draws, `star::distribute_centers` and `maze` still add `u16`
     // coordinates unclipped, which overflow for bounds whose far edge passes
@@ -158,7 +158,7 @@ fn insert_cell_at(cells: &mut HashSet<(u16, u16)>, bounds: PatternBounds, x: f64
 /// A generator's cell set as the paint points it returns, one per cell, in
 /// the set's iteration order.
 ///
-/// WORKAROUND(T30.F24): the points should leave in one fixed (row-major)
+/// WORKAROUND(T30.F26): the points should leave in one fixed (row-major)
 /// order so a pattern apply is reproducible. They leave in the `HashSet`'s
 /// per-instance hash order, and through the server's pattern apply that
 /// order orders `Simulation::apply_paint`'s creature removals (the removal
