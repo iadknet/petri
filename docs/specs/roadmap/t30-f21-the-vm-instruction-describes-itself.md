@@ -1,6 +1,6 @@
 # T30.F21 — The VM Instruction Describes Itself
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T30.F21
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -157,7 +157,7 @@ analyses would show it wrong.
       code lists only the declaration, the three Non-Goals owners and
       construction sites (invariant 3); the listing is in the readings.
 - [x] Pins unchanged: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs` empty.
-- [ ] `make rust-test-slow` -> exit 0 at the tested commit, in the readings.
+- [x] `make rust-test-slow` -> exit 0 at the tested commit `4fc73f355` (6 passed), in the readings.
 - [x] Gate: summary at `docs/progress/features/t30-f21.json`, local raw hash
       and byte count checked, series entry points to it, no full report staged.
 
@@ -189,15 +189,18 @@ fatal); reported, not interpreted. Series entry appended to `gate-v1`.
 
 ## Success Criteria
 
-- [ ] Each opcode's operands and effect are declared once, exhaustively, and
+- [x] Each opcode's operands and effect are declared once, exhaustively, and
       every audit A1–A5 site reads the declaration or the runtime helper (invariants 1–4, 7).
-- [ ] The declaration agrees with the interpreter (invariant 5).
-- [ ] Every pin, draw, reading and output equals `5351992d8`'s and the gate
+- [x] The declaration agrees with the interpreter (invariant 5).
+- [x] Every pin, draw, reading and output equals `5351992d8`'s and the gate
       shows no cost change (invariant 6).
-- [ ] G31 is deleted from `docs/architecture.md`.
+- [x] G31 is deleted from `docs/architecture.md`.
 
 ## Notes for AI Agents
 
 - Decision: the spec owner ran as Opus 5.5 at effort high in place of the Fable definition; source: the user's /goal command in the orchestrating session, 2026-11-05 ("one usage override (user, 2026-11-05): spawn roadmap-spec-owner with model opus and effort high in place of its Fable definition").
 - Decision: in-feature refactors A1–A5 of the [audit](../../progress/readings/t30-f21.md) are this feature's scope; each maps to an Implementation Task above.
 - Decision: the field walk's selection draw is mutation's rule over the operand list (rule 4: mutation samples); the two mixed-width lists keep today's draws because T30 rows leave draw streams unchanged, and a new opcode gets the generic draw.
+- Decision: the gate's wall-clock `severe` reading (2,179 ms against `t33-f01`'s 441 ms) is host load, not feature cost: load average 76 during the run, with another session's t33-f03 benchmark at 384% CPU and a t30-f24 test binary running; all nine deterministic work counters equal the epoch's, and those are what the thresholds and the predeclaration judge.
+- Decision: the final review's design-lens P1 (a new `vm_isa` ↔ `mesh_annotations` import cycle) and three P2s (fixture opcode coverage, a duplicate slot test genome, the override Decision's source) were fixed in one remediation pass at `b2359eed4`; no review finding is deferred.
+- Cost: /usage totals not collected; implementer passes 3 (build, self-review, remediation), 2 advisor consults each; spec-owner resumes after Plan 0; Codex challenge rounds 2, final verdict ready; final review findings: correctness P2 ×1, design P1 ×1, code health P2 ×2.
