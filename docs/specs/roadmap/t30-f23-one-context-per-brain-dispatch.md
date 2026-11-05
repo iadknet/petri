@@ -170,7 +170,7 @@ moved trace, input-use or census pin, or a median cognition-time ratio above
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core` (viability first) and
+- [x] Focused tests: `cargo test -p v3-core` (viability first) and
       `cargo test --workspace` -> counts in the readings.
 - [x] `cargo fmt --all --check`, `make rust-clippy` and
       `cargo check --workspace --all-targets` clean; `grep -rn
