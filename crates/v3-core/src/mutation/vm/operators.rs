@@ -347,18 +347,16 @@ pub(crate) fn mutate_one_instruction_field(
     instruction: &mut VmInstruction,
     rng: &mut impl Rng,
 ) -> bool {
-    let mut widths = [OperandWidth::U8; MAX_OPERANDS];
-    let mut count = 0;
-    for ((_, value), width) in instruction.operands().into_iter().zip(&mut widths) {
-        *width = value.width();
-        count += 1;
-    }
-    if count == 0 {
+    let operands = instruction.operands_mut();
+    if operands.is_empty() {
         return false;
     }
-    let selected = select_operand(&widths[..count], rng);
-    let (_, field) = instruction
-        .operands_mut()
+    let mut widths = [OperandWidth::U8; MAX_OPERANDS];
+    for (width, (_, field)) in widths.iter_mut().zip(operands.iter()) {
+        *width = field.value().width();
+    }
+    let selected = select_operand(&widths[..operands.len()], rng);
+    let (_, field) = operands
         .into_iter()
         .nth(selected)
         .expect("the selected operand is in range");
