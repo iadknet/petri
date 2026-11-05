@@ -172,17 +172,21 @@ moved trace, input-use or census pin, or a median cognition-time ratio above
 
 ## Verification
 
-- [x] Focused tests: `cargo test -p v3-core` (viability first) and
-      `cargo test --workspace` -> counts in the readings.
-- [x] `cargo fmt --all --check`, `make rust-clippy` and
+- [x] Focused tests pass: `cargo test -p v3-core --test viability` (first),
+      `cargo test -p v3-core`, `cargo test -p v3-core --features
+      telemetry-seams --lib` and `cargo test --workspace` -> counts in the
+      readings' Build verification.
+- [x] `cargo fmt --all --check`, `make rust-clippy`, `make clone-check` and
       `cargo check --workspace --all-targets` clean; `grep -rn
       too_many_arguments crates/v3-core/src/runtime` lists exactly the
       thirteen kept sites.
 - [x] Pins unchanged: `git diff <merge base> -- crates/v3-cli/src/bench/census_pins.rs`
       empty; no test file's expected value changes.
-- [x] Trace size: a test pins `heap_bytes()` of a non-entering and an
-      entered Graph visit's trace to today's values (invariant 4) -> test
-      name in the readings.
+- [x] Trace size: `runtime::cgp::f04_tests::traced_graph_visit_heap_bytes_are_pinned`
+      (feature `telemetry-seams`) pins `heap_bytes()` at 0 for a
+      non-entering visit, 10,428 for an entered two-node visit and 168 for
+      the same visit exhausting at its charge (invariant 4); it passes on
+      the parent and on the feature.
 - [ ] Gate: summary at `docs/progress/features/t30-f23.json`, local raw
       hash and byte count checked, series entry points to it, no full
       report staged.
