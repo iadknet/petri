@@ -157,9 +157,11 @@ differs from the epoch would show it wrong.
 - [x] Pins: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs`
       changes the three `cases[i].drives` literals and the header only; each
       block's JSON diff against main is in the readings.
-- [ ] Dashboard: the "Drive carriers by tick" panel has one
+- [x] Dashboard: the "Drive carriers by tick" panel has one
       `petri_drive_kind`-keyed carrier target and no per-kind target or
-      mapping; `scripts/telemetry-dashboards-check` passes.
+      mapping, and renders one series per `DirectedVoteKind`;
+      `scripts/telemetry-dashboards-check` passes. Readings in the
+      [readings](../../progress/readings/t30-f25.md).
 - [ ] `make check` exit 0 on the final code.
 - [ ] Gate: summary at `docs/progress/features/t30-f25.json`, local raw hash
       and byte count checked, series entry points to it, no full report

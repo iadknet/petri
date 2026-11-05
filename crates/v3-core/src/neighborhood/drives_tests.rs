@@ -269,7 +269,7 @@ fn plain_members_on_a_drive_are_signed_by_their_composed_weight() {
 /// which as independent edges is eight fan-outs, and as members is none.
 #[test]
 fn a_bundle_is_not_a_fanout() {
-    use crate::contracts::{InputReference, WorldInputKey};
+    use crate::contracts::WorldInputKey;
     let mut grouped = CgpGraphBackendDef::new_with_fixed_outputs();
     for offset in [0, 3] {
         let id = grouped.add_ring_bundle(0, DirectedVoteKind::Move, offset);
@@ -307,7 +307,7 @@ fn a_bundle_is_not_a_fanout() {
 /// born with own weight 0, are drive edges once the bundle carries.
 #[test]
 fn pair_members_are_drive_edges_and_not_a_fanout() {
-    use crate::contracts::{InputReference, WorldInputKey};
+    use crate::contracts::WorldInputKey;
     let area = InputReference::World(WorldInputKey::AreaOccupancySummary);
     let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
     let id = def.add_pair_bundle(
@@ -345,7 +345,7 @@ fn pair_members_are_drive_edges_and_not_a_fanout() {
 fn reference_census(genome: &CreatureGenome, reachable: &[usize]) -> DriveCensus {
     fn node_fanouts(
         def: &CgpGraphBackendDef,
-        refs: &[crate::contracts::InputReference],
+        refs: &[InputReference],
         kind: DirectedVoteKind,
     ) -> (u64, u64) {
         let mut by_source: HashMap<(GraphSource, bool), (BTreeSet<u8>, u64)> = HashMap::new();
