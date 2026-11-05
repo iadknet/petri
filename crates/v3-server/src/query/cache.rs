@@ -112,10 +112,7 @@ impl FoodDensityPlanes {
         if cell_count > 0 && type_count > 0 {
             for cell in &frame.food {
                 let type_idx = usize::from(cell.type_idx);
-                if type_idx >= type_count {
-                    continue;
-                }
-                if cell.density <= 0.0 {
+                if type_idx >= type_count || cell.density <= 0.0 {
                     continue;
                 }
                 let cell_index = cell.y as usize * frame.width as usize + cell.x as usize;

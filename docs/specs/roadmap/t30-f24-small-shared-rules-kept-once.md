@@ -108,8 +108,11 @@ shows it wrong.
 
 ## Verification
 
-- [x] Focused tests: `cargo test -p v3-core`, `-p v3-server`, `-p v3-telemetry` -> results in the [readings](../../progress/readings/t30-f24.md).
+- [x] Focused tests: `cargo test -p v3-core`, `-p v3-server`, `-p v3-telemetry`, including the A8 order pins in `transport/view_assembler.rs` -> pass; counts in the [readings](../../progress/readings/t30-f24.md) `## Verification`.
+- [x] Build and lint: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> pass, no warning; readings.
+- [x] Frontend (A7 wire type): `biome check src/`, `tsc --noEmit -p .`, `vitest run` -> pass; readings.
 - [x] Clones: jscpd over the touched files -> none of the readings' listed pairs; `scripts/clone-check` -> pass on the rewritten baseline; both in the readings.
+- [x] Self-review: `simplify` over `5351992d8..HEAD` -> two fixes (`HealthPayload` derives `Default` under `cfg(test)`; `FoodDensityPlanes::from_frame` has one skip condition); reruns in the readings.
 - [ ] Gate: summary at `docs/progress/features/t30-f24.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
 
 ## Performance and Goal Impact
