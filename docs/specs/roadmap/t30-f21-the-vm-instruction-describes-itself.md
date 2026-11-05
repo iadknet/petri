@@ -158,7 +158,7 @@ analyses would show it wrong.
       construction sites (invariant 3); the listing is in the readings.
 - [x] Pins unchanged: `git diff 5351992d8 -- crates/v3-cli/src/bench/census_pins.rs` empty.
 - [ ] `make rust-test-slow` -> exit 0 at the tested commit, in the readings.
-- [ ] Gate: summary at `docs/progress/features/t30-f21.json`, local raw hash
+- [x] Gate: summary at `docs/progress/features/t30-f21.json`, local raw hash
       and byte count checked, series entry points to it, no full report staged.
 
 ## Performance and Goal Impact
@@ -173,7 +173,16 @@ differing block is a defect, and a compute regression past the threshold goes
 to the spec owner, not to acceptance. No indicator can move; the goal profile
 is not run (Verification Plan).
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** `make bench PROFILE=gate FEATURE=t30-f21` at `b2359eed4`:
+CLI exit 0 (summary `cli_exit`, source in the summary), outer exit 0 (shell
+status of the make run), `severe` false, no counter flagged. Against the epoch
+`t27-f02.json` and the latest closed `t33-f01.json` all nine per-creature-tick
+counters have delta 0.000000%, so the deterministic work is unchanged; final
+populations 636, 617, 653. Raw 195,364 bytes, sha256 `0c9302c4...9bee2b`
+(local `.bench-artifacts/t30-f21/gate.json`, not staged); summary 49,522 bytes.
+Wall clock (informational, not a threshold): 2,179 ms total against 441 ms in
+`t33-f01` (flagged `severe` in the wall-clock comparison only, which is not
+fatal); reported, not interpreted. Series entry appended to `gate-v1`.
 
 - Summaries of the declared profiles: [gate](../../progress/features/t30-f21.json).
 - Full readings: [`docs/progress/readings/t30-f21.md`](../../progress/readings/t30-f21.md).
