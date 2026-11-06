@@ -275,7 +275,8 @@ fn expected_keys(food_types: usize) -> [BTreeSet<String>; 7] {
         "mutation.share.log_step",
         "predation.kill_complexity_bonus_multiplier",
     ]);
-    let reward_learning = config_keys(&[]);
+    let reward_learning =
+        config_keys(&["energy.capacity.reference", "energy.capacity.sensor_scale"]);
     [
         tick,
         food_growth,

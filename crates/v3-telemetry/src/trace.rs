@@ -239,19 +239,23 @@ fn phase_attributes(a: &mut Attributes, index: usize, config: &SimulationConfig)
             if let Some(edge_mode) = edge_mode {
                 a.text(config_key("world.edge_mode"), edge_mode);
             }
-            // The energy reads' denominator (T26.F02).
-            let capacity = &config.energy.capacity;
-            a.double(config_key("energy.capacity.reference"), capacity.reference);
-            a.text(
-                config_key("energy.capacity.sensor_scale"),
-                capacity.sensor_scale.as_key(),
-            );
+            energy_scale(a, config);
         }
         3 => cognition(a, config),
         4 => actions(a, config),
-        // Reward learning is free (T25.F02): no config value governs it.
-        _ => {}
+        // The outcome bank is read at the energy scale (T31.F02).
+        _ => energy_scale(a, config),
     }
+}
+
+/// The energy reads' denominator (T26.F02).
+fn energy_scale(a: &mut Attributes, config: &SimulationConfig) {
+    let capacity = &config.energy.capacity;
+    a.double(config_key("energy.capacity.reference"), capacity.reference);
+    a.text(
+        config_key("energy.capacity.sensor_scale"),
+        capacity.sensor_scale.as_key(),
+    );
 }
 
 fn world_update(a: &mut Attributes, config: &SimulationConfig) {

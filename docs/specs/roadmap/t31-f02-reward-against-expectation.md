@@ -80,6 +80,7 @@ architecture, so `docs/architecture.md` is unchanged.
 | `petri.run.reward_modulated_updates`, `petri.run.reward_modulated_changes` (existing) | counter | the reward step's value updates under invariant 4, same definition | none added |
 | the mutation families keyed by operator (existing, `v3-telemetry/src/metrics.rs:740-778`) | counter | gain the `Graph.MutateExpectationRate` key from `GraphOperator::ALL` | the families' existing operator attribute |
 | `petri.tick.plastic_edges_by_reward_source`, `petri.tick.learned_scales_by_reward_source` (F01) | gauge, sampled at the snapshot tick | unchanged; the reading of which channels evolution keeps under the new law | unchanged |
+| the `reward_learning` phase span of the tick trace (existing, `v3-telemetry/src/trace.rs`) | trace span | gains `petri.config.energy.capacity.reference` and `petri.config.energy.capacity.sensor_scale`, the existing values the sensor-assembly span already carries | the scale the outcome bank is read at |
 
 No config value or mechanism switch is added: the rate is a genome
 attribute, carried in the `creature.genome` record bodies with no edit.
