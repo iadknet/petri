@@ -1,6 +1,6 @@
 # T30 — Core Boundaries
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -15,7 +15,7 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
 
 ## Track Success Criteria
 
-- [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
+- [x] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
 - [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
 - [x] Every row leaves seeded trajectories, populations and draw streams unchanged: any pin that moves is a defect. T30.F26's exception is the server's pattern-apply removal order and the draws for bounds past the `u16` edge, which no seeded world or pin reaches.
 
@@ -69,7 +69,7 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
   - Goal: Creatures sense, mutate and are painted, observed and traced exactly as before, with each of several small rules (a visible neighbour, the VM operators' node lookup, the cohort setup the mutation readers share, a pattern's bounds, the food-plane layout, the run's trace identity and the server's test frames) written once where it is copied today, with no behavior change.
 - [x] **T30.F25 — The Drive Census Reads the Genome's Weights** — Depends on: None
   - Goal: A person reading the drive census sees every drive path a creature's genome carries, each bundle member counted and signed by the weight the genome composes for it rather than by its own modifier alone, so a member the bundle carries is no longer missed or miscounted, with no simulation behavior change.
-- [ ] **T30.F26 — Patterns Draw in a Fixed Order inside u16 Bounds** — Depends on: T30.F24
+- [x] **T30.F26 — Patterns Draw in a Fixed Order inside u16 Bounds** — Depends on: T30.F24
   - Goal: A pattern applied to a paused live world places its barriers and removes the creatures it covers in the same order every time it is applied with the same seed, and a pattern whose bounds reach past the last addressable cell draws inside them instead of overflowing, with every seeded world's terrain unchanged.
 
 ## Notes for AI Agents

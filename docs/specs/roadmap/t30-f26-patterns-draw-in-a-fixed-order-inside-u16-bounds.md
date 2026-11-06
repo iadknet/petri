@@ -1,6 +1,6 @@
 # T30.F26 — Patterns Draw in a Fixed Order inside u16 Bounds
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T30.F26
 **Track**: [T30 — Core Boundaries](../../roadmaps/t30-core-boundaries.md)
@@ -117,12 +117,13 @@ defect. The epoch is not re-pinned.
 
 ## Success Criteria
 
-- [ ] A pattern returns its points in one fixed order, so the same pattern applied with the same seed removes the creatures it covers in the same order.
-- [ ] A pattern whose bounds pass the last `u16` cell draws inside them without overflowing, through one clip at `generate_pattern`'s entry.
-- [ ] Seeded terrain, draws and every pin are unchanged, and the gate's `deterministic` blocks equal the parent's.
+- [x] A pattern returns its points in one fixed order, so the same pattern applied with the same seed removes the creatures it covers in the same order.
+- [x] A pattern whose bounds pass the last `u16` cell draws inside them without overflowing, through one clip at `generate_pattern`'s entry.
+- [x] Seeded terrain, draws and every pin are unchanged, and the gate's `deterministic` blocks equal the parent's.
 
 ## Notes for AI Agents
 
 - Decision: audit rows P1–P6 (readings) are in-feature; P4–P6 go beyond the row's two mechanisms because each is a copy of, or a test hiding, the rule the row fixes.
 - Decision: final review found no P1 (lens1 one P2, lens2 none, lens3 one P3); lens1's P2 on the track Notes gate reason was a factual error and is corrected in the track roadmap.
 - Deferred: lens3 P3, `patterns/mod.rs` test helper `all_patterns` lists the six `PatternParams` variants by hand with no exhaustiveness guard; advisory, no row.
+- Cost: /usage totals not collected (user not asked mid-run); implementer 2 passes (advisor consults 2, 1); spec-owner resumes after Plan 0; Codex challenge 2 rounds, final verdict ready; reviewers lens1 1 P2, lens2 0, lens3 1 P3; the first lens attempt hit the Codex usage limit and was rerun.
