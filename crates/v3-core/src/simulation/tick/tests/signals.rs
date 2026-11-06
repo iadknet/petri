@@ -1,10 +1,13 @@
 //! Held signals end to end (T27.F02): a creature's committed `WriteSignal`
 //! is held on it and read verbatim by its neighbour's `NearbyCreature` slot
-//! from the next tick on, and held while unwritten.
+//! from the next tick on, and held while unwritten; the writer senses the
+//! same values through `OwnSignals` (T27.F04).
 
 use super::super::{assemble_full_sensor_inputs, run_tick};
-use super::support::{make_sim_two_with_genomes, vm_raw_program_genome};
-use crate::contracts::{nearby_idx, CreatureId, NodeId, SIGNAL_CHANNEL_COUNT};
+use super::support::{execute, make_sim_two_with_genomes, vm_raw_program_genome};
+use crate::contracts::{
+    nearby_idx, CreatureId, Direction, NodeId, WorldAction, SIGNAL_CHANNEL_COUNT,
+};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
 use crate::simulation::Simulation;
 
@@ -103,4 +106,60 @@ fn a_written_signal_is_read_by_the_neighbour_from_the_next_tick_and_held() {
             "no write at tick {tick}"
         );
     }
+}
+
+/// `id`'s own `OwnSignals` snapshot, as its sensors read it at the start
+/// of the next tick.
+fn own_signals(sim: &Simulation, id: CreatureId) -> [f32; SIGNAL_CHANNEL_COUNT] {
+    let (_, snapshot) = assemble_full_sensor_inputs(sim, &[id])
+        .pop()
+        .expect("the creature is alive");
+    snapshot.local.signals
+}
+
+/// T27.F04 invariant 4: a creature's `OwnSignals` at tick `t` is what its
+/// neighbour's slot reads of it at `t`, a write in `t` is first read at
+/// `t + 1`, and a child born in `t` reads zeros at `t + 1`.
+#[test]
+fn a_creature_senses_its_own_signals_as_its_neighbour_does_and_a_newborn_reads_zeros() {
+    let (mut sim, writer_id, observer) =
+        make_sim_two_with_genomes(100.0, 100.0, writer(), vm_raw_program_genome(vec![]));
+    let mut expected = [0.0; SIGNAL_CHANNEL_COUNT];
+    assert_eq!(own_signals(&sim, writer_id), expected, "zero at birth");
+    assert_eq!(seen_signals(&sim, observer), expected);
+
+    expected[CHANNEL] = VALUE;
+    for tick in 1..=2 {
+        run_tick(&mut sim, &mut None);
+        assert_eq!(own_signals(&sim, writer_id), expected, "tick {tick}");
+        assert_eq!(seen_signals(&sim, observer), own_signals(&sim, writer_id));
+    }
+
+    // The writer, holding its signal, bears a child: the child holds none.
+    sim.config.energy.lifecycle.min_reproduce_age = 0;
+    sim.config.energy.lifecycle.min_reproduce_energy = 0.0;
+    sim.config.mutation.disable_supply();
+    execute(
+        &mut sim,
+        writer_id,
+        WorldAction::Reproduce {
+            direction: Direction::S,
+            energy_transfer_fraction: 0.5,
+        },
+    );
+    let child = sim
+        .creatures
+        .keys()
+        .find(|&id| id != writer_id && id != observer)
+        .expect("the child was born");
+    assert_eq!(
+        own_signals(&sim, writer_id),
+        expected,
+        "the parent keeps it"
+    );
+    assert_eq!(
+        own_signals(&sim, child),
+        [0.0; SIGNAL_CHANNEL_COUNT],
+        "newborn"
+    );
 }

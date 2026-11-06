@@ -219,7 +219,8 @@ pub(crate) fn classify_input_ref(input_ref: &InputReference) -> MeshReadClass {
         InputReference::World(key) => classify_world_input(key),
         InputReference::StaticIntrospection(_)
         | InputReference::DynamicIntrospection(_)
-        | InputReference::PreviousOutcome => MeshReadClass::Introspection,
+        | InputReference::PreviousOutcome
+        | InputReference::OwnSignals => MeshReadClass::Introspection,
         InputReference::ActionVotes
         | InputReference::PreviousPassVotes
         | InputReference::CommitCounts => MeshReadClass::Decision,

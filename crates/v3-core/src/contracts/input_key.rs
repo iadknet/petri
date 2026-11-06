@@ -29,6 +29,7 @@ macro_rules! input_keys {
             CarriedSlot1 => [fixed StaticIntrospection(StaticIntrospectionKey::CarriedSlot1)],
             CarriedSlot2 => [fixed StaticIntrospection(StaticIntrospectionKey::CarriedSlot2)],
             CarriedSlot3 => [fixed StaticIntrospection(StaticIntrospectionKey::CarriedSlot3)],
+            OwnSignals => [fixed OwnSignals],
             EnergyCurrent => [fixed DynamicIntrospection(DynamicIntrospectionKey::EnergyCurrent)],
             EnergyConsumedThisTick => [
                 fixed DynamicIntrospection(DynamicIntrospectionKey::EnergyConsumedThisTick)
@@ -159,8 +160,8 @@ mod tests {
     use proptest::prelude::*;
 
     #[test]
-    fn the_catalog_is_twenty_six_keys_in_declaration_order() {
-        assert_eq!(InputKey::ALL.len(), 26);
+    fn the_catalog_is_twenty_seven_keys_in_declaration_order() {
+        assert_eq!(InputKey::ALL.len(), 27);
         for (index, key) in InputKey::ALL.into_iter().enumerate() {
             assert_eq!(key as usize, index);
         }
@@ -176,6 +177,12 @@ mod tests {
             InputKey::OwnBlue as usize + 1
         );
         assert_eq!(InputKey::CarriedSlot3.name(), "CarriedSlot3");
+        // `OwnSignals` follows `CarriedSlot3` (T27.F04).
+        assert_eq!(
+            InputKey::OwnSignals as usize,
+            InputKey::CarriedSlot3 as usize + 1
+        );
+        assert_eq!(InputKey::OwnSignals.shape(), InputShape::Fixed);
     }
 
     /// `of` inverts the key's reference at food types 0 and 1 and slots 0

@@ -645,16 +645,18 @@ fn random_input_reference_covers_all_categories() {
             InputReference::PreviousPassVotes => "PreviousPassVotes".to_string(),
             InputReference::CommitCounts => "CommitCounts".to_string(),
             InputReference::PreviousOutcome => "PreviousOutcome".to_string(),
+            InputReference::OwnSignals => "OwnSignals".to_string(),
         };
         categories.insert(cat);
     }
-    // 17 categories: 8 original + 4 extended perception families (one
+    // 18 categories: 8 original + 4 extended perception families (one
     // `NearbyCreature`, T25.F05) + the four decision-state compounds
-    // (T19.F05; `HopsThisTick` is a dynamic key) + `UpstreamBus` (T25.F11).
+    // (T19.F05; `HopsThisTick` is a dynamic key) + `UpstreamBus` (T25.F11)
+    // + `OwnSignals` (T27.F04).
     assert_eq!(
         categories.len(),
-        17,
-        "all 17 input reference categories must be reachable; got {:?}",
+        18,
+        "all 18 input reference categories must be reachable; got {:?}",
         categories
     );
 }

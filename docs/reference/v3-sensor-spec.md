@@ -32,11 +32,12 @@ pub enum InputReference {
     PreviousPassVotes,
     CommitCounts,
     PreviousOutcome,
+    OwnSignals,
 }
 ```
 
 All node backends consume the same `input_refs` vector. The mutation draw
-covers 34 buckets over the 26 input keys (`v3-mutation-spec.md`).
+covers 35 buckets over the 27 input keys (`v3-mutation-spec.md`).
 
 ### Compound vs Scalar Inputs
 
@@ -55,11 +56,14 @@ Compound inputs in v3alpha1:
 - `ActionVotes`, `PreviousPassVotes` — 57 sub-values (Section 3.6)
 - `CommitCounts` — 7 sub-values (Section 3.6)
 - `PreviousOutcome` — 4 sub-values (Section 3.7)
+- `OwnSignals` — 8 sub-values (Section 3.2)
 
 For scalar inputs, `sub_idx` is ignored (the scalar value is returned regardless).
 For compound world inputs, `sub_idx` wraps via modular arithmetic
-(`sub_idx % width`); the queue and the four decision-state compounds read
-`0.0` at or past their width.
+(`sub_idx % width`); the queue, the four decision-state compounds and
+`OwnSignals` read `0.0` at or past their width. One rule,
+`runtime::inputs::input_channel`, gives the channel a read addresses; the
+brain reads by it and the input-use census counts by it (T27.F04).
 
 ---
 
@@ -172,9 +176,19 @@ Resolved value (T17.F02):
   an empty slot, `1.0` for a carried bite of food, `2.0` for a carried
   barrier (T28.F02). Each is scalar; the founder wires none.
 
+`OwnSignals` (T27.F04) is the compound self input of the held signals:
+sub-value `c` is the creature's `signals[c]` (`BodyView.signals`, copied into
+`StaticInputs.signals` with no normalization or clamp), `0.0` at or past
+`SIGNAL_CHANNEL_COUNT` (8). Assembled at tick start like every static input,
+it reads the values held after the previous tick's cognition, so channel `c`
+equals what each neighbour's `NearbyCreature` field `10 + c` reads of the
+creature in the same tick (Section 6.5); a write is first read the next
+tick, and a newborn reads zeros. Its read class is `Introspection`; the
+founder wires none.
+
 There is no generation input: a body cannot sense its ancestor count.
 
-The previous tick's outcome (`PreviousOutcome`, Section 3.7) is the other
+The previous tick's outcome (`PreviousOutcome`, Section 3.7) is another
 self-read frozen at tick start.
 
 ### 3.3 Dynamic Introspection

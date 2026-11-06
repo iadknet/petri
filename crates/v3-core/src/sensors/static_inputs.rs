@@ -70,6 +70,9 @@ pub struct StaticInputs {
     /// indexed by `OutcomeChannel` discriminant: the energy channels as
     /// fractions of `energy_scale`, the other two as stored.
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
+    /// The creature's held signals (`OwnSignals`, T27.F04), by channel,
+    /// verbatim: what a neighbour's `NearbyCreature` slot reads of it.
+    pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 /// The `PreviousOutcome` read of a stored outcome bank: `EnergyDelta` over
@@ -119,6 +122,7 @@ impl StaticInputs {
             carried: [0.0; CARRY_SLOT_COUNT],
             energy_scale,
             previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
+            signals: [0.0; SIGNAL_CHANNEL_COUNT],
         }
     }
 
@@ -185,6 +189,7 @@ pub fn assemble_static_inputs(
         carried: body.carried_codes,
         energy_scale: body.energy_scale,
         previous_outcome: previous_outcome_read(&body.previous_outcome, body.energy_scale),
+        signals: body.signals,
     }
 }
 
@@ -217,6 +222,19 @@ mod tests {
 
     fn assemble(world: &WorldState, view: &BodyView) -> StaticInputs {
         assemble_static_inputs(world, view, &EnergyConfig::default())
+    }
+
+    proptest! {
+        /// The snapshot's `signals` are the body's held signals verbatim:
+        /// no normalization or clamp (T27.F04 invariant 2).
+        #[test]
+        fn own_signals_are_the_held_signals_verbatim(
+            signals in prop::array::uniform8(-1e6f32..1e6),
+        ) {
+            let world = make_world(4, 4);
+            let view = BodyView { signals, ..view_at(Position::new(1, 1)) };
+            prop_assert_eq!(assemble(&world, &view).signals, signals);
+        }
     }
 
     #[test]

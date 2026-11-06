@@ -167,6 +167,10 @@ const INPUT_LABELS: Record<InputKey, InputDescription> = {
 		label: "Carry3",
 		description: "What carry slot 3 holds: 0 empty, 1 a bite of food.",
 	},
+	OwnSignals: {
+		label: "OwnSignal",
+		description: "The signals this creature holds, as its neighbours see them (0 until written).",
+	},
 	EnergyCurrent: { label: "Energy", description: "Current energy as a fraction of max energy." },
 	EnergyConsumedThisTick: {
 		label: "EnergySpent",
@@ -302,6 +306,13 @@ export function describeInputRef(ref: InputRef, subIdx: number): InputDescriptio
 	}
 
 	if (ref.key === "UpstreamBus") return busSlot(subIdx);
+
+	if (ref.key === "OwnSignals") {
+		return {
+			label: `${whole.label}[${subIdx}]`,
+			description: `The value this creature holds on signal channel ${subIdx}, as its neighbours see it (0 until written).`,
+		};
+	}
 
 	if (ref.family !== "world") return raw();
 

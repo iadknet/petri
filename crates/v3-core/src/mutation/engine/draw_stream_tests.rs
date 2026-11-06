@@ -46,8 +46,9 @@ fn draw_stream_hash(config: &MutationConfig) -> u64 {
 /// Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
 /// field draws `0..7`) and commit 3 (bucket draws `0..34`), and by T27.F02
 /// (the 136-sink catalog, the 40-opcode draw and the 72-wide
-/// `NearbyCreature` family).
-const T29_F03_DRAW_STREAM: u64 = 3_158_044_328_213_162_098;
+/// `NearbyCreature` family), and by T27.F04 (bucket draws `0..35`, the
+/// `OwnSignals` bucket).
+const T29_F03_DRAW_STREAM: u64 = 6_195_836_088_435_187_733;
 
 #[test]
 fn the_default_draw_stream_is_pinned() {
@@ -62,10 +63,11 @@ fn the_default_draw_stream_is_pinned() {
     // Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
     // field draws `0..7`); re-pinned by T28.F01 commit 3 (bucket draws
     // `0..34`); re-pinned by T27.F02 (the 136-sink catalog, the 40-opcode
-    // draw and the 72-wide `NearbyCreature` family).
+    // draw and the 72-wide `NearbyCreature` family); re-pinned by T27.F04
+    // (bucket draws `0..35`, the `OwnSignals` bucket).
     assert_eq!(
         draw_stream_hash(&MutationConfig::default()),
-        438_043_974_462_811_651,
+        5_303_198_038_120_713_188,
         "the default draw stream"
     );
 }

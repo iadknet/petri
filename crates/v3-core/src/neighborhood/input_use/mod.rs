@@ -45,16 +45,17 @@ pub(in crate::neighborhood) use consumers::ablated;
 use consumers::{declarations, fixed_channel, Inventory, Target};
 use reads::{ReadEvent, ReadRecording};
 
-/// `input-use-v7` since T27.F02: `NearbyCreature` is 72 wide, so slot `k`
-/// field `f` is channel `18k + f` and every earlier slot channel past slot 0
-/// is remapped. (`v6`, T28.F01: the four carry slot families
+/// `input-use-v8` since T27.F04: the `OwnSignals` family joins the readings,
+/// channels 0 to 7 the held signals. (`v7`, T27.F02: `NearbyCreature` is 72
+/// wide, so slot `k` field `f` is channel `18k + f` and every earlier slot
+/// channel past slot 0 is remapped; `v6`, T28.F01: the four carry slot families
 /// (`CarriedSlot0` to `CarriedSlot3`) join the readings, and `CommitCounts`
 /// is 7 wide, `ActionVotes` / `PreviousPassVotes` 57; `v5`, T25.F11: the
 /// beyond-draw-width `*` marker is gone; every `ActionQueue` channel below
 /// the configured width is drawn and a read past it is `OutOfWidth`, and
 /// `UpstreamBus` is a family; `v4`,
 /// T27.F03: `CommitCounts` 5 wide, `ActionVotes` / `PreviousPassVotes` 39.)
-pub const VERSION: &str = "input-use-v7";
+pub const VERSION: &str = "input-use-v8";
 /// Children read for retention per parent with a causal channel.
 pub const RETENTION_CHILDREN: u32 = 10;
 

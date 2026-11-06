@@ -1,4 +1,4 @@
-//! The `input-use-v7` catalog: the 25 named input families the mutation
+//! The `input-use-v8` catalog: the 26 named input families the mutation
 //! engine draws, `UpstreamSlot` (one channel per slot), and the separate
 //! shared-memory inventory, with the channel each read actually addresses
 //! under `runtime::inputs::resolve_input`.
@@ -246,6 +246,7 @@ mod tests {
             if input_channel(&reference, sub_idx, brain_width).is_none() {
                 let mut sensors = crate::sensors::perception::SensorSnapshot::zeroed(2, 200.0);
                 sensors.local.previous_outcome = [0.5; OUTCOME_CHANNEL_COUNT];
+                sensors.local.signals = [0.5; crate::contracts::SIGNAL_CHANNEL_COUNT];
                 let mut queue = ActionQueue::new(4);
                 queue.push(WorldAction::Move(crate::contracts::Direction::E));
                 let ctx = ResolveCtx {

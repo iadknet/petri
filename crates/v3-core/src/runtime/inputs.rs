@@ -64,7 +64,8 @@ pub fn input_channel(reference: &InputReference, sub_idx: u16, width: u32) -> Op
         | InputReference::ActionVotes
         | InputReference::PreviousPassVotes
         | InputReference::CommitCounts
-        | InputReference::PreviousOutcome => (u32::from(sub_idx) < width).then_some(sub_idx),
+        | InputReference::PreviousOutcome
+        | InputReference::OwnSignals => (u32::from(sub_idx) < width).then_some(sub_idx),
     }
 }
 
@@ -107,6 +108,7 @@ pub fn resolve_input(reference: &InputReference, sub_idx: u16, ctx: &ResolveCtx<
         InputReference::PreviousOutcome => {
             compound_at(&ctx.sensors.local.previous_outcome, channel)
         }
+        InputReference::OwnSignals => compound_at(&ctx.sensors.local.signals, channel),
         InputReference::World(key) => {
             ctx.sensors.world_reads.mark(*key);
             ctx.sensors.world_at(key, channel)
@@ -644,6 +646,26 @@ mod tests {
             if i >= OUTCOME_CHANNEL_COUNT {
                 prop_assert_eq!(resolve_input(&InputReference::PreviousOutcome, sub, &ctx), 0.0);
             }
+        }
+
+        /// `OwnSignals` reads the snapshot's held signal `sub_idx` verbatim
+        /// below its width and 0.0 at or past it, never wrapping, and marks
+        /// no world read (T27.F04 invariant 3).
+        #[test]
+        fn own_signals_read_the_held_signal_and_zero_past_the_width(
+            signals in prop::array::uniform8(-1e6f32..1e6),
+            sub in any::<u16>(),
+        ) {
+            let mut ss = make_sensor_snapshot(0.0);
+            ss.local.signals = signals;
+            let upstream = [0.0f32; OUTPUT_SLOT_COUNT];
+            let ctx = make_ctx(&ss, &upstream, 50.0, 0.0);
+            let expected = signals.get(usize::from(sub)).copied().unwrap_or(0.0);
+            prop_assert_eq!(
+                resolve_input(&InputReference::OwnSignals, sub, &ctx).to_bits(),
+                expected.to_bits()
+            );
+            prop_assert!(ss.world_reads.set().is_empty());
         }
     }
 }

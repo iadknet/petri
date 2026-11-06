@@ -2,7 +2,7 @@
 use v3_core::config::SimulationConfig;
 pub use v3_core::config::{config_digest, deep_merge, sort_json_keys_recursive};
 
-pub const PROTOCOL_VERSION: &str = "v3alpha23";
+pub const PROTOCOL_VERSION: &str = "v3alpha24";
 
 /// Request body for the `POST /v3/simulation/step` endpoint.
 #[derive(serde::Deserialize, Default)]
@@ -63,8 +63,8 @@ mod tests {
     /// share mutation: the config schema on the wire changes. T27.F02 adds
     /// held signals to the wire and widens `debug_perception` `nearby` to 72.
     #[test]
-    fn protocol_version_is_v3alpha23() {
-        assert_eq!(PROTOCOL_VERSION, "v3alpha23");
+    fn protocol_version_is_v3alpha24() {
+        assert_eq!(PROTOCOL_VERSION, "v3alpha24");
     }
 
     #[test]

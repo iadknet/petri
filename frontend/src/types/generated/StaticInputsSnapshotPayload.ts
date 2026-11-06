@@ -14,4 +14,8 @@ export type StaticInputsSnapshotPayload = {
 	 * The scaled previous-outcome channels the genome reads (T19.F06).
 	 */
 	previous_outcome: [number, number, number, number];
+	/**
+	 * The held signals the `OwnSignals` input reads, by channel (T27.F04).
+	 */
+	signals: [number, number, number, number, number, number, number, number];
 };

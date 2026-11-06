@@ -487,6 +487,10 @@ pub enum InputReference {
     /// Compound (T19.F05): the previous tick's outcome channels, one per
     /// `OutcomeChannel` discriminant, frozen at tick start.
     PreviousOutcome,
+    /// Compound (T27.F04): the creature's own held signals, sub-value `c`
+    /// its `signals[c]` verbatim, frozen at tick start: what a neighbour's
+    /// `NearbyCreature` slot reads of it; width `SIGNAL_CHANNEL_COUNT`.
+    OwnSignals,
 }
 
 impl InputReference {
@@ -659,6 +663,7 @@ impl SensorDescriptor {
             }
             InputReference::CommitCounts => crate::contracts::votes::VOTE_KIND_COUNT as u32,
             InputReference::PreviousOutcome => crate::contracts::OUTCOME_CHANNEL_COUNT as u32,
+            InputReference::OwnSignals => crate::contracts::SIGNAL_CHANNEL_COUNT as u32,
             InputReference::UpstreamBus => crate::contracts::OUTPUT_SLOT_COUNT as u32,
             InputReference::StaticIntrospection(_)
             | InputReference::DynamicIntrospection(_)
@@ -806,6 +811,7 @@ mod tests {
         assert_eq!(width(InputReference::PreviousPassVotes), 57);
         assert_eq!(width(InputReference::CommitCounts), 7);
         assert_eq!(width(InputReference::PreviousOutcome), 4);
+        assert_eq!(width(InputReference::OwnSignals), 8);
         assert_eq!(width(InputReference::UpstreamBus), 24);
         assert_eq!(width(InputReference::UpstreamSlot(9)), 1);
         assert_eq!(width(InputReference::ActionQueue), 30);

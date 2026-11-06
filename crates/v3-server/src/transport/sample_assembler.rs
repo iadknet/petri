@@ -36,6 +36,7 @@ fn assemble_tick(tick: core_trace::TickTrace) -> TickTracePayload {
             age_ticks: tick.static_inputs.age_ticks,
             carried: tick.static_inputs.carried,
             previous_outcome: tick.static_inputs.previous_outcome,
+            signals: tick.static_inputs.signals,
         },
         debug_perception: tick
             .debug_perception

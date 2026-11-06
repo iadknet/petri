@@ -100,25 +100,40 @@ wrong. Use counts are readings, zero included, and cannot.
 
 ## Implementation Tasks
 
-- [ ] Commit 1: R1 (`StaticInputs::zeroed`, `SensorSnapshot::zeroed`, all
-      26 literals as struct updates), R2, R3, R4; pins as invariant 8.
-- [ ] Commit 2: invariants 1–7, with a write-to-read fixture beside
+- [x] Commit 1: R1 (`StaticInputs::zeroed`, `SensorSnapshot::zeroed`, all
+      26 literals as struct updates), R2, R3, R4; pins as invariant 8
+      (`c889c7cde`; no pin moved, no fixture reads an `UpstreamSlot` past
+      the bus).
+- [x] Commit 2: invariants 1–7, with a write-to-read fixture beside
       `simulation/tick/tests/signals.rs` covering invariant 4.
 - [ ] The reference specs named in Inputs, the regenerated frontend types
-      and the inspector label.
-- [ ] Re-pins of invariant 9 by artifact, each cause named in the commit.
+      and the inspector label: done, except the eight hand-built
+      `StaticInputsSnapshotPayload` literals in seven frontend test files,
+      which lack `signals`, so `npx tsc -b` fails there (blocked on the
+      spec owner's choice of route).
+- [x] Re-pins of invariant 9 by artifact, each cause named in the commit.
 - [ ] Viability, then `gate` and `goal` (benchmark specialist), and this
       spec's Performance and Goal Impact verdict.
 
 ## Verification
 
-- [ ] `cargo test -p v3-core --test viability` -> founder-only runs identical.
+- [x] `cargo test -p v3-core --test viability` -> 30 passed on commit 1
+      and on commit 2's code.
 - [ ] Commit 1: `make check` with no pin edited but invariant 8's named
       exception, and a `v3-core` proptest that over every reference and
       `sub_idx` `addressed` reports `input_channel`'s channel and
-      `resolve_input` reads 0.0 where it is `None` -> readings.
-- [ ] Commit 2 focused tests (the invariant-4 fixture, vocabulary and
-      bucket counts) -> test names in the readings.
+      `resolve_input` reads 0.0 where it is `None` -> readings. The
+      proptest passes; on commit 1 `cargo test --workspace` -> 31 suites,
+      3303 passed, 0 failed, no pin edited; `make check` not yet run.
+- [x] Commit 2 focused tests (the invariant-4 fixture, vocabulary and
+      bucket counts) -> test names in the readings. `cargo test
+      --workspace --no-fail-fast` on commit 2's code before the re-pins
+      failed only the pins invariant 9 names, the version literals and the
+      bucket-index tests; after the re-pins `cargo test -p v3-core --lib`,
+      `-p v3-core --test applied_trajectory`, `-p v3-cli --lib` and
+      `-p v3-server` all pass (the second agreeing run); `cargo fmt --all
+      --check`, `make rust-clippy`, `cargo check --workspace --all-targets`
+      and `make clone-check` pass.
 - [ ] `make check` -> exit 0 on the final code.
 - [ ] Gate and goal summaries at `docs/progress/features/t27-f04.json` and
       `t27-f04-goal.json`, raw hash and byte count checked, series entries

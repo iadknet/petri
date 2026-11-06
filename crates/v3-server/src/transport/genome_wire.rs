@@ -73,7 +73,9 @@ impl From<&InputReference> for InputRef {
     fn from(reference: &InputReference) -> Self {
         let family = match reference {
             InputReference::World(_) => InputFamily::World,
-            InputReference::StaticIntrospection(_) => InputFamily::Static,
+            InputReference::StaticIntrospection(_) | InputReference::OwnSignals => {
+                InputFamily::Static
+            }
             InputReference::DynamicIntrospection(_) => InputFamily::Dynamic,
             InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => InputFamily::Upstream,
             InputReference::ActionQueue => InputFamily::ActionQueue,

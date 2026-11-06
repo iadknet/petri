@@ -225,19 +225,20 @@ mod tests {
             (9, R::StaticIntrospection(S::CarriedSlot1)),
             (10, R::StaticIntrospection(S::CarriedSlot2)),
             (11, R::StaticIntrospection(S::CarriedSlot3)),
-            (12, R::DynamicIntrospection(D::EnergyCurrent)),
-            (13, R::DynamicIntrospection(D::EnergyConsumedThisTick)),
-            (14, R::ActionQueue),
-            (16, R::World(WorldInputKey::AreaBarrierSummary)),
-            (17, nearby.clone()),
+            (12, R::OwnSignals),
+            (13, R::DynamicIntrospection(D::EnergyCurrent)),
+            (14, R::DynamicIntrospection(D::EnergyConsumedThisTick)),
+            (15, R::ActionQueue),
+            (17, R::World(WorldInputKey::AreaBarrierSummary)),
             (18, nearby.clone()),
-            (19, nearby),
-            (20, R::World(WorldInputKey::AreaOccupancySummary)),
-            (21, R::ActionVotes),
-            (22, R::PreviousPassVotes),
-            (23, R::CommitCounts),
-            (24, R::DynamicIntrospection(D::HopsThisTick)),
-            (25, R::PreviousOutcome),
+            (19, nearby.clone()),
+            (20, nearby),
+            (21, R::World(WorldInputKey::AreaOccupancySummary)),
+            (22, R::ActionVotes),
+            (23, R::PreviousPassVotes),
+            (24, R::CommitCounts),
+            (25, R::DynamicIntrospection(D::HopsThisTick)),
+            (26, R::PreviousOutcome),
         ] {
             for food_type_count in [1, 3] {
                 assert_eq!(
@@ -249,14 +250,14 @@ mod tests {
         }
     }
 
-    /// Indices 0, 1 and 15 are the food-typed buckets: one draw at one food
+    /// Indices 0, 1 and 16 are the food-typed buckets: one draw at one food
     /// type, a second for the type at three.
     #[test]
     fn typed_sampler_food_buckets_draw_their_type_with_more_than_one_food_type() {
         for (index, key) in [
             (0_u64, "FoodHere"),
             (1, "NeighborFoodRing"),
-            (15, "AreaFoodSummary"),
+            (16, "AreaFoodSummary"),
         ] {
             for (food_type_count, draws) in [(1, 1), (3, 2)] {
                 let (reference, taken) = draw_at(index, food_type_count);
@@ -269,11 +270,11 @@ mod tests {
         }
     }
 
-    /// Indices 26 to 32 are the upstream slot, which draws its slot; 33 is
+    /// Indices 27 to 33 are the upstream slot, which draws its slot; 34 is
     /// the upstream bus, one draw (T25.F11 invariant 1).
     #[test]
     fn typed_sampler_upstream_range_is_seven_slots_then_the_bus() {
-        for index in 26_u64..33 {
+        for index in 27_u64..34 {
             let (reference, draws) = draw_at(index, 1);
             assert!(
                 matches!(reference, InputReference::UpstreamSlot(_)),
@@ -281,14 +282,15 @@ mod tests {
             );
             assert_eq!(draws, 2);
         }
-        assert_eq!(draw_at(33, 1), (InputReference::UpstreamBus, 1));
+        assert_eq!(draw_at(34, 1), (InputReference::UpstreamBus, 1));
     }
 
     /// The table is the vocabulary in catalog order, each key repeated by
-    /// its weight: 34 buckets, `NearbyCreature` three, `UpstreamSlot` seven.
+    /// its weight: 35 buckets, `NearbyCreature` three, `UpstreamSlot` seven,
+    /// `OwnSignals` one (T27.F04).
     #[test]
     fn the_bucket_table_expands_the_catalog_by_weight() {
-        assert_eq!(BUCKET_COUNT, 34);
+        assert_eq!(BUCKET_COUNT, 35);
         let mut collapsed = INPUT_BUCKETS.to_vec();
         collapsed.dedup();
         assert_eq!(collapsed, InputKey::ALL);
@@ -296,6 +298,7 @@ mod tests {
         assert_eq!(count(InputKey::NearbyCreature), 3);
         assert_eq!(count(InputKey::UpstreamSlot), 7);
         assert_eq!(count(InputKey::UpstreamBus), 1);
+        assert_eq!(count(InputKey::OwnSignals), 1);
     }
 
     /// Every reference the sampler can produce at `food_type_count` food
@@ -373,8 +376,9 @@ mod tests {
             if food_type_count == 1 {
                 assert_eq!(
                     named.len(),
-                    25,
-                    "25 named families (UpstreamBus, T25.F11; the four carry slots, T28.F01)"
+                    26,
+                    "26 named families (UpstreamBus, T25.F11; the four carry slots, T28.F01; \
+                     OwnSignals, T27.F04)"
                 );
             }
         }
@@ -397,7 +401,8 @@ mod tests {
     }
 
     /// The universe follows the table order: `AgeTicks`, then the three
-    /// own-colour keys, then the energy reads.
+    /// own-colour keys, then (after the carry slots and `OwnSignals`) the
+    /// energy reads.
     #[test]
     fn the_universe_is_the_table_in_order() {
         use StaticIntrospectionKey as S;
@@ -413,7 +418,7 @@ mod tests {
         .iter()
         .map(|r| at(r).expect("in universe"))
         .collect();
-        assert_eq!(order, [4, 5, 6, 7, 12]);
-        assert_eq!(universe.len(), 25 + OUTPUT_SLOT_COUNT);
+        assert_eq!(order, [4, 5, 6, 7, 13]);
+        assert_eq!(universe.len(), 26 + OUTPUT_SLOT_COUNT);
     }
 }

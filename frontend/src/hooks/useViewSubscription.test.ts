@@ -333,7 +333,7 @@ describe("useViewSubscription live subscription", () => {
 			type: "message",
 			message: {
 				type: "world_barrier_diff",
-				protocol_version: "v3alpha23",
+				protocol_version: "v3alpha24",
 				projection_revision: 6,
 				from_world_static_revision: from,
 				world_static_revision: to,

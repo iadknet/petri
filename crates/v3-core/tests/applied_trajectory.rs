@@ -266,6 +266,10 @@
 //! runs: the action log's `material` field moves the two sampled digests
 //! (c187ae3b... -> 07efa67a..., gestation rate 0.0 e8cbada2... ->
 //! 5e5d22de...); the two state-only digests and both guards hold.
+//! Re-pinned by T27.F04 after two agreeing runs: bucket draws `0..35` (the
+//! `OwnSignals` bucket) move the two gestation-rate-0.0 digests (sampled
+//! 5e5d22de... -> 31632c29..., state-only 00db4fc6... -> 14f002c4...); the
+//! two default-rate digests and both guards hold.
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -284,9 +288,9 @@ fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
         ],
         [
             "07efa67ad07d98c1ec61a0721b5db404b43935cf9a201f7e4022a9b3bd0d68d3",
-            "5e5d22de89b6ddb1dd89b4e2b210497cf28a1708d9265af914b7a5b0fc0838cd",
+            "31632c299ff755e71ec3bc1f23ec7b239bcb021ff91d6230c58d83461889e4ed",
             "694ff5eeca6b24457a3b1600133cce21fd0c7a5f32a61123add096ea7c5bbbf0",
-            "00db4fc6961673d8db04bb0a686724165ddcefc20847596ea5fd3d7dce49c437",
+            "14f002c4fcbe648da3a76da2642587c0c67db1688b463068e2d0600b3d5caeba",
         ]
     );
 }

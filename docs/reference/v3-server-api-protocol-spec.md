@@ -1,6 +1,6 @@
 # V3 Server API and Protocol Spec
 
-Reference specification for canonical v3alpha23 server HTTP/WebSocket contracts,
+Reference specification for canonical v3alpha24 server HTTP/WebSocket contracts,
 lifecycle transitions, and error semantics.
 
 Status: Active
@@ -21,7 +21,7 @@ Related references:
 ## 1. Purpose and Scope
 
 This document defines:
-- v3alpha23 protocol-version posture;
+- v3alpha24 protocol-version posture;
 - canonical HTTP endpoint contracts for simulation lifecycle, status/frame, and
   config read/patch surfaces;
 - canonical WebSocket event envelope and payload mapping;
@@ -50,8 +50,10 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha23"`.
-- Breaking payload changes require protocol-version bump. `v3alpha23`
+- Canonical value: `"v3alpha24"`.
+- Breaking payload changes require protocol-version bump. `v3alpha24`
+  (T27.F04) adds the input key `OwnSignals` (family `static`) and the
+  sampled tick's `static_inputs.signals`. `v3alpha23`
   (T28.F03) adds the `world_barrier_diff` WebSocket event. `v3alpha22`
   (T27.F02) adds the `WriteSignal` sink and opcode, the `signal` write
   class, the creature detail's `signals`, a VM brain's `signal_channels`,
@@ -166,7 +168,7 @@ Base path: `/v3`.
 
 ### 4.1 `POST /v3/simulation/startup`
 
-Request (conceptual v3alpha23 shape):
+Request (conceptual v3alpha24 shape):
 
 ```json
 {
@@ -307,7 +309,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "idle",
   "tick": 0,
   "config_digest": "sha256:<hex>",
@@ -328,7 +330,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "running",
   "tick": 123
 }
@@ -343,7 +345,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "paused",
   "tick": 123
 }
@@ -372,7 +374,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "paused",
   "tick": 124,
   "steps_applied": 1
@@ -385,7 +387,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "running",
   "tick": 124,
   "population": 48,
@@ -439,7 +441,7 @@ Response (full sparse frame):
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "running",
   "tick": 124,
   "width": 1600,
@@ -488,7 +490,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "paused",
   "config": {
     "population": {
@@ -634,7 +636,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "state": "paused",
   "config": { "...": "effective config" }
 }
@@ -665,7 +667,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "status": "recording",
   "ticks_requested": 5,
   "include_perception_debug": false
@@ -678,7 +680,7 @@ Recording response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "status": "recording",
   "ticks_completed": 2,
   "ticks_remaining": 3
@@ -689,7 +691,7 @@ Complete response:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "status": "complete",
   "sample": {
     "creature_id": 7,
@@ -762,6 +764,8 @@ Execution-sampler rules:
 - `static_inputs.previous_outcome` holds the four scaled `PreviousOutcome`
   channels the genome reads (`EnergyDelta`, `ActionSuccess`, `DamageDelta`,
   `OffspringSuccess`)
+- `static_inputs.signals` holds the eight held signals the `OwnSignals`
+  input reads, by channel (T27.F04)
 - a hop's `route` is recorded exactly when the pass loop applies one: `null`
   on a dispatch that ended exhausted or decided its pass; kept on a route
   toward a missing node and on the route taken just before the per-pass cap.
@@ -791,7 +795,7 @@ Response (full, no query parameters):
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "id": 7,
   "position": { "x": 10, "y": 22 },
   "energy": 41.0,
@@ -832,7 +836,7 @@ Field definitions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `protocol_version` | string | Always `"v3alpha23"`. |
+| `protocol_version` | string | Always `"v3alpha24"`. |
 | `id` | u64 | Creature FFI ID. |
 | `position` | `{x, y}` | Current grid position. |
 | `energy` | f32 | Current energy level. |
@@ -890,7 +894,7 @@ Event envelope:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "event": "status",
   "tick": 124,
   "payload": {}
@@ -1016,7 +1020,7 @@ Envelope/payload consistency rules:
 Emission frequency:
 - Events are emitted once per completed tick while the simulation is `running`.
 - Implementations may throttle emission (for example emit every Nth tick) for
-  performance, but must document the throttle policy. The default v3alpha23
+  performance, but must document the throttle policy. The default v3alpha24
   behavior is per-tick emission.
 
 Ordering rules:
@@ -1033,7 +1037,7 @@ All non-2xx HTTP responses use:
 
 ```json
 {
-  "protocol_version": "v3alpha23",
+  "protocol_version": "v3alpha24",
   "error": {
     "code": "validation_rejected",
     "message": "startup request failed validation",
@@ -1059,7 +1063,7 @@ Required error codes:
 
 ---
 
-## 7. Out-of-Scope API Surfaces (v3alpha23)
+## 7. Out-of-Scope API Surfaces (v3alpha24)
 
 Not part of this version:
 - `GET /v3/simulation/snapshot`
@@ -1081,7 +1085,7 @@ Snapshot import/export contracts require a follow-up spec.
 - Required observability semantics: `v3-evolution-observability-spec.md`
 - Local runner NDJSON output contract: `v3-cli-contract-spec.md`
 
-This file remains canonical for v3alpha23 server transport/API semantics.
+This file remains canonical for v3alpha24 server transport/API semantics.
 
 ---
 

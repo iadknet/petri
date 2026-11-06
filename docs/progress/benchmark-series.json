@@ -302,6 +302,13 @@
       "comparison": "rows are keyed by channel number, so NearbyCreature per-channel rows are not like-for-like across the bump; other families are unchanged"
     },
     {
+      "feature": "T27.F04",
+      "counter": "input_use (input-use-v7 -> input-use-v8)",
+      "before": "input-use-v7: 25 named input families and UpstreamSlot; a read of UpstreamSlot(k) at or past OUTPUT_SLOT_COUNT was channel k",
+      "after": "input-use-v8: the OwnSignals family joins (channels 0-7, the held signals), and an UpstreamSlot(k) read at or past OUTPUT_SLOT_COUNT is OutOfWidth, as the brain reads 0.0 there",
+      "comparison": "every v7 family's rows are like-for-like (no mutation draws an UpstreamSlot past the bus); OwnSignals has no predecessor"
+    },
+    {
       "feature": "T27.F02",
       "counter": "bundles (bundles-v2 -> bundles-v3)",
       "before": "bundles-v2: per wiring bundles, genomic_nonzero, learned_nonzero, members, own_nonzero, unreachable and learning",

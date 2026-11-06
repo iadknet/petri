@@ -94,6 +94,8 @@ pub struct StaticInputsSnapshotPayload {
     pub carried: [f32; CARRY_SLOT_COUNT],
     /// The scaled previous-outcome channels the genome reads (T19.F06).
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
+    /// The held signals the `OwnSignals` input reads, by channel (T27.F04).
+    pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 #[derive(Debug, Clone, Serialize)]

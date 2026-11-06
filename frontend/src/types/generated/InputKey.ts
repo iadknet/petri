@@ -16,6 +16,7 @@ export type InputKey =
 	| "CarriedSlot1"
 	| "CarriedSlot2"
 	| "CarriedSlot3"
+	| "OwnSignals"
 	| "EnergyCurrent"
 	| "EnergyConsumedThisTick"
 	| "ActionQueue"

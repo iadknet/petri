@@ -629,7 +629,7 @@ added/removed/retyped — only their edges are evolvable.
   them; nothing is written either way. The members consume the new
   reference, so it is not prunable while they do.
 
-  The new reference is one `gen_range(0..34)` key draw into the one bucket
+  The new reference is one `gen_range(0..35)` key draw into the one bucket
   table, `sampling::INPUT_BUCKETS` (T27.F01); `input_reference_universe`
   (the `Swap` partition) is the same table expanded over the food types and
   the 24 upstream slots, deduplicated in table order.
@@ -641,13 +641,14 @@ added/removed/retyped — only their edges are evolvable.
   | 4 | `StaticIntrospection(AgeTicks)` | none |
   | 5 to 7 | `StaticIntrospection(OwnRed)`, `(OwnGreen)`, `(OwnBlue)` (T27.F01) | none |
   | 8 to 11 | `StaticIntrospection(CarriedSlot0)` to `(CarriedSlot3)` (T28.F01) | none |
-  | 12, 13 | `DynamicIntrospection(EnergyCurrent)`, `(EnergyConsumedThisTick)` | none |
-  | 14 | `ActionQueue` | none |
-  | 15 | `AreaFoodSummary` | food type, with more than one food type |
-  | 16 to 20 | `AreaBarrierSummary`, `NearbyCreature` (17, 18 and 19, T25.F05), `AreaOccupancySummary` | none |
-  | 21 to 25 | `ActionVotes`, `PreviousPassVotes`, `CommitCounts`, `DynamicIntrospection(HopsThisTick)`, `PreviousOutcome` | none |
-  | 26 to 32 | `UpstreamSlot` (seven buckets, the slot over all 24) | the slot |
-  | 33 | `UpstreamBus` (T25.F11: every upstream slot, 24 wide) | none |
+  | 12 | `OwnSignals` (T27.F04: the eight held signals, 8 wide) | none |
+  | 13, 14 | `DynamicIntrospection(EnergyCurrent)`, `(EnergyConsumedThisTick)` | none |
+  | 15 | `ActionQueue` | none |
+  | 16 | `AreaFoodSummary` | food type, with more than one food type |
+  | 17 to 21 | `AreaBarrierSummary`, `NearbyCreature` (18, 19 and 20, T25.F05), `AreaOccupancySummary` | none |
+  | 22 to 26 | `ActionVotes`, `PreviousPassVotes`, `CommitCounts`, `DynamicIntrospection(HopsThisTick)`, `PreviousOutcome` | none |
+  | 27 to 33 | `UpstreamSlot` (seven buckets, the slot over all 24) | the slot |
+  | 34 | `UpstreamBus` (T25.F11: every upstream slot, 24 wide) | none |
 - `Prune` (T11.F22) — deletes one entry that no consumer addresses: no
   `GraphSource::InputLeaf { ref_idx }` on any edge container (a bundle's
   members address its sensor), and no VM `ReadInput { ref_idx }` anywhere
@@ -664,7 +665,8 @@ added/removed/retyped — only their edges are evolvable.
   upstream slot another slot, `ActionVotes` `PreviousPassVotes` and back,
   never a scalar for a ring or a barrier ring for a food ring. Rings,
   summaries, neighbor blocks, the action queue, `CommitCounts` (`Decision`,
-  width 4) and `PreviousOutcome` (`Introspection`, width 4) are the only
+  width 4), `PreviousOutcome` (`Introspection`, width 4) and `OwnSignals`
+  (`Introspection`, width 8, T27.F04) are the only
   members of their kind and are never swapped; typed food is swappable only
   with more than one food type. The width never changes, so no edge falls out of range.
   An entry keeps its kind for the node's life and its copies'.
