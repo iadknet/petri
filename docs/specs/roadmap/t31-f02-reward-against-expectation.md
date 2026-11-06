@@ -52,8 +52,8 @@ its **tracking rate** `α`.
 | 5 | **Expectation step.** The pure step in `runtime/plasticity/rules.rs` computes `(1 − α)·e + α·s` in f64 from the f32 inputs, rounds it to f32 and clamps it to the closed interval between `e` and `s`, so on stored f32s the moved expectation lies between `e` and `s` inclusive, `α = 0` returns `e` exactly, `α = 1` returns `s` exactly, and no intermediate overflows. `s` is bounded by the read (invariant 2) and `e` stays within the range of the signals it has tracked and 0. A v3-core proptest asserts these over drawn finite `(s, e, α ∈ [0, 1])`. |
 | 6 | **Birth draw.** `draw_modulation` draws, in order, the channel, the trace decay and then the rate: `u = gen_range(−4.0f32..=0.0)`, `α = 10ᵘ`, log-uniform over `[10⁻⁴, 1]` (R2's `draw_rate`). `EnableRewardModulation` and every bundle-creation learning draw (`draw_mode`, `mutation/graph/bundle.rs`) reach it through `draw_modulation`. |
 | 7 | **Operator.** `GraphOperator::MutateExpectationRate`, appended at `ALL[33]`, key `Graph.MutateExpectationRate`, weight 4, `Neutral`, `Δgenome_size` 0, eligible on `is_reward_modulated` targets, broadcast like `MutateTraceDecay`: one `u = gen_range(−1.0f32..=1.0)`, each target `α ← (α·(1 + 0.3u)).clamp(10⁻⁴, 1)` (R2's `step_rate`; a loaded rate below the floor steps up to it). The Graph catalog becomes 34 operators at total weight 77. |
-| 8 | **View and wire.** `LearnedEdge` gains `expectation: Option<f32>`, `Some` exactly when `trace` is. The server's `LearnerModulation` gains `expectation_rate`, its `EdgeLearner` and `LearningEdge` gain an optional `expectation` beside `trace`, and `From<CoreLearning>` destructures the core structs exhaustively (R4); `PROTOCOL_VERSION` becomes `v3alpha24`. The generated TypeScript types follow, `brainLearning.ts` projects `expectation` as it projects `trace`, and the inspector's plasticity badge and detail, which render edge learners, state the tracking rate beside the trace decay. Scale slots, which show neither trace decay nor trace today, are unchanged. |
-| 9 | **Identity.** `GENOME_FORMAT` becomes 16 (`v3-lab/src/summary.rs`, a modulated learning's JSON gains a key). Founders carry no learning, so founder-only runs with mutation off (`tests/viability.rs`) are unchanged. Every mutation-on pin may move (`tests/baseline_worlds.rs`, `tests/applied_trajectory.rs`, the mutation and recruitment tests, `v3-cli/src/bench/census_pins.rs`, `v3-cli/tests/bench_artifacts.rs`, the T30.F13 living-census pins in `v3-telemetry` and `v3-server`, and the persistence-cadence fixture seed in `v3-cli/src/bench/run/tests.rs`, re-chosen as the lowest surviving seed as at earlier closures), from three causes this feature predeclares: the extra birth draw, the operator catalog and the law. |
+| 8 | **View and wire.** `LearnedEdge` gains `expectation: Option<f32>`, `Some` exactly when `trace` is. The server's `LearnerModulation` gains `expectation_rate`, its `EdgeLearner` and `LearningEdge` gain an optional `expectation` beside `trace`, and `From<CoreLearning>` destructures the core structs exhaustively (R4); `PROTOCOL_VERSION` becomes `v3alpha25`. The generated TypeScript types follow, `brainLearning.ts` projects `expectation` as it projects `trace`, and the inspector's plasticity badge and detail, which render edge learners, state the tracking rate beside the trace decay. Scale slots, which show neither trace decay nor trace today, are unchanged. |
+| 9 | **Identity.** `GENOME_FORMAT` becomes 16 (`v3-lab/src/summary.rs`, a modulated learning's JSON gains a key). Founders carry no learning, so founder-only runs with mutation off (`tests/viability.rs`) are unchanged. Every mutation-on pin may move (`tests/baseline_worlds.rs`, `tests/applied_trajectory.rs`, the mutation and recruitment tests, `v3-cli/src/bench/census_pins.rs`, `v3-cli/tests/bench_artifacts.rs`, the T30.F13 living-census pins in `v3-telemetry` and `v3-server`, and `mutation/engine/draw_stream_tests.rs`, the persistence-cadence fixture seed in `v3-cli/src/bench/run/tests.rs`, re-chosen as the lowest surviving seed as at earlier closures), from three causes this feature predeclares: the extra birth draw, the operator catalog and the law. |
 
 ## Architecture
 
@@ -106,17 +106,20 @@ creature-tick past its flag would show it wrong.
 - [x] R3: rename `previous_outcome_read` to `outcome_read` and its doc to the shared rule.
 - [x] Invariants 1–5: the field, the scaled bank in `run_reward_learning`, the expectation and the law (a pure expectation step in `runtime/plasticity/rules.rs`), the step proptest, and focused tests that a constant signal stops moving a weight as the expectation reaches it while a change from it still does, and that a child's expectation is 0, plus a scheduler-level test that `run_reward_learning` hands learning the energy-scaled bank under both `SensorScale` values while `previous_outcome` stays raw. Run `cargo test -p v3-core --test viability` first.
 - [x] Invariants 6–7: the birth draw and `MutateExpectationRate` with its catalog entries and tests.
-- [x] Invariant 8 with R4: the view, the wire, `v3alpha24`, the generated types, the inspector sentence and the server and frontend fixtures that hold a modulation.
-- [x] Invariant 9: `GENOME_FORMAT` 16 with its history line; re-pin the mutation-on pins, each re-pin's cause named in its commit.
-- [x] Reference docs: `docs/reference/v3-graph-backend-spec.md` §13 (the struct, the expectation and the Phase 2.5 law), `v3-mutation-spec.md` (the operator row, the enable law, 34 operators at 77), `v3-server-api-protocol-spec.md` (`v3alpha24`).
+- [ ] Invariant 8 with R4: the view, the wire, `v3alpha25` (above T27.F04's `v3alpha24`), the generated types, the inspector sentence and the server and frontend fixtures that hold a modulation.
+- [ ] Invariant 9: `GENOME_FORMAT` 16 with its history line; re-pin the mutation-on pins on the tree rebased onto T27.F04 (`7a420c500`), each re-pin's cause named in its commit.
+- [x] Reference docs: `docs/reference/v3-graph-backend-spec.md` §13 (the struct, the expectation and the Phase 2.5 law), `v3-mutation-spec.md` (the operator row, the enable law, 34 operators at 77), `v3-server-api-protocol-spec.md` (`v3alpha25`).
 
 ## Verification
 
-- [x] Focused tests: `cargo test -p v3-core --lib -- runtime::plasticity mutation::graph` -> pass; `cargo test -p v3-core --tests` -> pass.
-- [x] Viability: `cargo test -p v3-core --test viability` -> pass (30 tests), run first.
-- [x] Server, lab and telemetry: `cargo test -p v3-server`, `cargo test -p v3-lab`, `cargo test -p v3-telemetry` -> pass; `cargo test -p v3-cli` passes except the gate-series test `gate_profile_has_no_severe_regression_against_series_references`, which flags `plasticity_updates` severe against `t27-f02` (+108%) and waits on the user's gate decision.
-- [x] Frontend: `make frontend-lint frontend-test frontend-build` -> pass (715 tests).
-- [x] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
+Every item below runs on the tree rebased onto T27.F04 (`7a420c500`); the
+results recorded before the rebase are superseded.
+
+- [ ] Focused tests: `cargo test -p v3-core --lib -- runtime::plasticity mutation::graph`; `cargo test -p v3-core --tests` -> pass.
+- [ ] Viability: `cargo test -p v3-core --test viability` -> pass, run first.
+- [ ] Server, lab, telemetry and CLI: `cargo test -p v3-server`, `-p v3-lab`, `-p v3-telemetry`, `-p v3-cli` -> pass.
+- [ ] Frontend: `make frontend-lint frontend-test frontend-build` -> pass.
+- [ ] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
 - [ ] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
 - [ ] `make check` -> exit 0.
@@ -131,7 +134,7 @@ creatures only through their own outcomes: what they eat, spend, suffer and
 spawn.
 
 Gate (`make bench PROFILE=gate FEATURE=t31-f02`) against the gate epoch
-(`docs/progress/features/t27-f02.json`): trajectories move (the birth draw,
+(`docs/progress/features/t27-f04.json`): trajectories move (the birth draw,
 the catalog and the law), so deterministic blocks and work counters differ
 and are not defects; the cost added is one outcome read per creature with a
 modulated learner and three multiply-adds per modulated learner per tick,
@@ -139,24 +142,16 @@ expected inside the gate's wall-time flag per creature tick. A severe flag
 blocks closure until the user accepts it or remediation removes it.
 
 Goal (`make bench PROFILE=goal FEATURE=t31-f02`) against the goal-worlds
-epoch (`docs/progress/features/t27-f02-goal.json`): each of Orchards, Canyon
+epoch (`docs/progress/features/t27-f04-goal.json`): each of Orchards, Canyon
 and Confluence keeps a living population at 2,000 ticks as in the epoch. No
 direction is predeclared for the reward-modulated share or any channel's
 share in F01's census (the neutral share is unverified, note §2), nor for
 any other indicator. A lost world is a finding for the spec owner, not a
 re-pin. No diversity or cognition measure is added.
 
-**Measured verdict.** Both profiles ran once on the final code (`4eb673dce`). Gate: CLI exit
-3, make exit 2, `severe` true against `t27-f02` and `t30-f26`; `plasticity_updates` 0.436 ->
-0.910 per creature tick (+108.45%, severe) and `decided_passes` 0.000021 -> 0.000468
-(+2128.57%, severe; 67 decided passes in one seed); wall time per creature tick 0.003201 ms
-against `t30-f26` 0.002960 ms (+8.16%, ok). Goal: CLI exit 3, make exit 2, `severe` true against
-`t27-f02-goal` and `t33-f01-goal`; `decided_passes` +295.38% (severe), `plasticity_updates`
-+38.13% (flag), wall time per creature tick +38.70% against `t33-f01-goal` (flag). All three
-goal worlds keep a living population at 2,000 ticks (no extinction): Orchards 6,364 (epoch
-6,597), Canyon 659 (1,938), Confluence 3,094 (3,892). Both severes await the user's decision;
-no threshold, baseline or epoch pin changed. Raw and summary sizes, hashes and the per-seed
-plasticity split are in the readings.
+**Measured verdict.** Not yet measured on the rebased tree. The run on
+`4eb673dce`, before the rebase onto T27.F04, is superseded and carries no
+acceptance.
 
 - Summaries: [gate](../../progress/features/t31-f02.json),
   [goal](../../progress/features/t31-f02-goal.json).
