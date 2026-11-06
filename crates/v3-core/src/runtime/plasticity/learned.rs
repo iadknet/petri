@@ -41,21 +41,111 @@ struct Term {
     scale: ScaleRead,
 }
 
-/// One edge learner's configuration and state.
+/// One learnable quantity's configuration and state (R1): what an edge
+/// learner and a scale learner share, the one place decay, relaxation and
+/// the reward step run.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct EdgeLearner {
-    occurrence: EdgeOccurrence,
+struct Quantity {
     config: Learning,
-    source: LearnerSource,
-    /// The genomic own weight: a lone edge's weight, a member's modifier.
-    genomic: f32,
-    /// The clamped seed or the clamped genomic own weight.
+    /// The clamped seed or the clamped genomic value.
     birth: f32,
-    /// The learned own quantity.
+    /// The learned value.
     value: f32,
     /// The eligibility trace; 0 and unused when pure Hebbian.
     trace: f32,
+    /// The running expectation of the read signal (T31.F02): 0 at every
+    /// birth, never inherited; 0 and unused when pure Hebbian.
+    expectation: f32,
     seeded: bool,
+}
+
+impl Quantity {
+    /// A quantity born at `birth`, its trace and expectation 0.
+    fn born(config: Learning, birth: f32, seeded: bool) -> Self {
+        Self {
+            config,
+            birth,
+            value: birth,
+            trace: 0.0,
+            expectation: 0.0,
+            seeded,
+        }
+    }
+
+    /// Whether the quantity is initialized: its backend visited or the
+    /// quantity seeded at birth.
+    fn initialized(&self, visited: bool) -> bool {
+        visited || self.seeded
+    }
+
+    /// Decay the trace once per world tick by the trace decay.
+    fn decay(&mut self) {
+        if let Some(modulation) = self.config.modulation {
+            self.trace *= modulation.trace_decay;
+        }
+    }
+
+    /// Relax the value once per world tick toward its birth value when the
+    /// retention is below 1 and the quantity is initialized (T25.F09
+    /// invariant 3). A retention of 1 is an exact no-op and an
+    /// uninitialized quantity holds its birth value.
+    fn relax(&mut self, visited: bool) {
+        if retention_decays(self.config.retention) && self.initialized(visited) {
+            self.value = relax(self.value, self.birth, self.config.retention);
+        }
+    }
+
+    /// The reward step of an initialized reward-modulated quantity
+    /// (T25.F12 invariant 6): `three_factor` at its own source, rate and
+    /// clamp, counting the update and whether the stored value moved.
+    fn reward(&mut self, visited: bool, signals: &OutcomeSignalBank, counts: &mut LearningCounts) {
+        let Some(modulation) = self.config.modulation else {
+            return;
+        };
+        if !self.initialized(visited) {
+            return;
+        }
+        let signal = signals.signals[modulation.reward_source as usize];
+        let old = self.value;
+        self.value = three_factor(
+            old,
+            self.config.learning_rate,
+            signal,
+            self.trace,
+            self.config.weight_clamp,
+        );
+        // Compare the final stored f32, including clamping and rounding.
+        counts.changes += u32::from(self.value != old);
+        counts.updates += 1;
+    }
+
+    /// The scalar update from a visit's aggregate `change`: a
+    /// reward-modulated quantity adds it to its trace; a pure-Hebbian one
+    /// adds it to its value, bounded once, and counts the update and
+    /// whether the stored value moved (exact inequality excludes changes
+    /// rounded or clamped away).
+    fn update(&mut self, change: f32, counts: &mut LearningCounts) {
+        if self.config.modulation.is_some() {
+            self.trace += change;
+            return;
+        }
+        let old = self.value;
+        self.value = bounded(old + change, &self.config);
+        counts.changes += u32::from(self.value != old);
+        counts.updates += 1;
+    }
+}
+
+/// One edge learner's identity and quantity.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct EdgeLearner {
+    occurrence: EdgeOccurrence,
+    source: LearnerSource,
+    /// The genomic own weight: a lone edge's weight, a member's modifier.
+    genomic: f32,
+    /// The learned own quantity, born at the clamped seed or the clamped
+    /// genomic own weight.
+    quantity: Quantity,
     /// The member's bundle term, `None` for a lone edge.
     term: Option<Term>,
     /// The learner's position among the dynamic edges (its samples).
@@ -70,20 +160,15 @@ struct Contributor {
     dynamic: usize,
 }
 
-/// One scale learner's configuration and state.
+/// One scale learner's identity and quantity.
 #[derive(Debug, Clone, PartialEq)]
 struct ScaleLearner {
     bundle: BundleId,
-    config: Learning,
     /// The genomic scale.
     genomic: f32,
-    /// The clamped seed or the clamped genomic scale.
-    birth: f32,
-    /// The learned scale.
-    value: f32,
-    /// The eligibility trace; 0 and unused when pure Hebbian.
-    trace: f32,
-    seeded: bool,
+    /// The learned scale, born at the clamped seed or the clamped genomic
+    /// scale.
+    quantity: Quantity,
     /// The members feeding the scale, in canonical order; possibly none.
     contributors: Box<[Contributor]>,
 }
@@ -139,27 +224,6 @@ fn sample_change(config: &Learning, pre: f32, post: f32, w: f32) -> f32 {
     } else {
         hebbian_delta(config.rule, config.learning_rate, pre, post, w)
     }
-}
-
-/// One learner's scalar update from its visit's aggregate `change`: a
-/// reward-modulated learner adds it to its trace; a pure-Hebbian one adds it
-/// to its value, bounded once, and counts the update and whether the stored
-/// value moved (exact inequality excludes changes rounded or clamped away).
-fn update(
-    config: &Learning,
-    value: &mut f32,
-    trace: &mut f32,
-    change: f32,
-    counts: &mut LearningCounts,
-) {
-    if config.modulation.is_some() {
-        *trace += change;
-        return;
-    }
-    let old = *value;
-    *value = bounded(old + change, config);
-    counts.changes += u32::from(*value != old);
-    counts.updates += 1;
 }
 
 impl BackendLearning {
@@ -226,13 +290,9 @@ impl BackendLearning {
                 let birth = bounded(seed.unwrap_or(genomic), &learner.learning);
                 EdgeLearner {
                     occurrence: learner.occurrence,
-                    config: learner.learning,
                     source: learner.source,
                     genomic,
-                    birth,
-                    value: birth,
-                    trace: 0.0,
-                    seeded: seed.is_some(),
+                    quantity: Quantity::born(learner.learning, birth, seed.is_some()),
                     term: learner.member.map(term),
                     dynamic: dynamic(learner.occurrence),
                 }
@@ -247,12 +307,8 @@ impl BackendLearning {
                 let birth = bounded(seed.unwrap_or(genomic), &scale.learning);
                 ScaleLearner {
                     bundle: scale.bundle,
-                    config: scale.learning,
                     genomic,
-                    birth,
-                    value: birth,
-                    trace: 0.0,
-                    seeded: seed.is_some(),
+                    quantity: Quantity::born(scale.learning, birth, seed.is_some()),
                     contributors: scale
                         .contributors
                         .iter()
@@ -276,15 +332,15 @@ impl BackendLearning {
         self.edges.is_empty() && self.scales.is_empty()
     }
 
-    fn initialized(&self, seeded: bool) -> bool {
-        self.visited || seeded
+    fn initialized(&self, quantity: &Quantity) -> bool {
+        quantity.initialized(self.visited)
     }
 
     /// The scale a bundle term reads.
     fn term_scale(&self, term: Term) -> f32 {
         match term.scale {
             ScaleRead::Genomic(scale) => scale,
-            ScaleRead::Learned(index) => self.scales[index].value,
+            ScaleRead::Learned(index) => self.scales[index].quantity.value,
         }
     }
 
@@ -292,8 +348,9 @@ impl BackendLearning {
     /// when lone, `own + scale × pattern` for a member.
     fn learner_applied(&self, index: usize) -> f32 {
         let learner = &self.edges[index];
-        learner.term.map_or(learner.value, |term| {
-            compose(learner.value, self.term_scale(term), term.pattern)
+        let own = learner.quantity.value;
+        learner.term.map_or(own, |term| {
+            compose(own, self.term_scale(term), term.pattern)
         })
     }
 
@@ -306,79 +363,31 @@ impl BackendLearning {
         }
     }
 
-    /// Decay every trace once per world tick by its learner's trace decay.
-    fn decay(&mut self) {
-        for learner in self.edges.iter_mut() {
-            if let Some(modulation) = learner.config.modulation {
-                learner.trace *= modulation.trace_decay;
-            }
-        }
-        for scale in self.scales.iter_mut() {
-            if let Some(modulation) = scale.config.modulation {
-                scale.trace *= modulation.trace_decay;
-            }
-        }
+    /// Every quantity, edge learners' then scale learners'.
+    fn quantities_mut(&mut self) -> impl Iterator<Item = &mut Quantity> {
+        self.edges
+            .iter_mut()
+            .map(|learner| &mut learner.quantity)
+            .chain(self.scales.iter_mut().map(|scale| &mut scale.quantity))
     }
 
-    /// Relax every initialized learner whose retention is below 1 once per
-    /// world tick toward its birth value (T25.F09 invariant 3). A retention
-    /// of 1 is an exact no-op and an uninitialized learner holds its birth
-    /// value.
-    fn relax(&mut self) {
+    /// Decay every trace, then relax every initialized quantity whose
+    /// retention is below 1, once per world tick.
+    fn begin_tick(&mut self) {
         let visited = self.visited;
-        for learner in self.edges.iter_mut() {
-            if retention_decays(learner.config.retention) && (visited || learner.seeded) {
-                learner.value = relax(learner.value, learner.birth, learner.config.retention);
-            }
-        }
-        for scale in self.scales.iter_mut() {
-            if retention_decays(scale.config.retention) && (visited || scale.seeded) {
-                scale.value = relax(scale.value, scale.birth, scale.config.retention);
-            }
+        for quantity in self.quantities_mut() {
+            quantity.decay();
+            quantity.relax(visited);
         }
     }
 
-    /// The one reward step (T25.F12 invariant 6): `three_factor` per
-    /// initialized reward-modulated learner, an edge's or a scale's, at its
-    /// own source, rate and clamp.
+    /// The one reward step (T25.F12 invariant 6) over every quantity, an
+    /// edge learner's or a scale learner's.
     fn reward(&mut self, signals: &OutcomeSignalBank) -> LearningCounts {
         let mut counts = LearningCounts::default();
         let visited = self.visited;
-        let learners = self
-            .edges
-            .iter_mut()
-            .map(|learner| {
-                (
-                    &learner.config,
-                    learner.seeded,
-                    &mut learner.value,
-                    learner.trace,
-                )
-            })
-            .chain(
-                self.scales
-                    .iter_mut()
-                    .map(|scale| (&scale.config, scale.seeded, &mut scale.value, scale.trace)),
-            );
-        for (config, seeded, value, trace) in learners {
-            let Some(modulation) = config.modulation else {
-                continue;
-            };
-            if !(visited || seeded) {
-                continue;
-            }
-            let signal = signals.signals[modulation.reward_source as usize];
-            let old = *value;
-            *value = three_factor(
-                old,
-                config.learning_rate,
-                signal,
-                trace,
-                config.weight_clamp,
-            );
-            // Compare the final stored f32, including clamping and rounding.
-            counts.changes += u32::from(*value != old);
-            counts.updates += 1;
+        for quantity in self.quantities_mut() {
+            quantity.reward(visited, signals, &mut counts);
         }
         counts
     }
@@ -399,7 +408,7 @@ impl BackendLearning {
             .iter()
             .map(|scale| {
                 (!scale.contributors.is_empty()).then(|| {
-                    let config = scale.config;
+                    let config = scale.quantity.config;
                     scale.contributors.iter().fold(0.0f32, |sum, contributor| {
                         let at = contributor.dynamic;
                         let w = self.applied(self.order[at].1);
@@ -416,27 +425,12 @@ impl BackendLearning {
             // Scales are written after this loop, so this is the visit-start
             // applied weight.
             let w = self.learner_applied(index);
-            let config = learner.config;
-            let change = sample_change(&config, pre, post, w);
-            let learner = &mut self.edges[index];
-            update(
-                &config,
-                &mut learner.value,
-                &mut learner.trace,
-                change,
-                &mut counts,
-            );
+            let change = sample_change(&learner.quantity.config, pre, post, w);
+            self.edges[index].quantity.update(change, &mut counts);
         }
         for (scale, aggregate) in self.scales.iter_mut().zip(aggregates) {
             if let Some(change) = aggregate {
-                let config = scale.config;
-                update(
-                    &config,
-                    &mut scale.value,
-                    &mut scale.trace,
-                    change,
-                    &mut counts,
-                );
+                scale.quantity.update(change, &mut counts);
             }
         }
         counts
@@ -448,24 +442,24 @@ impl BackendLearning {
     /// initialized.
     fn capture(&self, node: usize, seeds: &mut Seeds) {
         for learner in &self.edges {
-            if self.initialized(learner.seeded) {
+            if self.initialized(&learner.quantity) {
                 seeds.insert(
                     LearnableId {
                         node,
                         key: LearnableKey::Edge(learner.occurrence),
                     },
-                    learner.value,
+                    learner.quantity.value,
                 );
             }
         }
         for scale in &self.scales {
-            if self.initialized(scale.seeded) {
+            if self.initialized(&scale.quantity) {
                 seeds.insert(
                     LearnableId {
                         node,
                         key: LearnableKey::Scale(scale.bundle),
                     },
-                    scale.value,
+                    scale.quantity.value,
                 );
             }
         }
@@ -474,19 +468,20 @@ impl BackendLearning {
     /// The view of edge learner `index`.
     fn edge_view(&self, index: usize) -> LearnedEdge {
         let learner = &self.edges[index];
-        let initialized = self.initialized(learner.seeded);
+        let quantity = &learner.quantity;
+        let initialized = self.initialized(quantity);
         LearnedEdge {
             occurrence: learner.occurrence,
             genomic: learner.genomic,
-            birth: learner.birth,
-            learned: initialized.then_some(learner.value),
+            birth: quantity.birth,
+            learned: initialized.then_some(quantity.value),
             applied: self.learner_applied(index),
-            trace: learner
+            trace: quantity
                 .config
                 .modulation
                 .filter(|_| initialized)
-                .map(|_| learner.trace),
-            learning: learner.config,
+                .map(|_| quantity.trace),
+            learning: quantity.config,
             source: learner.source,
             initialized,
         }
@@ -595,11 +590,9 @@ impl LearnedState {
             backend
                 .edges
                 .iter()
-                .any(|learner| learner.config.modulation.is_some())
-                || backend
-                    .scales
-                    .iter()
-                    .any(|scale| scale.config.modulation.is_some())
+                .map(|learner| &learner.quantity)
+                .chain(backend.scales.iter().map(|scale| &scale.quantity))
+                .any(|quantity| quantity.config.modulation.is_some())
         })
     }
 
@@ -607,8 +600,7 @@ impl LearnedState {
     /// per world tick before any visit (T19.F02, T25.F09).
     pub(crate) fn begin_tick(&mut self) {
         for backend in &mut self.backends {
-            backend.decay();
-            backend.relax();
+            backend.begin_tick();
         }
     }
 
@@ -666,9 +658,11 @@ impl LearnedState {
             backend.scales.iter().map(move |scale| LearnedScale {
                 bundle: scale.bundle,
                 genomic: scale.genomic,
-                birth: scale.birth,
-                learned: backend.initialized(scale.seeded).then_some(scale.value),
-                learning: scale.config,
+                birth: scale.quantity.birth,
+                learned: backend
+                    .initialized(&scale.quantity)
+                    .then_some(scale.quantity.value),
+                learning: scale.quantity.config,
             })
         })
     }
@@ -720,10 +714,10 @@ impl LearnedState {
     pub(crate) fn set_slot(&mut self, node_idx: usize, slot: usize, learned: f32, trace: f32) {
         let backend = &mut self.backends[node_idx];
         backend.visited = true;
-        let learner = &mut backend.edges[slot];
-        learner.value = learned;
-        if learner.config.modulation.is_some() {
-            learner.trace = trace;
+        let quantity = &mut backend.edges[slot].quantity;
+        quantity.value = learned;
+        if quantity.config.modulation.is_some() {
+            quantity.trace = trace;
         }
     }
 
@@ -732,12 +726,12 @@ impl LearnedState {
     pub(crate) fn set_scale(&mut self, node_idx: usize, slot: usize, scale: f32) {
         let backend = &mut self.backends[node_idx];
         backend.visited = true;
-        backend.scales[slot].value = scale;
+        backend.scales[slot].quantity.value = scale;
     }
 
     /// The trace of mesh node `node_idx`'s scale learner `slot`.
     pub(crate) fn scale_trace(&self, node_idx: usize, slot: usize) -> f32 {
-        self.backends[node_idx].scales[slot].trace
+        self.backends[node_idx].scales[slot].quantity.trace
     }
 }
 

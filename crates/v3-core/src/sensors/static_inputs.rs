@@ -75,11 +75,13 @@ pub struct StaticInputs {
     pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
-/// The `PreviousOutcome` read of a stored outcome bank: `EnergyDelta` over
-/// `energy_scale` clamped to [-1, 1], `DamageDelta` over `energy_scale`
-/// clamped to [-1, 0], `ActionSuccess` and `OffspringSuccess` as stored.
+/// The one read of an outcome bank on the creature's energy scale, shared
+/// by the `PreviousOutcome` sensor and the reward step (T31.F02):
+/// `EnergyDelta` over `energy_scale` clamped to [-1, 1], `DamageDelta` over
+/// `energy_scale` clamped to [-1, 0], `ActionSuccess` and
+/// `OffspringSuccess` as stored.
 #[must_use]
-pub fn previous_outcome_read(
+pub fn outcome_read(
     stored: &[f32; OUTCOME_CHANNEL_COUNT],
     energy_scale: f32,
 ) -> [f32; OUTCOME_CHANNEL_COUNT] {
@@ -188,7 +190,7 @@ pub fn assemble_static_inputs(
         own_colour: body.colour,
         carried: body.carried_codes,
         energy_scale: body.energy_scale,
-        previous_outcome: previous_outcome_read(&body.previous_outcome, body.energy_scale),
+        previous_outcome: outcome_read(&body.previous_outcome, body.energy_scale),
         signals: body.signals,
     }
 }
@@ -372,17 +374,17 @@ mod tests {
     /// The `PreviousOutcome` read scales the two energy channels by
     /// `energy_scale` into their clamps and passes the other two through.
     #[test]
-    fn previous_outcome_read_scales_and_clamps_the_energy_channels() {
+    fn outcome_read_scales_and_clamps_the_energy_channels() {
         assert_eq!(
-            previous_outcome_read(&[50.0, 0.5, -20.0, 2.0], 200.0),
+            outcome_read(&[50.0, 0.5, -20.0, 2.0], 200.0),
             [0.25, 0.5, -0.1, 2.0]
         );
         assert_eq!(
-            previous_outcome_read(&[-900.0, 1.0, -900.0, 0.0], 200.0),
+            outcome_read(&[-900.0, 1.0, -900.0, 0.0], 200.0),
             [-1.0, 1.0, -1.0, 0.0]
         );
         assert_eq!(
-            previous_outcome_read(&[900.0, 0.0, 5.0, 0.0], 200.0),
+            outcome_read(&[900.0, 0.0, 5.0, 0.0], 200.0),
             [1.0, 0.0, 0.0, 0.0]
         );
     }
