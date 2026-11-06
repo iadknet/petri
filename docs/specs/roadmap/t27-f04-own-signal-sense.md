@@ -106,7 +106,7 @@ wrong. Use counts are readings, zero included, and cannot.
       the bus).
 - [x] Commit 2: invariants 1–7, with a write-to-read fixture beside
       `simulation/tick/tests/signals.rs` covering invariant 4.
-- [ ] R1's frontend analog (R5): one `staticInputsPayload()` fixture in
+- [x] R1's frontend analog (R5): one `staticInputsPayload()` fixture in
       `frontend/src/test/fixtures.ts` holding the one full
       `StaticInputsSnapshotPayload` literal, and the eight hand-built
       literals in `stores/samplePlayback.test.ts` (2),
@@ -116,9 +116,9 @@ wrong. Use counts are readings, zero included, and cannot.
       `components/inspector/UnifiedInspector.nodeView.test.tsx`,
       `components/inspector/VoteSurfaceBlock.test.tsx` and
       `components/inspector/SamplerBar.test.tsx` spread over it with only
-      the fields each test sets; `npx tsc -b` passes.
-- [ ] The reference specs named in Inputs, the regenerated frontend types
-      and the inspector label.
+      the fields each test sets; `npx tsc -b` passes (`a731adf3b`).
+- [x] The reference specs named in Inputs, the regenerated frontend types
+      and the inspector label (`1fbf24a7c`).
 - [x] Re-pins of invariant 9 by artifact, each cause named in the commit.
 - [ ] Viability, then `gate` and `goal` (benchmark specialist), and this
       spec's Performance and Goal Impact verdict.
@@ -132,7 +132,8 @@ wrong. Use counts are readings, zero included, and cannot.
       `sub_idx` `addressed` reports `input_channel`'s channel and
       `resolve_input` reads 0.0 where it is `None` -> readings. The
       proptest passes; on commit 1 `cargo test --workspace` -> 31 suites,
-      3303 passed, 0 failed, no pin edited; `make check` not yet run.
+      3303 passed, 0 failed, no pin edited; `make check` runs once on the
+      final code (below).
 - [x] Commit 2 focused tests (the invariant-4 fixture, vocabulary and
       bucket counts) -> test names in the readings. `cargo test
       --workspace --no-fail-fast` on commit 2's code before the re-pins
@@ -142,6 +143,10 @@ wrong. Use counts are readings, zero included, and cannot.
       `-p v3-server` all pass (the second agreeing run); `cargo fmt --all
       --check`, `make rust-clippy`, `cargo check --workspace --all-targets`
       and `make clone-check` pass.
+- [x] R5 (`a731adf3b`): in `frontend/`, `npx tsc -b` -> exit 0, `npx
+      biome check src/` -> no errors (four pre-existing
+      `noArrayIndexKey` warnings in config-panel files), `npx vitest run`
+      -> 109 files, 715 tests passed.
 - [ ] `make check` -> exit 0 on the final code.
 - [ ] Gate and goal summaries at `docs/progress/features/t27-f04.json` and
       `t27-f04-goal.json`, raw hash and byte count checked, series entries
