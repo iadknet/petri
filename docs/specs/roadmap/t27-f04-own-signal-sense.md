@@ -147,6 +147,14 @@ wrong. Use counts are readings, zero included, and cannot.
       biome check src/` -> no errors (four pre-existing
       `noArrayIndexKey` warnings in config-panel files), `npx vitest run`
       -> 109 files, 715 tests passed.
+- [x] Final-review test fixes (`7c0afabf7`):
+      `own_signals_read_every_held_channel_verbatim`,
+      `own_signals_read_zero_past_the_width`,
+      `a_brain_reads_its_staged_write_through_own_signals_only_from_the_next_tick`
+      and `every_read_class_converts_to_the_input_class_of_its_label` pass;
+      `cargo test -p v3-core --lib` -> 2413 passed, 0 failed; `cargo fmt
+      --all --check`, `make rust-clippy` and `cargo check --workspace
+      --all-targets` pass.
 - [ ] `make check` -> exit 0 on the final code.
 - [ ] Gate and goal summaries at `docs/progress/features/t27-f04.json` and
       `t27-f04-goal.json`, raw hash and byte count checked, series entries
