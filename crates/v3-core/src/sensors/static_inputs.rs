@@ -39,7 +39,7 @@ pub type BodyViews = SecondaryMap<CreatureId, BodyView>;
 ///
 /// All food values are normalized to [0.0, 1.0] by clamping raw food density;
 /// introspection is on the unit scale (T17.F02).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct StaticInputs {
     /// Food density at the creature's current cell, normalized to [0.0, 1.0].
     pub food_here: f32,
@@ -105,6 +105,23 @@ pub fn age_fraction(age: u64, age_reference_ticks: u64) -> f32 {
 }
 
 impl StaticInputs {
+    /// Every value zero under the sensor denominator `energy_scale`: the
+    /// base a hand-built snapshot (a test, a battery scene) updates.
+    #[must_use]
+    pub const fn zeroed(energy_scale: f32) -> Self {
+        Self {
+            food_here: 0.0,
+            neighbor_food: [0.0; 8],
+            neighbor_barrier: [0.0; 8],
+            neighbor_occupied: [0.0; 8],
+            age_ticks: 0.0,
+            own_colour: [0.0; 3],
+            carried: [0.0; CARRY_SLOT_COUNT],
+            energy_scale,
+            previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
+        }
+    }
+
     /// Look up a resolved f32 value by StaticIntrospectionKey.
     pub fn resolve_static(&self, key: &StaticIntrospectionKey) -> f32 {
         match key {

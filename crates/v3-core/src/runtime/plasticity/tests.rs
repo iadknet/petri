@@ -18,27 +18,10 @@ use crate::runtime::cgp::execute::execute_graph_node;
 use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::types::MeshSideOutputs;
-use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-use crate::sensors::static_inputs::StaticInputs;
-use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+use crate::sensors::perception::SensorSnapshot;
 
 fn sensors() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 /// Hebbian learning is free (T25.F02): a plastic visit pays its pass cost

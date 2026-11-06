@@ -7,6 +7,7 @@ use crate::contracts::{
     InputKey, InputReference, InputShape, OrdinaryFoodTypeId, SensorContext, SensorDescriptor,
     WorldInputKey,
 };
+use crate::runtime::inputs::input_channel;
 
 /// One input family: a vocabulary key, with its food type for a food-typed
 /// key, then the two shared-memory banks. The derived order is the catalog
@@ -137,36 +138,23 @@ pub struct Channel {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Addressed {
     Channel(Channel),
-    /// A decision-compound read at or past its width: a constant 0.0.
+    /// A read [`input_channel`] addresses nothing (a compound at or past its
+    /// width, an `UpstreamSlot` past the bus): a constant 0.0.
     OutOfWidth(Family),
 }
 
-/// The channel a read of `reference` at `sub_idx` resolves, mirroring
-/// `resolve_input`: scalars read channel 0, world compounds wrap `sub_idx`
-/// modulo their width, `ActionQueue` (its width the context's queue), the
-/// decision compounds and `UpstreamBus` address `sub_idx` below their width
-/// and nothing at or past it,
-/// and `UpstreamSlot(k)` is channel `k`.
+/// The channel a read of `reference` at `sub_idx` resolves: the brain's
+/// own addressing (`runtime::inputs::input_channel`) under the reference's
+/// descriptor width in `context` (so `ActionQueue` is as wide as the
+/// configured queue), `OutOfWidth` where it addresses nothing.
 #[must_use]
 pub fn addressed(reference: &InputReference, sub_idx: u16, context: &SensorContext) -> Addressed {
     let family = Family::of(reference);
-    let channel = match reference {
-        InputReference::World(key) if key.compound_width() > 1 => sub_idx % key.compound_width(),
-        InputReference::ActionQueue
-        | InputReference::ActionVotes
-        | InputReference::PreviousPassVotes
-        | InputReference::CommitCounts
-        | InputReference::PreviousOutcome
-        | InputReference::UpstreamBus => {
-            if u32::from(sub_idx) >= SensorDescriptor::of(reference, context).width() {
-                return Addressed::OutOfWidth(family);
-            }
-            sub_idx
-        }
-        InputReference::UpstreamSlot(slot) => u16::try_from(*slot).unwrap_or(u16::MAX),
-        _ => 0,
-    };
-    Addressed::Channel(Channel { family, channel })
+    let width = SensorDescriptor::width_of(reference, context);
+    match input_channel(reference, sub_idx, width) {
+        Some(channel) => Addressed::Channel(Channel { family, channel }),
+        None => Addressed::OutOfWidth(family),
+    }
 }
 
 /// A shared-memory channel.
@@ -222,7 +210,59 @@ mod tests {
         )
     }
 
+    /// Every reference the sampler draws over two food types, and upstream
+    /// slots past the bus.
+    fn any_reference() -> impl proptest::strategy::Strategy<Value = InputReference> {
+        use proptest::strategy::Strategy;
+        proptest::prop_oneof![
+            proptest::sample::select(crate::mutation::sampling::bucket_references(2)),
+            (0..4 * crate::contracts::OUTPUT_SLOT_COUNT).prop_map(InputReference::UpstreamSlot),
+        ]
+    }
+
     proptest::proptest! {
+        /// One addressing rule (T27.F04 R3): the census addresses the
+        /// channel `input_channel` gives under the context's descriptor
+        /// width, and where the brain's `input_channel` addresses nothing,
+        /// `resolve_input` reads 0.0 from a snapshot holding no zero.
+        #[test]
+        fn the_census_and_the_brain_address_one_channel(
+            reference in any_reference(),
+            sub_idx in proptest::prelude::any::<u16>(),
+        ) {
+            use crate::contracts::votes::{VOTE_KIND_COUNT, VOTE_SINK_COUNT};
+            use crate::contracts::{ActionQueue, WorldAction, OUTCOME_CHANNEL_COUNT, OUTPUT_SLOT_COUNT};
+            use crate::runtime::inputs::{resolve_input, ResolveCtx};
+
+            let context = crate::config::test_sensor_context(2);
+            let census_width = SensorDescriptor::width_of(&reference, &context);
+            let expected = match input_channel(&reference, sub_idx, census_width) {
+                Some(channel) => Addressed::Channel(Channel { family: Family::of(&reference), channel }),
+                None => Addressed::OutOfWidth(Family::of(&reference)),
+            };
+            proptest::prop_assert_eq!(addressed(&reference, sub_idx, &context), expected);
+
+            let brain_width = SensorDescriptor::width_of(&reference, &SensorContext::WIDEST);
+            if input_channel(&reference, sub_idx, brain_width).is_none() {
+                let mut sensors = crate::sensors::perception::SensorSnapshot::zeroed(2, 200.0);
+                sensors.local.previous_outcome = [0.5; OUTCOME_CHANNEL_COUNT];
+                let mut queue = ActionQueue::new(4);
+                queue.push(WorldAction::Move(crate::contracts::Direction::E));
+                let ctx = ResolveCtx {
+                    sensors: &sensors,
+                    upstream_slots: &[0.5; OUTPUT_SLOT_COUNT],
+                    energy: 100.0,
+                    energy_consumed: 50.0,
+                    action_queue: &queue,
+                    votes: &[0.5; VOTE_SINK_COUNT],
+                    previous_pass_votes: &[0.5; VOTE_SINK_COUNT],
+                    commit_counts: &[1; VOTE_KIND_COUNT],
+                    mesh_hops: 3,
+                };
+                proptest::prop_assert_eq!(resolve_input(&reference, sub_idx, &ctx), 0.0);
+            }
+        }
+
         /// `world_key` inverts `Family::of` on world references, so a world
         /// family's label is its key's `as_key`.
         #[test]

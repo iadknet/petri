@@ -36,15 +36,8 @@ fn sensors() -> SensorSnapshot {
     SensorSnapshot {
         world_reads: Default::default(),
         local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
             age_ticks: LEAF_VALUE,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.0; 4],
+            ..StaticInputs::zeroed(200.0)
         },
         typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
         perception: PerceptionSnapshot::zeroed(1),

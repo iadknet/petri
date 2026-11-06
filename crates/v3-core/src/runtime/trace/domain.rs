@@ -3,7 +3,6 @@
 use crate::contracts::votes::{VoteSink, VoteVector, VOTE_KIND_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, NodeId, WorldAction};
-use crate::contracts::{CARRY_SLOT_COUNT, OUTCOME_CHANNEL_COUNT};
 use crate::genome::cgp::ComputeNodeKind;
 use crate::sensors::perception::PerceptionSnapshot;
 use crate::sensors::static_inputs::StaticInputs;
@@ -34,7 +33,8 @@ pub struct TickTrace {
     pub heading: crate::contracts::Direction,
     pub energy_before: f32,
     pub energy_after: f32,
-    pub static_inputs: StaticInputsSnapshot,
+    /// The static inputs the run read.
+    pub static_inputs: StaticInputs,
     /// Optional extended perception debug snapshot.
     /// `null` when the sample request did not set `include_perception_debug = true`.
     pub debug_perception: Option<PerceptionDebugSnapshot>,
@@ -102,35 +102,6 @@ pub struct MeshPassTrace {
     pub committed: Option<WorldAction>,
     /// Dispatches this pass.
     pub hops: u32,
-}
-
-/// Serializable mirror of [`StaticInputs`].
-#[derive(Debug, Clone, Serialize)]
-pub struct StaticInputsSnapshot {
-    pub food_here: f32,
-    pub neighbor_food: [f32; 8],
-    pub neighbor_barrier: [f32; 8],
-    pub neighbor_occupied: [f32; 8],
-    pub age_ticks: f32,
-    /// The carry slots' codes (`CarriedSlot0` to `CarriedSlot3`, T28.F01).
-    pub carried: [f32; CARRY_SLOT_COUNT],
-    /// The scaled previous-outcome channels the genome reads
-    /// (`PreviousOutcome`, T19.F06).
-    pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
-}
-
-impl From<&StaticInputs> for StaticInputsSnapshot {
-    fn from(si: &StaticInputs) -> Self {
-        Self {
-            food_here: si.food_here,
-            neighbor_food: si.neighbor_food,
-            neighbor_barrier: si.neighbor_barrier,
-            neighbor_occupied: si.neighbor_occupied,
-            age_ticks: si.age_ticks,
-            carried: si.carried,
-            previous_outcome: si.previous_outcome,
-        }
-    }
 }
 
 /// Serializable mirror of [`PerceptionSnapshot`] for trace debug output.
@@ -328,27 +299,6 @@ pub fn kind_label(kind: &ComputeNodeKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn static_inputs_snapshot_from_static_inputs() {
-        let si = StaticInputs {
-            food_here: 0.75,
-            neighbor_food: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
-            neighbor_barrier: [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.084,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.25, 0.5, 0.0, 1.0],
-        };
-        let snapshot = StaticInputsSnapshot::from(&si);
-        assert_eq!(snapshot.food_here, 0.75);
-        assert_eq!(snapshot.neighbor_food, si.neighbor_food);
-        assert_eq!(snapshot.neighbor_barrier, si.neighbor_barrier);
-        assert_eq!(snapshot.age_ticks, 0.084);
-        assert_eq!(snapshot.previous_outcome, si.previous_outcome);
-    }
 
     #[test]
     fn kind_label_covers_all_variants() {

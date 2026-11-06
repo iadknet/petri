@@ -7,9 +7,7 @@ use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInst
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::{BackendTrace, TerminationReason};
 use crate::runtime::types::{sanitize_f32, MeshOutput};
-use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-use crate::sensors::static_inputs::StaticInputs;
-use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+use crate::sensors::perception::SensorSnapshot;
 use proptest::prelude::*;
 
 fn genome(backend_def: BackendDef) -> CreatureGenome {
@@ -21,22 +19,7 @@ fn genome(backend_def: BackendDef) -> CreatureGenome {
 }
 
 fn sensors() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 fn run_both(

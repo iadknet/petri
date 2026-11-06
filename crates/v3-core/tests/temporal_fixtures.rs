@@ -63,9 +63,8 @@ use v3_core::genome::{
 use v3_core::kernel::WorldState;
 use v3_core::runtime::mesh::execute_creature_mesh;
 use v3_core::runtime::state::GraphRuntimeState;
-use v3_core::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-use v3_core::sensors::static_inputs::{age_fraction, StaticInputs};
-use v3_core::sensors::typed_food::TypedFoodLocalSnapshot;
+use v3_core::sensors::perception::SensorSnapshot;
+use v3_core::sensors::static_inputs::age_fraction;
 use v3_core::simulation::Simulation;
 
 /// The vote a reactive fixture casts on `Move(E)`: one unit, one commit.
@@ -706,12 +705,10 @@ fn b1_shared_memory_delayed_cue() {
                 );
                 decision_snapshots.push(decision_snapshot.expect("decision tick ran"));
             }
-            // The full static-input snapshot at the decision tick is
-            // identical whether or not the cue trial happened: the memory
-            // effect on `final_actions` above is not a reactive artifact of
-            // some other observation differing between trials.
-            // `StaticInputsSnapshot` derives no `PartialEq` (production
-            // type), so compare it field by field.
+            // The world and age inputs at the decision tick are identical
+            // whether or not the cue trial happened: the memory effect on
+            // `final_actions` above is not a reactive artifact of some other
+            // observation differing between trials.
             let (cue, no_cue) = (&decision_snapshots[0], &decision_snapshots[1]);
             assert_eq!(cue.food_here, no_cue.food_here);
             assert_eq!(cue.neighbor_food, no_cue.neighbor_food);
@@ -1311,22 +1308,7 @@ fn e4_trace_visited_twice_per_tick_adds_twice() {
 // ── Proptest: stateful compute-node convex-combination invariant ───────────
 
 fn empty_sensor_snapshot() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 /// Build a genome with `Constant(input)` feeding `node1_kind` (one edge,

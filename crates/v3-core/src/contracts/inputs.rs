@@ -635,7 +635,23 @@ impl SensorDescriptor {
     /// The descriptor of `reference` under `context`.
     #[must_use]
     pub fn of(reference: &InputReference, context: &SensorContext) -> Self {
-        let width = match reference {
+        let width = Self::width_of(reference, context);
+        let layout = match reference {
+            InputReference::World(key) if key.is_neighbor_ring() => Layout::Ring,
+            InputReference::World(key) if !key.direction_pairs().is_empty() => {
+                Layout::Pairs(key.direction_pairs())
+            }
+            _ => Layout::Plain,
+        };
+        Self { width, layout }
+    }
+
+    /// The width of `reference`'s descriptor under `context`, without its
+    /// layout: what a per-read width lookup needs.
+    #[inline]
+    #[must_use]
+    pub fn width_of(reference: &InputReference, context: &SensorContext) -> u32 {
+        match reference {
             InputReference::World(key) => u32::from(key.compound_width()),
             InputReference::ActionQueue => context.action_queue_width(),
             InputReference::ActionVotes | InputReference::PreviousPassVotes => {
@@ -647,15 +663,7 @@ impl SensorDescriptor {
             InputReference::StaticIntrospection(_)
             | InputReference::DynamicIntrospection(_)
             | InputReference::UpstreamSlot(_) => 1,
-        };
-        let layout = match reference {
-            InputReference::World(key) if key.is_neighbor_ring() => Layout::Ring,
-            InputReference::World(key) if !key.direction_pairs().is_empty() => {
-                Layout::Pairs(key.direction_pairs())
-            }
-            _ => Layout::Plain,
-        };
-        Self { width, layout }
+        }
     }
 
     /// The number of sub-values the sensor exposes.

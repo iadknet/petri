@@ -203,6 +203,7 @@ mod tests {
         BackendTrace, ExecutionSample, GraphOutputSinkTrace, GraphTrace, MeshHopTrace,
         MeshPassTrace, PassEndReason, TickTrace, TraceGateScore, TraceRouteDecision, VmTrace,
     };
+    use v3_core::sensors::static_inputs::StaticInputs;
 
     #[test]
     fn assembler_preserves_route_shape() {
@@ -213,14 +214,9 @@ mod tests {
                 heading: v3_core::contracts::Direction::N,
                 energy_before: 10.0,
                 energy_after: 9.5,
-                static_inputs: core_trace::StaticInputsSnapshot {
-                    food_here: 0.0,
-                    neighbor_food: [0.0; 8],
-                    neighbor_barrier: [0.0; 8],
-                    neighbor_occupied: [0.0; 8],
+                static_inputs: StaticInputs {
                     age_ticks: 0.004,
-                    carried: [0.0; 4],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 debug_perception: None,
                 hops: vec![MeshHopTrace {
@@ -297,14 +293,11 @@ mod tests {
                 tick_number: 1,
                 energy_before: 5.0,
                 energy_after: 4.5,
-                static_inputs: core_trace::StaticInputsSnapshot {
-                    food_here: 0.0,
-                    neighbor_food: [0.0; 8],
-                    neighbor_barrier: [0.0; 8],
-                    neighbor_occupied: [0.0; 8],
+                static_inputs: StaticInputs {
                     age_ticks: 0.002,
                     carried: [0.0, 1.0, 0.0, 0.0],
                     previous_outcome: [0.25, 0.5, 0.0, 1.0],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 debug_perception: None,
                 hops: vec![MeshHopTrace {

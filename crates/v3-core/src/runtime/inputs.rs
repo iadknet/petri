@@ -1,6 +1,8 @@
 use crate::contracts::votes::{VoteVector, VOTE_KIND_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{ActionQueue, DynamicIntrospectionKey, InputReference};
+use crate::contracts::{
+    ActionQueue, DynamicIntrospectionKey, InputReference, SensorContext, SensorDescriptor,
+};
 use crate::sensors::perception::SensorSnapshot;
 use crate::sensors::static_inputs::energy_fraction;
 
@@ -28,59 +30,86 @@ pub struct ResolveCtx<'a> {
     pub mesh_hops: u32,
 }
 
-/// Sub-value `sub_idx` of a fixed-width compound; `0.0` at or past the width
-/// (no wrap, unlike the world compounds).
+/// Value `channel` of a fixed-width compound; `0.0` past the array (never
+/// reached under `input_channel`, which bounds the channel by the width).
 #[inline]
-fn compound_at(values: &[f32], sub_idx: u16) -> f32 {
-    values.get(usize::from(sub_idx)).copied().unwrap_or(0.0)
+fn compound_at(values: &[f32], channel: u16) -> f32 {
+    values.get(usize::from(channel)).copied().unwrap_or(0.0)
+}
+
+/// The channel a read of `reference` at `sub_idx` addresses under the
+/// reference's descriptor `width`, or `None` when the read is a constant
+/// 0.0: the one addressing rule the brain (`resolve_input`) and the
+/// input-use census (`neighborhood::input_use::catalog::addressed`) share.
+///
+/// - A world key wraps `sub_idx` modulo its width (a scalar key, width 1,
+///   reads channel 0).
+/// - A static or dynamic introspection key reads channel 0.
+/// - `UpstreamSlot(k)` reads channel `k` below `OUTPUT_SLOT_COUNT`;
+///   `UpstreamBus` reads `sub_idx` below it ([`InputReference::bus_slot`]).
+/// - Every other compound reads `sub_idx` below its width.
+#[inline]
+#[must_use]
+pub fn input_channel(reference: &InputReference, sub_idx: u16, width: u32) -> Option<u16> {
+    match reference {
+        InputReference::World(_) => {
+            let channel = u32::from(sub_idx) % width.max(1);
+            Some(u16::try_from(channel).expect("a channel below a u16 index fits u16"))
+        }
+        InputReference::StaticIntrospection(_) | InputReference::DynamicIntrospection(_) => Some(0),
+        InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => reference
+            .bus_slot(sub_idx)
+            .map(|slot| u16::try_from(slot).expect("a bus slot fits u16")),
+        InputReference::ActionQueue
+        | InputReference::ActionVotes
+        | InputReference::PreviousPassVotes
+        | InputReference::CommitCounts
+        | InputReference::PreviousOutcome => (u32::from(sub_idx) < width).then_some(sub_idx),
+    }
 }
 
 /// Resolve an `InputReference` to its current f32 value.
 ///
-/// - `sub_idx`: sub-value index for compound inputs (ActionQueue, compound
-///   world keys). Scalar inputs ignore sub_idx. Compound inputs wrap via
-///   `compound_width()`.
+/// - `sub_idx` is addressed by [`input_channel`] under the reference's
+///   widest descriptor width (`ActionQueue` the whole `u16` address space,
+///   its live queue zero past its length); a read it addresses nothing
+///   reads 0.0. A world compound wraps; every other compound reads 0.0 at
+///   or past its width; a scalar ignores `sub_idx`.
 /// - World and static introspection keys are read from the pre-assembled snapshot.
 /// - Dynamic introspection is resolved live from `ctx.energy` and `ctx.energy_consumed`
 ///   as fractions of the snapshot's `energy_scale`, clamped to [0, 1]; `HopsThisTick`
 ///   is the raw hop count.
-/// - The decision-state compounds read `sub_idx` directly; at or past the
-///   width they read 0.0.
-/// - UpstreamSlot: reads `upstream_slots[idx]`; idx >= `OUTPUT_SLOT_COUNT` yields 0.0.
-/// - UpstreamBus: reads `upstream_slots[sub_idx]`; at or past the width 0.0.
-/// - Missing or out-of-range index: 0.0 (soft default).
+/// - `UpstreamSlot(k)` reads `upstream_slots[k]`, `UpstreamBus` slot `sub_idx`.
 #[inline]
 #[must_use]
 pub fn resolve_input(reference: &InputReference, sub_idx: u16, ctx: &ResolveCtx<'_>) -> f32 {
+    let width = SensorDescriptor::width_of(reference, &SensorContext::WIDEST);
+    let Some(channel) = input_channel(reference, sub_idx, width) else {
+        return 0.0;
+    };
     match reference {
-        // Compound input: ActionQueue uses sub_idx for two-level addressing.
+        // Compound input: ActionQueue uses the channel for two-level addressing.
         InputReference::ActionQueue => {
-            let slot = (sub_idx / 3) as usize;
-            match sub_idx % 3 {
+            let slot = usize::from(channel / 3);
+            match channel % 3 {
                 0 => ctx.action_queue.action_type_at(slot),
                 1 => ctx.action_queue.param_at(slot, 0),
                 _ => ctx.action_queue.param_at(slot, 1),
             }
         }
         // Decision-state compounds (T19.F05): live, except the frozen outcome.
-        InputReference::ActionVotes => compound_at(ctx.votes, sub_idx),
-        InputReference::PreviousPassVotes => compound_at(ctx.previous_pass_votes, sub_idx),
+        InputReference::ActionVotes => compound_at(ctx.votes, channel),
+        InputReference::PreviousPassVotes => compound_at(ctx.previous_pass_votes, channel),
         InputReference::CommitCounts => ctx
             .commit_counts
-            .get(usize::from(sub_idx))
+            .get(usize::from(channel))
             .map_or(0.0, |&count| count as f32),
         InputReference::PreviousOutcome => {
-            compound_at(&ctx.sensors.local.previous_outcome, sub_idx)
+            compound_at(&ctx.sensors.local.previous_outcome, channel)
         }
-        // Compound world keys: use sub_idx for multi-field addressing.
-        InputReference::World(key) if key.compound_width() > 1 => {
-            ctx.sensors.world_reads.mark(*key);
-            ctx.sensors.resolve_compound(key, sub_idx)
-        }
-        // Scalar world keys: sub_idx is ignored.
         InputReference::World(key) => {
             ctx.sensors.world_reads.mark(*key);
-            ctx.sensors.resolve_world(key)
+            ctx.sensors.world_at(key, channel)
         }
         InputReference::StaticIntrospection(key) => ctx.sensors.local.resolve_static(key),
         InputReference::DynamicIntrospection(key) => match key {
@@ -92,18 +121,9 @@ pub fn resolve_input(reference: &InputReference, sub_idx: u16, ctx: &ResolveCtx<
             }
             DynamicIntrospectionKey::HopsThisTick => ctx.mesh_hops as f32,
         },
-        InputReference::UpstreamSlot(idx) => {
-            if *idx < OUTPUT_SLOT_COUNT {
-                ctx.upstream_slots[*idx]
-            } else {
-                0.0
-            }
+        InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => {
+            compound_at(ctx.upstream_slots, channel)
         }
-        InputReference::UpstreamBus => ctx
-            .upstream_slots
-            .get(usize::from(sub_idx))
-            .copied()
-            .unwrap_or(0.0),
     }
 }
 
@@ -125,13 +145,8 @@ mod tests {
             local: StaticInputs {
                 food_here,
                 neighbor_food: [0.5; 8],
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
-                energy_scale: 200.0,
                 age_ticks: 0.02,
-                own_colour: [0.0; 3],
-                carried: [0.0; 4],
-                previous_outcome: [0.0; 4],
+                ..StaticInputs::zeroed(200.0)
             },
             typed_local_food: TypedFoodLocalSnapshot {
                 food_here_by_type: vec![food_here],

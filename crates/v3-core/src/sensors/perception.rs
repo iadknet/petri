@@ -70,30 +70,30 @@ pub struct SensorSnapshot {
 }
 
 impl SensorSnapshot {
-    /// Resolve a scalar world key from the frozen sensor snapshot.
-    #[inline]
-    pub fn resolve_world(&self, key: &WorldInputKey) -> f32 {
-        match key {
-            WorldInputKey::FoodHere { type_idx } => self.typed_local_food.food_here(*type_idx),
-            _ => 0.0,
+    /// Every value zero over `food_type_count` food types under the sensor
+    /// denominator `energy_scale`: the base a hand-built snapshot updates.
+    #[must_use]
+    pub fn zeroed(food_type_count: usize, energy_scale: f32) -> Self {
+        Self {
+            local: StaticInputs::zeroed(energy_scale),
+            typed_local_food: TypedFoodLocalSnapshot::zeroed(food_type_count),
+            perception: PerceptionSnapshot::zeroed(food_type_count),
+            world_reads: WorldReads::default(),
         }
     }
 
-    /// Resolve a compound WorldInputKey at the given sub_idx.
+    /// The frozen value of world key `key` at `channel`, the channel
+    /// `runtime::inputs::input_channel` addresses (below the key's
+    /// `compound_width()`; a scalar key's channel is 0). The
+    /// `compound_width_matches_array_sizes` test keeps the widths and the
+    /// array sizes in step.
     ///
-    /// Sub_idx is wrapped via `compound_width()` — out-of-range values wrap to
-    /// valid indices. The `compound_width_matches_array_sizes` test ensures
-    /// width constants stay in sync with actual array lengths.
-    ///
-    /// `opt-inline-small`: Hot path — called per compound input per tick.
+    /// `opt-inline-small`: Hot path — called per world input per tick.
     #[inline]
-    pub fn resolve_compound(&self, key: &WorldInputKey, sub_idx: u16) -> f32 {
-        debug_assert!(
-            key.compound_width() > 1,
-            "scalar key routed to resolve_compound"
-        );
-        let idx = (sub_idx % key.compound_width()) as usize;
+    pub fn world_at(&self, key: &WorldInputKey, channel: u16) -> f32 {
+        let idx = usize::from(channel);
         match key {
+            WorldInputKey::FoodHere { type_idx } => self.typed_local_food.food_here(*type_idx),
             WorldInputKey::AreaFoodSummary { type_idx } => self
                 .perception
                 .typed_area_food
@@ -109,7 +109,6 @@ impl SensorSnapshot {
             }
             WorldInputKey::NeighborBarrierRing => self.local.neighbor_barrier[idx],
             WorldInputKey::NeighborOccupiedRing => self.local.neighbor_occupied[idx],
-            _ => 0.0,
         }
     }
 }
@@ -195,17 +194,7 @@ mod tests {
         );
 
         // Ring sensor arrays on StaticInputs
-        let local = StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.0; 4],
-        };
+        let local = StaticInputs::zeroed(200.0);
         assert_eq!(
             WorldInputKey::NeighborFoodRing {
                 type_idx: OrdinaryFoodTypeId::default(),

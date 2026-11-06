@@ -360,34 +360,15 @@ mod tests {
     };
     use crate::runtime::mesh::execute_creature_mesh;
     use crate::runtime::state::GraphRuntimeState;
-    use crate::runtime::trace::domain::{
-        BackendTrace, PassEndReason, StaticInputsSnapshot, TerminationReason,
-    };
-    use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-    use crate::sensors::static_inputs::StaticInputs;
-    use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+    use crate::runtime::trace::domain::{BackendTrace, PassEndReason, TerminationReason};
+    use crate::sensors::perception::SensorSnapshot;
 
     fn default_config() -> RuntimeConfig {
         RuntimeConfig::default()
     }
 
     fn empty_ss() -> SensorSnapshot {
-        SensorSnapshot {
-            world_reads: Default::default(),
-            local: StaticInputs {
-                food_here: 0.0,
-                neighbor_food: [0.0; 8],
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
-                energy_scale: 200.0,
-                age_ticks: 0.0,
-                own_colour: [0.0; 3],
-                carried: [0.0; 4],
-                previous_outcome: [0.0; 4],
-            },
-            typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-            perception: PerceptionSnapshot::zeroed(1),
-        }
+        SensorSnapshot::zeroed(1, 200.0)
     }
 
     fn wrap_targets(ids: Vec<NodeId>) -> Vec<RouteTarget> {
@@ -1297,7 +1278,7 @@ mod tests {
                     inputs.previous_pass_votes[decide],
                     inputs.commit_counts[VoteKind::Eat.index()],
                     inputs.hops_this_tick,
-                    StaticInputsSnapshot::from(&sensors.local).previous_outcome[2],
+                    sensors.local.previous_outcome[2],
                 ],
                 "hop {}",
                 hop.hop_index

@@ -10,9 +10,7 @@ use crate::contracts::{CreatureId, PerceptionRequirements, WorldAction, SHARED_M
 use crate::contracts::{OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::creature::state::CreatureState;
 use crate::runtime::mesh::execute_creature_mesh;
-use crate::runtime::trace::domain::{
-    PerceptionDebugSnapshot, StaticInputsSnapshot, TerminationReason, TickTrace,
-};
+use crate::runtime::trace::domain::{PerceptionDebugSnapshot, TerminationReason, TickTrace};
 use crate::runtime::types::MeshOutput;
 use crate::sensors::perception::{PerceptionConfig, PerceptionSnapshot, SensorSnapshot};
 use crate::sensors::reducers::assemble_perception;
@@ -506,7 +504,7 @@ fn run_cognition(
         if let Some((_, ss)) = inputs.iter().find(|(id, _)| *id == tid) {
             let energy_before = creature.energy;
             let heading_before = creature.heading;
-            let si_snapshot = StaticInputsSnapshot::from(&ss.local);
+            let si_snapshot = ss.local.clone();
 
             #[cfg(feature = "telemetry-seams")]
             let (position, age) = (creature.position, creature.age);

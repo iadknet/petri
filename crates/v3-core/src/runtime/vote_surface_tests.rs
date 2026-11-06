@@ -16,29 +16,10 @@ use crate::runtime::mesh::{execute_creature_mesh_impl, ObservedMeshExecution};
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::traced_mesh::execute_creature_mesh_traced;
 use crate::runtime::types::MeshOutput;
-use crate::sensors::{
-    perception::{PerceptionSnapshot, SensorSnapshot},
-    static_inputs::StaticInputs,
-    typed_food::TypedFoodLocalSnapshot,
-};
+use crate::sensors::perception::SensorSnapshot;
 
 fn sensors() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 fn targets(ids: &[u32]) -> Vec<RouteTarget> {

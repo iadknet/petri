@@ -860,14 +860,7 @@ fn sensors(input: f32) -> crate::sensors::perception::SensorSnapshot {
         world_reads: Default::default(),
         local: StaticInputs {
             food_here: input,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            carried: [0.0; 4],
-            energy_scale: 200.0,
-            previous_outcome: [0.0; 4],
+            ..StaticInputs::zeroed(200.0)
         },
         typed_local_food: TypedFoodLocalSnapshot {
             food_here_by_type: vec![input],

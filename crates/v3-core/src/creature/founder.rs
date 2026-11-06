@@ -481,13 +481,8 @@ mod tests {
             local: StaticInputs {
                 food_here: food,
                 neighbor_food: ring,
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
                 age_ticks: age_fraction(age, lifecycle.age_reference_ticks),
-                own_colour: [0.0; 3],
-                carried: [0.0; 4],
-                energy_scale: crate::config::EnergyCapacityConfig::default().reference,
-                previous_outcome: [0.0; 4],
+                ..StaticInputs::zeroed(crate::config::EnergyCapacityConfig::default().reference)
             },
             typed_local_food: TypedFoodLocalSnapshot {
                 food_here_by_type: vec![food],

@@ -3,6 +3,7 @@ use std::fmt;
 
 use crate::config::{MutationConfig, ReachableBiasConfig};
 use crate::contracts::{InputReference, NodeId, WorldInputKey};
+use crate::genome::mesh_annotations::{classify_input_ref, MeshReadClass};
 use crate::mutation::body::BodyOperator;
 use crate::mutation::event::BundleCreations;
 use crate::mutation::graph::GraphOperator;
@@ -232,30 +233,26 @@ impl MutationAddedNodeInputClass {
     }
 }
 
+impl From<MeshReadClass> for MutationAddedNodeInputClass {
+    fn from(class: MeshReadClass) -> Self {
+        match class {
+            MeshReadClass::Food => Self::Food,
+            MeshReadClass::Neighbor => Self::Neighbor,
+            MeshReadClass::Barrier => Self::Barrier,
+            MeshReadClass::Occupancy => Self::Occupancy,
+            MeshReadClass::Introspection => Self::Introspection,
+            MeshReadClass::Upstream => Self::Upstream,
+            MeshReadClass::ActionQueue => Self::ActionQueue,
+            MeshReadClass::Decision => Self::Decision,
+        }
+    }
+}
+
+/// A reference's class is its read class (`classify_input_ref`), the one
+/// classification of input references.
 impl From<&InputReference> for MutationAddedNodeInputClass {
     fn from(input_ref: &InputReference) -> Self {
-        match input_ref {
-            InputReference::World(key) => match key {
-                WorldInputKey::FoodHere { .. }
-                | WorldInputKey::NeighborFoodRing { .. }
-                | WorldInputKey::AreaFoodSummary { .. } => Self::Food,
-                WorldInputKey::NeighborBarrierRing | WorldInputKey::AreaBarrierSummary => {
-                    Self::Barrier
-                }
-                WorldInputKey::NeighborOccupiedRing | WorldInputKey::AreaOccupancySummary => {
-                    Self::Occupancy
-                }
-                WorldInputKey::NearbyCreature => Self::Neighbor,
-            },
-            InputReference::StaticIntrospection(_)
-            | InputReference::DynamicIntrospection(_)
-            | InputReference::PreviousOutcome => Self::Introspection,
-            InputReference::ActionVotes
-            | InputReference::PreviousPassVotes
-            | InputReference::CommitCounts => Self::Decision,
-            InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => Self::Upstream,
-            InputReference::ActionQueue => Self::ActionQueue,
-        }
+        classify_input_ref(input_ref).into()
     }
 }
 

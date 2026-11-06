@@ -69,12 +69,8 @@ fn probe_cases() -> [ProbeCase; 4] {
                     food_here: 1.0,
                     neighbor_food: [0.9, 0.1, 0.8, 0.2, 0.7, 0.3, 0.6, 0.4],
                     neighbor_barrier: [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
-                    neighbor_occupied: [0.0; 8],
-                    energy_scale: 200.0,
                     age_ticks: 5.0,
-                    own_colour: [0.0; 3],
-                    carried: [0.0; 4],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 typed_local_food: TypedFoodLocalSnapshot {
                     food_here_by_type: vec![1.0],
@@ -88,15 +84,10 @@ fn probe_cases() -> [ProbeCase; 4] {
             sensors: SensorSnapshot {
                 world_reads: Default::default(),
                 local: StaticInputs {
-                    food_here: 0.0,
                     neighbor_food: [1.0, 0.0, 0.8, 0.0, 0.6, 0.0, 0.4, 0.0],
-                    neighbor_barrier: [0.0; 8],
                     neighbor_occupied: [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
-                    energy_scale: 200.0,
                     age_ticks: 40.0,
-                    own_colour: [0.0; 3],
-                    carried: [0.0; 4],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 typed_local_food: TypedFoodLocalSnapshot {
                     food_here_by_type: vec![0.0],
@@ -114,11 +105,8 @@ fn probe_cases() -> [ProbeCase; 4] {
                     neighbor_food: [0.0, 0.4, 0.0, 0.6, 0.0, 0.8, 0.0, 1.0],
                     neighbor_barrier: [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
                     neighbor_occupied: [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
-                    energy_scale: 200.0,
                     age_ticks: 120.0,
-                    own_colour: [0.0; 3],
-                    carried: [0.0; 4],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 typed_local_food: TypedFoodLocalSnapshot {
                     food_here_by_type: vec![0.2],
@@ -129,22 +117,7 @@ fn probe_cases() -> [ProbeCase; 4] {
         },
         ProbeCase {
             energy: 100.0,
-            sensors: SensorSnapshot {
-                world_reads: Default::default(),
-                local: StaticInputs {
-                    food_here: 0.0,
-                    neighbor_food: [0.0; 8],
-                    neighbor_barrier: [0.0; 8],
-                    neighbor_occupied: [0.0; 8],
-                    energy_scale: 200.0,
-                    age_ticks: 0.0,
-                    own_colour: [0.0; 3],
-                    carried: [0.0; 4],
-                    previous_outcome: [0.0; 4],
-                },
-                typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-                perception: PerceptionSnapshot::zeroed(1),
-            },
+            sensors: SensorSnapshot::zeroed(1, 200.0),
         },
     ]
 }
