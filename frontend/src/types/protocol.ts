@@ -4,7 +4,7 @@ import type { FoodCell } from "./generated/FoodCell.ts";
 import type { WorldStaticPayload } from "./generated/WorldStaticPayload.ts";
 
 /** The wire protocol this frontend speaks: `v3-server`'s `PROTOCOL_VERSION`. */
-export const PROTOCOL_VERSION = "v3alpha24" as const;
+export const PROTOCOL_VERSION = "v3alpha25" as const;
 
 /** One rendered world frame, assembled from the view payloads. */
 export interface Frame {

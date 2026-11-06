@@ -3441,7 +3441,7 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
     };
     let (status, body) = do_request(router(state), get_req(&uri)).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
-    assert_eq!(body["protocol_version"], "v3alpha24");
+    assert_eq!(body["protocol_version"], "v3alpha25");
     let graph = brain_graph(&body, node_id);
 
     let gene = &graph["bundles"][bundle];
