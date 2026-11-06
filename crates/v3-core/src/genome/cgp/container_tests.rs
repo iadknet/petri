@@ -50,8 +50,8 @@ fn def_fields_are_exhaustively_accounted_for() {
 }
 
 #[test]
-fn a_graph_edge_is_forty_bytes() {
-    assert_eq!(std::mem::size_of::<GraphEdge>(), 40);
+fn a_graph_edge_is_forty_four_bytes() {
+    assert_eq!(std::mem::size_of::<GraphEdge>(), 44);
 }
 
 /// `Bundle::new` builds the silent record: scale 0, both learning slots
@@ -157,12 +157,45 @@ fn edge_learning_round_trips_and_is_omitted_when_none() {
     assert!(edge.stored_learning().is_none());
     assert_eq!(serde_json::to_string(&edge).unwrap(), static_json);
 
-    let plastic_json = r#"{"source":{"ComputeNode":0},"own_weight":0.5,"learning":{"rule":"Oja","learning_rate":0.1,"weight_clamp":2.0,"lamarckian":true,"modulation":{"reward_source":"DamageDelta","trace_decay":0.75},"retention":1.0}}"#;
+    let plastic_json = r#"{"source":{"ComputeNode":0},"own_weight":0.5,"learning":{"rule":"Oja","learning_rate":0.1,"weight_clamp":2.0,"lamarckian":true,"modulation":{"reward_source":"DamageDelta","trace_decay":0.75,"expectation_rate":0.25},"retention":1.0}}"#;
     let edge: GraphEdge = serde_json::from_str(plastic_json).unwrap();
     let plasticity = edge.stored_learning().expect("the key is read");
     assert_eq!(plasticity.rule, HebbianRule::Oja);
     assert!(plasticity.lamarckian);
+    assert_eq!(
+        plasticity.modulation.map(|m| m.expectation_rate),
+        Some(0.25)
+    );
     assert_eq!(serde_json::to_string(&edge).unwrap(), plastic_json);
+    let without_rate = plastic_json.replace(r#","expectation_rate":0.25"#, "");
+    assert!(
+        serde_json::from_str::<GraphEdge>(&without_rate).is_err(),
+        "the expectation rate is required"
+    );
+}
+
+/// I1 (T31.F02 invariant 1): an expectation rate outside `[0, 1]` or
+/// non-finite is out of range; both ends are in range.
+#[test]
+fn plasticity_in_range_bounds_the_expectation_rate() {
+    let with_rate = |expectation_rate| Learning {
+        rule: HebbianRule::Classic,
+        learning_rate: 0.1,
+        weight_clamp: 2.0,
+        lamarckian: false,
+        modulation: Some(crate::genome::RewardModulationConfig {
+            reward_source: crate::contracts::OutcomeChannel::EnergyDelta,
+            trace_decay: 0.5,
+            expectation_rate,
+        }),
+        retention: 1.0,
+    };
+    for rate in [0.0, 1e-4, 0.5, 1.0] {
+        assert!(with_rate(rate).in_range(), "{rate}");
+    }
+    for rate in [-0.0001, 1.0001, f32::NAN, f32::INFINITY] {
+        assert!(!with_rate(rate).in_range(), "{rate}");
+    }
 }
 
 /// A member's `policy` and `credits` are always written and required; a
@@ -2874,6 +2907,7 @@ fn learning_strategy() -> impl Strategy<Value = Learning> {
                 modulation: decay.map(|trace_decay| crate::genome::RewardModulationConfig {
                     reward_source: crate::contracts::OutcomeChannel::DamageDelta,
                     trace_decay,
+                    expectation_rate: 0.0,
                 }),
                 retention,
             },

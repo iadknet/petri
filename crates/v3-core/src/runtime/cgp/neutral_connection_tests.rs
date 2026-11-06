@@ -348,6 +348,7 @@ fn active_graph() -> CgpGraphBackendDef {
         Some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.5,
+            expectation_rate: 0.0,
         }),
     ] {
         def.append_compute_node(crate::genome::cgp::test_support::plastic_node(

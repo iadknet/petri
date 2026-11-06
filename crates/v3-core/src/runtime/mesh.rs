@@ -743,6 +743,7 @@ mod tests {
                 modulation: Some(crate::genome::RewardModulationConfig {
                     reward_source: crate::contracts::OutcomeChannel::EnergyDelta,
                     trace_decay: 0.9,
+                    expectation_rate: 0.0,
                 }),
                 retention: 1.0,
             }),

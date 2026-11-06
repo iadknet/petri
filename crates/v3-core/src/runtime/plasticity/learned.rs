@@ -16,7 +16,7 @@
 //! 2). Once per world tick each initialized one whose retention is below 1
 //! relaxes toward it (invariant 3).
 
-use super::rules::{activity, hebbian_delta, relax, three_factor};
+use super::rules::{activity, expectation_step, hebbian_delta, relax, three_factor};
 use super::OutcomeSignalBank;
 use crate::contracts::InputReference;
 use crate::genome::cgp::{compose, BundleId, CgpGraphBackendDef, EdgeOccurrence, EdgeSurface};
@@ -96,8 +96,11 @@ impl Quantity {
     }
 
     /// The reward step of an initialized reward-modulated quantity
-    /// (T25.F12 invariant 6): `three_factor` at its own source, rate and
-    /// clamp, counting the update and whether the stored value moved.
+    /// (T25.F12 invariant 6, T31.F02 invariant 4): with `s` its source's
+    /// read signal, `δ = s − e`, the value takes `three_factor` with `δ` at
+    /// its own rate and clamp, then the expectation moves toward `s` at its
+    /// expectation rate. Counts the value update and whether the stored
+    /// value moved; the expectation's move is not counted.
     fn reward(&mut self, visited: bool, signals: &OutcomeSignalBank, counts: &mut LearningCounts) {
         let Some(modulation) = self.config.modulation else {
             return;
@@ -110,10 +113,11 @@ impl Quantity {
         self.value = three_factor(
             old,
             self.config.learning_rate,
-            signal,
+            signal - self.expectation,
             self.trace,
             self.config.weight_clamp,
         );
+        self.expectation = expectation_step(self.expectation, signal, modulation.expectation_rate);
         // Compare the final stored f32, including clamping and rounding.
         counts.changes += u32::from(self.value != old);
         counts.updates += 1;
@@ -481,6 +485,11 @@ impl BackendLearning {
                 .modulation
                 .filter(|_| initialized)
                 .map(|_| quantity.trace),
+            expectation: quantity
+                .config
+                .modulation
+                .filter(|_| initialized)
+                .map(|_| quantity.expectation),
             learning: quantity.config,
             source: learner.source,
             initialized,
@@ -526,6 +535,9 @@ pub struct LearnedEdge {
     /// The eligibility trace, `Some` only for an initialized
     /// reward-modulated learner.
     pub trace: Option<f32>,
+    /// The running expectation of the read signal (T31.F02), `Some`
+    /// exactly when `trace` is.
+    pub expectation: Option<f32>,
     /// The effective learning the learner runs.
     pub learning: Learning,
     /// Where the effective learning is stored.

@@ -1150,7 +1150,7 @@ mod tests {
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
         use rand::SeedableRng;
 
-        const ATTRIBUTE: [Op; 14] = [
+        const ATTRIBUTE: [Op; 15] = [
             Op::Graph(GraphOperator::EnableHebbian),
             Op::Graph(GraphOperator::DisableHebbian),
             Op::Graph(GraphOperator::ClearLearningOverride),
@@ -1165,6 +1165,7 @@ mod tests {
             Op::Graph(GraphOperator::EnableRetention),
             Op::Graph(GraphOperator::DisableRetention),
             Op::Graph(GraphOperator::MutateRetention),
+            Op::Graph(GraphOperator::MutateExpectationRate),
         ];
         let mut reached = [false; 2];
         for seed in 0..64 {

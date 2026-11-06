@@ -628,6 +628,7 @@ fn reproduction_resets_child_reward_credit_and_keeps_parent_trace() {
                 modulation: Some(RewardModulationConfig {
                     reward_source: OutcomeChannel::EnergyDelta,
                     trace_decay: 0.5,
+                    expectation_rate: 0.0,
                 }),
                 retention: 1.0,
             }),

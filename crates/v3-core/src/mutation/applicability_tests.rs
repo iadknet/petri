@@ -110,6 +110,7 @@ fn plasticity(rng: &mut SmallRng) -> Option<Learning> {
         modulation: rng.gen_bool(0.5).then_some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.9,
+            expectation_rate: 0.0,
         }),
         retention: 1.0,
     })

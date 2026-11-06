@@ -113,6 +113,7 @@ fn run_tick_accumulates_reward_modulated_plasticity_update_in_phase_2_5() {
                             modulation: Some(RewardModulationConfig {
                                 reward_source: OutcomeChannel::EnergyDelta,
                                 trace_decay: 0.9,
+                                expectation_rate: 0.0,
                             }),
                             retention: 1.0,
                         }),
@@ -224,6 +225,7 @@ fn mixed_learning_genome(hebbian_edges: usize, reward_edges: usize) -> CreatureG
                 modulation: modulated.then_some(RewardModulationConfig {
                     reward_source: OutcomeChannel::ActionSuccess,
                     trace_decay: 0.0,
+                    expectation_rate: 0.0,
                 }),
                 retention: 1.0,
             }),

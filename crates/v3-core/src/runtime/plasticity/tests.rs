@@ -59,6 +59,7 @@ fn config(rule: HebbianRule, eta: f32, lambda: f32) -> Learning {
         modulation: Some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: lambda,
+            expectation_rate: 0.0,
         }),
         retention: 1.0,
     }
@@ -635,9 +636,10 @@ fn explicit_reward_clamp_bounds() {
     }
 }
 
-/// I1 at the load boundary (T25.F06): a trace decay outside `[0, 1]` (the
-/// former runtime-normalized −1 and 2), a learning rate outside `[0, 1]` and
-/// a weight clamp outside `[0.01, 10]` are rejected.
+/// I1 at the load boundary (T25.F06, T31.F02): a trace decay or an
+/// expectation rate outside `[0, 1]` (the trace decay's former
+/// runtime-normalized −1 and 2), a learning rate outside `[0, 1]` and a
+/// weight clamp outside `[0.01, 10]` are rejected.
 #[test]
 fn out_of_range_learning_attributes_are_rejected_at_the_load_boundary() {
     let edge = |plasticity: &str| {
@@ -652,11 +654,12 @@ fn out_of_range_learning_attributes_are_rejected_at_the_load_boundary() {
         ));
         NodeGenome::new(NodeId::new(0), vec![], BackendDef::Graph(def), vec![])
     };
-    let modulated = |decay: &str| {
+    let tracked = |decay: &str, rate: &str| {
         format!(
-            r#"{{"rule":"Classic","learning_rate":1.0,"weight_clamp":2.0,"lamarckian":false,"modulation":{{"reward_source":"EnergyDelta","trace_decay":{decay}}},"retention":1.0}}"#
+            r#"{{"rule":"Classic","learning_rate":1.0,"weight_clamp":2.0,"lamarckian":false,"modulation":{{"reward_source":"EnergyDelta","trace_decay":{decay},"expectation_rate":{rate}}},"retention":1.0}}"#
         )
     };
+    let modulated = |decay: &str| tracked(decay, "0.5");
     let retained = |eta: &str, clamp: &str, retention: &str| {
         format!(
             r#"{{"rule":"Classic","learning_rate":{eta},"weight_clamp":{clamp},"lamarckian":false,"retention":{retention}}}"#
@@ -666,6 +669,8 @@ fn out_of_range_learning_attributes_are_rejected_at_the_load_boundary() {
     for plasticity in [
         modulated("-1.0"),
         modulated("2.0"),
+        tracked("0.5", "-0.1"),
+        tracked("0.5", "1.1"),
         hebbian("-0.5", "2.0"),
         hebbian("1.5", "2.0"),
         hebbian("0.5", "50.0"),
@@ -682,6 +687,8 @@ fn out_of_range_learning_attributes_are_rejected_at_the_load_boundary() {
     for plasticity in [
         modulated("0.0"),
         modulated("1.0"),
+        tracked("0.5", "0.0"),
+        tracked("0.5", "1.0"),
         hebbian("0.0", "0.01"),
         hebbian("1.0", "10.0"),
         retained("0.5", "2.0", "0.0"),
@@ -1138,5 +1145,112 @@ proptest! {
         prop_assert_eq!(assignments, weights.len() as u32);
         prop_assert_eq!(changes, expected_changes);
         prop_assert!(changes <= assignments);
+    }
+}
+
+// ── Reward against expectation (T31.F02) ────────────────────────────────────
+
+/// Slot `slot`'s expectation (mesh node 0), `None` while uninitialized or
+/// pure Hebbian.
+fn expectation_at(state: &GraphRuntimeState, slot: usize) -> Option<f32> {
+    state
+        .learned()
+        .edges(0)
+        .nth(slot)
+        .and_then(|edge| edge.expectation)
+}
+
+/// A Lamarckian learner tracking its signal at rate `alpha`, visited once
+/// so that its trace is nonzero.
+fn tracking(alpha: f32) -> (CgpGraphBackendDef, GraphRuntimeState) {
+    let mut def = graph(HebbianRule::Classic, 0.1, 1.0);
+    def.set_compute_kind(0, ComputeNodeKind::Add);
+    edit_config(&mut def, 0, |config| {
+        config.lamarckian = true;
+        config.modulation = config.modulation.map(|modulation| RewardModulationConfig {
+            expectation_rate: alpha,
+            ..modulation
+        });
+    });
+    let mut state = GraphRuntimeState::for_genome(&genome(&def), &Seeds::default());
+    begin(&mut state);
+    visit(&def, &mut state, 2.0, &mut 100.0, &RuntimeConfig::default());
+    (def, state)
+}
+
+/// A constant signal stops moving the weight once the expectation reaches
+/// it, a signal off the expectation still moves it, and the expectation
+/// moves on every step while the value step is counted as before.
+#[test]
+fn a_constant_signal_stops_moving_the_weight_and_a_change_still_moves_it() {
+    let (_, mut state) = tracking(1.0);
+    assert_eq!(expectation_at(&state, 0), Some(0.0));
+    let trace = trace(&state);
+    assert!(trace > 0.0);
+    let birth = weight(&state);
+    assert_eq!(reward_counts(&mut state, 1.0), (1, 1));
+    assert_eq!(weight(&state), birth + 0.1 * 1.0 * trace);
+    assert_eq!(expectation_at(&state, 0), Some(1.0));
+    let settled = weight(&state);
+    for _ in 0..3 {
+        assert_eq!(reward_counts(&mut state, 1.0), (1, 0));
+        assert_eq!(weight(&state), settled);
+    }
+    assert_eq!(reward_counts(&mut state, 0.5), (1, 1));
+    assert_eq!(weight(&state), settled + 0.1 * -0.5 * trace);
+    assert_eq!(expectation_at(&state, 0), Some(0.5));
+}
+
+/// Below rate 1 a constant signal's steps shrink as the expectation closes
+/// on it; at rate 0 the expectation stays 0 and the law is the raw-signal
+/// law.
+#[test]
+fn the_expectation_closes_on_a_constant_signal_at_its_rate() {
+    let (_, mut slow) = tracking(0.5);
+    let (_, mut raw) = tracking(0.0);
+    let raw_step = 0.1 * trace(&raw);
+    let mut previous_step = f32::INFINITY;
+    for tick in 0..6 {
+        let before = weight(&slow);
+        reward(&mut slow, 1.0);
+        let step = weight(&slow) - before;
+        assert!(step > 0.0 && step < previous_step, "tick {tick}: {step}");
+        previous_step = step;
+        let before = weight(&raw);
+        reward(&mut raw, 1.0);
+        assert!((weight(&raw) - before - raw_step).abs() < 1e-6);
+        assert_eq!(expectation_at(&raw, 0), Some(0.0));
+    }
+    let e = expectation_at(&slow, 0).unwrap();
+    assert!((e - (1.0 - 0.5f32.powi(6))).abs() < 1e-6, "{e}");
+}
+
+/// A child's expectation is 0 whatever its parent's: the value is seeded,
+/// the expectation never is (invariant 3), and `begin_tick` leaves it
+/// alone.
+#[test]
+fn a_childs_expectation_is_zero_and_begin_tick_keeps_it() {
+    let (def, mut parent) = tracking(1.0);
+    reward(&mut parent, 1.0);
+    begin(&mut parent);
+    assert_eq!(expectation_at(&parent, 0), Some(1.0));
+    let child = GraphRuntimeState::for_genome(&genome(&def), &parent.learned().capture());
+    assert_eq!(learned_at(&child, 0), learned_at(&parent, 0));
+    assert_eq!(expectation_at(&child, 0), Some(0.0));
+}
+
+proptest! {
+    /// The expectation step lies between `e` and `s` inclusive, is finite,
+    /// returns `e` at rate 0 and `s` at rate 1 (T31.F02 invariant 5).
+    #[test]
+    fn the_expectation_step_stays_between_expectation_and_signal(
+        e in -f32::MAX..=f32::MAX, s in -f32::MAX..=f32::MAX, alpha in 0.0f32..=1.0,
+    ) {
+        use super::rules::expectation_step;
+        let moved = expectation_step(e, s, alpha);
+        prop_assert!(moved.is_finite());
+        prop_assert!(e.min(s) <= moved && moved <= e.max(s), "{} {} {} -> {}", e, s, alpha, moved);
+        prop_assert_eq!(expectation_step(e, s, 0.0), e);
+        prop_assert_eq!(expectation_step(e, s, 1.0), s);
     }
 }

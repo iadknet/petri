@@ -292,12 +292,16 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// two agreeing runs: the 136-sink catalog, the 40-opcode draw and the
 /// 72-wide `NearbyCreature` family (default 7156259606678203821 ->
 /// 3607961198906946240, rate 0.0 13743449967703672344 ->
-/// 6531839248842743256).
+/// 6531839248842743256). Re-pinned by T31.F02 after two agreeing runs: the
+/// 34-operator Graph catalog at weight 77, the expectation-rate birth draw
+/// and the reward law against the expectation (default
+/// 3607961198906946240 -> 4149519560912745043, rate 0.0
+/// 6531839248842743256 -> 7135504854425024917).
 #[test]
 fn legacy_default_short_run_identity() {
     assert_eq!(
         [short_run_identity(None), short_run_identity(Some(0.0))],
-        [3607961198906946240, 6531839248842743256]
+        [4149519560912745043, 7135504854425024917]
     );
 }
 

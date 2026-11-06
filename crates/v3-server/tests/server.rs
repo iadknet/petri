@@ -3046,6 +3046,7 @@ async fn get_creature_learning_lists_learned_scales_and_passive_members() {
         modulation: Some(RewardModulationConfig {
             reward_source: OutcomeChannel::DamageDelta,
             trace_decay: 0.5,
+            expectation_rate: 0.25,
         }),
         retention: 1.0,
     };

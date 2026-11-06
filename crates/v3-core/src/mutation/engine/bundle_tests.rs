@@ -228,7 +228,7 @@ fn a_rolled_back_learning_edit_reports_no_broadcast() {
 
 /// The fourteen operators whose committed change reports its reach (T25.F12
 /// invariant 9).
-const ATTRIBUTE_OPERATORS: [GraphOperator; 14] = [
+const ATTRIBUTE_OPERATORS: [GraphOperator; 15] = [
     GraphOperator::EnableHebbian,
     GraphOperator::DisableHebbian,
     GraphOperator::ClearLearningOverride,
@@ -243,6 +243,7 @@ const ATTRIBUTE_OPERATORS: [GraphOperator; 14] = [
     GraphOperator::EnableRetention,
     GraphOperator::DisableRetention,
     GraphOperator::MutateRetention,
+    GraphOperator::MutateExpectationRate,
 ];
 
 /// Every node index of `genome`, the selection universe of the event tests.

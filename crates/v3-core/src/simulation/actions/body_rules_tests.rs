@@ -584,6 +584,8 @@ fn child_body(per_unit_rate: f64, seed: u64) -> (BodyGenome, u32) {
 /// T28.F01 commit 2: the brain draws before the body's (kind draws `0..6`,
 /// sink draws 57 / 128, field draws `0..7`) move the body stream; T27.F02's
 /// 136-sink catalog and 40-opcode sampler leave this child unmoved.
+/// Re-pinned by T31.F02: the 34-operator Graph catalog at weight 77 moves
+/// the brain's operator draws before the body's.
 #[test]
 fn a_mutated_birth_applies_the_body_supply() {
     let parent = parent_body();
@@ -593,14 +595,19 @@ fn a_mutated_birth_applies_the_body_supply() {
     assert_eq!(
         child,
         BodyGenome::new(
-            Phenotype::FOUNDER,
-            3_756_156_124,
-            200.0,
-            0.2,
+            Phenotype::new(
+                [255, 0, 91, 92, 138, 138],
+                2,
+                [false, true, false, true, true, true]
+            )
+            .unwrap(),
+            3_756_156_060,
+            173.400_07,
+            0.175_722_87,
             0.2,
             MemoryMasks {
-                provisioning: MemoryMask::ALL,
-                uptake: MemoryMask::from_bits(0xFFFE),
+                provisioning: MemoryMask::from_bits(64_511),
+                uptake: MemoryMask::ALL,
             }
         )
     );

@@ -625,21 +625,22 @@ fn a_genome_file_breaking_a_graph_invariant_is_refused() {
 /// T25.F07 (format 4, members without a scope), before T25.F06 (format 3,
 /// node-level plasticity), before T25.F05 (format 2, three creature
 /// families) or earlier is refused by the format guard (T25.F05, T25.F06,
-/// T25.F07, T25.F09, T27.F01, T27.F03, T29.F02, T29.F03, T28.F01, T27.F02).
+/// T25.F07, T25.F09, T27.F01, T27.F03, T29.F02, T29.F03, T28.F01, T27.F02,
+/// T31.F02).
 #[test]
 fn a_genome_file_of_an_earlier_format_is_refused() {
     let dir = std::env::temp_dir().join(format!("petri-lab-format-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("old.json");
-    assert_eq!(crate::summary::GENOME_FORMAT, 15);
-    for format in 1..=14 {
+    assert_eq!(crate::summary::GENOME_FORMAT, 16);
+    for format in 1..=15 {
         let mut file =
             crate::GenomeFile::new(v3_core::creature::founder::v3alpha1_founder_genome());
         file.genome_format = format;
         std::fs::write(&path, serde_json::to_vec(&file).unwrap()).unwrap();
         let error = crate::GenomeFile::load(&path).unwrap_err();
         assert!(
-            format!("{error}").contains(&format!("genome_format {format} is not 15")),
+            format!("{error}").contains(&format!("genome_format {format} is not 16")),
             "{error}"
         );
     }

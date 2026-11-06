@@ -21,6 +21,7 @@ fn listening(rule: HebbianRule, channel: OutcomeChannel) -> Learning {
         modulation: Some(RewardModulationConfig {
             reward_source: channel,
             trace_decay: 0.5,
+            expectation_rate: 0.0,
         }),
         ..plastic(rule, false, false)
     }
@@ -35,6 +36,7 @@ fn plastic(rule: HebbianRule, reward_modulated: bool, lamarckian: bool) -> Learn
         modulation: reward_modulated.then_some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.5,
+            expectation_rate: 0.0,
         }),
         retention: 1.0,
     }

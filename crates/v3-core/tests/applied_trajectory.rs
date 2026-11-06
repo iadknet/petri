@@ -266,10 +266,13 @@
 //! runs: the action log's `material` field moves the two sampled digests
 //! (c187ae3b... -> 07efa67a..., gestation rate 0.0 e8cbada2... ->
 //! 5e5d22de...); the two state-only digests and both guards hold.
-//! Re-pinned by T27.F04 after two agreeing runs: bucket draws `0..35` (the
-//! `OwnSignals` bucket) move the two gestation-rate-0.0 digests (sampled
-//! 5e5d22de... -> 31632c29..., state-only 00db4fc6... -> 14f002c4...); the
-//! two default-rate digests and both guards hold.
+//! Re-pinned by T31.F02 after two agreeing runs: the 34-operator Graph
+//! catalog at weight 77, the expectation-rate birth draw and the reward law
+//! against the expectation on the energy-scaled bank move all six digests
+//! (sampled 07efa67a... -> 334e99e3..., gestation rate 0.0 5e5d22de... ->
+//! 53b43a63...; state-only 694ff5ee... -> 48b9274c..., 00db4fc6... ->
+//! e36243e6...; guard 4f1ec37a... -> a8f66eb4..., rate 0.0 f23043e9... ->
+//! 31a4d840...).
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -287,10 +290,10 @@ fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
             sampled_trajectory_digest(Some(0.0), false),
         ],
         [
-            "07efa67ad07d98c1ec61a0721b5db404b43935cf9a201f7e4022a9b3bd0d68d3",
-            "31632c299ff755e71ec3bc1f23ec7b239bcb021ff91d6230c58d83461889e4ed",
-            "694ff5eeca6b24457a3b1600133cce21fd0c7a5f32a61123add096ea7c5bbbf0",
-            "14f002c4fcbe648da3a76da2642587c0c67db1688b463068e2d0600b3d5caeba",
+            "334e99e3b2e8eaa72b1eb6255107e5fd397c579b3b590682b8d6a164c44f180f",
+            "53b43a631eef40914ce1d246974ff02b1d49de44677de2c71c8909e29e925396",
+            "48b9274c270db87bb7e3796a010f02512be7a49210fbd4eeefcef1f49ccb2f41",
+            "e36243e6f0827490e6be33a961f24abf17d6cbb8f40c287f7461ef03e17c557d",
         ]
     );
 }
@@ -365,14 +368,16 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 /// actions now come from votes) and re-pins it after two agreeing runs;
 /// T19.F05 re-pins both digests here for the 27-entry input-reference draw;
 /// T33.F01 re-pins them for recovery drawn over the fertile set, since the
-/// run recovers over a set one barren cell short of the grid.
+/// run recovers over a set one barren cell short of the grid; T31.F02
+/// re-pins them for the 34-operator catalog, the expectation-rate birth draw
+/// and the reward law against the expectation.
 #[test]
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
         [applied_guard_digest(None), applied_guard_digest(Some(0.0))],
         [
-            "4f1ec37a91aa11b0f3a5721a2a1979735d414a675936d8afb1a15808df7c8410",
-            "f23043e9c95ba88687916ca2e00e6811a7121caf7c3ef902a5115de5a66c61d6",
+            "a8f66eb4d88212ee4e1d857e76440ca1a1a6340ad7ad858beb8a2e465abcb529",
+            "31a4d840ffccbbb66ac0f6c0f0b6bbef9e9cb32d24ec891d61392d869fa7099b",
         ]
     );
 }

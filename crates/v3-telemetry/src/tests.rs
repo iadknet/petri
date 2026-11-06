@@ -1450,6 +1450,7 @@ fn a_snapshot_counts_plastic_carriers_edges_drift_and_clamped_edges_per_kind() {
                     modulation: Some(RewardModulationConfig {
                         reward_source: OutcomeChannel::EnergyDelta,
                         trace_decay: 0.5,
+                        expectation_rate: 0.0,
                     }),
                     retention: [1.0, 0.5][index],
                 }));

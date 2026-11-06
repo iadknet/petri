@@ -1338,6 +1338,9 @@ fn the_tick_census_keeps_its_pre_move_values() {
 /// gene and the living population.
 /// T28.F01 commit 2 re-pinned every field: kind draws `0..6`, sink draws
 /// 57 / 128 and field draws `0..7` move the living population; commit 3
-/// (bucket draws `0..34`) re-pinned every field again.
-const LIVING_CENSUS_PIN: &str = "population=93 mean_energy=0x403e2aa3f6cbb2ed mean_capacity=0x4068d2394e739ce7 mean_genome_size=0x4055ca5294a5294a mean_mesh_nodes=0x4000421084210842 mean_generation=0x3fe44d1344d1344d";
+/// (bucket draws `0..34`) re-pinned every field again. T31.F02 re-pinned
+/// every field: the 34-operator Graph catalog at weight 77, the
+/// expectation-rate birth draw and the reward law against the expectation
+/// move the living population.
+const LIVING_CENSUS_PIN: &str = "population=92 mean_energy=0x403e8573851bd37a mean_capacity=0x40690d3248000000 mean_genome_size=0x4055c7a6f4de9bd3 mean_mesh_nodes=0x4000000000000000 mean_generation=0x3fe48590b21642c8";
 const EMPTY_CENSUS_PIN: &str = "population=0 mean_energy=0x0 mean_capacity=0x0 mean_genome_size=0x0 mean_mesh_nodes=0x0 mean_generation=0x0";

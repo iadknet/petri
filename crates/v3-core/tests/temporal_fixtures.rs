@@ -477,6 +477,7 @@ fn reward_modulated_node_genome_impl(
         modulation: Some(RewardModulationConfig {
             reward_source,
             trace_decay: 0.5,
+            expectation_rate: 0.0,
         }),
         retention: 1.0,
     }));
@@ -1153,7 +1154,9 @@ fn e2_delayed_reward_visited_every_tick() {
 /// E3: a conditional VM skips the graph on ticks 2 and 3. Measured nonzero
 /// EnergyDelta still updates its weights, using elapsed-tick decayed credit.
 /// Energy decay is zero in this fixture and learning is free, so the
-/// observed energy difference equals the production reward signal.
+/// observed energy difference over the creature's energy scale is the
+/// production reward signal (T31.F02 invariant 2); the fixture's
+/// expectation rate is 0, so its expectation stays 0.
 #[test]
 fn e3_skipped_module_visits() {
     let pos = Position::new(5, 5);
@@ -1181,6 +1184,11 @@ fn e3_skipped_module_visits() {
     );
 
     let (mut sim, target) = one_creature_sim(genome, pos, 500.0);
+    let scale = v3_core::creature::body::energy_scale(
+        sim.creatures.get(target).expect("alive").genome().body(),
+        &sim.config.energy.capacity,
+    );
+    let read = |signal: f32| (signal / scale).clamp(-1.0, 1.0);
 
     // Tick 1: visit (food present).
     sim.world.set_food(pos, 1.0);
@@ -1210,7 +1218,7 @@ fn e3_skipped_module_visits() {
         (trace_1 - expected_trace_1).abs() < 1e-5,
         "tick1 trace should be pre*post = {expected_trace_1}, got {trace_1}"
     );
-    let mut expected_weight = 1.0 + eta * signal_1 * trace_1;
+    let mut expected_weight = 1.0 + eta * read(signal_1) * trace_1;
     let weight_1 = plastic_edge(creature, 1)
         .learned
         .expect("an initialized weight");
@@ -1251,7 +1259,7 @@ fn e3_skipped_module_visits() {
             "skipped tick {skipped_tick}: expected trace {expected_trace}, got {trace_now}"
         );
 
-        expected_weight += eta * signal * expected_trace;
+        expected_weight += eta * read(signal) * expected_trace;
         let weight_now = plastic_edge(creature, 1)
             .learned
             .expect("an initialized weight");
@@ -1260,7 +1268,7 @@ fn e3_skipped_module_visits() {
             "reward learning should move the weight on a skipped tick \
              using decayed credit (eta*signal*trace = {}), \
              expected cumulative weight {expected_weight}, got {weight_now}",
-            eta * signal * expected_trace
+            eta * read(signal) * expected_trace
         );
     }
 }

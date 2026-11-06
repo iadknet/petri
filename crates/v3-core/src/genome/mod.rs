@@ -1135,6 +1135,7 @@ mod tests {
             modulation: Some(RewardModulationConfig {
                 reward_source: OutcomeChannel::EnergyDelta,
                 trace_decay: 0.9,
+                expectation_rate: 0.0,
             }),
             retention: 1.0,
         };

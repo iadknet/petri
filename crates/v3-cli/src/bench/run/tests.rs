@@ -572,8 +572,11 @@ fn persistence_samples_carry_world_tracking_on_the_births_cadence() {
     // lowest of 0..=400 that survives (28, 59, 94, 116, 118 and 122 are the
     // first six). T28.F01 commit 3 (bucket draws `0..34`): seed 28 goes
     // extinct; seed 1 is the lowest of 0..=400 that survives (1, 25, 59, 79,
-    // 93 and 94 are the first six).
-    params.seeds = vec![1];
+    // 93 and 94 are the first six). T31.F02 (the 34-operator Graph catalog,
+    // the expectation-rate birth draw and the reward law against the
+    // expectation): seed 1 goes extinct at tick 95; seed 17 is the lowest of
+    // 0..=400 that survives (17, 41, 51, 67, 69 and 79 are the first six).
+    params.seeds = vec![17];
     params.ticks = SAMPLE_EVERY_TICKS + 5;
     let (report, _) = run_deterministic(&params).expect("a valid profile");
     let seed = &report.goal_indicators.population_persistence.per_seed[0];

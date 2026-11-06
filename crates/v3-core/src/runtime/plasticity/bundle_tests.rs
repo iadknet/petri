@@ -55,6 +55,7 @@ fn modulated(eta: f32, clamp: f32) -> Learning {
         modulation: Some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.9,
+            expectation_rate: 0.0,
         }),
         ..hebbian(HebbianRule::Classic, eta, clamp)
     }

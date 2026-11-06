@@ -751,11 +751,15 @@ impl TickComputeStats {
 /// Every living creature stores this tick's outcome signal bank as its
 /// `previous_outcome` (T19.F05): energy now minus the post-Phase-0 snapshot,
 /// before the zero floor; a creature born this tick has no
-/// record and stores zeros. For each creature with a reward-modulated edge,
-/// the same bank then drives the three-factor update of every initialized
-/// reward-modulated edge from its eligibility trace (T25.F06).
+/// record and stores zeros. For each creature with a reward-modulated
+/// learner, the same bank through the one outcome read on the creature's
+/// energy scale (T31.F02 invariant 2) then drives every initialized
+/// reward-modulated learner's reward step (T25.F06).
 fn run_reward_learning(sim: &mut Simulation, outcome_acc: &OutcomeAccumulator) {
+    use crate::creature::body::energy_scale;
     use crate::ledger::applied_debit;
+    use crate::runtime::plasticity::OutcomeSignalBank;
+    use crate::sensors::static_inputs::outcome_read;
 
     for (id, creature) in sim.creatures.iter_mut() {
         // Newborns spawned this tick have no outcome record.
@@ -769,7 +773,11 @@ fn run_reward_learning(sim: &mut Simulation, outcome_acc: &OutcomeAccumulator) {
         else {
             continue;
         };
-        let counts = creature.apply_reward(&signals);
+        let scale = energy_scale(creature.genome().body(), &sim.config.energy.capacity);
+        let read = OutcomeSignalBank {
+            signals: outcome_read(&signals.signals, scale),
+        };
+        let counts = creature.apply_reward(&read);
         sim.stats.plasticity_updates_total += u64::from(counts.updates);
         sim.stats.reward_modulated_updates_total += u64::from(counts.updates);
         sim.stats.plasticity_changes_total += u64::from(counts.changes);
@@ -1194,6 +1202,7 @@ mod final_action_observation_tests {
                     modulation: Some(crate::genome::RewardModulationConfig {
                         reward_source: crate::contracts::OutcomeChannel::EnergyDelta,
                         trace_decay: 0.5,
+                        expectation_rate: 0.0,
                     }),
                     retention: 1.0,
                 }),

@@ -121,6 +121,9 @@ fn the_payloads_cast_the_readers_mean_energy_and_effective_lineages() {
 /// the living population. Re-pinned by T29.F03: the 87-unit founder and the
 /// two memory-mask genes' draws move it again (population 92 -> 95).
 /// Re-pinned by T29.F04: the body default 0.1 draws more body events per
-/// birth and moves it again (population 95 -> 94).
-const LIVING_PIN: &str = "status.mean_energy=0x41f15520 health.mean_energy=0x41f15520 complexity=0x42748421/58/65 generation=0x3f22689a/1 genome_size=0x42ae5295 lineages=45/0x42272ab5 world_inputs_read=0x3ffd3f50 population=93/93 vm_reads={}";
+/// birth and moves it again (population 95 -> 94). Re-pinned by T31.F02:
+/// the 34-operator Graph catalog at weight 77, the expectation-rate birth
+/// draw and the reward law against the expectation move it again
+/// (population 93 -> 92).
+const LIVING_PIN: &str = "status.mean_energy=0x41f42b9c health.mean_energy=0x41f42b9c complexity=0x4274bd38/61/64 generation=0x3f242c86/1 genome_size=0x42ae3d38 lineages=45/0x42276040 world_inputs_read=0x40000000 population=92/92 vm_reads={}";
 const EMPTY_PIN: &str = "status.mean_energy=0x0 health.mean_energy=0x0 complexity=0x0/0/0 generation=0x0/0 genome_size=0x0 lineages=0/0x0 world_inputs_read=0x0 population=0/0 vm_reads={}";

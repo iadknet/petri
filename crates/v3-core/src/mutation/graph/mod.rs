@@ -50,10 +50,11 @@ pub enum GraphOperator {
     EnableRetention,
     DisableRetention,
     MutateRetention,
+    MutateExpectationRate,
 }
 
 impl GraphOperator {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::AlterGraphEdgeWeight,
         Self::SwapGraphOperator,
         Self::MutateGraphOperatorParam,
@@ -87,6 +88,7 @@ impl GraphOperator {
         Self::EnableRetention,
         Self::DisableRetention,
         Self::MutateRetention,
+        Self::MutateExpectationRate,
     ];
 
     /// Per-operator weight reflecting impact tier.
@@ -134,6 +136,9 @@ impl GraphOperator {
             // their trace-decay analogs.
             Self::EnableRetention | Self::DisableRetention => 1,
             Self::MutateRetention => 4,
+            // T31.F02: after `MutateRetention`, at the refinement tier of
+            // its trace-decay analog.
+            Self::MutateExpectationRate => 4,
         }
     }
 
@@ -175,6 +180,7 @@ impl GraphOperator {
             Self::EnableRetention => "Graph.EnableRetention",
             Self::DisableRetention => "Graph.DisableRetention",
             Self::MutateRetention => "Graph.MutateRetention",
+            Self::MutateExpectationRate => "Graph.MutateExpectationRate",
         }
     }
 
@@ -215,7 +221,8 @@ impl GraphOperator {
             | Self::DetachGraphEdge
             | Self::EnableRetention
             | Self::DisableRetention
-            | Self::MutateRetention => ComplexityEffect::Neutral,
+            | Self::MutateRetention
+            | Self::MutateExpectationRate => ComplexityEffect::Neutral,
         }
     }
 
@@ -247,9 +254,10 @@ impl GraphOperator {
             Self::EnableRewardModulation => {
                 hebbian::any_target(def, hebbian::can_enable_reward_modulation)
             }
-            Self::DisableRewardModulation | Self::MutateRewardSource | Self::MutateTraceDecay => {
-                hebbian::any_target(def, hebbian::is_reward_modulated)
-            }
+            Self::DisableRewardModulation
+            | Self::MutateRewardSource
+            | Self::MutateTraceDecay
+            | Self::MutateExpectationRate => hebbian::any_target(def, hebbian::is_reward_modulated),
             Self::AddBundleLive | Self::AddBundleSilent => {
                 bundle::bundle_sources(inputs.refs, inputs.context)
                     .next()
@@ -506,6 +514,12 @@ impl GraphMutator {
                 operators::graph_def_mut(genome, node_idx)?,
                 rng,
             )),
+            GraphOperator::MutateExpectationRate => {
+                broadcast(hebbian::mutate_expectation_rate_in_def(
+                    operators::graph_def_mut(genome, node_idx)?,
+                    rng,
+                ))
+            }
         }?;
         report.inheritance = InheritanceMapping::within(node_idx, genome.nodes().len(), graph);
         Ok(report)

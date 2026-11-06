@@ -127,9 +127,11 @@ fn replay_mode(rng: &mut SmallRng) -> (u8, Option<Learning>) {
         let lamarckian = rng.gen_bool(0.5);
         let modulation = (mode == 2).then(|| {
             let reward_source = CHANNELS[rng.gen_range(0..4)];
+            let trace_decay = rng.gen_range(0.5f32..0.99);
             RewardModulationConfig {
                 reward_source,
-                trace_decay: rng.gen_range(0.5f32..0.99),
+                trace_decay,
+                expectation_rate: 10f32.powf(rng.gen_range(-4.0f32..=0.0)),
             }
         });
         Learning {
@@ -184,8 +186,10 @@ fn replay_learning(
 
 #[test]
 fn the_catalog_places_the_bundle_operators_at_their_tiers() {
-    assert_eq!(GraphOperator::ALL.len(), 33);
+    assert_eq!(GraphOperator::ALL.len(), 34);
     assert_eq!(&GraphOperator::ALL[22..28], &BUNDLE_OPERATORS);
+    // T31.F02 invariant 7: `MutateExpectationRate` is appended.
+    assert_eq!(GraphOperator::ALL[33], GraphOperator::MutateExpectationRate);
     // T25.F12, T25.F08: `ToggleCredits` (in `SetScope`'s place) and
     // `DetachGraphEdge` follow `RemoveBundle`.
     assert_eq!(
@@ -201,8 +205,8 @@ fn the_catalog_places_the_bundle_operators_at_their_tiers() {
         .map(|op| u16::from(op.weight()))
         .sum();
     assert_eq!(
-        total, 73,
-        "the Graph catalog's weight (T25.F12 invariant 9)"
+        total, 77,
+        "the Graph catalog's weight (T25.F12 invariant 9, T31.F02 invariant 7)"
     );
     assert_eq!(
         BUNDLE_OPERATORS.map(|op| MutationOperator::from(op).as_key()),
