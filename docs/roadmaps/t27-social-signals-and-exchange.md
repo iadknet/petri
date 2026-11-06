@@ -1,6 +1,6 @@
 # T27 — Social Signals and Exchange
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-04
 **Master**: [Program Roadmap](../roadmap.md)
 
@@ -20,7 +20,7 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
 - [x] A creature holds eight signal values it writes like memory, held until rewritten, and its neighbours read them per slot one tick later; no channel carries an assigned meaning.
 - [x] Giving and stealing each move a share of the source's energy, set by a heritable per-kind share and an effort field that is neutral when unwired, through named ledger flows; a zero transfer is a failure with no kill credit, and the steal amount parameter is gone.
 - [x] Signals and giving run in all three goal worlds, and their goal readings report occurrences and use, including zero.
-- [ ] A creature senses its own eight held signals, the values its neighbours read of it, through self inputs; the goal reading reports their use, including zero.
+- [x] A creature senses its own eight held signals, the values its neighbours read of it, through self inputs; the goal reading reports their use, including zero.
 
 ## Executable Features
 
@@ -30,7 +30,7 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   - Goal: Song and scent: a creature writes eight held signal channels and its neighbours read them, so meaning can arise from who sends what.
 - [x] **T27.F03 — Giving Energy** — Depends on: T26.F01
   - Goal: Trophallaxis and parental feeding: a creature can pass part of its store to a neighbour, and stealing takes part of the victim's the same way; how much is inherited and pushed by effort, so care and exploitation are both possible.
-- [ ] **T27.F04 — Own Signal Sense** — Depends on: T27.F02, T30.F21, T30.F22, T30.F23, T30.F24
+- [x] **T27.F04 — Own Signal Sense** — Depends on: T27.F02, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Hearing one's own call: a creature senses the eight signal values it holds, the same values its neighbours read of it, so it can keep, vary or answer its own broadcast without routing a copy through memory.
 
 ## Notes for AI Agents

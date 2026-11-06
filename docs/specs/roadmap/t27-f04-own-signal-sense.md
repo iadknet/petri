@@ -1,6 +1,6 @@
 # T27.F04 — Own Signal Sense
 
-**Status**: In Progress
+**Status**: Complete
 **Last updated**: 2026-11-05
 **Feature**: T27.F04
 **Track**: [T27 — Social Signals and Exchange](../../roadmaps/t27-social-signals-and-exchange.md)
@@ -120,14 +120,14 @@ wrong. Use counts are readings, zero included, and cannot.
 - [x] The reference specs named in Inputs, the regenerated frontend types
       and the inspector label (`1fbf24a7c`).
 - [x] Re-pins of invariant 9 by artifact, each cause named in the commit.
-- [ ] Viability, then `gate` and `goal` (benchmark specialist), and this
+- [x] Viability, then `gate` and `goal` (benchmark specialist), and this
       spec's Performance and Goal Impact verdict.
 
 ## Verification
 
 - [x] `cargo test -p v3-core --test viability` -> 30 passed on commit 1
       and on commit 2's code.
-- [ ] Commit 1: `make check` with no pin edited but invariant 8's named
+- [x] Commit 1: `make check` with no pin edited but invariant 8's named
       exception, and a `v3-core` proptest that over every reference and
       `sub_idx` `addressed` reports `input_channel`'s channel and
       `resolve_input` reads 0.0 where it is `None` -> readings. The
@@ -155,8 +155,8 @@ wrong. Use counts are readings, zero included, and cannot.
       `cargo test -p v3-core --lib` -> 2413 passed, 0 failed; `cargo fmt
       --all --check`, `make rust-clippy` and `cargo check --workspace
       --all-targets` pass.
-- [ ] `make check` -> exit 0 on the final code.
-- [ ] Gate and goal summaries at `docs/progress/features/t27-f04.json` and
+- [x] `make check` -> exit 0 on the final code (tested commit `57213007c`, rebased onto main `0aba6027e`).
+- [x] Gate and goal summaries at `docs/progress/features/t27-f04.json` and
       `t27-f04-goal.json`, raw hash and byte count checked, series entries
       point to them, no full report staged.
 
@@ -203,11 +203,11 @@ Founder viability 30/30. The mutation-off control (overlay `mutation.per_unit_ra
 
 ## Success Criteria
 
-- [ ] A creature reads its eight held signals through `OwnSignals`, the same
+- [x] A creature reads its eight held signals through `OwnSignals`, the same
       values on the same tick its neighbours read of it (invariants 1–4).
-- [ ] The founder-only viability runs are identical; the gate and goal
+- [x] The founder-only viability runs are identical; the gate and goal
       readings report `OwnSignals` use per channel, zero included.
-- [ ] R1–R4 landed in commit 1 with pins as invariant 8 states.
+- [x] R1–R4 landed in commit 1 with pins as invariant 8 states.
 
 ## Notes for AI Agents
 
@@ -229,3 +229,7 @@ Founder viability 30/30. The mutation-off control (overlay `mutation.per_unit_ra
   re-pinned to T27.F04.
 - Deferred: the 40,000-tick reading of `OwnSignals` use goes to the next
   goal-long carrier that reads T27's signals; T27 names none after F02.
+- Cost: `/usage` totals not collected at closure (a user command); 3 implementer
+  passes with 3, 2 and 2 advisor consults; 1 spec-owner resume after Plan;
+  3 Codex challenge rounds, final verdict `ready`; final review lens1 2 P2,
+  lens2 none, lens3 1 P3, all fixed in `7c0afabf7`.
