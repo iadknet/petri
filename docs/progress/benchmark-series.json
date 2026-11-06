@@ -119,7 +119,8 @@
       "docs/progress/features/t30-f23.json",
       "docs/progress/features/t30-f21.json",
       "docs/progress/features/t30-f22.json",
-      "docs/progress/features/t30-f26.json"
+      "docs/progress/features/t30-f26.json",
+      "docs/progress/features/t27-f04.json"
     ]
   },
   "goal": {
@@ -403,7 +404,8 @@
       "docs/progress/features/t27-f02-goal.json",
       "docs/progress/features/t33-f03-sparse-sink-storage-goal.json",
       "docs/progress/features/t33-f02-goal.json",
-      "docs/progress/features/t33-f01-goal.json"
+      "docs/progress/features/t33-f01-goal.json",
+      "docs/progress/features/t27-f04-goal.json"
     ]
   },
   "goal_worlds_long": {

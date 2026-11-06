@@ -185,7 +185,17 @@ decision on it.
 | 2,000-tick persistence and counters, three worlds | all three persist; counters carry no predeclared direction; differences attributed per seed | an extinction or severe level goes to the user |
 | `OwnSignals` `input_use` rows | reported per world and cohort, an absent channel in an evaluated cohort as zero; connected above zero where mutation-on lineages persist (about 1 in 35 input draws), no direction for executed or causal use | a causal channel with no executed read (`consistency_violations`) above zero: a defect |
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** Gate: CLI exit 0, outer exit 0, `severe=false` against
+`t27-f02.json` and `t30-f26.json`, every counter `ok`. Goal: CLI exit 2, outer exit 2,
+`severe=true` against `t27-f02-goal.json` and `t33-f01-goal.json`:
+`plasticity_updates` +83.96% and `decided_passes` +769.93%; both `deterministic` blocks moved
+from their epochs. All three worlds persist (final 6143, 2169, 4874). `OwnSignals`
+`input_use`: connected above zero in the Orchards and Canyon drift and selected cohorts and in
+the Confluence drift cohort (Orchards channel 0 causal in 5 drift and 3 selected parents), zero
+in the Confluence selected cohort and every founder cohort; `consistency_violations` 0.
+Founder viability 30/30. The mutation-off control was not run. The severe level goes to the
+user; epochs are not re-pinned. Raw hashes, byte counts and exit sources are in the readings.
+
 
 - Summaries of the declared profiles: [gate](../../progress/features/t27-f04.json),
   [goal](../../progress/features/t27-f04-goal.json).
