@@ -662,6 +662,7 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
   tests `not run`, since it touches no `crates/v3-lab` file. F25 declares
   `gate` with the drives readings re-pinned by the spec's declared change
   and every other pin unchanged. F26 declares `gate` with slow tests `not
-  run`: it changes the seeding path every seeded world runs, where the
-  gate's byte-equal blocks confirm the point order is free, and touches no
-  `crates/v3-lab` file.
+  run`: the gate's byte-equal blocks confirm the tick loop is untouched,
+  while `recipe_seed_time_maps_are_pinned` confirms seeded terrain is
+  unchanged, since the gate's default config generates no pattern; it
+  touches no `crates/v3-lab` file.

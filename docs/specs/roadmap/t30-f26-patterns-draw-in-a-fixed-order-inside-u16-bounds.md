@@ -124,3 +124,5 @@ defect. The epoch is not re-pinned.
 ## Notes for AI Agents
 
 - Decision: audit rows P1–P6 (readings) are in-feature; P4–P6 go beyond the row's two mechanisms because each is a copy of, or a test hiding, the rule the row fixes.
+- Decision: final review found no P1 (lens1 one P2, lens2 none, lens3 one P3); lens1's P2 on the track Notes gate reason was a factual error and is corrected in the track roadmap.
+- Deferred: lens3 P3, `patterns/mod.rs` test helper `all_patterns` lists the six `PatternParams` variants by hand with no exhaustiveness guard; advisory, no row.
