@@ -193,8 +193,8 @@ from their epochs. All three worlds persist (final 6143, 2169, 4874). `OwnSignal
 `input_use`: connected above zero in the Orchards and Canyon drift and selected cohorts and in
 the Confluence drift cohort (Orchards channel 0 causal in 5 drift and 3 selected parents), zero
 in the Confluence selected cohort and every founder cohort; `consistency_violations` 0.
-Founder viability 30/30. The mutation-off control (overlay `mutation.per_unit_rate` and `body_per_unit_rate` 0.0, the two fields `MutationConfig::disable_supply` zeroes) ran this tree against main 0aba6027e: the `deterministic` and `comparison` blocks of the two sweep summaries are identical (only identity, path and wall-clock fields differ), so no defect. The severe level goes to the
-user; epochs are not re-pinned. Raw hashes, byte counts and exit sources are in the readings.
+Founder viability 30/30. The mutation-off control (overlay `mutation.per_unit_rate` and `body_per_unit_rate` 0.0, the two fields `MutationConfig::disable_supply` zeroes) ran this tree against main 0aba6027e: the `deterministic` and `comparison` blocks of the two sweep summaries are identical (only identity, path and wall-clock fields differ), so no defect. The severe level is accepted by the user
+(2026-11-05) and the gate and goal epochs are re-pinned to `t27-f04.json` and `t27-f04-goal.json`. Raw hashes, byte counts and exit sources are in the readings.
 
 
 - Summaries of the declared profiles: [gate](../../progress/features/t27-f04.json),
@@ -223,5 +223,9 @@ user; epochs are not re-pinned. Raw hashes, byte counts and exit sources are in 
   hand-copied snapshot, which T28.F01 extended by hand in each of the eight
   test literals) is one `staticInputsPayload()` fixture in
   `frontend/src/test/fixtures.ts`.
+- Decision: the goal severe (`plasticity_updates` +83.96%, `decided_passes` +769.93% per
+  creature-tick; mutation-off control identical to main) is a lineage reshuffle from the widened
+  input draw, accepted by the user on 2026-11-05 ("Accept and re-pin"); gate and goal epochs are
+  re-pinned to T27.F04.
 - Deferred: the 40,000-tick reading of `OwnSignals` use goes to the next
   goal-long carrier that reads T27's signals; T27 names none after F02.
