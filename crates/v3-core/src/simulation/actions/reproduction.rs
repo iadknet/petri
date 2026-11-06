@@ -882,6 +882,35 @@ mod tests {
         }
     }
 
+    /// `parent_id` conceives toward its first open neighbouring cell under
+    /// reproduction seed `seed`.
+    fn conceive_toward_an_open_cell(
+        sim: &mut Simulation,
+        parent_id: crate::contracts::CreatureId,
+        seed: u64,
+    ) {
+        use rand::SeedableRng;
+        let position = sim.creatures[parent_id].position;
+        let direction = Direction::ALL
+            .into_iter()
+            .find(|&direction| {
+                sim.world
+                    .resolve_neighbor(position, direction)
+                    .is_some_and(|p| sim.world.is_valid_target_cell(p))
+            })
+            .unwrap();
+        assert_eq!(
+            reproduce_now(
+                parent_id,
+                sim,
+                direction,
+                10.0,
+                &mut rand::rngs::SmallRng::seed_from_u64(seed)
+            ),
+            ReproductionActionResult::Conceived
+        );
+    }
+
     /// One live reproduction of a single Lamarckian parent holding `learned`
     /// on its one edge, at mutation rate `rate` and reproduction seed `seed`.
     /// Returns the simulation, the parent's id and genome, the child's id and
@@ -900,7 +929,6 @@ mod tests {
         use crate::config::SimulationConfig;
         use crate::simulation::seed_simulation;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
-        use rand::SeedableRng;
         let mut cfg = SimulationConfig::default();
         cfg.population.initial_creatures = 1;
         cfg.mutation.per_unit_rate = rate;
@@ -951,24 +979,7 @@ mod tests {
         runtime.node_state = vec![vec![7.0]];
         runtime.node_outputs = vec![vec![8.0]];
         runtime.dispatch_record.record_dispatch(0);
-        let direction = Direction::ALL
-            .into_iter()
-            .find(|&direction| {
-                sim.world
-                    .resolve_neighbor(sim.creatures[parent_id].position, direction)
-                    .is_some_and(|p| sim.world.is_valid_target_cell(p))
-            })
-            .unwrap();
-        assert_eq!(
-            reproduce_now(
-                parent_id,
-                &mut sim,
-                direction,
-                10.0,
-                &mut rand::rngs::SmallRng::seed_from_u64(seed)
-            ),
-            ReproductionActionResult::Conceived
-        );
+        conceive_toward_an_open_cell(&mut sim, parent_id, seed);
         let child_id = sim.creatures.keys().find(|&id| id != parent_id).unwrap();
         let applied = sim.stats.mutation_events_applied_total;
         (sim, parent_id, genome, child_id, applied)
@@ -1045,7 +1056,6 @@ mod tests {
         use crate::contracts::{InputReference, WorldInputKey};
         use crate::creature::founder::v3alpha1_founder_genome;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
-        use rand::SeedableRng;
 
         let mut cfg = SimulationConfig::default();
         cfg.population.initial_creatures = 1;
@@ -1072,24 +1082,7 @@ mod tests {
         let parent = &mut sim.creatures[parent_id];
         parent.age = sim.config.energy.lifecycle.min_reproduce_age;
         parent.energy = 10000.0;
-        let direction = Direction::ALL
-            .into_iter()
-            .find(|&direction| {
-                sim.world
-                    .resolve_neighbor(sim.creatures[parent_id].position, direction)
-                    .is_some_and(|p| sim.world.is_valid_target_cell(p))
-            })
-            .unwrap();
-        assert_eq!(
-            reproduce_now(
-                parent_id,
-                &mut sim,
-                direction,
-                10.0,
-                &mut rand::rngs::SmallRng::seed_from_u64(seed)
-            ),
-            ReproductionActionResult::Conceived
-        );
+        conceive_toward_an_open_cell(&mut sim, parent_id, seed);
         (
             sim.stats.graph_edges_detached_total,
             sim.stats.bundles_removed_total,
@@ -1148,7 +1141,6 @@ mod tests {
         use crate::mutation::engine::test_support::ATTRIBUTE_OPERATORS;
         use crate::mutation::types::MutationOperator as Op;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
-        use rand::SeedableRng;
 
         let mut reached = [false; 2];
         for seed in 0..64 {
@@ -1164,24 +1156,7 @@ mod tests {
             let parent = &mut sim.creatures[parent_id];
             parent.age = sim.config.energy.lifecycle.min_reproduce_age;
             parent.energy = 10000.0;
-            let direction = Direction::ALL
-                .into_iter()
-                .find(|&direction| {
-                    sim.world
-                        .resolve_neighbor(sim.creatures[parent_id].position, direction)
-                        .is_some_and(|p| sim.world.is_valid_target_cell(p))
-                })
-                .unwrap();
-            assert_eq!(
-                reproduce_now(
-                    parent_id,
-                    &mut sim,
-                    direction,
-                    10.0,
-                    &mut rand::rngs::SmallRng::seed_from_u64(seed)
-                ),
-                ReproductionActionResult::Conceived
-            );
+            conceive_toward_an_open_cell(&mut sim, parent_id, seed);
             let applied: u64 = ATTRIBUTE_OPERATORS
                 .iter()
                 .filter_map(|op| {
