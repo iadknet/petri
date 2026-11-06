@@ -648,24 +648,42 @@ mod tests {
             }
         }
 
-        /// `OwnSignals` reads the snapshot's held signal `sub_idx` verbatim
-        /// below its width and 0.0 at or past it, never wrapping, and marks
-        /// no world read (T27.F04 invariant 3).
+        /// `OwnSignals` reads every channel of the snapshot's held signal
+        /// bank verbatim and marks no world read (T27.F04 invariant 3).
         #[test]
-        fn own_signals_read_the_held_signal_and_zero_past_the_width(
+        fn own_signals_read_every_held_channel_verbatim(
             signals in prop::array::uniform8(-1e6f32..1e6),
-            sub in any::<u16>(),
         ) {
             let mut ss = make_sensor_snapshot(0.0);
             ss.local.signals = signals;
             let upstream = [0.0f32; OUTPUT_SLOT_COUNT];
             let ctx = make_ctx(&ss, &upstream, 50.0, 0.0);
-            let expected = signals.get(usize::from(sub)).copied().unwrap_or(0.0);
+            for (channel, held) in signals.iter().enumerate() {
+                let sub = u16::try_from(channel).expect("eight channels fit u16");
+                prop_assert_eq!(
+                    resolve_input(&InputReference::OwnSignals, sub, &ctx).to_bits(),
+                    held.to_bits(),
+                    "channel {}", channel
+                );
+            }
+            prop_assert!(ss.world_reads.set().is_empty());
+        }
+
+        /// `OwnSignals` reads `0.0` at or past its width, never wrapping
+        /// onto a held (non-zero) channel.
+        #[test]
+        fn own_signals_read_zero_past_the_width(
+            signals in prop::array::uniform8(1f32..1e6),
+            sub in (crate::contracts::SIGNAL_CHANNEL_COUNT as u16)..=u16::MAX,
+        ) {
+            let mut ss = make_sensor_snapshot(0.0);
+            ss.local.signals = signals;
+            let upstream = [0.0f32; OUTPUT_SLOT_COUNT];
+            let ctx = make_ctx(&ss, &upstream, 50.0, 0.0);
             prop_assert_eq!(
                 resolve_input(&InputReference::OwnSignals, sub, &ctx).to_bits(),
-                expected.to_bits()
+                0.0f32.to_bits()
             );
-            prop_assert!(ss.world_reads.set().is_empty());
         }
     }
 }

@@ -32,6 +32,22 @@ fn added_node_input_class_keys_are_stable() {
     );
 }
 
+/// Each read class converts to the added-node input class whose key is the
+/// read class's own serialized label.
+#[test]
+fn every_read_class_converts_to_the_input_class_of_its_label() {
+    for class in MeshReadClass::ALL {
+        let label = serde_json::to_string(&class).expect("a read class serializes");
+        let converted = MutationAddedNodeInputClass::from(class);
+        assert_eq!(label, format!("\"{}\"", converted.as_key()), "{class:?}");
+        assert_eq!(
+            serde_json::to_string(&converted).expect("an input class serializes"),
+            label,
+            "{class:?}"
+        );
+    }
+}
+
 #[test]
 fn mutation_skip_reason_keys_are_stable() {
     assert_eq!(
