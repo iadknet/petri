@@ -96,7 +96,7 @@ Code at `887d1f0ad`.
 - [x] Focused tests: `cargo test -p v3-core --lib patterns` -> 42 passed; `cargo test -p v3-core --test terrain --test baseline_worlds` -> 20 passed, 1 ignored, and 10 passed (`recipe_seed_time_maps_are_pinned` ok); `cargo test -p v3-core --lib config::terrain` -> 4 passed; `cargo test -p v3-server pattern` -> 5 and 4 passed. Red runs on `821ed6622` are in the readings.
 - [x] Markers: `grep -rn 'WORKAROUND(T30.F26)' crates` -> no match.
 - [x] Build: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
-- [ ] Gate: summary at `docs/progress/features/t30-f26.json`, `deterministic` blocks equal to the parent's, local raw hash/byte count and verification time checked, series entry points to the summary, no full report staged.
+- [x] Gate: `make bench PROFILE=gate FEATURE=t30-f26` -> CLI exit 0, outer exit 0, `severe` false against `t27-f02` and `t30-f22`, no counter flagged; `deterministic` block equals `t30-f25`, `t30-f22`, `t27-f02` and `t33-f03` (the parent has no gate summary of its own); summary `docs/progress/features/t30-f26.json` (49,541 bytes), raw 195,376 bytes sha256 `e831ee35916e4b98` verified local, series entry added, no full report staged.
 
 ## Performance and Goal Impact
 
@@ -110,7 +110,7 @@ clip is a few comparisons per call, so the tick time is expected unchanged
 within noise. No indicator is expected to move; any moved indicator is a
 defect. The epoch is not re-pinned.
 
-**Measured verdict.** Pending.
+**Measured verdict.** Gate ran at `ccb235cfc` (code `887d1f0ad`): `severe` false, no threshold flagged, all nine per-creature-tick counters delta 0.000000% against `t27-f02` and `t30-f22`, and the `deterministic` block equals the previous closures'. As predicted, no indicator moved and the epoch is not re-pinned; terrain preservation rests on the recipe map pins in the focused tests. Readings: [`t30-f26.md`](../../progress/readings/t30-f26.md).
 
 - Summaries of the declared profiles: [gate](../../progress/features/t30-f26.json).
 - Full readings: [`docs/progress/readings/t30-f26.md`](../../progress/readings/t30-f26.md).
