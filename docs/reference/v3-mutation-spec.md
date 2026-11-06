@@ -518,7 +518,7 @@ added/removed/retyped — only their edges are evolvable.
   | `MutateHebbianRule` | 2 | a stored learning (lone, `Own`, present slot) | one of the other three rules |
   | `MutateHebbianRate` | 4 | as `MutateHebbianRule` | perturb `learning_rate`, kept in `[0, 1]` |
   | `ToggleHebbianLamarckian` | 2 | as `MutateHebbianRule` | flip the inheritance flag |
-  | `EnableRewardModulation` | 1 | a stored learning without modulation | a channel and decay `0.5..0.99` |
+  | `EnableRewardModulation` | 1 | a stored learning without modulation | in draw order a channel, decay `0.5..0.99` and expectation rate `10ᵘ`, `u = gen_range(-4.0..=0.0)` (T31.F02) |
   | `DisableRewardModulation` | 1 | a stored learning with modulation | remove its modulation |
   | `MutateRewardSource` | 2 | as `DisableRewardModulation` | one of the other three channels |
   | `MutateTraceDecay` | 4 | as `DisableRewardModulation` | perturb `trace_decay`, kept in `[0, 1]` |
@@ -526,22 +526,28 @@ added/removed/retyped — only their edges are evolvable.
   | `EnableRetention` | 1 | a stored learning at retention 1 | one `u = gen_range(-4.0..=0.0)`; retention `1 − 10ᵘ` on every target |
   | `DisableRetention` | 1 | a stored learning below retention 1 | retention 1; no value draw |
   | `MutateRetention` | 4 | as `DisableRetention` | one `u = gen_range(-1.0..=1.0)`; each target's deficit `d = 1 − retention` becomes `(d · (1 + 0.3u)).clamp(10⁻⁴, 1)` |
+  | `MutateExpectationRate` | 4 | as `DisableRewardModulation` | one `u = gen_range(-1.0..=1.0)`; each target's `expectation_rate` becomes `(α · (1 + 0.3u)).clamp(10⁻⁴, 1)` (T31.F02) |
 
   `EnableHebbian` and `EnableRewardModulation` are Increasing,
   `DisableHebbian` and `DisableRewardModulation` Decreasing; the three
   retention operators (`EnableRetention`, `DisableRetention`,
-  `MutateRetention`), `ClearLearningOverride`, `ToggleCredits` and the
-  rest are Neutral; every one has `Δgenome_size` 0 and only the decreasing ones
+  `MutateRetention`), `MutateExpectationRate`, `ClearLearningOverride`,
+  `ToggleCredits` and the rest are Neutral; every one has `Δgenome_size` 0 and only the decreasing ones
   pass restricted size pressure. **Retention** (T25.F09) sets how far a
   learned value relaxes toward its birth value each tick (graph backend
-  spec Section 13); `EnableHebbian` and the birth draws write 1.
+  spec Section 13); `EnableHebbian` and the birth draws write 1. The
+  **expectation rate** (T31.F02) sets how fast a modulated learner's
+  running expectation of its read signal tracks it (graph backend spec
+  Section 13); every modulation draw, `EnableRewardModulation`'s and a
+  bundle creation's, draws it log-uniform over `[10⁻⁴, 1]`.
 - Bundle operators (T25.F03, T25.F11), after `MutateTraceDecay`:
   `AddBundleLive`, `AddBundleSilent`, `AlterBundleScale`,
   `ShiftBundleOffset`, `RetargetBundle`, `RemoveBundle`, then
   `ToggleCredits` (T25.F12, in `SetScope`'s place), `DetachGraphEdge`
-  (T25.F08) and the three retention operators (T25.F09).
-  `ClearLearningOverride` follows `DisableHebbian`. The Graph catalog holds
-  33 operators at total weight 73; no operator is disabled by
+  (T25.F08), the three retention operators (T25.F09) and
+  `MutateExpectationRate` (T31.F02). `ClearLearningOverride` follows
+  `DisableHebbian`. The Graph catalog holds 34 operators at total weight
+  77; no operator is disabled by
   configuration. A bundle is a record
   `{source: Sensor {ref_idx, field_set} | Memory {previous}, wiring:
   Plain {sink} | Ring {kind, offset} | DirectionPair {kind, offset}, scale,

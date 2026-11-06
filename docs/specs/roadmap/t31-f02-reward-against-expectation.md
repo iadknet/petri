@@ -100,20 +100,20 @@ creature-tick past its flag would show it wrong.
 
 ## Implementation Tasks
 
-- [ ] R1: compose one `Quantity` (`config`, `birth`, `value`, `trace`, `expectation`, `seeded`) into `EdgeLearner` and `ScaleLearner`; `decay`, `relax` and `reward` each become one `Quantity` step run over every quantity of a backend, behavior unchanged before the law changes.
-- [ ] R2: `draw_rate`, `step_rate` and `RATE_MIN` in `mutation/graph/hebbian.rs`; retention's law calls them on its deficit, its draws unchanged.
-- [ ] R3: rename `previous_outcome_read` to `outcome_read` and its doc to the shared rule.
-- [ ] Invariants 1–5: the field, the scaled bank in `run_reward_learning`, the expectation and the law (a pure expectation step in `runtime/plasticity/rules.rs`), the step proptest, and focused tests that a constant signal stops moving a weight as the expectation reaches it while a change from it still does, and that a child's expectation is 0, plus a scheduler-level test that `run_reward_learning` hands learning the energy-scaled bank under both `SensorScale` values while `previous_outcome` stays raw. Run `cargo test -p v3-core --test viability` first.
-- [ ] Invariants 6–7: the birth draw and `MutateExpectationRate` with its catalog entries and tests.
-- [ ] Invariant 8 with R4: the view, the wire, `v3alpha24`, the generated types, the inspector sentence and the server and frontend fixtures that hold a modulation.
-- [ ] Invariant 9: `GENOME_FORMAT` 16 with its history line; re-pin the mutation-on pins, each re-pin's cause named in its commit.
-- [ ] Reference docs: `docs/reference/v3-graph-backend-spec.md` §13 (the struct, the expectation and the Phase 2.5 law), `v3-mutation-spec.md` (the operator row, the enable law, 34 operators at 77), `v3-server-api-protocol-spec.md` (`v3alpha24`).
+- [x] R1: compose one `Quantity` (`config`, `birth`, `value`, `trace`, `expectation`, `seeded`) into `EdgeLearner` and `ScaleLearner`; `decay`, `relax` and `reward` each become one `Quantity` step run over every quantity of a backend, behavior unchanged before the law changes.
+- [x] R2: `draw_rate`, `step_rate` and `RATE_MIN` in `mutation/graph/hebbian.rs`; retention's law calls them on its deficit, its draws unchanged.
+- [x] R3: rename `previous_outcome_read` to `outcome_read` and its doc to the shared rule.
+- [x] Invariants 1–5: the field, the scaled bank in `run_reward_learning`, the expectation and the law (a pure expectation step in `runtime/plasticity/rules.rs`), the step proptest, and focused tests that a constant signal stops moving a weight as the expectation reaches it while a change from it still does, and that a child's expectation is 0, plus a scheduler-level test that `run_reward_learning` hands learning the energy-scaled bank under both `SensorScale` values while `previous_outcome` stays raw. Run `cargo test -p v3-core --test viability` first.
+- [x] Invariants 6–7: the birth draw and `MutateExpectationRate` with its catalog entries and tests.
+- [x] Invariant 8 with R4: the view, the wire, `v3alpha24`, the generated types, the inspector sentence and the server and frontend fixtures that hold a modulation.
+- [x] Invariant 9: `GENOME_FORMAT` 16 with its history line; re-pin the mutation-on pins, each re-pin's cause named in its commit. Beyond the named pins, the T30.F13 census pins in `v3-telemetry` and `v3-server` and the persistence cadence seed (`v3-cli/src/bench/run/tests.rs`, 1 -> 17) moved for the same causes; `GraphEdge` grows from 40 to 44 bytes (`genome/cgp/edge.rs`).
+- [x] Reference docs: `docs/reference/v3-graph-backend-spec.md` §13 (the struct, the expectation and the Phase 2.5 law), `v3-mutation-spec.md` (the operator row, the enable law, 34 operators at 77), `v3-server-api-protocol-spec.md` (`v3alpha24`).
 
 ## Verification
 
-- [ ] Focused tests: `cargo test -p v3-core --lib -- runtime::plasticity mutation::graph` -> result in the readings.
-- [ ] Viability: `cargo test -p v3-core --test viability` -> pass.
-- [ ] Server and frontend: `cargo test -p v3-server`, frontend tests in `make check` -> pass.
+- [x] Focused tests: `cargo test -p v3-core --lib -- runtime::plasticity mutation::graph` -> pass; `cargo test -p v3-core --tests` -> pass.
+- [x] Viability: `cargo test -p v3-core --test viability` -> pass (30 tests), run first.
+- [x] Server and frontend: `cargo test -p v3-server` -> pass; `make frontend-lint frontend-test frontend-build` -> pass (715 tests); `make check` not yet run.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
 - [ ] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
 - [ ] `make check` -> exit 0.

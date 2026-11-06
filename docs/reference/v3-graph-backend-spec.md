@@ -574,6 +574,7 @@ pub struct Learning {
 pub struct RewardModulationConfig {
     pub reward_source: OutcomeChannel,  // EnergyDelta, ActionSuccess, DamageDelta, OffspringSuccess
     pub trace_decay: f32,               // [0.0, 1.0]
+    pub expectation_rate: f32,          // [0.0, 1.0], the expectation's tracking rate (T31.F02)
 }
 
 pub enum MemberPolicy { Inherit, Static, Own(Learning) }
@@ -628,9 +629,10 @@ in Phase 2.5.
 `GraphRuntimeState::for_genome(genome, seeds)` is the only constructor and
 builds the learned state once per birth (`runtime::plasticity::LearnedState`)
 from each Graph node's layout, after the child's mutation and before its
-first visit: per learner its effective learning, value, birth value, trace
-and seeded flag, the contributor and member indices, and a visited flag per
-backend. `runtime::plasticity` names no member policy, `credits` or slot. A
+first visit: per learner one quantity (its effective learning, value,
+birth value, trace, expectation and seeded flag; decay, relaxation and the
+reward step are its steps), the contributor and member indices, and a
+visited flag per backend. `runtime::plasticity` names no member policy, `credits` or slot. A
 genome whose layouts are all empty allocates no learned state and runs the
 static loops. One composition gives every dynamic edge's **applied
 weight** (an edge learner, or a member of a bundle with a scale learner):
@@ -648,9 +650,10 @@ order) and the view agree; the applied weight is never clamped. The
 executor hands the learner each edge's occurrence and value and the learner
 decides whether the edge is dynamic. Readers use the read-only views: per
 edge learner `(occurrence, genomic, birth, learned, applied, trace,
-learning, source, initialized)`, where `genomic` is the genomic own weight
-(a member's modifier), `birth` its birth value, `learned` present once
-initialized, `trace` present only for an initialized modulated learner,
+expectation, learning, source, initialized)`, where `genomic` is the
+genomic own weight (a member's modifier), `birth` its birth value, `learned`
+present once initialized, `trace` and `expectation` present only for an
+initialized modulated learner,
 `learning` the effective learning it runs and `source` where that learning
 is stored; and per scale learner `(bundle, genomic, birth, learned,
 learning)`, `learned` present once initialized and `learning` its
@@ -667,7 +670,9 @@ learning)`, `learned` present once initialized and `learning` its
   and `scale_learning`. A seeded learner is initialized; every other one
   stays uninitialized until its backend's first visit. A scale learner
   without contributors keeps its value, decays, is captured and is seeded
-  like any other; it only receives no credit. Traces start at zero. See
+  like any other; it only receives no credit. Traces start at zero, and so
+  does every expectation, at every birth: it is never seeded, captured or
+  inherited (T31.F02). See
   [reproduction inheritance](v3-reproduction-spec.md#graph-state).
 - Birth seeds are temporary, excluded from serialization and genome
   equality, and consumed by the constructor.
@@ -734,16 +739,29 @@ energy. Learning charges no energy or work (T25.F02).
 ### Reward-modulated update (Phase 2.5)
 
 ```text
-x <- clamp(x + learning_rate * outcome_signal[reward_source] * trace, -weight_clamp, weight_clamp)
+s     = outcome_read(bank, energy_scale)[reward_source]
+delta = s - e
+x    <- clamp(x + learning_rate * delta * trace, -weight_clamp, weight_clamp)
+e    <- clamp(round_f32((1 - expectation_rate) * e + expectation_rate * s), between e and s)
 ```
 
-The reward step is `three_factor` per initialized modulated learner, an
-edge's or a scale's, at its own source, rate and clamp. A modulated learner
-changes no value at a visit.
+Phase 2.5 hands learning the tick's outcome bank through the one outcome
+read on the creature's energy scale (`sensors::static_inputs::outcome_read`
+at `creature::body::energy_scale`, the read the `PreviousOutcome` sensor
+applies): `EnergyDelta / scale` clamped to `[-1, 1]`, `DamageDelta / scale`
+clamped to `[-1, 0]`, the other two as computed; `previous_outcome` keeps
+the raw bank. The reward step is `three_factor` with `delta` for the signal
+per initialized modulated learner, an edge's or a scale's, at its own
+source, rate and clamp, then the learner's expectation `e` moves toward its
+read signal `s` at its `expectation_rate` (T31.F02): the blend is computed
+in f64, rounded to f32 and clamped to the interval between `e` and `s`, so
+rate 0 keeps `e` and rate 1 sets it to `s`. The expectation moves on every
+step whatever the trace and is not counted; `begin_tick` does not touch it.
+A modulated learner changes no value at a visit.
 
 Eta applies once: unit activity/reward at eta 0.5 yields trace 1 and delta
-0.5. At lambda 0 and unit reward, a feed-forward edge matches its pure
-Hebbian update. Phase 2.5 updates every initialized modulated learner each
+0.5. At lambda 0, unit read signal and a zero expectation, a feed-forward
+edge matches its pure Hebbian update. Phase 2.5 updates every initialized modulated learner each
 tick, even on skipped visits or zero deltas, and counts each update; a
 seeded modulated learner counts from birth. Reward does not clear
 eligibility.

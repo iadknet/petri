@@ -50,8 +50,11 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha24"`.
-- Breaking payload changes require protocol-version bump. `v3alpha24`
+- Canonical value: `"v3alpha25"`.
+- Breaking payload changes require protocol-version bump. `v3alpha25`
+  (T31.F02) adds a modulation's `expectation_rate` and a learner's
+  `expectation` beside its `trace` (the creature brain's `learner` and the
+  `learning` poll's edges). `v3alpha24`
   (T27.F04) adds the input key `OwnSignals` (family `static`) and the
   sampled tick's `static_inputs.signals`. `v3alpha23`
   (T28.F03) adds the `world_barrier_diff` WebSocket event. `v3alpha22`
