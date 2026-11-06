@@ -266,13 +266,17 @@
 //! runs: the action log's `material` field moves the two sampled digests
 //! (c187ae3b... -> 07efa67a..., gestation rate 0.0 e8cbada2... ->
 //! 5e5d22de...); the two state-only digests and both guards hold.
-//! Re-pinned by T31.F02 after two agreeing runs: the 34-operator Graph
-//! catalog at weight 77, the expectation-rate birth draw and the reward law
-//! against the expectation on the energy-scaled bank move all six digests
-//! (sampled 07efa67a... -> 334e99e3..., gestation rate 0.0 5e5d22de... ->
-//! 53b43a63...; state-only 694ff5ee... -> 48b9274c..., 00db4fc6... ->
-//! e36243e6...; guard 4f1ec37a... -> a8f66eb4..., rate 0.0 f23043e9... ->
-//! 31a4d840...).
+//! Re-pinned by T27.F04 after two agreeing runs: bucket draws `0..35` (the
+//! `OwnSignals` bucket) move the two gestation-rate-0.0 digests (sampled
+//! 5e5d22de... -> 31632c29..., state-only 00db4fc6... -> 14f002c4...); the
+//! two default-rate digests and both guards hold.
+//! Re-pinned by T31.F02 on the T27.F04 base after two agreeing runs: the
+//! 34-operator Graph catalog at weight 77, the expectation-rate birth draw
+//! and the reward law against the expectation on the energy-scaled bank
+//! move all six digests (sampled 07efa67a... -> 81c9e46e..., gestation rate
+//! 0.0 31632c29... -> ca396eb4...; state-only 694ff5ee... -> 440082b0...,
+//! 14f002c4... -> d5085863...; guard 4f1ec37a... -> a8f66eb4..., rate 0.0
+//! f23043e9... -> 31a4d840...).
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -290,10 +294,10 @@ fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
             sampled_trajectory_digest(Some(0.0), false),
         ],
         [
-            "334e99e3b2e8eaa72b1eb6255107e5fd397c579b3b590682b8d6a164c44f180f",
-            "53b43a631eef40914ce1d246974ff02b1d49de44677de2c71c8909e29e925396",
-            "48b9274c270db87bb7e3796a010f02512be7a49210fbd4eeefcef1f49ccb2f41",
-            "e36243e6f0827490e6be33a961f24abf17d6cbb8f40c287f7461ef03e17c557d",
+            "81c9e46e83e1bdb79ee91fe966aaae6a5bf69898289fb37aa67e0d0b93b6106f",
+            "ca396eb49f6a1c07ea2d06b3c0e948b5d502489773d9a0fbae812cea156e1464",
+            "440082b0d7a1993cb909bc61e474464fa3cfe553d3c6b3ed22f2a8cec71eaed6",
+            "d508586367120a8814464d2f64ce0c2c290dbbca309ac38f7ebfdc8816e63417",
         ]
     );
 }

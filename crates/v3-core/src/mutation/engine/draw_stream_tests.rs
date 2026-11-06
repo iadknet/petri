@@ -46,10 +46,11 @@ fn draw_stream_hash(config: &MutationConfig) -> u64 {
 /// Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
 /// field draws `0..7`) and commit 3 (bucket draws `0..34`), and by T27.F02
 /// (the 136-sink catalog, the 40-opcode draw and the 72-wide
-/// `NearbyCreature` family), and by T31.F02 (the 34-operator Graph catalog
-/// at weight 77, the expectation-rate birth draw and the modulation's
-/// `expectation_rate` JSON key).
-const T29_F03_DRAW_STREAM: u64 = 6_477_122_863_130_794_416;
+/// `NearbyCreature` family), by T27.F04 (bucket draws `0..35`, the
+/// `OwnSignals` bucket), and by T31.F02 on the T27.F04 base (the 34-operator
+/// Graph catalog at weight 77, the expectation-rate birth draw and the
+/// modulation's `expectation_rate` JSON key).
+const T29_F03_DRAW_STREAM: u64 = 2_718_550_951_258_091_495;
 
 #[test]
 fn the_default_draw_stream_is_pinned() {
@@ -64,12 +65,14 @@ fn the_default_draw_stream_is_pinned() {
     // Re-pinned by T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
     // field draws `0..7`); re-pinned by T28.F01 commit 3 (bucket draws
     // `0..34`); re-pinned by T27.F02 (the 136-sink catalog, the 40-opcode
-    // draw and the 72-wide `NearbyCreature` family); re-pinned by T31.F02
-    // (the 34-operator Graph catalog at weight 77, the expectation-rate birth
-    // draw and the modulation's `expectation_rate` JSON key).
+    // draw and the 72-wide `NearbyCreature` family); re-pinned by T27.F04
+    // (bucket draws `0..35`, the `OwnSignals` bucket); re-pinned by T31.F02
+    // on the T27.F04 base (the 34-operator Graph catalog at weight 77, the
+    // expectation-rate birth draw and the modulation's `expectation_rate`
+    // JSON key).
     assert_eq!(
         draw_stream_hash(&MutationConfig::default()),
-        2_335_643_031_291_488_497,
+        6_822_841_483_514_033_480,
         "the default draw stream"
     );
 }
