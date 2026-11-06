@@ -106,8 +106,8 @@ creature-tick past its flag would show it wrong.
 - [x] R3: rename `previous_outcome_read` to `outcome_read` and its doc to the shared rule.
 - [x] Invariants 1–5: the field, the scaled bank in `run_reward_learning`, the expectation and the law (a pure expectation step in `runtime/plasticity/rules.rs`), the step proptest, and focused tests that a constant signal stops moving a weight as the expectation reaches it while a change from it still does, and that a child's expectation is 0, plus a scheduler-level test that `run_reward_learning` hands learning the energy-scaled bank under both `SensorScale` values while `previous_outcome` stays raw. Run `cargo test -p v3-core --test viability` first.
 - [x] Invariants 6–7: the birth draw and `MutateExpectationRate` with its catalog entries and tests.
-- [ ] Invariant 8 with R4: the view, the wire, `v3alpha25` (above T27.F04's `v3alpha24`), the generated types, the inspector sentence and the server and frontend fixtures that hold a modulation.
-- [ ] Invariant 9: `GENOME_FORMAT` 16 with its history line; re-pin the mutation-on pins on the tree rebased onto T27.F04 (`7a420c500`), each re-pin's cause named in its commit.
+- [x] Invariant 8 with R4: the view, the wire, `v3alpha25` (above T27.F04's `v3alpha24`), the generated types, the inspector sentence and the server and frontend fixtures that hold a modulation.
+- [x] Invariant 9: `GENOME_FORMAT` 16 with its history line; re-pin the mutation-on pins on the tree rebased onto T27.F04 (`7a420c500`), each re-pin's cause named in its commit.
 - [x] Reference docs: `docs/reference/v3-graph-backend-spec.md` §13 (the struct, the expectation and the Phase 2.5 law), `v3-mutation-spec.md` (the operator row, the enable law, 34 operators at 77), `v3-server-api-protocol-spec.md` (`v3alpha25`).
 
 ## Verification
@@ -115,11 +115,11 @@ creature-tick past its flag would show it wrong.
 Every item below runs on the tree rebased onto T27.F04 (`7a420c500`); the
 results recorded before the rebase are superseded.
 
-- [ ] Focused tests: `cargo test -p v3-core --lib -- runtime::plasticity mutation::graph`; `cargo test -p v3-core --tests` -> pass.
-- [ ] Viability: `cargo test -p v3-core --test viability` -> pass, run first.
-- [ ] Server, lab, telemetry and CLI: `cargo test -p v3-server`, `-p v3-lab`, `-p v3-telemetry`, `-p v3-cli` -> pass.
-- [ ] Frontend: `make frontend-lint frontend-test frontend-build` -> pass.
-- [ ] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
+- [x] Focused tests: `cargo test -p v3-core --no-fail-fast` (lib and every test target) -> pass; the draw-stream hashes and the four sampled trajectory digests re-pinned, every other v3-core pin holds.
+- [x] Viability: `cargo test -p v3-core --test viability` -> 30 passed, run first.
+- [ ] Server, lab, telemetry and CLI: `cargo test -p v3-core -p v3-lab -p v3-telemetry -p v3-cli -p v3-server --no-fail-fast` -> pass except `gate_profile_has_no_severe_regression_against_series_references`, severe against `t27-f04.json` on `plasticity_updates` (0.914138 vs 0.470596, +94.25%) and `decided_passes` (0.000427 vs 0.000000), open until the severe is accepted or resolved.
+- [x] Frontend: `make frontend-lint frontend-test frontend-build` -> pass (716 tests).
+- [x] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy`, `make clone-check` -> clean.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
 - [ ] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
 - [ ] `make check` -> exit 0.
