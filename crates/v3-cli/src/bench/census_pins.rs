@@ -65,12 +65,18 @@
 //! `cases[i].drives` literals after two agreeing runs; only the version
 //! moved: with `version` set back to `drives-v2` every block holds its
 //! previous pin, so no block's counts moved.
-//! T31.F02 (the 34-operator Graph catalog at weight 77, the expectation-rate
-//! birth draw, the modulation's `expectation_rate` JSON key and the reward
-//! law against the expectation on the energy-scaled bank) re-pinned the 112
-//! moved literals across `REPORT_PINS`, `CRAFTED_PINS` and `NDJSON_PINS`
-//! from the tests' own output after two agreeing runs; `EXTINCT_PINS` and
-//! `BUNDLE_PINS` hold.
+//! T27.F04 commit 2 (bucket draws `0..35`, the `OwnSignals` family in
+//! `input_use`, `input-use-v8`) re-pinned the ten moved literals after two
+//! agreeing runs: `REPORT_PINS` `cases[i].input_use`,
+//! `cases[i].mutation_effects` and `cases[i].mutational_neighborhood` for
+//! `i` in 0..3, and `CRAFTED_PINS` `evolved_neighborhood`; every other pin
+//! holds.
+//! T31.F02 on the T27.F04 base (the 34-operator Graph catalog at weight 77,
+//! the expectation-rate birth draw, the modulation's `expectation_rate` JSON
+//! key and the reward law against the expectation on the energy-scaled bank)
+//! re-pinned the 112 moved literals across `REPORT_PINS`, `CRAFTED_PINS` and
+//! `NDJSON_PINS` from the tests' own output after two agreeing runs, among
+//! them T27.F04's ten; `EXTINCT_PINS` and `BUNDLE_PINS` hold.
 //!
 //! Each pin hashes a sorted-key JSON rendering (`serde_json::Value`), so a
 //! mismatch names the block and prints its JSON for a diff against the
@@ -212,7 +218,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[0].giving", "dc9dfbd44a34a86675c8c6ebb80b4ddd82783838104680df96142b26cce80cea"),
     ("cases[0].grazed_cell_share", "5e76fc6aae5b777f9e24a0b46d3c1b19b756cc30cff78aa43e5f91c92469e2be"),
     ("cases[0].grazing_modifier_mean", "ee2198a948cf3809da8a5dfd0484fa818dc079fbd92c6b6ab4884b0368dcff15"),
-    ("cases[0].input_use", "91fd7c8d1d7f7afb7f3a0a6994ecc12f8972272fed2fb9812abdf92287a5e274"),
+    ("cases[0].input_use", "79aeadfacda882fa6e082ac48e74524889d910e43faee0a72d2e9aa36dac9fa4"),
     ("cases[0].mesh_dispatches_energy_exhausted_total", "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"),
     ("cases[0].mortality", "1af97c99e89dad4f68b2414254426bd9e6cc2d0c0766de130b947644f6e28f3f"),
     ("cases[0].move_attempts_with_barrier_neighbor_by_reader_state", "4d1106ae1bb1ddf2801050c5c431d2398dbc73e1f5c6ab1a58d9446a57b3910a"),
@@ -221,12 +227,12 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[0].moves_blocked_barrier_total", "3fdba35f04dc8c462986c992bcf875546257113072a909c162f7e470e581e278"),
     ("cases[0].moves_blocked_barrier_with_barrier_neighbor_by_reader_state", "c27b7f37e9fc1c512d9e576182a81e02e78a9383ce3bee0ec4234b1d12c50f66"),
     ("cases[0].moves_blocked_total_by_cause", "6337a552df2e49c01441a7307ea48e1517ae5143f4f8dc48dbdbf73114e3047d"),
-    ("cases[0].mutation_effects", "d05a2a3040177903f55c69f1307b510ecc48e6e406c54979c0379526ff7fd20e"),
+    ("cases[0].mutation_effects", "baf58f395b27ca62600b08ab5e592e764086556733f1933b6cf6644c681763b3"),
     ("cases[0].mutation_outcome_summary", "b38742bcaec0a8011d1900f009f3e26a8797c07a7dead01cf375253f22fc20e1"),
     ("cases[0].mutation_supply", "a5a0813007f4fef295a4577ce15529879c5c5cdf5e8205df02834c6355052f59"),
     ("cases[0].mutation_value_totals_by_birth_edge_class", "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"),
     ("cases[0].mutation_value_totals_by_operator", "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"),
-    ("cases[0].mutational_neighborhood", "6d0ec8212e54928f2ce4a4d1b916b7f17661615131d4ce0f6b1bfd9251d7cbd8"),
+    ("cases[0].mutational_neighborhood", "6b0c666289d48a5634dec95e976e03f93951514f05ce3415fa9ede0997a90c03"),
     ("cases[0].neighborhood_read", "165ff288499d21551229e9c679197579f18740aadbedb9b684ab1b510b892109"),
     ("cases[0].predation", "9ecdde608453a8db80d2a45463c02cf31564f7300761ad47972d8b9aa8f56236"),
     ("cases[0].reachable_structure_size_distribution", "b4b420cf223870c33f61a99e4666e8ecdeeccb9d25773ca5480e87bb0481e8aa"),
@@ -252,7 +258,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[1].giving", "dc9dfbd44a34a86675c8c6ebb80b4ddd82783838104680df96142b26cce80cea"),
     ("cases[1].grazed_cell_share", "acb703f8a64306d4bf355233fd00707f3714b20248ec21b3c272d9a7f3e9a233"),
     ("cases[1].grazing_modifier_mean", "ae6c2f851a2a1c77ab0446ee848fd13811373add2738bfaca0b2ac6c52240577"),
-    ("cases[1].input_use", "508612170761a0c99f1208240475ea76a41692e8bb279461cd6bb4b3d96b2ac9"),
+    ("cases[1].input_use", "2e5b329f9fad8713ac34d83ce5990802504503ed2cf17692b444d28a0eb63811"),
     ("cases[1].mesh_dispatches_energy_exhausted_total", "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"),
     ("cases[1].mortality", "16e36e613709966d9caf23b08de4eb0a004ee5404c9ed3a67e332b0ad613ebbe"),
     ("cases[1].move_attempts_with_barrier_neighbor_by_reader_state", "d64bec16e6e7070df48b56cdb7afd0390bc4d7680a46d9209c25577055078816"),
@@ -261,12 +267,12 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[1].moves_blocked_barrier_total", "ad48ff99415b2f007dc35b7eb553fd1eb35ebfa2f2f308acd9488eeb86f71fa8"),
     ("cases[1].moves_blocked_barrier_with_barrier_neighbor_by_reader_state", "3538e8a83831713e0d46b0059d45398d5801f40be0be5e7c87a1e07517809367"),
     ("cases[1].moves_blocked_total_by_cause", "5293725e9c575782fcca203a1c5e5790b1d9df95e2ceb9c0263928c1f85e1c5d"),
-    ("cases[1].mutation_effects", "2ba3078f3035311618a2f44c4120b7f4eec63e0322a796e64ee19df31e71a204"),
+    ("cases[1].mutation_effects", "88c3fa73d9888ca945502d01c8ead1c145eb10abb927842b7c8ff532d597b818"),
     ("cases[1].mutation_outcome_summary", "2120a97cd3b017d5cf2c4c182c2ba545f52af76b6035c08ded8642e999eb4564"),
     ("cases[1].mutation_supply", "8a025142c84e719c1d730d979ce9d04e4911a66da35108fcc7072a58cfea2de5"),
     ("cases[1].mutation_value_totals_by_birth_edge_class", "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"),
     ("cases[1].mutation_value_totals_by_operator", "04a3401c1771b3ff63a6fb0e56026300548574d0559eec9ef01c7058adad05c5"),
-    ("cases[1].mutational_neighborhood", "77c12e1855a8e601a3145e5e50096dc4f14b0b6b577b32c52b08c7251391de02"),
+    ("cases[1].mutational_neighborhood", "959129798e9d9cdb105d611f1bf2eed21653116167449e5166102a7a99a3cab9"),
     ("cases[1].neighborhood_read", "44037261aa2759d740d0e376bafdec9013533f3cdc7cb5f04901fa2396a47dd9"),
     ("cases[1].predation", "9ecdde608453a8db80d2a45463c02cf31564f7300761ad47972d8b9aa8f56236"),
     ("cases[1].reachable_structure_size_distribution", "8c909c8a45d92816ba24afc681113eb1570eb530df6131ac13c79d1e69697cf5"),
@@ -292,7 +298,7 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[2].giving", "dc9dfbd44a34a86675c8c6ebb80b4ddd82783838104680df96142b26cce80cea"),
     ("cases[2].grazed_cell_share", "f9461d3344073606ffd7f3e150f77fa91cabc5eec10768de244406e581ba1953"),
     ("cases[2].grazing_modifier_mean", "a72616d463a7c77d52a30aab00f104d1d3d73f2df0decfedc96ccc986361d1ed"),
-    ("cases[2].input_use", "3484a53206b23a43a276f5e83cd2e34e1fe49201c00d577819b06d6e19b6dcb4"),
+    ("cases[2].input_use", "f18a1efbe7b47ed6dbeab966c8c4f9e3b8beb5596d24669844ce5446b6b093c5"),
     ("cases[2].mesh_dispatches_energy_exhausted_total", "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9"),
     ("cases[2].mortality", "91159ce0e78255f4a4d48a448e5283f46cf6007ea10d721dc38bffa1d56b67c6"),
     ("cases[2].move_attempts_with_barrier_neighbor_by_reader_state", "c5b20aa3b300ffc51a23d175e25d01efbba15a1afb74c037144d08bd026b9087"),
@@ -301,12 +307,12 @@ const REPORT_PINS: &[(&str, &str)] = &[
     ("cases[2].moves_blocked_barrier_total", "4a44dc15364204a80fe80e9039455cc1608281820fe2b24f1e5233ade6af1dd5"),
     ("cases[2].moves_blocked_barrier_with_barrier_neighbor_by_reader_state", "cb221266e9cbb382506581815345a584a1a088549cefef97897afe9ffb545f43"),
     ("cases[2].moves_blocked_total_by_cause", "67c6dd4f7d150493e0927c94721175e1c4365a7f377474c43106a0e1a7b8f65d"),
-    ("cases[2].mutation_effects", "38c42752be4e193e120873b720821b4a60296145fc372df4046f02117711de76"),
+    ("cases[2].mutation_effects", "04f197d7729e6f54a8fbb92319101cacf398f1d4195128dccfbef3ca7e271c3e"),
     ("cases[2].mutation_outcome_summary", "8941dbbdb63a47564873e438730014e1595175e77429b531e0f711ca87ee1a9a"),
     ("cases[2].mutation_supply", "005797c92048341d9c2bb361a738d5fe0798d7634fa2d1ffe4ac9652263298bc"),
     ("cases[2].mutation_value_totals_by_birth_edge_class", "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a"),
     ("cases[2].mutation_value_totals_by_operator", "f7853fb842882765c5dcab88921eec2f04cce19e4bfe127ba36e80184dae1a10"),
-    ("cases[2].mutational_neighborhood", "10234cf22170b29924de5d5dae7e347955b05e6cca1e91f272712770b115b99a"),
+    ("cases[2].mutational_neighborhood", "49555512644cbe6d8f1d07d7f144de9ec35acfb2a1f94d292784af048537a9b8"),
     ("cases[2].neighborhood_read", "f8e3a403e7b752bec21bd362c99cdc4edbee32ceec5d025b49f2e504cdfc1987"),
     ("cases[2].predation", "9ecdde608453a8db80d2a45463c02cf31564f7300761ad47972d8b9aa8f56236"),
     ("cases[2].reachable_structure_size_distribution", "a64f3255d66856c9a39bcf007539faad23b228c8107c1b43cdb514f44aca8efd"),
@@ -691,7 +697,7 @@ fn every_crafted_population_census_keeps_its_pre_move_value() {
 
 #[rustfmt::skip]
 const CRAFTED_PINS: &[(&str, &str)] = &[
-    ("evolved_neighborhood", "77a882c807501c9d07f2b160eb7eb1d8aeff8e859621b6b7c3d20b8267c85c97"),
+    ("evolved_neighborhood", "f28ef46fca722dcf3d943a45d1912c25ab80fb3d84f60c243735cf5dccca4f08"),
     ("generation_distribution", "78759ebefd64bbe86da1a6b58e7a8b33839485ef7abbce24ad6b921e13ecb53b"),
     ("gestation", "5b3476658aae17b52c06058aafecc99b1a800b609d634211ab067762fa6fe523"),
     ("lineage_diversity", "87f75640c8fa7b1e176769020468016568dd14c5aaddd1c13a57584e60d0bbae"),
