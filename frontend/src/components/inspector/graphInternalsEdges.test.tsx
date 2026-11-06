@@ -80,7 +80,7 @@ describe("graph edge tooltips", () => {
 				plastic: {
 					learner: learner({
 						lamarckian: true,
-						modulation: { reward_source: "EnergyDelta", trace_decay: 0.5 },
+						modulation: { reward_source: "EnergyDelta", trace_decay: 0.5, expectation_rate: 0.5 },
 					}),
 					genomic: 1.5,
 					applied: 1.25,

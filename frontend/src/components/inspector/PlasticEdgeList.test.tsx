@@ -11,13 +11,14 @@ import {
 	plasticityBadge,
 	plasticityDetail,
 } from "./PlasticEdgeList.tsx";
+import { joinLearning } from "./brainLearning.ts";
 import { buildFullGraphModel } from "./graphFullModel.ts";
 import { weightLabel } from "./graphInternalsEdges.tsx";
 
 const hebbian: EdgeLearner = learner({ rule: "Oja" });
 const rewarded: EdgeLearner = learner({
 	lamarckian: true,
-	modulation: { reward_source: "EnergyDelta", trace_decay: 0.5 },
+	modulation: { reward_source: "EnergyDelta", trace_decay: 0.5, expectation_rate: 0.0012 },
 });
 
 /** One compute node with a plastic memory edge feeding an `Eat` vote whose
@@ -71,6 +72,7 @@ const learning: NodeLearning = {
 			applied: 1.25,
 			learned: 1.25,
 			trace: 0,
+			expectation: -0.25,
 			initialized: true,
 		},
 	],
@@ -121,7 +123,11 @@ function bundleLearners(initialized: boolean): GraphBrain {
 						learner: learner({
 							rule: "Covariance",
 							learning_rate: 0.3,
-							modulation: { reward_source: "DamageDelta", trace_decay: 0.25 },
+							modulation: {
+								reward_source: "DamageDelta",
+								trace_decay: 0.25,
+								expectation_rate: 0.5,
+							},
 							source: "own",
 							initialized,
 						}),
@@ -144,11 +150,25 @@ const bundleLearning: NodeLearning = {
 };
 
 describe("PlasticEdgeList", () => {
-	it("names each edge's rule, pathway, trace decay and inheritance", () => {
+	it("names each edge's rule, pathway, trace decay, tracking rate and inheritance", () => {
 		expect(plasticityBadge(hebbian)).toBe("Oja · hebbian · darwinian");
 		expect(plasticityBadge(rewarded)).toBe(
-			"Classic · reward EnergyDelta · decay 0.50 · lamarckian",
+			"Classic · reward EnergyDelta · decay 0.50 · tracks 0.0012 · lamarckian",
 		);
+	});
+
+	it("projects a learner's trace and expectation from the poll (T31.F02)", () => {
+		const join = joinLearning(learning);
+		const edge = plastic().output_sinks[0]?.edges[0];
+		expect(edge).toBeDefined();
+		if (edge === undefined) return;
+		expect(join.edge("sink", 0, 0, edge)).toEqual({
+			applied: 1.25,
+			learned: 1.25,
+			trace: 0,
+			expectation: -0.25,
+			initialized: true,
+		});
 	});
 
 	it("names a member learner's source in the badge and its tooltip", () => {
@@ -223,7 +243,7 @@ describe("PlasticEdgeList", () => {
 		]);
 		expect(plasticityDetail(rewarded)).toEqual([
 			"Classic rule, learning rate 0.100, weight clamp ±2.00.",
-			"Reward-modulated by EnergyDelta; its eligibility trace keeps 0.50 of itself each tick.",
+			"Reward-modulated by EnergyDelta against its expectation of it, which moves 0.0012 of the way to each tick's signal; its eligibility trace keeps 0.50 of itself each tick.",
 			"Lamarckian: offspring inherit the learned weight.",
 		]);
 	});
@@ -241,7 +261,7 @@ describe("PlasticEdgeList", () => {
 		const badges = screen.getAllByTestId("plasticity-badge").map((badge) => badge.textContent);
 		expect(badges).toEqual([
 			"Oja · hebbian · darwinian",
-			"Classic · reward EnergyDelta · decay 0.50 · lamarckian",
+			"Classic · reward EnergyDelta · decay 0.50 · tracks 0.0012 · lamarckian",
 		]);
 		expect(screen.getByText(/not initialized/)).toBeTruthy();
 		fireEvent.mouseEnter(screen.getAllByTestId("plasticity-badge")[1] as HTMLElement);

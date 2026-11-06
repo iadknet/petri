@@ -4,7 +4,7 @@ import type { WeightSurface } from "./WeightSurface.ts";
 /**
  * One dynamic edge (a learner or a passive member), keyed by surface,
  * container and index: its weight in force and, for a learner, its
- * learned own quantity, trace and initialization.
+ * learned own quantity, trace, expectation and initialization.
  */
 export type LearningEdge = {
 	surface: WeightSurface;
@@ -13,6 +13,11 @@ export type LearningEdge = {
 	applied: number;
 	learned?: number;
 	trace?: number;
+	/**
+	 * A learner's running expectation, exactly when `trace` is present
+	 * (T31.F02).
+	 */
+	expectation?: number;
 	/**
 	 * A learner's initialization; omitted for a passive member.
 	 */

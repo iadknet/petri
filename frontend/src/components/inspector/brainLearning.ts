@@ -17,6 +17,8 @@ export interface EdgeState {
 	learned?: number;
 	/** A modulated learner's eligibility trace, when initialized. */
 	trace?: number;
+	/** A modulated learner's running expectation of its signal, exactly when `trace` is present (T31.F02). */
+	expectation?: number;
 	/** A learner's initialization; absent for a non-learner. */
 	initialized?: boolean;
 }
@@ -35,6 +37,7 @@ function edgeState(applied: number, learner: Omit<EdgeState, "applied"> | undefi
 		applied,
 		...(learner?.learned === undefined ? {} : { learned: learner.learned }),
 		...(learner?.trace === undefined ? {} : { trace: learner.trace }),
+		...(learner?.expectation === undefined ? {} : { expectation: learner.expectation }),
 		...(learner?.initialized === undefined ? {} : { initialized: learner.initialized }),
 	};
 }

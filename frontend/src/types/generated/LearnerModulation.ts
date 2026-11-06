@@ -4,4 +4,12 @@ import type { OutcomeChannel } from "./OutcomeChannel.ts";
 /**
  * A learner's reward modulation.
  */
-export type LearnerModulation = { reward_source: OutcomeChannel; trace_decay: number };
+export type LearnerModulation = {
+	reward_source: OutcomeChannel;
+	trace_decay: number;
+	/**
+	 * The rate the learner's expectation tracks its read signal at
+	 * (T31.F02).
+	 */
+	expectation_rate: number;
+};

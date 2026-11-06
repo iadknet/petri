@@ -15,7 +15,7 @@ use v3_core::genome::learning::LearnerSource as CoreLearnerSource;
 use v3_core::genome::mesh_annotations::MeshNodeAnnotation;
 use v3_core::genome::{
     BackendDef, CreatureGenome, Learning as CoreLearning, MemberPolicy as CoreMemberPolicy,
-    VmBackendDef,
+    RewardModulationConfig as CoreRewardModulationConfig, VmBackendDef,
 };
 use v3_core::runtime::plasticity::{LearnedEdge, LearnedState};
 
@@ -276,6 +276,9 @@ impl From<CoreLearnerSource> for LearnerSource {
 pub struct LearnerModulation {
     pub reward_source: OutcomeChannel,
     pub trace_decay: f32,
+    /// The rate the learner's expectation tracks its read signal at
+    /// (T31.F02).
+    pub expectation_rate: f32,
 }
 
 /// One learning configuration (T25.F12): what a lone edge, a member's
@@ -295,17 +298,34 @@ pub struct Learning {
 }
 
 impl From<CoreLearning> for Learning {
+    /// Destructures the core structs exhaustively, so a field the genome
+    /// gains is a compile error here until the wire carries it (R4).
     fn from(learning: CoreLearning) -> Self {
+        let CoreLearning {
+            rule,
+            learning_rate,
+            weight_clamp,
+            lamarckian,
+            modulation,
+            retention,
+        } = learning;
         Self {
-            rule: learning.rule.into(),
-            learning_rate: learning.learning_rate,
-            weight_clamp: learning.weight_clamp,
-            lamarckian: learning.lamarckian,
-            modulation: learning.modulation.map(|modulation| LearnerModulation {
-                reward_source: modulation.reward_source.into(),
-                trace_decay: modulation.trace_decay,
-            }),
-            retention: learning.retention,
+            rule: rule.into(),
+            learning_rate,
+            weight_clamp,
+            lamarckian,
+            modulation: modulation.map(
+                |CoreRewardModulationConfig {
+                     reward_source,
+                     trace_decay,
+                     expectation_rate,
+                 }| LearnerModulation {
+                    reward_source: reward_source.into(),
+                    trace_decay,
+                    expectation_rate,
+                },
+            ),
+            retention,
         }
     }
 }
@@ -328,6 +348,11 @@ pub struct EdgeLearner {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub trace: Option<f32>,
+    /// The running expectation of the read signal, exactly when `trace` is
+    /// present (T31.F02).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expectation: Option<f32>,
 }
 
 /// One bundle (T25.F11): its record, its learned scale and its birth
@@ -458,7 +483,7 @@ pub enum WeightSurface {
 
 /// One dynamic edge (a learner or a passive member), keyed by surface,
 /// container and index: its weight in force and, for a learner, its
-/// learned own quantity, trace and initialization.
+/// learned own quantity, trace, expectation and initialization.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LearningEdge {
@@ -472,6 +497,11 @@ pub struct LearningEdge {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub trace: Option<f32>,
+    /// A learner's running expectation, exactly when `trace` is present
+    /// (T31.F02).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expectation: Option<f32>,
     /// A learner's initialization; omitted for a passive member.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -649,6 +679,7 @@ fn brain_edge(
         initialized: view.initialized,
         learned: view.learned,
         trace: view.trace,
+        expectation: view.expectation,
     });
     BrainEdge {
         source: edge.source().into(),
@@ -688,6 +719,7 @@ pub fn learning_view(genome: &CreatureGenome, learned: &LearnedState) -> Option<
                         applied,
                         learned: walked.view.and_then(|view| view.learned),
                         trace: walked.view.and_then(|view| view.trace),
+                        expectation: walked.view.and_then(|view| view.expectation),
                         initialized: walked.view.map(|view| view.initialized),
                     })
                 })

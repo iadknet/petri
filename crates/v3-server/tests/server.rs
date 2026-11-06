@@ -3156,7 +3156,9 @@ async fn get_creature_learning_lists_learned_scales_and_passive_members() {
         brain_sink_edge(graph, members[1])["learner"],
         serde_json::json!({
             "rule": "Oja", "learning_rate": 0.25, "weight_clamp": 3.0, "lamarckian": false,
-            "modulation": {"reward_source": "DamageDelta", "trace_decay": 0.5},
+            "modulation": {
+                "reward_source": "DamageDelta", "trace_decay": 0.5, "expectation_rate": 0.25,
+            },
             "retention": 1.0, "source": "member_default", "initialized": false,
         })
     );

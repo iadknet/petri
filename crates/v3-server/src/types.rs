@@ -62,6 +62,8 @@ mod tests {
     /// changes. T29.F02 deletes the `chance` of the config's capacity and
     /// share mutation: the config schema on the wire changes. T27.F02 adds
     /// held signals to the wire and widens `debug_perception` `nearby` to 72.
+    /// T31.F02 adds a modulation's `expectation_rate` and a learner's
+    /// `expectation` to the wire.
     #[test]
     fn protocol_version_is_v3alpha24() {
         assert_eq!(PROTOCOL_VERSION, "v3alpha24");
