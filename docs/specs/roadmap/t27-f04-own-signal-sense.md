@@ -52,7 +52,7 @@ memory. The goal reading reports the input's use per channel, zero included.
 | 6 | **No cost, founder unchanged.** No ledger flow, opcode cost, config key or rule is added. The founder reads no `OwnSignals`, so the founder-only viability runs are identical to main's. |
 | 7 | **Transport.** `TickTrace.static_inputs` holds the `StaticInputs` the run read (R4). `StaticInputsSnapshotPayload.signals` carries the eight values (`static_inputs.signals`); the creature window exports no new attribute. `PROTOCOL_VERSION` becomes `v3alpha24` with a §2 history line, and the generated `InputKey.ts` and payload types are regenerated. The inspector labels a read by its channel with no hand-copied channel count. |
 | 8 | **Refactors first.** Commit 1 lands R1–R4 with every pin, digest and `deterministic` block unchanged; a moved pin is a defect, except an `input_use` reading of an `UpstreamSlot(k)` at or past `OUTPUT_SLOT_COUNT`, which the census counted as a channel the brain never reads and R3 corrects to `OutOfWidth`, named in the commit. Commit 2 lands invariants 1–7. |
-| 9 | **Pins.** The draw universe widens (34 → 35 buckets), so every mutation-on draw stream moves: draw-stream tests, applied-trajectory digests, census pins (core, CLI, server, telemetry), fixture seeds chosen by a stated rule (re-chosen by it) and `deterministic` blocks are re-pinned by artifact in commit 2; the series records a `counter_definition_changes` entry for `input-use-v8`. `GENOME_FORMAT` (15) and the `mutation-effects` and coverage versions are unchanged: no stored genome's or context's meaning changes. |
+| 9 | **Pins.** The draw universe widens (34 → 35 buckets), which moves a pin exactly when its stream draws an input reference whose bucket index the widening shifts; a pin whose stream draws none, or whose draws land identically, holds and is not edited. Each moved pin (draw-stream tests, applied-trajectory digests, census pins in core, CLI, server and telemetry, fixture seeds chosen by a stated rule and re-chosen by it, `deterministic` blocks) is re-pinned by artifact in commit 2 with its cause named; the series records a `counter_definition_changes` entry for `input-use-v8`. `GENOME_FORMAT` (15) and the `mutation-effects` and coverage versions are unchanged: no stored genome's or context's meaning changes. |
 
 ## Architecture
 
@@ -106,11 +106,19 @@ wrong. Use counts are readings, zero included, and cannot.
       the bus).
 - [x] Commit 2: invariants 1–7, with a write-to-read fixture beside
       `simulation/tick/tests/signals.rs` covering invariant 4.
+- [ ] R1's frontend analog (R5): one `staticInputsPayload()` fixture in
+      `frontend/src/test/fixtures.ts` holding the one full
+      `StaticInputsSnapshotPayload` literal, and the eight hand-built
+      literals in `stores/samplePlayback.test.ts` (2),
+      `hooks/useSampleSessionResource.test.tsx`,
+      `components/inspector/hooks/useInspectorSampler.test.ts`,
+      `components/inspector/mesh/traceFocus.test.ts`,
+      `components/inspector/UnifiedInspector.nodeView.test.tsx`,
+      `components/inspector/VoteSurfaceBlock.test.tsx` and
+      `components/inspector/SamplerBar.test.tsx` spread over it with only
+      the fields each test sets; `npx tsc -b` passes.
 - [ ] The reference specs named in Inputs, the regenerated frontend types
-      and the inspector label: done, except the eight hand-built
-      `StaticInputsSnapshotPayload` literals in seven frontend test files,
-      which lack `signals`, so `npx tsc -b` fails there (blocked on the
-      spec owner's choice of route).
+      and the inspector label.
 - [x] Re-pins of invariant 9 by artifact, each cause named in the commit.
 - [ ] Viability, then `gate` and `goal` (benchmark specialist), and this
       spec's Performance and Goal Impact verdict.
@@ -152,8 +160,9 @@ epoch `t27-f02-goal.json` and the latest closed
 `t33-f03-sparse-sink-storage-goal.json`; ordinary thresholds. Under the
 standard baseline contract F04 adds no pressure: the sense is on in Orchards,
 Canyon and Confluence with no recipe change. The gate and goal epochs are
-re-pinned in the closing commit, because every mutation-on draw stream moves
-(invariant 9); a severe level's re-pin follows the user's decision on it.
+re-pinned in the closing commit when their `deterministic` blocks move with
+the input draw (invariant 9); a severe level's re-pin follows the user's
+decision on it.
 
 | Reading | Expected | A different reading says |
 | --- | --- | --- |
@@ -187,6 +196,9 @@ re-pinned in the closing commit, because every mutation-on draw stream moves
   (user, 2026-11-04: "Yes, declare it"). It is R1 and covers every
   hand-built `StaticInputs` literal, 26 in 23 files, not the six modules the
   Notes counted; it is public because integration tests and the battery
-  reader build snapshots too.
+  reader build snapshots too. Its frontend analog R5 (in-feature: the same
+  hand-copied snapshot, which T28.F01 extended by hand in each of the eight
+  test literals) is one `staticInputsPayload()` fixture in
+  `frontend/src/test/fixtures.ts`.
 - Deferred: the 40,000-tick reading of `OwnSignals` use goes to the next
   goal-long carrier that reads T27's signals; T27 names none after F02.
