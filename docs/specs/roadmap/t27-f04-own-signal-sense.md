@@ -193,7 +193,7 @@ from their epochs. All three worlds persist (final 6143, 2169, 4874). `OwnSignal
 `input_use`: connected above zero in the Orchards and Canyon drift and selected cohorts and in
 the Confluence drift cohort (Orchards channel 0 causal in 5 drift and 3 selected parents), zero
 in the Confluence selected cohort and every founder cohort; `consistency_violations` 0.
-Founder viability 30/30. The mutation-off control was not run. The severe level goes to the
+Founder viability 30/30. The mutation-off control (overlay `mutation.per_unit_rate` and `body_per_unit_rate` 0.0, the two fields `MutationConfig::disable_supply` zeroes) ran this tree against main 0aba6027e: the `deterministic` and `comparison` blocks of the two sweep summaries are identical (only identity, path and wall-clock fields differ), so no defect. The severe level goes to the
 user; epochs are not re-pinned. Raw hashes, byte counts and exit sources are in the readings.
 
 
