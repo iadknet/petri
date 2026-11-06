@@ -113,7 +113,9 @@ creature-tick past its flag would show it wrong.
 
 - [x] Focused tests: `cargo test -p v3-core --lib -- runtime::plasticity mutation::graph` -> pass; `cargo test -p v3-core --tests` -> pass.
 - [x] Viability: `cargo test -p v3-core --test viability` -> pass (30 tests), run first.
-- [x] Server and frontend: `cargo test -p v3-server` -> pass; `make frontend-lint frontend-test frontend-build` -> pass (715 tests); `make check` not yet run.
+- [x] Server, lab and telemetry: `cargo test -p v3-server`, `cargo test -p v3-lab`, `cargo test -p v3-telemetry` -> pass; `cargo test -p v3-cli` passes except the gate-series test `gate_profile_has_no_severe_regression_against_series_references`, which flags `plasticity_updates` severe against `t27-f02` (+108%) and waits on the user's gate decision.
+- [x] Frontend: `make frontend-lint frontend-test frontend-build` -> pass (715 tests).
+- [x] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy` -> clean.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
 - [ ] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
 - [ ] `make check` -> exit 0.
