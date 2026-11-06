@@ -281,23 +281,34 @@ fn draw_u(_: Option<Learning>, rng: &mut dyn RngCore) -> f32 {
     rng.gen_range(-1.0f32..=1.0)
 }
 
-/// The smallest deficit `1 − ρ` the enable draw and the step reach
-/// (T25.F09 invariant 6).
-pub(super) const RETENTION_DEFICIT_MIN: f32 = 1e-4;
+/// The smallest rate the log-uniform draw and the step reach: a retention's
+/// deficit `1 − ρ` (T25.F09 invariant 6) and an expectation rate (T31.F02).
+pub(super) const RATE_MIN: f32 = 1e-4;
 
-/// `EnableRetention`'s value law: one `u = gen_range(−4..=0)`, `ρ = 1 −
-/// 10ᵘ`, so the deficit is log-uniform over `[10⁻⁴, 1]`.
-pub(super) fn draw_retention(rng: &mut dyn RngCore) -> f32 {
+/// A rate log-uniform over `[10⁻⁴, 1]`: one `u = gen_range(−4..=0)`,
+/// `10ᵘ`.
+pub(super) fn draw_rate(rng: &mut dyn RngCore) -> f32 {
     let u = rng.gen_range(-4.0f32..=0.0);
-    1.0 - 10f32.powf(u)
+    10f32.powf(u)
 }
 
-/// `MutateRetention`'s per-target law: the deficit `d = 1 − ρ` steps by
-/// one `u ∈ [−1, 1]`, `d ← (d · (1 + 0.3u)).clamp(10⁻⁴, 1)` (`perturb`'s
-/// multiplicative branch, a log-space step), and `ρ = 1 − d`.
+/// A rate's step by one `u ∈ [−1, 1]`: `(rate · (1 + 0.3u)).clamp(10⁻⁴,
+/// 1)` (`perturb`'s multiplicative branch, a log-space step); a rate below
+/// the floor steps up to it.
+pub(super) fn step_rate(rate: f32, u: f32) -> f32 {
+    (rate * (1.0 + 0.3 * u)).clamp(RATE_MIN, 1.0)
+}
+
+/// `EnableRetention`'s value law: `ρ = 1 − d` for a drawn rate `d`, so
+/// the deficit is log-uniform over `[10⁻⁴, 1]`.
+pub(super) fn draw_retention(rng: &mut dyn RngCore) -> f32 {
+    1.0 - draw_rate(rng)
+}
+
+/// `MutateRetention`'s per-target law: the deficit `d = 1 − ρ` takes the
+/// rate step and `ρ = 1 − d`.
 pub(super) fn step_retention(retention: f32, u: f32) -> f32 {
-    let deficit = 1.0 - retention;
-    1.0 - (deficit * (1.0 + 0.3 * u)).clamp(RETENTION_DEFICIT_MIN, 1.0)
+    1.0 - step_rate(1.0 - retention, u)
 }
 
 /// `EnableHebbian`: one fresh learning, written to every admitted target.
