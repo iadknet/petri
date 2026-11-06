@@ -146,7 +146,17 @@ share in F01's census (the neutral share is unverified, note §2), nor for
 any other indicator. A lost world is a finding for the spec owner, not a
 re-pin. No diversity or cognition measure is added.
 
-**Measured verdict.** Not yet run.
+**Measured verdict.** Both profiles ran once on the final code (`4eb673dce`). Gate: CLI exit
+3, make exit 2, `severe` true against `t27-f02` and `t30-f26`; `plasticity_updates` 0.436 ->
+0.910 per creature tick (+108.45%, severe) and `decided_passes` 0.000021 -> 0.000468
+(+2128.57%, severe; 67 decided passes in one seed); wall time per creature tick 0.003201 ms
+against `t30-f26` 0.002960 ms (+8.16%, ok). Goal: CLI exit 3, make exit 2, `severe` true against
+`t27-f02-goal` and `t33-f01-goal`; `decided_passes` +295.38% (severe), `plasticity_updates`
++38.13% (flag), wall time per creature tick +38.70% against `t33-f01-goal` (flag). All three
+goal worlds keep a living population at 2,000 ticks (no extinction): Orchards 6,364 (epoch
+6,597), Canyon 659 (1,938), Confluence 3,094 (3,892). Both severes await the user's decision;
+no threshold, baseline or epoch pin changed. Raw and summary sizes, hashes and the per-seed
+plasticity split are in the readings.
 
 - Summaries: [gate](../../progress/features/t31-f02.json),
   [goal](../../progress/features/t31-f02-goal.json).
