@@ -1,12 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { SamplerPosition } from "../../../stores/samplePlayback.ts";
 import { annotation } from "../../../test/brainFixtures.ts";
-import {
-	zeroDecisionInputs,
-	zeroKindCounts,
-	zeroRing,
-	zeroVotes,
-} from "../../../test/traceFixtures.ts";
+import { staticInputsPayload } from "../../../test/fixtures.ts";
+import { zeroDecisionInputs, zeroKindCounts, zeroVotes } from "../../../test/traceFixtures.ts";
 import type { BrainView } from "../../../types/generated/BrainView.ts";
 import type { ExecutionSamplePayload } from "../../../types/generated/ExecutionSamplePayload.ts";
 import { deriveTraceFocus } from "./traceFocus.ts";
@@ -67,15 +63,7 @@ const sample: ExecutionSamplePayload = {
 			heading: "N",
 			energy_before: 10,
 			energy_after: 9,
-			static_inputs: {
-				food_here: 1,
-				neighbor_food: zeroRing(),
-				neighbor_barrier: zeroRing(),
-				neighbor_occupied: zeroRing(),
-				age_ticks: 8,
-				carried: [0, 0, 0, 0],
-				previous_outcome: [0, 0, 0, 0],
-			},
+			static_inputs: { ...staticInputsPayload(), food_here: 1, age_ticks: 8 },
 			hops: [
 				{
 					hop_index: 0,

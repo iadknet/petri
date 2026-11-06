@@ -3,13 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInspectorWorkspaceStore } from "../../stores/inspectorWorkspace.ts";
 import { useSamplePlaybackStore } from "../../stores/samplePlayback.ts";
 import { annotation } from "../../test/brainFixtures.ts";
-import { EMPTY_CARRIED } from "../../test/fixtures.ts";
-import {
-	zeroDecisionInputs,
-	zeroKindCounts,
-	zeroRing,
-	zeroVotes,
-} from "../../test/traceFixtures.ts";
+import { EMPTY_CARRIED, staticInputsPayload } from "../../test/fixtures.ts";
+import { zeroDecisionInputs, zeroKindCounts, zeroVotes } from "../../test/traceFixtures.ts";
 import type { BrainView } from "../../types/generated/BrainView.ts";
 import type { ExecutionSamplePayload } from "../../types/generated/ExecutionSamplePayload.ts";
 import type { MeshHopTracePayload } from "../../types/generated/MeshHopTracePayload.ts";
@@ -77,15 +72,7 @@ const sample: ExecutionSamplePayload = {
 			heading: "N",
 			energy_before: 10,
 			energy_after: 6,
-			static_inputs: {
-				food_here: 0,
-				neighbor_food: zeroRing(),
-				neighbor_barrier: zeroRing(),
-				neighbor_occupied: zeroRing(),
-				age_ticks: 0,
-				carried: [0, 0, 0, 0],
-				previous_outcome: [0, 0, 0, 0],
-			},
+			static_inputs: staticInputsPayload(),
 			debug_perception: null,
 			hops: [hop(0, 0, 1), hop(1, 0, 2), hop(2, 1, 1), hop(3, 1, 2)],
 			passes: [0, 1].map((pass_index) => ({

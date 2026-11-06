@@ -2,7 +2,9 @@ import type { CarriedSlots } from "../stores/creatureInspector.ts";
 import type { DefaultsResponse } from "../types/generated/DefaultsResponse.ts";
 import type { HealthPayload } from "../types/generated/HealthPayload.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
+import type { StaticInputsSnapshotPayload } from "../types/generated/StaticInputsSnapshotPayload.ts";
 import type { StatusEventPayload } from "../types/generated/StatusEventPayload.ts";
+import { zeroRing } from "./traceFixtures.ts";
 
 /** Test data: a live config for panel and store tests. It is not the production default config. */
 export const MOCK_CONFIG: SimulationConfig = {
@@ -293,10 +295,24 @@ export const MOCK_HEALTH_CENSUS: HealthPayload = {
 	creature_ticks_total: 0,
 };
 
-/** A status payload at a fresh world's values; spread into status fixtures. */
 /** Four empty carry slots (T28.F01). */
 export const EMPTY_CARRIED: CarriedSlots = [null, null, null, null];
 
+/** A static-input snapshot with every channel at zero; spread it and set only the fields a test reads. */
+export function staticInputsPayload(): StaticInputsSnapshotPayload {
+	return {
+		food_here: 0,
+		neighbor_food: zeroRing(),
+		neighbor_barrier: zeroRing(),
+		neighbor_occupied: zeroRing(),
+		age_ticks: 0,
+		carried: [0, 0, 0, 0],
+		previous_outcome: [0, 0, 0, 0],
+		signals: [0, 0, 0, 0, 0, 0, 0, 0],
+	};
+}
+
+/** A status payload at a fresh world's values; spread into status fixtures. */
 export const MOCK_STATUS: StatusEventPayload = {
 	state: "idle",
 	population: 0,

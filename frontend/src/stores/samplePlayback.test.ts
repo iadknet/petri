@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { zeroDecisionInputs, zeroKindCounts, zeroRing, zeroVotes } from "../test/traceFixtures.ts";
+import { staticInputsPayload } from "../test/fixtures.ts";
+import { zeroDecisionInputs, zeroKindCounts, zeroVotes } from "../test/traceFixtures.ts";
 import type { ExecutionSamplePayload } from "../types/generated/ExecutionSamplePayload.ts";
 import { useSamplePlaybackStore } from "./samplePlayback.ts";
 
@@ -12,15 +13,7 @@ function makeSample(): ExecutionSamplePayload {
 				heading: "N",
 				energy_before: 10,
 				energy_after: 9,
-				static_inputs: {
-					food_here: 0,
-					neighbor_food: zeroRing(),
-					neighbor_barrier: zeroRing(),
-					neighbor_occupied: zeroRing(),
-					age_ticks: 0,
-					carried: [0, 0, 0, 0],
-					previous_outcome: [0, 0, 0, 0],
-				},
+				static_inputs: staticInputsPayload(),
 				hops: [
 					{
 						hop_index: 0,
@@ -110,15 +103,7 @@ function makeSample(): ExecutionSamplePayload {
 				heading: "N",
 				energy_before: 9.5,
 				energy_after: 9,
-				static_inputs: {
-					food_here: 0,
-					neighbor_food: zeroRing(),
-					neighbor_barrier: zeroRing(),
-					neighbor_occupied: zeroRing(),
-					age_ticks: 1,
-					carried: [0, 0, 0, 0],
-					previous_outcome: [0, 0, 0, 0],
-				},
+				static_inputs: { ...staticInputsPayload(), age_ticks: 1 },
 				hops: [
 					{
 						hop_index: 0,
