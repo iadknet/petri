@@ -8,6 +8,7 @@ use crate::config::{MutationConfig, SimulationConfig};
 use crate::creature::body::body_ranges;
 use crate::genome::learning::InheritanceMapping;
 use crate::genome::CreatureGenome;
+use crate::mutation::graph::GraphOperator;
 use crate::mutation::reachability::ParentExecuted;
 use crate::mutation::types::MutationSummary;
 
@@ -38,3 +39,23 @@ impl MutationEngine {
         )
     }
 }
+
+/// The learning operators whose committed change reports its reach (T25.F12
+/// invariant 9).
+pub(crate) const ATTRIBUTE_OPERATORS: &[GraphOperator] = &[
+    GraphOperator::EnableHebbian,
+    GraphOperator::DisableHebbian,
+    GraphOperator::ClearLearningOverride,
+    GraphOperator::MutateHebbianRule,
+    GraphOperator::MutateHebbianRate,
+    GraphOperator::ToggleHebbianLamarckian,
+    GraphOperator::EnableRewardModulation,
+    GraphOperator::DisableRewardModulation,
+    GraphOperator::MutateRewardSource,
+    GraphOperator::MutateTraceDecay,
+    GraphOperator::ToggleCredits,
+    GraphOperator::EnableRetention,
+    GraphOperator::DisableRetention,
+    GraphOperator::MutateRetention,
+    GraphOperator::MutateExpectationRate,
+];

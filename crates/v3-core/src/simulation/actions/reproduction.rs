@@ -1140,33 +1140,16 @@ mod tests {
 
     /// A birth's committed learning edits reach the run's totals by their
     /// reach (T25.F12 invariant 9): over a pair-grouped parent's births, the
-    /// two totals sum to the applied events of the fourteen learning
-    /// operators, and both reaches are reached.
+    /// two totals sum to the applied events of the learning operators, and
+    /// both reaches are reached.
     #[test]
     fn a_births_learning_edits_reach_the_run_totals_by_broadcast() {
         use crate::config::SimulationConfig;
-        use crate::mutation::graph::GraphOperator;
+        use crate::mutation::engine::test_support::ATTRIBUTE_OPERATORS;
         use crate::mutation::types::MutationOperator as Op;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
         use rand::SeedableRng;
 
-        const ATTRIBUTE: [Op; 15] = [
-            Op::Graph(GraphOperator::EnableHebbian),
-            Op::Graph(GraphOperator::DisableHebbian),
-            Op::Graph(GraphOperator::ClearLearningOverride),
-            Op::Graph(GraphOperator::MutateHebbianRule),
-            Op::Graph(GraphOperator::MutateHebbianRate),
-            Op::Graph(GraphOperator::ToggleHebbianLamarckian),
-            Op::Graph(GraphOperator::EnableRewardModulation),
-            Op::Graph(GraphOperator::DisableRewardModulation),
-            Op::Graph(GraphOperator::MutateRewardSource),
-            Op::Graph(GraphOperator::MutateTraceDecay),
-            Op::Graph(GraphOperator::ToggleCredits),
-            Op::Graph(GraphOperator::EnableRetention),
-            Op::Graph(GraphOperator::DisableRetention),
-            Op::Graph(GraphOperator::MutateRetention),
-            Op::Graph(GraphOperator::MutateExpectationRate),
-        ];
         let mut reached = [false; 2];
         for seed in 0..64 {
             let mut cfg = SimulationConfig::default();
@@ -1199,9 +1182,13 @@ mod tests {
                 ),
                 ReproductionActionResult::Conceived
             );
-            let applied: u64 = ATTRIBUTE
+            let applied: u64 = ATTRIBUTE_OPERATORS
                 .iter()
-                .filter_map(|op| sim.stats.mutation_events_applied_total_by_operator.get(op))
+                .filter_map(|op| {
+                    sim.stats
+                        .mutation_events_applied_total_by_operator
+                        .get(&Op::Graph(*op))
+                })
                 .sum();
             let totals = sim.stats.mutation_attribute_changes_total_by_broadcast;
             assert_eq!(totals.iter().sum::<u64>(), applied, "seed {seed}");
