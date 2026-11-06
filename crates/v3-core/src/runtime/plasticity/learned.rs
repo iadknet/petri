@@ -368,6 +368,14 @@ impl BackendLearning {
     }
 
     /// Every quantity, edge learners' then scale learners'.
+    fn quantities(&self) -> impl Iterator<Item = &Quantity> {
+        self.edges
+            .iter()
+            .map(|learner| &learner.quantity)
+            .chain(self.scales.iter().map(|scale| &scale.quantity))
+    }
+
+    /// Every quantity mutably, edge learners' then scale learners'.
     fn quantities_mut(&mut self) -> impl Iterator<Item = &mut Quantity> {
         self.edges
             .iter_mut()
@@ -474,22 +482,15 @@ impl BackendLearning {
         let learner = &self.edges[index];
         let quantity = &learner.quantity;
         let initialized = self.initialized(quantity);
+        let modulated = initialized && quantity.config.modulation.is_some();
         LearnedEdge {
             occurrence: learner.occurrence,
             genomic: learner.genomic,
             birth: quantity.birth,
             learned: initialized.then_some(quantity.value),
             applied: self.learner_applied(index),
-            trace: quantity
-                .config
-                .modulation
-                .filter(|_| initialized)
-                .map(|_| quantity.trace),
-            expectation: quantity
-                .config
-                .modulation
-                .filter(|_| initialized)
-                .map(|_| quantity.expectation),
+            trace: modulated.then_some(quantity.trace),
+            expectation: modulated.then_some(quantity.expectation),
             learning: quantity.config,
             source: learner.source,
             initialized,
@@ -600,10 +601,7 @@ impl LearnedState {
     pub(crate) fn has_reward_modulated(&self) -> bool {
         self.backends.iter().any(|backend| {
             backend
-                .edges
-                .iter()
-                .map(|learner| &learner.quantity)
-                .chain(backend.scales.iter().map(|scale| &scale.quantity))
+                .quantities()
                 .any(|quantity| quantity.config.modulation.is_some())
         })
     }
