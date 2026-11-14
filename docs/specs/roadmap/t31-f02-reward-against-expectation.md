@@ -1,7 +1,7 @@
 # T31.F02 — Reward Against Expectation
 
-**Status**: In Progress
-**Last updated**: 2026-11-05
+**Status**: Complete
+**Last updated**: 2026-11-14
 **Feature**: T31.F02
 **Track**: [T31 — Reward Learning](../../roadmaps/t31-reward-learning.md)
 
@@ -117,12 +117,12 @@ results recorded before the rebase are superseded.
 
 - [x] Focused tests: `cargo test -p v3-core --no-fail-fast` (lib and every test target) -> pass; the draw-stream hashes and the four sampled trajectory digests re-pinned, every other v3-core pin holds.
 - [x] Viability: `cargo test -p v3-core --test viability` -> 30 passed, run first.
-- [ ] Server, lab, telemetry and CLI: `cargo test -p v3-core -p v3-lab -p v3-telemetry -p v3-cli -p v3-server --no-fail-fast` -> pass except `gate_profile_has_no_severe_regression_against_series_references`, severe against `t27-f04.json` on `plasticity_updates` (0.914138 vs 0.470596, +94.25%) and `decided_passes` (0.000427 vs 0.000000), open until the severe is accepted or resolved.
+- [x] Server, lab, telemetry and CLI: `cargo test -p v3-core -p v3-lab -p v3-telemetry -p v3-cli -p v3-server --no-fail-fast` -> pass; `gate_profile_has_no_severe_regression_against_series_references` passes once the gate epoch is re-pinned to `t31-f02` after the user accepted the severes.
 - [x] Frontend: `make frontend-lint frontend-test frontend-build` -> pass (716 tests).
 - [x] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy`, `make clone-check` -> clean.
-- [ ] Slow tier: `make rust-test-slow` -> pass.
+- [x] Slow tier: `make rust-test-slow` -> exit 0 (6 passed) on `ba7a0d3ff`.
 - [x] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
-- [ ] `make check` -> exit 0.
+- [x] `make check` -> exit 0 on the tested commit `ba7a0d3ff`.
 
 ## Performance and Goal Impact
 
@@ -194,9 +194,9 @@ changed, and the goal-long epoch is unchanged.
 
 ## Success Criteria
 
-- [ ] Every reward-modulated learner learns from its energy-scaled signal minus its running expectation at its own heritable tracking rate, with no global time constant or fixed scale constant (track criterion 2).
-- [ ] The rate is drawn at modulation's birth and stepped by `MutateExpectationRate`; the expectation starts at 0 at every birth and is never inherited.
-- [ ] The inspector states each modulated edge learner's tracking rate and the brain view carries its expectation beside its trace; gate and goal summaries are stored.
+- [x] Every reward-modulated learner learns from its energy-scaled signal minus its running expectation at its own heritable tracking rate, with no global time constant or fixed scale constant (track criterion 2).
+- [x] The rate is drawn at modulation's birth and stepped by `MutateExpectationRate`; the expectation starts at 0 at every birth and is never inherited.
+- [x] The inspector states each modulated edge learner's tracking rate and the brain view carries its expectation beside its trace; gate and goal summaries are stored.
 
 ## Notes for AI Agents
 
@@ -205,3 +205,4 @@ changed, and the goal-long epoch is unchanged.
 - Decision: R3 (audit, in-feature): `outcome_read` is the one rule putting an outcome bank on the creature's energy scale, shared by the `PreviousOutcome` sensor and the reward step.
 - Decision: R4 (audit, in-feature): the server's `From<CoreLearning>` destructures the core learning structs exhaustively, so a new field fails to compile until the wire carries it.
 - Deferred: the long-run reward-modulated share (note §2: the decline appears after about 60,000 ticks) is not read by this feature; T31 names no goal-long carrier and 40,000 ticks would not reach it, so the user's F06 decision reads F01's per-channel census on long runs after closure.
+- Cost: `/usage` totals not recorded (user command, not supplied); 4 implementer passes (build, self-review, post-review remediation, rebase re-pin) with 2, 1, 2 and 2 advisor consults; 4 spec-owner resumes after Plan; 2 Codex challenge rounds, final verdict `ready`; final review lens1 1 P1 (the gate severe, accepted by the user) and 1 P2, lens2 none, lens3 1 P2, both P2s remediated.

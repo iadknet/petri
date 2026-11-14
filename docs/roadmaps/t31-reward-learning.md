@@ -26,7 +26,7 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
 
 - [x] **T31.F01 — Which Reward Each Learner Listens To** — Depends on: None
   - Goal: An observer can read, per outcome channel and per surface, how many reward-modulated learners the population carries and whether each channel's share grows or shrinks over a run.
-- [ ] **T31.F02 — Reward Against Expectation** — Depends on: T31.F01, T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
+- [x] **T31.F02 — Reward Against Expectation** — Depends on: T31.F01, T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Phasic dopamine against a tonic baseline: a creature's synapses change when an outcome is better or worse than that synapse has come to expect, at a pace each lineage evolves, rather than on every raw gain or loss.
 - [ ] **T31.F03 — The Taste of a Meal** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Taste and a full gut: a creature senses how much it just ate, apart from everything else its body spent, and can use that sense for anything, a vote, a memory or a reward.
