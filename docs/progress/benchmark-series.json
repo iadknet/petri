@@ -1,7 +1,7 @@
 {
   "gate": {
     "series": "gate-v1",
-    "epoch_baseline": "docs/progress/features/t27-f04.json",
+    "epoch_baseline": "docs/progress/features/t31-f02.json",
     "closed": [
       "docs/progress/features/t10-f10-deterministic-benchmark-harness.json",
       "docs/progress/features/t01-f11-baseline-persistence-characterization.json",
@@ -120,7 +120,8 @@
       "docs/progress/features/t30-f21.json",
       "docs/progress/features/t30-f22.json",
       "docs/progress/features/t30-f26.json",
-      "docs/progress/features/t27-f04.json"
+      "docs/progress/features/t27-f04.json",
+      "docs/progress/features/t31-f02.json"
     ]
   },
   "goal": {
@@ -333,7 +334,7 @@
   ],
   "goal_worlds": {
     "series": "goal-worlds-v1",
-    "epoch_baseline": "docs/progress/features/t27-f04-goal.json",
+    "epoch_baseline": "docs/progress/features/t31-f02-goal.json",
     "closed": [
       "docs/progress/features/t12-f04-baseline-world-set-goal.json",
       "docs/progress/features/t13-f01-module-recruitment-observability-goal.json",
@@ -405,7 +406,8 @@
       "docs/progress/features/t33-f03-sparse-sink-storage-goal.json",
       "docs/progress/features/t33-f02-goal.json",
       "docs/progress/features/t33-f01-goal.json",
-      "docs/progress/features/t27-f04-goal.json"
+      "docs/progress/features/t27-f04-goal.json",
+      "docs/progress/features/t31-f02-goal.json"
     ]
   },
   "goal_worlds_long": {

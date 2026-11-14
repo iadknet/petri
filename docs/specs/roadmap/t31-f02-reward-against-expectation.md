@@ -121,7 +121,7 @@ results recorded before the rebase are superseded.
 - [x] Frontend: `make frontend-lint frontend-test frontend-build` -> pass (716 tests).
 - [x] Lint and format: `cargo check --workspace --all-targets`, `cargo fmt --all --check`, `make rust-clippy`, `make clone-check` -> clean.
 - [ ] Slow tier: `make rust-test-slow` -> pass.
-- [ ] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
+- [x] Gate and goal: summaries at `docs/progress/features/t31-f02.json` and `t31-f02-goal.json`, local raw hash, byte count and verification time checked, series entries pointing to them, no full report staged.
 - [ ] `make check` -> exit 0.
 
 ## Performance and Goal Impact
@@ -182,8 +182,11 @@ plateau population, Orchards 6,719 / 3,400 / 6,849 against 6,143 / 3,432 /
 6,694; Canyon 1,343 / 8 / 1,192 against 2,169 / 22 / 1,722; Confluence
 6,369 / 394 / 5,653 against 4,874 / 261 / 4,445. Canyon runs below the epoch
 on all three. The goal summary records `dirty: true` (the gate summary was
-staged, not committed, when the goal run began). Both severe flags are open
-until the user accepts them or remediation removes them.
+staged, not committed, when the goal run began). The user accepted the three
+severes (gate `plasticity_updates` and `decided_passes`, goal `vm_steps`) on
+2026-11-14, after being shown these readings: "Accept, merge". The gate and
+goal-worlds epochs are re-pinned to these summaries; no threshold or test
+changed, and the goal-long epoch is unchanged.
 
 - Summaries: [gate](../../progress/features/t31-f02.json),
   [goal](../../progress/features/t31-f02-goal.json).
