@@ -149,9 +149,41 @@ share in F01's census (the neutral share is unverified, note §2), nor for
 any other indicator. A lost world is a finding for the spec owner, not a
 re-pin. No diversity or cognition measure is added.
 
-**Measured verdict.** Not yet measured on the rebased tree. The run on
-`4eb673dce`, before the rebase onto T27.F04, is superseded and carries no
-acceptance.
+**Measured verdict.** Measured on the tree rebased onto T27.F04 (`7a420c500`,
+HEAD `58fa6b207`), release build, Apple M1 Pro, one run per profile, sequential.
+Both profiles ended `severe: true` against their `t27-f04` epochs and no world
+went extinct. The run on `4eb673dce`, before the rebase, is superseded.
+
+| Profile | CLI exit | `make` exit | `severe` | Summary | Raw (local, ignored) |
+| --- | --- | --- | --- | --- | --- |
+| gate | 3 (`measurement_evidence.cli_exit`) | 2 (shell) | true | `t31-f02.json`, 49,403 B, sha256 `0da690cb94052d90cdd863c4574c2f67f40eb1ed847a9a7e50a161e0e250cdd1` | `.bench-artifacts/t31-f02/gate.json`, 197,844 B, sha256 `c40ac9f84b9ab13481df97f03400305c2d68954b868d2ccf22995766a62cfe1e` |
+| goal | 3 (same) | 2 (shell) | true | `t31-f02-goal.json`, 889,678 B, sha256 `b549766513a62744bdaaafe0a8ad16b551097d902c20f225c73879ed4d270bd7` | `.bench-artifacts/t31-f02/goal.json`, 7,948,876 B, sha256 `6286136c003510aa1212f1050e390fd7c898b74e9436dd551e93745a63aedd92` |
+
+Thresholds: work flag 10%, work severe 50%, wall flag 25%, wall severe 100%,
+wall levels not fatal. Severe flags, each against the epoch:
+
+- Gate `plasticity_updates`: 0.914138 against 0.470596 per creature tick,
+  +94.25%, severe. Not predeclared as an expected movement; trajectories move
+  on this tree (the predeclaration says so for work counters).
+- Gate `decided_passes`: 0.000427 against 0.000000, severe (no percentage, the
+  reference is zero); 61 decided passes in 143,009 creature ticks, 59 in seed 22.
+- Goal `vm_steps`: 1.086231 against 0.529221 per creature tick, +105.25%,
+  severe. Seed 33 (Confluence) holds 19.0 M of the 28.8 M steps (1.888 per
+  creature tick). Not predeclared. Every other goal counter is `ok`,
+  `plasticity_updates` -33.50% and `decided_passes` -70.98% among them.
+
+Wall time per creature tick: gate 0.004079 ms against the epoch's stored
+0.002932 ms, +39.13%, would flag at 25%; goal 0.009295 ms against 0.008514 ms,
++9.17%, inside the flag. The epoch carries no wall comparison
+(`wall_clock: null`), so the CLI records no wall level in either summary.
+
+Goal persistence at 2,000 ticks: no world went extinct. Final / minimum /
+plateau population, Orchards 6,719 / 3,400 / 6,849 against 6,143 / 3,432 /
+6,694; Canyon 1,343 / 8 / 1,192 against 2,169 / 22 / 1,722; Confluence
+6,369 / 394 / 5,653 against 4,874 / 261 / 4,445. Canyon runs below the epoch
+on all three. The goal summary records `dirty: true` (the gate summary was
+staged, not committed, when the goal run began). Both severe flags are open
+until the user accepts them or remediation removes them.
 
 - Summaries: [gate](../../progress/features/t31-f02.json),
   [goal](../../progress/features/t31-f02-goal.json).
