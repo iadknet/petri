@@ -1,9 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it } from "vitest";
 import { buildStartupRequest, useStartupConfigStore } from "../../../stores/startupConfig.ts";
-import { WithMockDefaults, heldPreset, hydrateStartupPreset } from "../../../test/configPanel.tsx";
+import { heldPreset, hydrateStartupPreset, WithMockDefaults } from "../../../test/configPanel.tsx";
 import { MOCK_DEFAULTS } from "../../../test/fixtures.ts";
 import { FoodTypesSection } from "./FoodTypesSection.tsx";
+
 function Harness() {
 	const state = useStartupConfigStore();
 	return (

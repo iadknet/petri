@@ -4,9 +4,9 @@ import type { BrainView } from "../../../types/generated/BrainView.ts";
 import type { NodeAnnotation } from "../../../types/generated/NodeAnnotation.ts";
 import { analyzeMesh } from "./meshAnalysis.ts";
 import {
+	buildMeshFlowScene,
 	MESH_FLOW_SOURCE_HANDLE_ID,
 	MESH_FLOW_TARGET_HANDLE_ID,
-	buildMeshFlowScene,
 } from "./meshFlowAdapter.ts";
 import type { MeshLayout } from "./meshLayout.ts";
 import { deriveMeshSemantics } from "./meshSemantics.ts";

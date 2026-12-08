@@ -1,6 +1,6 @@
-import { RowActions, RowLabel, dirtyTint } from "./FieldRow.tsx";
 import { useAppliedValue } from "./baseline.ts";
 import { useDefaultValue } from "./defaults.ts";
+import { dirtyTint, RowActions, RowLabel } from "./FieldRow.tsx";
 import { useRowFilter } from "./filter.ts";
 import type { BooleanFieldDef } from "./types.ts";
 

@@ -1,7 +1,7 @@
 import type { FoodTypeConfig } from "../../../types/generated/FoodTypeConfig.ts";
+import { useConfigDefaults } from "../shared/defaults.ts";
 import { FieldRow, NUMBER_INPUT_CLASS } from "../shared/FieldRow.tsx";
 import { NumberInput } from "../shared/NumberInput.tsx";
-import { useConfigDefaults } from "../shared/defaults.ts";
 import { formatConfigNumber } from "../shared/numberFormat.ts";
 import type { FieldDef } from "../shared/types.ts";
 

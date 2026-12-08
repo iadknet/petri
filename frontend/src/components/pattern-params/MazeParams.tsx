@@ -1,6 +1,7 @@
 import type { PatternParamsOf } from "../../types/pattern.ts";
 
 type MazeParamsType = PatternParamsOf<"Maze">;
+
 import { ParamField } from "./ParamField.tsx";
 
 interface MazeParamsProps {

@@ -8,7 +8,7 @@ import type { MeshPassTracePayload } from "../../types/generated/MeshPassTracePa
 import type { TickTracePayload } from "../../types/generated/TickTracePayload.ts";
 import type { VoteSink } from "../../types/generated/VoteSink.ts";
 import type { VoteKind } from "../../types/vote-sinks.ts";
-import { VOTE_KINDS, driveSinkIndex, voteSinkIndex } from "../../types/vote-sinks.ts";
+import { driveSinkIndex, VOTE_KINDS, voteSinkIndex } from "../../types/vote-sinks.ts";
 import { VoteSurfaceBlock } from "./VoteSurfaceBlock.tsx";
 
 function makeTick(
