@@ -47,10 +47,44 @@ dependency resolution, not to reinstalling the committed lockfile.
 supported lockfiles. OSV's online service receives package metadata and file
 hashes, not project source. Any vulnerability exception requires explicit review.
 
+## Dependency updates
+
+Dependabot opens weekly update pull requests for GitHub Actions, Cargo and the
+frontend npm application: at most three open per ecosystem, each assigned to the
+maintainer, each after the seven-day cooldown.
+
+One kind merges without a person. After every CI job has succeeded, `ci.yml`
+squash-merges a pull request when all of these hold:
+
+- its author is Dependabot (by numeric account ID), from this repository,
+  targeting `main`, not a draft;
+- `dependabot/fetch-metadata` verifies Dependabot's signed commit and reports the
+  `cargo-compatible` or `npm-compatible` group with a minor or patch update;
+- it modifies exactly one file: `Cargo.lock` for the Cargo group or
+  `frontend/package-lock.json` for the npm group.
+
+The merge names the tested commit, so a changed pull request is refused. Major
+updates, manifest changes, GitHub Actions updates and security updates wait for
+manual review.
+
+Limits to keep in mind:
+
+- The merge job is the only job with a write token (`contents: write`). It runs
+  no pull request code and no action. `scripts/workflow-policy-check` rejects any
+  other job-level permission and requires the merge to wait for every CI job.
+- GitHub's repository-wide auto-merge setting stays disabled: it cannot be
+  limited to one author. The Dependabot restriction lives in this workflow, and
+  the ruleset on `main` applies to its merges without a bypass. People and
+  automation with write access remain trusted.
+- An automatic merge trusts the registry: a harmful minor or patch release that
+  is older than seven days and unknown to OSV would reach `main`.
+- Merges made with the workflow token do not start push workflows on `main`.
+
 ## Deferred release controls
 
 After the release artifact is selected, add an SBOM and build provenance
 attestation, then decide whether GitHub dependency
-review, CodeQL, OpenSSF Scorecard, and repository rulesets apply. These controls
+review, CodeQL, and OpenSSF Scorecard apply. A ruleset already protects `main`
+(pull requests, up-to-date required checks, no force push or deletion). The deferred controls
 depend on the selected release model and GitHub plan, so they are intentionally
 not enabled until the release model is established.

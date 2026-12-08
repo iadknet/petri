@@ -1,0 +1,134 @@
+#!/bin/sh
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+checker=$script_dir/workflow-policy-check
+test_root=$(mktemp -d "${TMPDIR:-/tmp}/petri-workflow-policy-test.XXXXXX")
+trap 'rm -rf "$test_root"' EXIT HUP INT TERM
+
+fail() {
+  printf 'workflow-policy-check-test: %s\n' "$*" >&2
+  exit 1
+}
+
+pin=0123456789abcdef0123456789abcdef01234567
+
+# Fixture knobs, reset before every case.
+reset_fixture() {
+  rm -f "$test_root"/*.yml
+  workflow=ci.yml
+  workflow_permissions='  contents: read'
+  build_extra=''
+  needs='      - build
+      - test'
+  metadata_permissions='      pull-requests: read'
+  merge_permissions='      contents: write
+      pull-requests: read'
+  action="actions/checkout@$pin"
+  with_dependabot_jobs=1
+}
+
+write_fixture() {
+  {
+    printf '%s\n' 'name: CI' 'on: pull_request' 'permissions:' "$workflow_permissions" 'jobs:' \
+      '  build:' '    runs-on: ubuntu-24.04'
+    [ -z "$build_extra" ] || printf '%s\n' "$build_extra"
+    printf '%s\n' '    steps:' "      - uses: $action" \
+      '  test:' '    runs-on: ubuntu-24.04' '    steps:' '      - run: make test'
+    if [ "$with_dependabot_jobs" -eq 1 ]; then
+      printf '%s\n' '  dependabot-metadata:' '    needs:' "$needs" '    runs-on: ubuntu-24.04' \
+        '    permissions:' "$metadata_permissions" '    steps:' '      - run: true' \
+        '  dependabot-merge:' '    needs: dependabot-metadata' '    runs-on: ubuntu-24.04' \
+        '    permissions:' "$merge_permissions" '    steps:' '      - run: true'
+    fi
+  } >"$test_root/$workflow"
+}
+
+run_checker() {
+  "$checker" "$test_root" 2>&1
+}
+
+expect_pass() {
+  write_fixture
+  output=$(run_checker) || { printf '%s\n' "$output" >&2; fail "fixture unexpectedly failed: $1"; }
+}
+
+expect_failure() {
+  write_fixture
+  if output=$(run_checker); then
+    fail "fixture unexpectedly passed: $1"
+  fi
+  printf '%s\n' "$output" | grep -F "$1" >/dev/null || {
+    printf '%s\n' "$output" >&2
+    fail "missing expected diagnostic: $1"
+  }
+}
+
+reset_fixture
+expect_pass 'ci.yml with the two Dependabot jobs'
+
+reset_fixture
+with_dependabot_jobs=0
+expect_pass 'workflow without job-level permissions'
+
+# Rules that predate the Dependabot jobs.
+reset_fixture
+workflow_permissions='  contents: write'
+expect_failure 'does not use read-only contents permission'
+
+reset_fixture
+workflow_permissions='  contents: read
+  issues: write'
+expect_failure 'grants a write permission at workflow level'
+
+reset_fixture
+action='actions/checkout@v7'
+expect_failure 'contains an unpinned action'
+
+# Job-level permissions: only the two named jobs, only in ci.yml, exact lines.
+reset_fixture
+build_extra='    permissions:
+      contents: write'
+expect_failure 'job-level permissions'
+
+reset_fixture
+build_extra='    permissions: write-all'
+expect_failure 'job-level permissions'
+
+reset_fixture
+with_dependabot_jobs=0
+action="actions/checkout@$pin
+  inline: { runs-on: ubuntu-24.04, permissions: { contents: write }, steps: [] }"
+expect_failure 'job-level permissions'
+
+reset_fixture
+workflow=other.yml
+expect_failure 'job-level permissions'
+
+reset_fixture
+metadata_permissions='      pull-requests: write'
+expect_failure 'job-level permissions'
+
+reset_fixture
+merge_permissions='      contents: write
+      pull-requests: write'
+expect_failure 'job-level permissions'
+
+reset_fixture
+merge_permissions='      contents: write
+      pull-requests: read
+      actions: write'
+expect_failure 'job-level permissions'
+
+# The merge waits for every other job.
+reset_fixture
+needs='      - build'
+expect_failure 'dependabot-metadata must need every other job'
+
+reset_fixture
+needs='      - build
+      - test
+      - missing'
+expect_failure 'dependabot-metadata must need every other job'
+
+printf 'Workflow policy checker regression tests passed.\n'

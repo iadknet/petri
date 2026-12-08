@@ -125,3 +125,73 @@ jobs:
         with: { persist-credentials: false }
       - uses: zizmorcore/zizmor-action@3dc1ecc9bcb9e94e9b2c709687979e1298497054 # v0.6.2
         with: { advanced-security: false, online-audits: false, version: v1.29.0 }
+
+  # Dependabot-only merge (SECURITY.md). Runs after every CI job succeeded;
+  # scripts/workflow-policy-check keeps the needs list complete and the
+  # permissions of these two jobs exact.
+  dependabot-metadata:
+    needs:
+      - policy
+      - clones
+      - rust-format
+      - rust-test
+      - rust-clippy
+      - frontend
+      - dependency
+      - skill-security
+      - secret-history
+      - actions-security
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.id == 49699333 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # fetch-metadata reads the pull request's commits
+    outputs:
+      group: ${{ steps.metadata.outputs.dependency-group }}
+      update-type: ${{ steps.metadata.outputs.update-type }}
+    steps:
+      - id: metadata
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+  # Holds the only write token in this workflow. It runs no pull request code
+  # and no action: one first-party API read, then the merge request.
+  dependabot-merge:
+    needs: dependabot-metadata
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.user.id == 49699333 &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft &&
+      (needs.dependabot-metadata.outputs.group == 'cargo-compatible' ||
+       needs.dependabot-metadata.outputs.group == 'npm-compatible') &&
+      (needs.dependabot-metadata.outputs.update-type == 'version-update:semver-minor' ||
+       needs.dependabot-metadata.outputs.update-type == 'version-update:semver-patch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # merge the pull request
+      pull-requests: read # list the pull request's changed files
+    steps:
+      - name: Merge a lockfile-only compatible update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GROUP: ${{ needs.dependabot-metadata.outputs.group }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PULL_REQUEST: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+        run: |
+          case "$GROUP" in
+            cargo-compatible) lockfile=Cargo.lock ;;
+            npm-compatible) lockfile=frontend/package-lock.json ;;
+            *) echo "unexpected group: $GROUP" >&2; exit 1 ;;
+          esac
+          files=$(gh api "$PULL_REQUEST/files?per_page=2" --jq '.[] | "\(.status) \(.filename)"')
+          if [ "$files" != "modified $lockfile" ]; then
+            echo "not a $lockfile-only change; leaving the pull request for manual review" >&2
+            exit 1
+          fi
+          gh api --method PUT "$PULL_REQUEST/merge" -f merge_method=squash -f sha="$HEAD_SHA"
