@@ -1,7 +1,7 @@
 # T31 — Reward Learning
 
 **Status**: In Progress
-**Last updated**: 2026-11-04
+**Last updated**: 2026-12-08
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -28,13 +28,13 @@ review: [T31 design review](../progress/readings/t31-design-review.md).
   - Goal: An observer can read, per outcome channel and per surface, how many reward-modulated learners the population carries and whether each channel's share grows or shrinks over a run.
 - [x] **T31.F02 — Reward Against Expectation** — Depends on: T31.F01, T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
   - Goal: Phasic dopamine against a tonic baseline: a creature's synapses change when an outcome is better or worse than that synapse has come to expect, at a pace each lineage evolves, rather than on every raw gain or loss.
-- [ ] **T31.F03 — The Taste of a Meal** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
+- [ ] **T31.F03 — The Taste of a Meal** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24, T30.F27
   - Goal: Taste and a full gut: a creature senses how much it just ate, apart from everything else its body spent, and can use that sense for anything, a vote, a memory or a reward.
 - [ ] **T31.F04 — Rewards From What the Creature Senses** — Depends on: T31.F02, T31.F03
   - Goal: Learned cues: a synapse can take anything the creature senses or remembers as its reward, so a full belly, the smell of food or a value the brain wrote to memory can come to reinforce what led to it.
 - [ ] **T31.F05 — Rewards From a Neuron** — Depends on: T31.F04
   - Goal: Modulatory neurons: a synapse can learn from a signal one of the creature's own neurons computes, so rewards such as relief from hunger or a surprise can evolve from what the creature senses.
-- [ ] **T31.F06 — Centered Hebbian Trace** — Depends on: T31.F02
+- [ ] **T31.F06 — Centered Hebbian Trace** — Depends on: T31.F02, T30.F27
   - Goal: A synapse remembers how much more or less its two sides fired together than usual, so a reward strengthens the pairings that stood out rather than every pairing that was merely busy.
 
 ## Notes for AI Agents

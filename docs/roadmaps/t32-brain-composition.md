@@ -1,7 +1,7 @@
 # T32 — Brain Composition
 
 **Status**: Planned
-**Last updated**: 2026-11-04
+**Last updated**: 2026-12-08
 **On hold**: by the user on 2026-11-02, pending a decision on the track;
 its rows are out of the master priority order.
 **Master**: [Program Roadmap](../roadmap.md)
@@ -26,11 +26,11 @@ review: [T32 design review](../progress/readings/t32-design-review.md).
 
 ## Executable Features
 
-- [ ] **T32.F01 — Brain Signals Add Up** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
+- [ ] **T32.F01 — Brain Signals Add Up** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24, T30.F27
   - Goal: Dendritic summation: a node's output adds to what earlier nodes put on the bus, so two nodes that each see part of a situation combine on one slot and a later node refines an earlier one instead of overwriting it.
 - [ ] **T32.F02 — Memories Fade at an Evolved Pace** — Depends on: T32.F01
   - Goal: A leaky membrane: a memory slot adds what the brain writes to what it still holds and fades between ticks at a rate each lineage inherits and mutates, from a scratch value gone next tick to a running total that never fades.
-- [ ] **T32.F03 — Each Memory Neuron Keeps Its Own Clock** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24
+- [ ] **T32.F03 — Each Memory Neuron Keeps Its Own Clock** — Depends on: T30.F17, T30.F19, T30.F21, T30.F22, T30.F23, T30.F24, T30.F27
   - Goal: Membrane time constants belong to the cell: a stateful node inherits whether it keeps time by the world's tick or by its own firing, so a lineage can carry a memory whose fading does not depend on how many actions the creature took, or one that integrates every time it runs.
 
 ## Notes for AI Agents

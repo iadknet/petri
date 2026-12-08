@@ -135,6 +135,10 @@ flowchart TD
   Reproduction draws from a stream derived from the scheduler's RNG each
   tick; that keeps draw streams as they are, and has been the design since
   independent per-purpose streams were cut on 2026-10-22.
+  A seeded run's results are the same bits on the supported hosts (macOS
+  arm64 and Linux x86_64, at the locked dependencies): core computes
+  its transcendental math (`exp`, `ln`, `powf`, `tanh`, `sin` and the like)
+  through one implementation it owns the choice of, never the host's libm.
 - **Birth**: the birth constructor drafts the child (genome, mutation,
   inherited payload, provenance) and finalizes it; the simulation supplies
   world context. Its mutation step (the engine under the config's body
@@ -169,3 +173,4 @@ binaries, and sensors' field access through another type. Design notes:
 
 | Debt | Today | Paid by |
 | --- | --- | --- |
+| G31 | `v3-core`'s production transcendental calls (`f32`/`f64` `exp`, `exp2`, `ln`, `ln_1p`, `powf`, `tanh`, `sin`, `cos`, `hypot`; brain node evaluation, action decoding, body-gene mutation, grazing, the food stream, fertility, patterns, config derivation, clade entropy) reach the host's libm, whose last bit differs between macOS and Linux; pins taken on macOS move on Linux CI, and `census_pins`' crafted-population test is ignored off macOS under `WORKAROUND(T30.F27)`, and `platform_digest` in `crates/v3-core/tests/viability.rs` keeps a separate Linux x86_64 expectation for three trajectory tests | T30.F27 |

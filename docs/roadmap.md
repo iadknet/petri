@@ -1,7 +1,7 @@
 # Diverse Ecosystems and Complex Cognition
 
 **Status**: Active
-**Last updated**: 2026-11-05
+**Last updated**: 2026-12-08
 
 Program 2. Program 1 (2026-09-02 to 2026-10-12) is archived with what it
 closed, what made evolution start working and the findings it carried
@@ -24,7 +24,7 @@ attributed to the feature whose closure moved it.
 - [x] **T27 — Social Signals and Exchange** — [Roadmap](roadmaps/t27-social-signals-and-exchange.md) — Depends on: T26, T29, T30
 - [x] **T28 — Niche Construction** — [Roadmap](roadmaps/t28-niche-construction.md) — Depends on: T26, T27, T29, T30
 - [x] **T29 — Heredity** — [Roadmap](roadmaps/t29-heredity.md) — Depends on: T25, T30
-- [x] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
+- [ ] **T30 — Core Boundaries** — [Roadmap](roadmaps/t30-core-boundaries.md) — Depends on: None
 - [ ] **T31 — Reward Learning** — [Roadmap](roadmaps/t31-reward-learning.md) — Depends on: T25, T30
 - [ ] **T32 — Brain Composition** — [Roadmap](roadmaps/t32-brain-composition.md) — Depends on: T30
 - [ ] **T33 — Simulation Throughput** — [Roadmap](roadmaps/t33-simulation-throughput.md) — Depends on: None
@@ -81,7 +81,7 @@ Standing rules. Execution policy stays in [`docs/workflow.md`](workflow.md).
 
 Priority order for new starts: T30.F03, T26.F01, T25.F10, T27.F01, T26.F02,
 T27.F03, T30.F01, T30.F07, T30.F08, T25.F11, T30.F10, T25.F12, T29.F01, T29.F02, T29.F03,
-T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T30.F20, T28.F01, T28.F02, T28.F03, T33.F01, T33.F02, T33.F03, T30.F21, T30.F22, T30.F23, T30.F24, T30.F25, T30.F26, T27.F04, T31.F01, T31.F02, T31.F03, T31.F04, T31.F05, T31.F06.
+T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14, T30.F15, T30.F16, T30.F17, T30.F19, T29.F04, T27.F02, T30.F20, T28.F01, T28.F02, T28.F03, T33.F01, T33.F02, T33.F03, T30.F21, T30.F22, T30.F23, T30.F24, T30.F25, T30.F26, T27.F04, T31.F01, T31.F02, T30.F27, T31.F03, T31.F04, T31.F05, T31.F06.
 
 - T33 (simulation throughput) was placed on 2026-11-03 at the user's
   direction ("Make R1 a feature") from the
@@ -116,6 +116,13 @@ T30.F02, T30.F04, T30.F05, T30.F06, T30.F09, T30.F11, T30.F12, T30.F13, T30.F14,
   2026-11-05 at T30.F24's closure ("Add one T30 row (Recommended)") to pay
   that feature's two pattern accepts; placing it after T30.F25 is an
   assistant proposal, and it is not a root.
+  T30.F27 (one arithmetic on every host) was added on 2026-12-08 at the
+  user's direction ("create the roadmap row") after Linux CI moved census
+  pins taken on macOS; it reopens T30. Placing it after T31.F02 and before
+  T31.F03, so the re-pin lands before more pins are taken, is an assistant
+  proposal. It is a dependency of the mechanism roots T31.F03, T31.F06,
+  T32.F01 and T32.F03 (user, 2026-12-08: "Yes, make it a dependency
+  (Recommended)"), from the debt-first requirement below.
 
 - T32 is on hold (user, 2026-11-02: "I'm still not entirely convinced that
   T32 is a good idea and I'd like to save that until later to think about

@@ -1,7 +1,7 @@
 # T30 — Core Boundaries
 
-**Status**: Complete
-**Last updated**: 2026-11-05
+**Status**: In Progress
+**Last updated**: 2026-12-08
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -10,14 +10,16 @@ The code follows [`docs/architecture.md`](../architecture.md): `v3-core`
 dependencies point down with no cycles, each concept has its one owner, and
 the frontend reads a brain view the server owns rather than the genome's
 internal layout. Every row pays known debts and changes no simulation
-behavior in seeded worlds or benchmark pins; T30.F26 alone fixes the
-server's pattern-apply removal order and the overflow at the `u16` edge.
+behavior in seeded worlds or benchmark pins, with two exceptions: T30.F26
+fixes the server's pattern-apply removal order and the overflow at the
+`u16` edge, and T30.F27 moves core's transcendental math off the host's
+libm, which moves seeded trajectories once under a predeclared re-pin.
 
 ## Track Success Criteria
 
-- [x] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
+- [ ] `v3-core` follows the architecture's dependency order and named prohibitions, and none of the known debts this track's rows name remains.
 - [x] The creature inspector, the sampler, the action log and the paint API read server-owned wire types whose frontend types are generated from, or tested against, the Rust types; no frontend file copies a core type or a config default or recomputes a genome rule.
-- [x] Every row leaves seeded trajectories, populations and draw streams unchanged: any pin that moves is a defect. T30.F26's exception is the server's pattern-apply removal order and the draws for bounds past the `u16` edge, which no seeded world or pin reaches.
+- [x] Every row leaves seeded trajectories, populations and draw streams unchanged: any pin that moves is a defect. T30.F26's exception is the server's pattern-apply removal order and the draws for bounds past the `u16` edge, which no seeded world or pin reaches. T30.F27's exception is its predeclared re-pin: every pin that moves does so because a transcendental result changed in its last bits, and afterwards the same seeded run gives the same bits on macOS arm64 and Linux x86_64.
 
 ## Executable Features
 
@@ -71,6 +73,8 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
   - Goal: A person reading the drive census sees every drive path a creature's genome carries, each bundle member counted and signed by the weight the genome composes for it rather than by its own modifier alone, so a member the bundle carries is no longer missed or miscounted, with no simulation behavior change.
 - [x] **T30.F26 — Patterns Draw in a Fixed Order inside u16 Bounds** — Depends on: T30.F24
   - Goal: A pattern applied to a paused live world places its barriers and removes the creatures it covers in the same order every time it is applied with the same seed, and a pattern whose bounds reach past the last addressable cell draws inside them instead of overflowing, with every seeded world's terrain unchanged.
+- [ ] **T30.F27 — One Arithmetic on Every Host** — Depends on: None
+  - Goal: A seeded world run on an arm64 Mac and on an x86_64 Linux machine produces the same creatures, energies and censuses bit for bit, because core computes its transcendental math through one implementation instead of each host's own library, so CI on Linux checks the same pins a developer's Mac does; trajectories move once, under a predeclared re-pin.
 
 ## Notes for AI Agents
 
@@ -650,7 +654,43 @@ server's pattern-apply removal order and the overflow at the `u16` edge.
   edge. The criterion stays checked."). It depends on T30.F24, which builds
   the shared tail and places the markers. It is not a dependency of the remaining mechanisms (assistant
   proposal): no mechanism builds on pattern order.
-- Verification (assistant proposal): each row gate with pins unchanged; F01
+- F27 (user, 2026-12-08, after pull request 13's CI failed
+  `census_pins`' crafted-population test on Linux, choosing between running
+  that CI cell on macOS and ignoring the test off macOS, and asked whether
+  to add a row for platform-independent math): "Let's do this for now and
+  create the roadmap row. #[cfg_attr(not(target_os = "macos"), ignore)]."
+  The title, the mechanism and the placement in T30 are assistant
+  proposals. It pays debt G31. Evidence: on Linux x86_64 the crafted
+  fixture's `sample` `mean_energy` reads 28.706559 against macOS arm64's
+  28.706558, and `surviving_clade_profiles` row 7 reads 31.278238 against
+  31.278234; GitHub's last `main` run (2026-10-29, `0960359c2`) had already
+  failed two census pin tests and
+  `the_body_supply_draw_stream_is_pinned` the same way. Which call site
+  moves today's pins is not identified; no Linux host was available
+  locally. Done means: every production transcendental call in `v3-core`
+  goes through one pure-Rust implementation (the `libm` crate is the
+  assistant's proposed candidate; the spec chooses), a check fails a new
+  direct host call, the `WORKAROUND(T30.F27)` marker and its
+  `cfg_attr(..., ignore)` in `crates/v3-cli/src/bench/census_pins.rs` are
+  gone, `platform_digest` in `crates/v3-core/tests/viability.rs`
+  (`322044823`) and its separate Linux x86_64 expectations are gone so each
+  trajectory fixture has one digest, and the full test matrix passes on
+  Linux x86_64 CI with pins taken on macOS arm64. The guarantee is scoped
+  to those two targets at the locked dependencies: `SmallRng` picks its
+  generator by pointer width, so other targets are outside it. The spec predeclares the re-pin: census pins, viability digests
+  and the gate and goal epochs move, each only through a transcendental
+  result's last bits. Throughput is read against the parent, since a
+  pure-Rust routine may be slower than the host's on the brain hot path.
+  [Design review](../progress/readings/t30-f27-design-review.md).
+  It is a dependency of the remaining mechanism roots T31.F03, T31.F06,
+  T32.F01 and T32.F03 (user, 2026-12-08, after the row's design review F1,
+  choosing between "Yes, make it a dependency (Recommended)" and "No,
+  exception for F27": "Yes, make it a dependency (Recommended)"), under the
+  master's debt-first requirement.
+- Verification (assistant proposal): each row gate with pins unchanged; F27
+  declares `gate` and `goal` (the trajectory moves, so the goal epoch is
+  re-read and re-pinned) and reads the gate's tick time against the
+  parent's; F01
   adds the frontend's own tests and the type-parity test; F19 declares
   `none` (server and frontend only, no simulation trajectory); F20 declares `gate`
   (sampling and reader code whose draws and readings must stay byte-equal),
