@@ -37,11 +37,13 @@ esac
 # finds aqua.yaml from the working directory, which CLONE_CHECK_ROOT may move.
 jscpd=${JSCPD:-}
 if [ -z "$jscpd" ] && command -v aqua >/dev/null 2>&1; then
-  jscpd=$(cd "$repo" && AQUA_POLICY_CONFIG=${AQUA_POLICY_CONFIG:-$repo/aqua-policy.yaml} aqua which jscpd 2>/dev/null) || jscpd=''
+  # aqua which only names the path; the exec downloads the pinned release on first use.
+  jscpd=$(cd "$repo" && AQUA_POLICY_CONFIG=${AQUA_POLICY_CONFIG:-$repo/aqua-policy.yaml} &&
+    export AQUA_POLICY_CONFIG && aqua exec -- jscpd --version >/dev/null 2>&1 && aqua which jscpd 2>/dev/null) || jscpd=''
 fi
 jscpd=${jscpd:-jscpd}
 if ! command -v "$jscpd" >/dev/null 2>&1; then
-  printf 'clone-check: %s not found; run make setup (aqua builds the pinned jscpd)\n' "$jscpd" >&2
+  printf 'clone-check: %s not found; run make setup (aqua downloads the pinned jscpd)\n' "$jscpd" >&2
   exit 3
 fi
 

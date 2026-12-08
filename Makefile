@@ -23,7 +23,6 @@ help: ## Show the stable project command interface.
 
 setup: ## Install required tools, hooks, and frontend dependencies.
 	@aqua install -l
-	@jscpd --version >/dev/null # aqua builds the cargo-pinned jscpd on first use; do it here, not in a hook
 	@scripts/bootstrap-check
 	@scripts/install-skill-scanner
 	@scripts/install-pre-commit
