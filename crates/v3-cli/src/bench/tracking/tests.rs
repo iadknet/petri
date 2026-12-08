@@ -60,6 +60,7 @@ fn census_for(population: u64) -> SensorCensus {
             .map(|key| WorldInputCensusRow {
                 key: key.as_key(),
                 creatures: if key == food_here { population } else { 0 },
+                read: Some(if key == food_here { population } else { 0 }),
             })
             .collect(),
         decision_inputs: DecisionInputKey::ALL
@@ -94,9 +95,18 @@ fn grid_for(population: u64) -> OccupancyGrid {
 /// A `bundles` block keyed to `tick`: no bundles, one creation traceable
 /// to the tick (T25.F11).
 fn bundles_for(tick: u64) -> crate::bench::bundles::Bundles {
+    let mut creations = v3_core::mutation::event::BundleCreations::ZERO;
+    for _ in 0..tick {
+        creations.record(
+            v3_core::genome::cgp::Wiring::Plain {
+                sink: v3_core::contracts::votes::VoteSink::Eat,
+            },
+            v3_core::mutation::event::CreationForm::Uniform,
+        );
+    }
     let created = std::collections::HashMap::from([(
         v3_core::mutation::MutationOperator::Graph(GraphOperator::AddBundleLive),
-        [[tick, 0], [0, 0], [0, 0]],
+        creations,
     )]);
     crate::bench::bundles::Bundles::census(std::iter::empty(), &created)
 }
@@ -142,7 +152,60 @@ fn plasticity_for(population: u64) -> PlasticityCensusBlock {
             .collect(),
         edges_by_retention: retention_rows(),
         scales_by_retention: retention_rows(),
+        edges_by_reward_source: REWARD_SOURCES
+            .iter()
+            .flat_map(|reward_source| {
+                ["compute", "sink"].map(|surface| RewardSourceEdgeRow {
+                    reward_source: (*reward_source).to_owned(),
+                    surface: surface.to_owned(),
+                    edges: 0,
+                })
+            })
+            .collect(),
+        scales_by_reward_source: REWARD_SOURCES
+            .iter()
+            .map(|reward_source| RewardSourceScaleRow {
+                reward_source: (*reward_source).to_owned(),
+                scales: 0,
+            })
+            .collect(),
     }
+}
+
+/// The `petri.plasticity_reward_source` keys (T31.F01).
+const REWARD_SOURCES: [&str; 4] = [
+    "energy_delta",
+    "action_success",
+    "damage_delta",
+    "offspring_success",
+];
+
+/// A census block stored before T31.F01 carries no reward-source rows and
+/// still reads, with both empty; a current block writes 8 edge rows (channel
+/// by surface) and 4 scale rows.
+#[test]
+fn a_census_block_without_reward_source_rows_still_reads() {
+    let block = plasticity_for(3);
+    let mut value = serde_json::to_value(&block).unwrap();
+    assert_eq!(value["edges_by_reward_source"].as_array().unwrap().len(), 8);
+    assert_eq!(
+        value["edges_by_reward_source"][3],
+        serde_json::json!({"reward_source": "action_success", "surface": "sink", "edges": 0})
+    );
+    assert_eq!(
+        value["scales_by_reward_source"],
+        serde_json::json!([
+            {"reward_source": "energy_delta", "scales": 0},
+            {"reward_source": "action_success", "scales": 0},
+            {"reward_source": "damage_delta", "scales": 0},
+            {"reward_source": "offspring_success", "scales": 0},
+        ])
+    );
+    let object = value.as_object_mut().unwrap();
+    object.remove("edges_by_reward_source");
+    object.remove("scales_by_reward_source");
+    let stored: PlasticityCensusBlock = serde_json::from_value(value).unwrap();
+    assert!(stored.edges_by_reward_source.is_empty() && stored.scales_by_reward_source.is_empty());
 }
 
 /// The five retention rows at zero (T25.F09).
@@ -196,6 +259,9 @@ fn empty_blocks() -> SampleBlocks {
         capacity: None,
         shares: None,
         body: None,
+        barrier_cells: Some(0),
+        construction_counts: Some(ConstructionCounts::default()),
+        signals: None,
     }
 }
 
@@ -204,9 +270,31 @@ fn body_block() -> crate::bench::body::BodyBlock {
     crate::bench::body::BodyBlock {
         distinct_colours: 1,
         founder_colour_fraction: six(1.0),
+        rgb_spread: six(0.0),
+        rgb_distance_from_founder: six(0.0),
         distinct_kin_tags: 3,
         kin_hamming_within_clade: None,
         kin_hamming_across_clades: Some(six(16.0)),
+        memory_provisioning_bit_frequency: std::array::from_fn(|_| six(1.0)),
+        memory_uptake_bit_frequency: std::array::from_fn(|_| six(1.0)),
+    }
+}
+
+/// A signals block of one writer on channel 0 holding 0.5.
+fn signals_block() -> crate::bench::signals::SignalsBlock {
+    crate::bench::signals::SignalsBlock {
+        version: "signals-v1".to_owned(),
+        creatures: 2,
+        channels: (0u8..8)
+            .map(|channel| crate::bench::signals::SignalChannelRow {
+                channel,
+                writers: u64::from(channel == 0),
+                nonzero: u64::from(channel == 0),
+                mean: six(if channel == 0 { 0.25 } else { 0.0 }),
+                variance: six(if channel == 0 { 0.0625 } else { 0.0 }),
+                writes: if channel == 0 { 7 } else { 0 },
+            })
+            .collect(),
     }
 }
 
@@ -255,6 +343,9 @@ fn blocks_for(tick: u64, population: u64, energy: f64) -> SampleBlocks {
         capacity: Some(capacity_block(tick as f64)),
         shares: Some(shares_block(tick as f64 / 1000.0)),
         body: Some(body_block()),
+        barrier_cells: None,
+        construction_counts: None,
+        signals: Some(signals_block()),
     }
 }
 
@@ -582,6 +673,9 @@ proptest! {
                 capacity: (population > 0).then(|| capacity_block(population as f64)),
                 shares: (population > 0).then(|| shares_block(population as f64 / 1000.0)),
                 body: (population > 0).then(body_block),
+                barrier_cells: None,
+                construction_counts: None,
+                signals: (population > 0).then(signals_block),
             },
             tracking: WorldTracking::default(),
         };
@@ -610,6 +704,7 @@ proptest! {
             "capacity",
             "shares",
             "body",
+            "signals",
         ] {
             object.remove(key);
         }
@@ -632,6 +727,9 @@ proptest! {
                 capacity: None,
                 shares: None,
                 body: None,
+                barrier_cells: None,
+                construction_counts: None,
+                signals: None,
             }
         );
     }
@@ -967,6 +1065,7 @@ fn checkpoint_tracking_omits_every_transferred_block() {
         "mutation_value_totals_by_birth_edge_class",
         "predation",
         "giving",
+        "carrying",
         "action_attempts",
         "mortality",
         "energy_flows",
@@ -1117,6 +1216,8 @@ fn applied_accounting_report_copies_every_source_field_and_stable_cause_key() {
         "action_reproduce",
         "action_steal_energy",
         "action_give_energy",
+        "action_pick_up",
+        "action_place",
         "parental_transfer",
         "predation",
         "gift",
@@ -1135,8 +1236,8 @@ fn applied_accounting_report_copies_every_source_field_and_stable_cause_key() {
         serde_json::json!({
             "definition": "applied-energy-flows-v4",
             "food_intake_by_type": ["0.123457", "-2.000000", "0.000000"],
-            "action_charges": {"noop": "1.000000", "eat": "2.000000", "move": "3.000000", "reproduce": "4.000000", "steal_energy": "5.000000", "give_energy": "6.000000"},
-            "failed_action_effort": {"noop": "0.000000", "move": "2.500000", "eat": "1.500000", "reproduce": "0.250000", "steal_energy": "4.500000", "give_energy": "5.500000"},
+            "action_charges": {"noop": "1.000000", "eat": "2.000000", "move": "3.000000", "reproduce": "4.000000", "steal_energy": "5.000000", "give_energy": "6.000000", "pick_up": "0.000000", "place": "0.000000"},
+            "failed_action_effort": {"noop": "0.000000", "move": "2.500000", "eat": "1.500000", "reproduce": "0.250000", "steal_energy": "4.500000", "give_energy": "5.500000", "pick_up": "0.000000", "place": "0.000000"},
             "vm_compute": "7.000000", "priority_bid": "8.000000",
             "graph_compute": "9.000000", "mesh_ramp": "9.500000",
             "lifecycle_decay": "12.000000", "genome_carrying": "13.000000", "capacity_upkeep": "-13.500000", "genome_size_creature_ticks": 14,
@@ -1420,6 +1521,35 @@ fn tracking_fields_default_when_absent() {
     assert_eq!(legacy.blocks.shares, None);
 }
 
+/// The sample blocks of a living population, every block filled, for the
+/// round trip.
+fn living_blocks() -> SampleBlocks {
+    SampleBlocks {
+        mean_energy: None,
+        mean_genome_size: Some(six(111.0)),
+        mean_mesh_nodes: Some(six(8.0)),
+        mean_generation: Some(six(3.5)),
+        mean_wired_sinks: Some(six(17.0)),
+        surviving_founder_clade_count: Some(4),
+        shannon_entropy_nats: Some(six(1.25)),
+        sensor_census: Some(census_for(5)),
+        occupancy_grid: Some(grid_for(5)),
+        bundles: Some(bundles_for(100)),
+        plasticity_census: Some(plasticity_for(5)),
+        capacity: Some(capacity_block(200.0)),
+        shares: Some(shares_block(0.2)),
+        body: Some(body_block()),
+        barrier_cells: Some(12),
+        construction_counts: Some(ConstructionCounts {
+            pick_ups_applied: 5,
+            places_applied: 4,
+            barrier_dug: 2,
+            barrier_built: 1,
+        }),
+        signals: Some(signals_block()),
+    }
+}
+
 /// A round trip of a current report keeps every tracking field flat on the
 /// wire.
 #[test]
@@ -1428,22 +1558,7 @@ fn tracking_fields_survive_a_round_trip() {
         tick: 100,
         population: 5,
         births_total: 2,
-        blocks: SampleBlocks {
-            mean_energy: None,
-            mean_genome_size: Some(six(111.0)),
-            mean_mesh_nodes: Some(six(8.0)),
-            mean_generation: Some(six(3.5)),
-            mean_wired_sinks: Some(six(17.0)),
-            surviving_founder_clade_count: Some(4),
-            shannon_entropy_nats: Some(six(1.25)),
-            sensor_census: Some(census_for(5)),
-            occupancy_grid: Some(grid_for(5)),
-            bundles: Some(bundles_for(100)),
-            plasticity_census: Some(plasticity_for(5)),
-            capacity: Some(capacity_block(200.0)),
-            shares: Some(shares_block(0.2)),
-            body: Some(body_block()),
-        },
+        blocks: living_blocks(),
         tracking: WorldTracking {
             typed_eats_total: vec![7],
             food_density_total: vec![six(2.0)],
@@ -1522,6 +1637,20 @@ fn tracking_fields_survive_a_round_trip() {
                 actions_by_result: BTreeMap::from([("RejectedNoRecipient".to_string(), 4)]),
                 ..GivingTracking::default()
             }),
+            carrying: Some(CarryingTracking {
+                pick_up: CarryKindTracking {
+                    actions_attempted_total: 2,
+                    actions_applied_total: 1,
+                    actions_rejected_total: 1,
+                    actions_by_result: BTreeMap::from([
+                        ("Success".to_string(), 1),
+                        ("NoFood".to_string(), 1),
+                    ]),
+                    applied_by_slot: [0, 1, 0, 0],
+                },
+                ..CarryingTracking::default()
+            }),
+            construction: None,
             action_attempts: None,
             mortality: None,
             reproductive_success_by_cognitive_class: None,
@@ -1613,7 +1742,7 @@ fn transferred_tracking_blocks_are_absent_not_zero_in_a_historical_report() {
 
 // ── T14.F07 surviving-clade profiles ─────────────────────────────────────────
 
-fn member(lineage_id: u32, energy: f32, eats: Vec<u64>, actions: [u64; 6]) -> CladeMemberReading {
+fn member(lineage_id: u32, energy: f32, eats: Vec<u64>, actions: [u64; 8]) -> CladeMemberReading {
     CladeMemberReading {
         lineage_id,
         energy,
@@ -1632,9 +1761,9 @@ fn surviving_clade_rows_are_sorted_by_lineage_and_padded_to_the_food_type_count(
     let rows = bucket_surviving_clades(
         3,
         vec![
-            member(7, 4.0, vec![1], [1, 1, 0, 0, 0, 0]),
-            member(2, 1.0, vec![0, 2, 5, 9], [0, 2, 3, 0, 1, 1]),
-            member(7, 2.0, vec![], [0, 0, 0, 1, 0, 2]),
+            member(7, 4.0, vec![1], [1, 1, 0, 0, 0, 0, 0, 0]),
+            member(2, 1.0, vec![0, 2, 5, 9], [0, 2, 3, 0, 1, 1, 0, 0]),
+            member(7, 2.0, vec![], [0, 0, 0, 1, 0, 2, 0, 0]),
         ],
     );
     assert_eq!(rows.len(), 2);
@@ -1664,6 +1793,8 @@ fn surviving_clade_rows_are_sorted_by_lineage_and_padded_to_the_food_type_count(
             ("Reproduce".to_string(), 1),
             ("StealEnergy".to_string(), 0),
             ("GiveEnergy".to_string(), 2),
+            ("PickUp".to_string(), 0),
+            ("Place".to_string(), 0),
         ])
     );
 }
@@ -1683,7 +1814,7 @@ proptest! {
                 0u64..50,
                 1u32..500,
                 proptest::collection::vec(0u64..20, 0..4),
-                proptest::array::uniform6(0u64..20),
+                proptest::array::uniform8(0u64..20),
                 0u64..5,
                 0u64..5,
             ),
@@ -1725,7 +1856,7 @@ proptest! {
                 row.predation_hits_taken,
                 mine.iter().map(|m| m.predation_hits_taken).sum::<u64>()
             );
-            prop_assert_eq!(row.actions_by_type.len(), 6);
+            prop_assert_eq!(row.actions_by_type.len(), ActionType::ALL.len());
             for (slot, action) in ActionType::ALL.iter().enumerate() {
                 prop_assert_eq!(
                     row.actions_by_type[action.as_key()],
@@ -1759,7 +1890,7 @@ fn the_terminal_block_profiles_each_surviving_clade_in_lineage_order() {
         creature.lineage_id = if index == 3 { 3 } else { 1 };
         creature.energy = index as f32;
         creature.lifetime_action_attempted_count = 1;
-        creature.lifetime_actions_attempted_by_type = [0, 0, 1, 0, 0, 0];
+        creature.lifetime_actions_attempted_by_type = [0, 0, 1, 0, 0, 0, 0, 0];
         if index == 3 {
             creature.lifetime_eats_applied_by_type = vec![1];
             creature.lifetime_predation_kills_count = 2;
@@ -1818,7 +1949,7 @@ fn the_terminal_block_profiles_each_surviving_clade_in_lineage_order() {
             .as_object()
             .unwrap()
             .len(),
-        6
+        ActionType::ALL.len()
     );
     assert!(
         serde_json::to_value(WorldTracking::observe(&sim))

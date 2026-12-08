@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CarriedSlots } from "../../stores/creatureInspector.ts";
 import { useInspectorWorkspaceStore } from "../../stores/inspectorWorkspace.ts";
 import type { ActionLogEntry } from "../../types/generated/ActionLogEntry.ts";
 import type { BrainView } from "../../types/generated/BrainView.ts";
 import type { CreatureDiagnosticsResponse } from "../../types/generated/CreatureDiagnosticsResponse.ts";
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
 import type { NodeLearning } from "../../types/generated/NodeLearning.ts";
+import { HeldSignals } from "./HeldSignals.tsx";
 import { InspectorDiagnosticsCards } from "./InspectorDiagnosticsCards.tsx";
 import { InspectorEmptyState } from "./InspectorEmptyState.tsx";
 import { NodeInspector } from "./NodeInspector.tsx";
@@ -32,10 +34,12 @@ interface UnifiedInspectorProps {
 		age: number;
 		generation: number;
 		heading: string;
+		carried: CarriedSlots;
 		complexity: number;
 		genomeSize: number;
 		position: { x: number; y: number };
 		phenotype: CreaturePhenotypeResponse;
+		signals: number[] | null;
 	};
 	onClose: () => void;
 }
@@ -194,6 +198,7 @@ export function UnifiedInspector({
 					rgb={stats.phenotype.rgb}
 					generation={stats.generation}
 					heading={stats.heading}
+					carried={stats.carried}
 					age={stats.age}
 					energy={stats.energy}
 					maxEnergy={stats.maxEnergy}
@@ -203,6 +208,8 @@ export function UnifiedInspector({
 					isDead={isDead}
 					onClose={onClose}
 				/>
+
+				<HeldSignals signals={stats.signals} />
 
 				{/* Canvas area (full width) + node inspector */}
 				<div className="flex flex-1 min-h-0 flex-col overflow-hidden">

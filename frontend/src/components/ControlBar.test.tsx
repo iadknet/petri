@@ -2,10 +2,12 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError, api } from "../api/rest.ts";
 import { useConfigStore } from "../stores/config.ts";
+import { useConfigDefaultsStore } from "../stores/configDefaults.ts";
 import { PanelLayoutProvider } from "../stores/layout.tsx";
 import { useSimulationStore } from "../stores/simulation.ts";
-import { useStartupConfigStore } from "../stores/startupConfig.ts";
+import { type StartupPreset, useStartupConfigStore } from "../stores/startupConfig.ts";
 import { useStatsHistoryStore } from "../stores/stats.ts";
+import { MOCK_DEFAULTS } from "../test/fixtures.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
 import { ControlBar } from "./ControlBar.tsx";
 
@@ -18,6 +20,7 @@ vi.mock("../api/rest.ts", async (importOriginal) => ({
 		step: vi.fn(),
 		patchConfig: vi.fn(),
 		getConfig: vi.fn(),
+		getDefaults: vi.fn(),
 	},
 }));
 
@@ -95,6 +98,8 @@ const MOCK_CONFIG: SimulationConfig = {
 			noop_cost: 0.05,
 			reproduce_cost: 0.12,
 			reproduce_attempt_cost: 0.07,
+			handling_cost: 0.05,
+			load_per_slot: 0.05,
 		},
 		complexity_cost: {
 			enabled: true,
@@ -127,7 +132,8 @@ const MOCK_CONFIG: SimulationConfig = {
 		perception: { vision_radius: 5 },
 	},
 	mutation: {
-		per_unit_rate: 0.485 / 85,
+		per_unit_rate: 0.485 / 87,
+		body_per_unit_rate: 0.1,
 		mesh_layer_probability: 0.2,
 		large_copy_weight_percent: 25,
 		genome_size_cap: 1200,
@@ -173,11 +179,17 @@ function deferred<T>() {
 	return { promise, resolve };
 }
 
+function setPreset(preset: StartupPreset) {
+	useStartupConfigStore.setState({ preset });
+}
+
 describe("ControlBar", () => {
 	beforeEach(() => {
 		useSimulationStore.getState().reset();
 		useConfigStore.getState().reset();
 		useStartupConfigStore.getState().reset();
+		useStartupConfigStore.getState().hydrateFromServerConfig(MOCK_CONFIG);
+		useConfigDefaultsStore.getState().setDefaults(MOCK_DEFAULTS);
 		useStatsHistoryStore.getState().reset();
 		vi.clearAllMocks();
 		vi.restoreAllMocks();
@@ -277,7 +289,7 @@ describe("ControlBar", () => {
 	});
 
 	it("restart from idle calls startup with preset values and reloads config", async () => {
-		useStartupConfigStore.getState().setPreset({
+		setPreset({
 			seed: 424242,
 			population: { initial_creatures: 64, founder_profile: "v3_alpha1" },
 			world: {
@@ -317,12 +329,20 @@ describe("ControlBar", () => {
 			},
 			energy: { initial_energy: 20 },
 		});
-		useStatsHistoryStore
-			.getState()
-			.recordStatus(
-				{ move: 1, eat: 0, reproduce: 0, noop: 0, steal: 0, give: 0, predation_kills: 0 },
-				0.5,
-			);
+		useStatsHistoryStore.getState().recordStatus(
+			{
+				move: 1,
+				eat: 0,
+				reproduce: 0,
+				noop: 0,
+				steal: 0,
+				give: 0,
+				pick_up: 0,
+				place: 0,
+				predation_kills: 0,
+			},
+			0.5,
+		);
 
 		vi.mocked(api.startup).mockResolvedValue({
 			protocol_version: "v3alpha1",
@@ -410,7 +430,7 @@ describe("ControlBar", () => {
 
 	it("restart re-patches reproduce_attempt_cost and never the retired penalty", async () => {
 		useConfigStore.getState().setServerConfig(MOCK_CONFIG, "paused");
-		useStartupConfigStore.getState().setPreset({
+		setPreset({
 			seed: 123,
 			population: { initial_creatures: 64, founder_profile: "v3_alpha1" },
 			world: {
@@ -564,6 +584,18 @@ describe("ControlBar", () => {
 		});
 	});
 
+	it("keeps Restart unavailable while no startup preset is held", () => {
+		act(() => useStartupConfigStore.getState().reset());
+
+		render(
+			<PanelLayoutProvider>
+				<ControlBar />
+			</PanelLayoutProvider>,
+		);
+
+		expect(screen.getByTestId("control-restart")).toBeDisabled();
+	});
+
 	it("restart sends fertility startup settings when configured in preset", async () => {
 		useStartupConfigStore.getState().updatePreset("world.world_seed", 444);
 		useStartupConfigStore.getState().updatePreset("world.terrain", [
@@ -580,6 +612,7 @@ describe("ControlBar", () => {
 		useStartupConfigStore.getState().updatePreset("world.food.fertility.layers", [
 			{
 				weight: 0.75,
+				target: "AllFoods",
 				algorithm: {
 					Fbm: {
 						octaves: 4,
@@ -643,7 +676,7 @@ describe("ControlBar", () => {
 									name: "Primary Food",
 									color: "#22c55e",
 									initial_density: 1.0,
-									initial_coverage: 0.54,
+									initial_coverage: 0.4,
 								}),
 							]),
 							fertility: expect.objectContaining({

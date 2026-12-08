@@ -157,6 +157,8 @@ export function StartupConfigPanel({
 	addFertilityLayer,
 	updateFertilityLayerTarget,
 	randomizeSeed,
+	sharedEatReward,
+	maxFoodDensity,
 }: StartupPanelProps) {
 	const { terms } = useConfigFilter();
 	const searching = terms.length > 0;
@@ -208,6 +210,8 @@ export function StartupConfigPanel({
 							addFoodType={addFoodType}
 							removeFoodType={removeFoodType}
 							updateFoodType={updateFoodType}
+							sharedEatReward={sharedEatReward}
+							maxFoodDensity={maxFoodDensity}
 						/>
 					</Unfiltered>
 				</Category>

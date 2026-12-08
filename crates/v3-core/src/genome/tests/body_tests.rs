@@ -14,6 +14,13 @@ fn colour() -> impl Strategy<Value = Phenotype> {
     })
 }
 
+fn masks() -> impl Strategy<Value = MemoryMasks> {
+    (any::<u16>(), any::<u16>()).prop_map(|(provisioning, uptake)| MemoryMasks {
+        provisioning: MemoryMask::from_bits(provisioning),
+        uptake: MemoryMask::from_bits(uptake),
+    })
+}
+
 fn body() -> impl Strategy<Value = BodyGenome> {
     (
         colour(),
@@ -21,9 +28,10 @@ fn body() -> impl Strategy<Value = BodyGenome> {
         50.0f32..=800.0,
         0.01f32..=1.0,
         0.01f32..=1.0,
+        masks(),
     )
-        .prop_map(|(colour, kin_tag, capacity, steal, give)| {
-            BodyGenome::new(colour, kin_tag, capacity, steal, give)
+        .prop_map(|(colour, kin_tag, capacity, steal, give, masks)| {
+            BodyGenome::new(colour, kin_tag, capacity, steal, give, masks)
         })
 }
 
@@ -33,8 +41,8 @@ const RANGES: BodyRanges = BodyRanges {
 };
 
 #[test]
-fn the_body_is_five_genes_in_chromosome_order() {
-    assert_eq!(BodyGenome::UNITS, 5);
+fn the_body_is_seven_genes_in_chromosome_order() {
+    assert_eq!(BodyGenome::UNITS, 7);
     assert_eq!(
         BodyGene::ALL,
         [
@@ -43,8 +51,52 @@ fn the_body_is_five_genes_in_chromosome_order() {
             BodyGene::Capacity,
             BodyGene::StealShare,
             BodyGene::GiveShare,
+            BodyGene::MemoryProvisioning,
+            BodyGene::MemoryUptake,
         ]
     );
+}
+
+#[test]
+fn the_founder_masks_set_every_bit_of_both() {
+    assert_eq!(MemoryMask::ALL.bits(), u16::MAX);
+    assert_eq!(MemoryMasks::FOUNDER.provisioning, MemoryMask::ALL);
+    assert_eq!(MemoryMasks::FOUNDER.uptake, MemoryMask::ALL);
+    assert_eq!(default_founder_body().memory_masks(), MemoryMasks::FOUNDER);
+}
+
+#[test]
+#[should_panic(expected = "memory-mask bit is not in 0..16")]
+fn a_provisioning_bit_outside_the_sixteen_panics() {
+    let mut body = default_founder_body();
+    body.apply(BodyEdit::MemoryProvisioning(16), &RANGES);
+}
+
+#[test]
+#[should_panic(expected = "memory-mask bit is not in 0..16")]
+fn an_uptake_bit_outside_the_sixteen_panics() {
+    let mut body = default_founder_body();
+    body.apply(BodyEdit::MemoryUptake(16), &RANGES);
+}
+
+#[test]
+fn the_masks_serialize_as_their_integers_and_reject_unknown_fields() {
+    let masks = MemoryMasks {
+        provisioning: MemoryMask::from_bits(0b1010),
+        uptake: MemoryMask::from_bits(7),
+    };
+    let body = default_founder_body().with_memory_masks(masks);
+    let json = serde_json::to_value(body).unwrap();
+    assert_eq!(
+        json["memory_masks"],
+        serde_json::json!({ "provisioning": 10, "uptake": 7 })
+    );
+    let mut extra = json.clone();
+    extra["memory_masks"]["signal"] = serde_json::json!(1);
+    assert!(serde_json::from_value::<BodyGenome>(extra).is_err());
+    let mut missing = json;
+    missing.as_object_mut().unwrap().remove("memory_masks");
+    assert!(serde_json::from_value::<BodyGenome>(missing).is_err());
 }
 
 #[test]
@@ -81,7 +133,85 @@ fn genome_equality_and_debug_include_the_body() {
     assert_eq!(genome.brain_units(), other.brain_units());
 }
 
+#[test]
+fn genome_equality_and_debug_include_each_mask() {
+    let genome = v3alpha1_founder_genome();
+    for masks in [
+        MemoryMasks {
+            provisioning: MemoryMask::ALL.flipped(3),
+            ..MemoryMasks::FOUNDER
+        },
+        MemoryMasks {
+            uptake: MemoryMask::ALL.flipped(3),
+            ..MemoryMasks::FOUNDER
+        },
+    ] {
+        let other = genome
+            .clone()
+            .with_body(default_founder_body().with_memory_masks(masks));
+        assert_ne!(genome, other);
+        assert_ne!(format!("{genome:?}"), format!("{other:?}"));
+    }
+}
+
 proptest! {
+    /// A mask filter keeps a slot's value exactly where its bit is set and
+    /// zeroes it elsewhere; `ALL` is the identity.
+    #[test]
+    fn a_mask_filter_keeps_exactly_the_set_slots(
+        bits in any::<u16>(),
+        memory in any::<[f32; 16]>(),
+    ) {
+        let mask = MemoryMask::from_bits(bits);
+        let filtered = mask.filter(memory);
+        for slot in 0..16 {
+            let expected = if bits >> slot & 1 == 1 { memory[slot] } else { 0.0 };
+            prop_assert_eq!(filtered[slot].to_bits(), expected.to_bits());
+            prop_assert_eq!(mask.is_set(slot), bits >> slot & 1 == 1);
+        }
+        prop_assert_eq!(
+            MemoryMask::ALL.filter(memory).map(f32::to_bits),
+            memory.map(f32::to_bits)
+        );
+    }
+
+    /// A flip changes exactly its bit and is its own inverse.
+    #[test]
+    fn a_mask_flip_changes_one_bit_and_undoes_itself(bits in any::<u16>(), bit in 0u32..16) {
+        let mask = MemoryMask::from_bits(bits);
+        let flipped = mask.flipped(bit);
+        prop_assert_eq!((mask.bits() ^ flipped.bits()).count_ones(), 1);
+        prop_assert!(mask.is_set(bit as usize) != flipped.is_set(bit as usize));
+        prop_assert_eq!(flipped.flipped(bit), mask);
+    }
+
+    /// A mask edit flips its bit of its own mask and changes no other gene;
+    /// the clamp leaves the masks.
+    #[test]
+    fn a_mask_edit_changes_only_its_mask(body in body(), bit in 0u32..16) {
+        let mut provisioned = body;
+        provisioned.apply(BodyEdit::MemoryProvisioning(bit), &RANGES);
+        prop_assert_eq!(
+            provisioned,
+            body.with_memory_masks(MemoryMasks {
+                provisioning: body.memory_provisioning().flipped(bit),
+                ..body.memory_masks()
+            })
+        );
+        let mut taken = body;
+        taken.apply(BodyEdit::MemoryUptake(bit), &RANGES);
+        prop_assert_eq!(
+            taken,
+            body.with_memory_masks(MemoryMasks {
+                uptake: body.memory_uptake().flipped(bit),
+                ..body.memory_masks()
+            })
+        );
+        let mut clamped = body;
+        clamped.clamp(&RANGES);
+        prop_assert_eq!(clamped.memory_masks(), body.memory_masks());
+    }
+
     /// A genome round-trips through JSON with its body.
     #[test]
     fn a_genome_round_trips_with_its_body(body in body()) {
@@ -140,7 +270,10 @@ proptest! {
         let mut in_range = body;
         in_range.clamp(&RANGES);
         prop_assert_eq!(in_range, body);
-        let mut wild = BodyGenome::new(*body.colour(), body.kin_tag(), capacity, share, share);
+        let mut wild = body
+            .with_capacity(capacity)
+            .with_steal_share(share)
+            .with_give_share(share);
         wild.clamp(&RANGES);
         prop_assert!((50.0..=800.0).contains(&wild.capacity()));
         prop_assert!((0.01..=1.0).contains(&wild.steal_share()));
@@ -159,7 +292,7 @@ proptest! {
         let share_min = 1.0e-40f32;
         let log_step = share_min.ln().abs();
         let ranges = BodyRanges { capacity: (1.0, f32::MAX), share: (share_min, 1.0) };
-        let mut body = BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2);
+        let mut body = BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER);
         for delta in deltas {
             let delta = delta * log_step;
             body.apply(BodyEdit::StealShare(delta), &ranges);

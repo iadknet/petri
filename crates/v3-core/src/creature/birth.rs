@@ -14,14 +14,97 @@
 
 use rand::Rng;
 
-use crate::config::SimulationConfig;
-use crate::contracts::{CreatureId, Direction, Position, SHARED_MEMORY_SLOTS};
+use crate::config::{MutationConfig, SimulationConfig};
+use crate::contracts::{CreatureId, Direction, Position, SensorContext, SHARED_MEMORY_SLOTS};
 use crate::creature::body::body_ranges;
 use crate::creature::state::CreatureState;
+use crate::genome::body::BodyRanges;
 use crate::genome::learning::{InheritanceMapping, Seeds};
 use crate::genome::CreatureGenome;
 use crate::mutation::reachability::ParentExecuted;
 use crate::mutation::{BirthEdgeClass, MutationEngine, MutationOperator, MutationSummary};
+
+/// How a birth mutates (T30.F22): the mutation config, the body ranges and
+/// the sensor context, resolved once from a run's config. Conception, the
+/// lab's breeding and the birth reader's own-units births all apply it, so a
+/// change to how births mutate reaches every route promising a production
+/// birth.
+#[derive(Debug, Clone, Copy)]
+pub struct MutationStep<'a> {
+    mutation: &'a MutationConfig,
+    body_ranges: BodyRanges,
+    sensors: SensorContext,
+}
+
+impl<'a> MutationStep<'a> {
+    /// The step `config` resolves: its mutation config, its body ranges and
+    /// its sensor context.
+    #[must_use]
+    pub fn of(config: &'a SimulationConfig) -> Self {
+        Self::from_parts(
+            &config.mutation,
+            body_ranges(config),
+            config.sensor_context(config.world.food.types.len()),
+        )
+    }
+
+    /// The step of already resolved parts: the birth reader's, whose
+    /// mutation config arrives apart from its evaluation context
+    /// (`EvalContext::mutation_step`).
+    #[must_use]
+    pub(crate) const fn from_parts(
+        mutation: &'a MutationConfig,
+        body_ranges: BodyRanges,
+        sensors: SensorContext,
+    ) -> Self {
+        Self {
+            mutation,
+            body_ranges,
+            sensors,
+        }
+    }
+
+    /// The ranges a body edit applies under and the child's body is
+    /// clamped to.
+    #[must_use]
+    pub const fn body_ranges(&self) -> BodyRanges {
+        self.body_ranges
+    }
+
+    /// The sensor context typed input references are sampled under.
+    #[must_use]
+    pub const fn sensors(&self) -> SensorContext {
+        self.sensors
+    }
+
+    /// A child of `parent`: its genome cloned, mutated through
+    /// [`MutationEngine::apply_mutations_in`] (the parent's sorted
+    /// `reachable` nodes and `executed` record bias the targets), then its
+    /// body's scalars clamped to the ranges, so a changed bound reaches the
+    /// child without a draw (T29.F02 invariant 5). Returns the child genome,
+    /// the birth's summary and its inheritance mapping.
+    #[must_use]
+    pub fn apply(
+        &self,
+        parent: &CreatureGenome,
+        reachable: &[usize],
+        executed: ParentExecuted<'_>,
+        rng: &mut impl Rng,
+    ) -> (CreatureGenome, MutationSummary, InheritanceMapping) {
+        let mut genome = parent.clone();
+        let (summary, inheritance) = MutationEngine::apply_mutations_in(
+            &mut genome,
+            self.mutation,
+            &self.body_ranges,
+            reachable,
+            executed,
+            rng,
+            &self.sensors,
+        );
+        genome.body_mut().clamp(&self.body_ranges);
+        (genome, summary, inheritance)
+    }
+}
 
 /// What a zygote carries beside its genome (T29.F01 invariant 2): the
 /// parent's learned values, keyed by learnable identity, and its shared
@@ -139,11 +222,11 @@ impl Zygote {
     }
 
     /// Conceive a child of `parent` under `config` (T29.F01 invariant 9):
-    /// clone the parent's genome, capture the payload, mutate both
-    /// chromosomes under the config's body ranges (the parent's reachable
-    /// nodes and dispatch record as its `ParentExecuted`), clamp the body's
-    /// scalars to the same ranges, so a live patch of a bound reaches the
-    /// next generation without a draw (T29.F02 invariant 5), derive the
+    /// capture the payload (the parent's memory filtered by its own
+    /// provisioning mask, T29.F03), apply the config's [`MutationStep`]
+    /// (the parent's reachable nodes and dispatch record as its
+    /// `ParentExecuted`), so a live patch of a bound reaches the next
+    /// generation without a draw (T29.F02 invariant 5), derive the
     /// provenance. Returns the zygote beside the
     /// birth's mutation summary, which the simulation folds into its stats.
     pub(crate) fn conceive(
@@ -151,10 +234,15 @@ impl Zygote {
         config: &SimulationConfig,
         rng: &mut impl Rng,
     ) -> (Self, MutationSummary) {
-        let mut genome = parent.genome().clone();
+        // T29.F03: the parent passes the slots its own provisioning mask
+        // sets, read before this birth's mutation.
         let payload = BirthPayload::new(
             parent.graph_runtime().learned().capture(),
-            parent.shared_memory,
+            parent
+                .genome()
+                .body()
+                .memory_provisioning()
+                .filter(parent.shared_memory),
         );
         // T11.F17: the parent's own recent dispatches bias the offspring's
         // targets. Passed unresolved, so a zero-event birth derives nothing.
@@ -164,17 +252,12 @@ impl Zygote {
                 .dispatch_record
                 .executed_indices(parent.age, window)
         };
-        let ranges = body_ranges(config);
-        let (summary, inheritance) = MutationEngine::apply_mutations_in(
-            &mut genome,
-            &config.mutation,
-            &ranges,
+        let (genome, summary, inheritance) = MutationStep::of(config).apply(
+            parent.genome(),
             parent.reachable_nodes(),
             ParentExecuted::Query(&executed_within),
             rng,
-            &config.sensor_context(config.world.food.types.len()),
         );
-        genome.body_mut().clamp(&ranges);
         let provenance = Provenance::of_child(parent, &summary);
         (
             Self {
@@ -188,7 +271,9 @@ impl Zygote {
     }
 
     /// This zygote carrying `payload` instead of its own: a fixture's
-    /// seeded learners and memory. Seeding and delivery never call it.
+    /// seeded learners and memory, an already captured payload that still
+    /// passes through the child's uptake mask. Seeding and delivery never
+    /// call it.
     #[must_use]
     pub fn with_payload(self, payload: BirthPayload) -> Self {
         Self { payload, ..self }
@@ -203,7 +288,8 @@ impl Zygote {
     /// The one finalization (T29.F01 invariant 10): the payload's seeds
     /// carried across the birth's edits by its mapping, the derived state,
     /// the learned state and the runtime built through the one constructor,
-    /// the payload's memory taken, every per-life state zeroed, the heading
+    /// the payload's memory taken through the child's uptake mask (T29.F03),
+    /// every per-life state zeroed, the heading
     /// set and the given energy provisioned up to the body's capacity, the
     /// overflow returned.
     pub fn finalize(self, id: CreatureId, place: BirthPlace) -> Newborn {
@@ -214,14 +300,9 @@ impl Zygote {
             inheritance,
         } = self;
         let seeds = inheritance.apply(&payload.seeds);
-        let mut creature = CreatureState::new(
-            id,
-            genome,
-            place.position,
-            place.energy,
-            payload.shared_memory,
-            &seeds,
-        );
+        let memory = genome.body().memory_uptake().filter(payload.shared_memory);
+        let mut creature =
+            CreatureState::new(id, genome, place.position, place.energy, memory, &seeds);
         creature.lineage_id = provenance.lineage_id;
         creature.generation = provenance.generation;
         creature.birth_mutation_operators = provenance.birth_mutation_operators;

@@ -40,9 +40,13 @@ pub use contexts::Group;
 use contexts::{recorded_contexts, Extension};
 use records::{run_panel_executions, PanelExecution, TracedBattery};
 
-pub const VERSION: &str = "mutation-effects-v5";
-/// `neighborhood-coverage-v4` since T27.F03: 39 vote-sink rows.
-pub const COVERAGE_VERSION: &str = "neighborhood-coverage-v4";
+/// `mutation-effects-v6` since T27.F02: the 136-sink catalog, the 40-opcode
+/// draw and the 72-wide `NearbyCreature` family move every proposal.
+pub const VERSION: &str = "mutation-effects-v6";
+/// `neighborhood-coverage-v6` since T27.F02: `NearbyCreature` contexts carry
+/// the eight signal fields per slot. (`v5`, T28.F01: 57 vote-sink rows;
+/// `v4`, T27.F03: 39 vote-sink rows.)
+pub const COVERAGE_VERSION: &str = "neighborhood-coverage-v6";
 /// Proposal seed: `PROPOSAL_SEED_BASE + COHORT_SEED_MULTIPLIER * cohort +
 /// PARENT_SEED_MULTIPLIER * (parent_index + 1) + proposal_index`, where
 /// `parent_index` is the parent's zero-based ordinal within its cohort, not
@@ -410,7 +414,7 @@ pub fn selected_positions(sample_size: usize, requested: usize, world_seed: u64)
 pub fn edited_node_ids(parent: &CreatureGenome, child: &CreatureGenome) -> BTreeSet<NodeId> {
     let render = |genome: &CreatureGenome| -> BTreeMap<NodeId, String> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .map(|node| (node.node_id, format!("{node:?}")))
             .collect()
@@ -422,9 +426,9 @@ pub fn edited_node_ids(parent: &CreatureGenome, child: &CreatureGenome) -> BTree
         .map(|(id, _)| *id)
         .chain(after.keys().filter(|id| !before.contains_key(id)).copied())
         .collect();
-    if parent.entry_node_id != child.entry_node_id {
-        edited.insert(parent.entry_node_id);
-        edited.insert(child.entry_node_id);
+    if parent.entry_node_id() != child.entry_node_id() {
+        edited.insert(parent.entry_node_id());
+        edited.insert(child.entry_node_id());
     }
     edited
 }
@@ -576,7 +580,7 @@ fn evaluate_parent(
     let reachable = mesh_reachable_nodes(genome);
     let reachable_ids: BTreeSet<NodeId> = reachable
         .iter()
-        .map(|&index| genome.nodes[index].node_id)
+        .map(|&index| genome.nodes()[index].node_id)
         .collect();
     let executed = indices_for_node_ids(genome, &sets.executed);
     let target_class = |target: Option<NodeId>| match target {
@@ -870,41 +874,99 @@ pub fn observe(
     context: &EvalContext,
     sizes: Sizes,
 ) -> Reading {
-    let one_event = MutationConfig {
-        per_unit_rate: 1.0,
-        ..mutation.clone()
-    };
-    let recorded = recorded_contexts(
-        inputs.sim,
-        inputs.world_seed,
-        sizes.recorded_contexts as usize,
-    );
-    let recorded_contexts = if recorded.is_empty() {
-        Err("extinct: no living creature at the terminal tick".to_string())
-    } else {
-        Ok(recorded.len() as u32)
-    };
-    let extension = Extension::new(recorded, battery);
-    let cohort = |cohort, parents: &[CohortParent], requested| {
+    let setup = CohortSetup::new(inputs, battery, mutation, sizes);
+    let cohorts = setup.read_cohorts(inputs, sizes, |cohort, parents, requested| {
         observe_cohort(
-            cohort, parents, requested, &extension, battery, &one_event, context, sizes,
+            cohort,
+            parents,
+            requested,
+            &setup.extension,
+            battery,
+            &setup.one_event,
+            context,
+            sizes,
         )
-    };
-    let founder = [CohortParent {
-        index: 0,
-        depth_or_generation: 0,
-        genome: inputs.founder.clone(),
-    }];
+    });
     Reading {
-        founder: cohort(Cohort::Founder, &founder, 1),
-        drift: cohort(Cohort::Drift, inputs.drift, inputs.drift.len() as u32),
-        selected: inputs
-            .selected
-            .map(|parents| cohort(Cohort::Selected, parents, sizes.parents))
-            .map_err(str::to_string),
+        founder: cohorts.founder,
+        drift: cohorts.drift,
+        selected: cohorts.selected,
         recorded_requested: sizes.recorded_contexts,
-        recorded_contexts,
-        sequence_source: extension.sequence_source(),
-        controls: run_controls(inputs.founder, &extension, battery, context),
+        recorded_contexts: setup.recorded_contexts,
+        sequence_source: setup.extension.sequence_source(),
+        controls: run_controls(inputs.founder, &setup.extension, battery, context),
+    }
+}
+
+/// What every per-cohort reader of a world shares (this module's
+/// [`observe`] and `input_use`'s): the one-event mutation config the
+/// proposals draw under, the recorded contexts' count or why there are
+/// none, and the battery extension over them.
+pub(in crate::neighborhood) struct CohortSetup {
+    pub one_event: MutationConfig,
+    pub recorded_contexts: Result<u32, String>,
+    pub extension: Extension,
+}
+
+/// One per-cohort reading over the founder, drift and selected cohorts.
+pub(in crate::neighborhood) struct CohortReadings<T> {
+    pub founder: T,
+    pub drift: T,
+    /// The selected cohort's reading, or why the cohort is undefined.
+    pub selected: Result<T, String>,
+}
+
+impl CohortSetup {
+    /// The setup of one world: `mutation` at one event per unit, and up to
+    /// `sizes.recorded_contexts` contexts recorded at its terminal tick.
+    pub(in crate::neighborhood) fn new(
+        inputs: WorldInputs<'_>,
+        battery: &Battery,
+        mutation: &MutationConfig,
+        sizes: Sizes,
+    ) -> Self {
+        let one_event = MutationConfig {
+            per_unit_rate: 1.0,
+            ..mutation.clone()
+        };
+        let recorded = recorded_contexts(
+            inputs.sim,
+            inputs.world_seed,
+            sizes.recorded_contexts as usize,
+        );
+        let recorded_contexts = if recorded.is_empty() {
+            Err("extinct: no living creature at the terminal tick".to_string())
+        } else {
+            Ok(recorded.len() as u32)
+        };
+        Self {
+            one_event,
+            recorded_contexts,
+            extension: Extension::new(recorded, battery),
+        }
+    }
+
+    /// `read` over the founder (one parent, requested 1), the drift
+    /// lineage (requested its length) and the selected cohort (requested
+    /// `sizes.parents`), in that order.
+    pub(in crate::neighborhood) fn read_cohorts<T>(
+        &self,
+        inputs: WorldInputs<'_>,
+        sizes: Sizes,
+        mut read: impl FnMut(Cohort, &[CohortParent], u32) -> T,
+    ) -> CohortReadings<T> {
+        let founder = [CohortParent {
+            index: 0,
+            depth_or_generation: 0,
+            genome: inputs.founder.clone(),
+        }];
+        CohortReadings {
+            founder: read(Cohort::Founder, &founder, 1),
+            drift: read(Cohort::Drift, inputs.drift, inputs.drift.len() as u32),
+            selected: inputs
+                .selected
+                .map(|parents| read(Cohort::Selected, parents, sizes.parents))
+                .map_err(str::to_string),
+        }
     }
 }

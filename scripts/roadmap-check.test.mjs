@@ -224,3 +224,40 @@ test('Notes for AI Agents accepts only labelled bullets', () => {
     rmSync(repository, { recursive: true, force: true });
   }
 });
+
+test('WORKAROUND markers name an open row or a listed debt', () => {
+  const repository = root();
+  const debts = '# Architecture\n\n## 5 Known debts\n\n| Debt | Today | Paid by |\n| --- | --- | --- |\n| G2 | routes | T01.F01 |\n';
+  const marker = (id) => write(repository, 'crates/core/src/lib.rs', `fn f() {}\n// WORKAROUND(${id}): the intended design.\n`);
+  try {
+    base(repository);
+    write(repository, 'docs/architecture.md', debts);
+    marker('T01.F01');
+    assert.equal(run(repository).status, 0);
+    marker('G2');
+    assert.equal(run(repository).status, 0);
+
+    marker('G3');
+    const unlisted = run(repository);
+    assert.equal(unlisted.status, 1);
+    assert.match(unlisted.stderr, /crates\/core\/src\/lib\.rs:2: WORKAROUND\(G3\) names no debt/);
+
+    marker('T09.F09');
+    assert.match(run(repository).stderr, /WORKAROUND\(T09\.F09\) names no roadmap row/);
+
+    marker('later');
+    assert.match(run(repository).stderr, /WORKAROUND\(later\) names no roadmap row or debt/);
+
+    base(repository, { featureChecked: true, specStatus: 'Complete', specChecked: true });
+    marker('T01.F01');
+    const closed = run(repository);
+    assert.equal(closed.status, 1);
+    assert.match(closed.stderr, /WORKAROUND\(T01\.F01\) names a checked row; name the row that pays it/);
+
+    write(repository, 'frontend/src/view.tsx', '// WORKAROUND(T01.F01): also scanned.\n');
+    write(repository, 'crates/core/src/lib.rs', 'fn f() {}\n');
+    assert.match(run(repository).stderr, /frontend\/src\/view\.tsx:1/);
+  } finally {
+    rmSync(repository, { recursive: true, force: true });
+  }
+});

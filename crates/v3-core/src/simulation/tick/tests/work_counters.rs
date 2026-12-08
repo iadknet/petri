@@ -1,5 +1,6 @@
 use super::super::run_tick;
 use super::support::*;
+use crate::contracts::ActionType;
 use crate::contracts::NodeId;
 use crate::contracts::OutcomeChannel;
 use crate::genome::cgp::{
@@ -30,7 +31,7 @@ fn run_tick_accumulates_known_vm_work_counters_for_one_creature() {
     assert_eq!(sim.stats.plasticity_updates_total, 0);
     assert_eq!(sim.stats.creature_ticks_total, 1);
     assert_eq!(sim.stats.actions_applied_total, 1);
-    assert_eq!(sim.stats.last_tick_noop, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], 1);
 }
 
 /// Work counters accumulate cumulatively across ticks rather than resetting.
@@ -65,11 +66,11 @@ fn run_tick_sums_creature_ticks_and_actions_across_population() {
     assert_eq!(
         sim.stats.actions_applied_total,
         u64::from(
-            sim.stats.last_tick_move
-                + sim.stats.last_tick_eat
-                + sim.stats.last_tick_noop
-                + sim.stats.last_tick_reproduce
-                + sim.stats.last_tick_steal
+            sim.stats.last_tick_actions[ActionType::Move]
+                + sim.stats.last_tick_actions[ActionType::Eat]
+                + sim.stats.last_tick_actions[ActionType::NoOp]
+                + sim.stats.last_tick_actions[ActionType::Reproduce]
+                + sim.stats.last_tick_actions[ActionType::StealEnergy]
         )
     );
 }
@@ -112,6 +113,7 @@ fn run_tick_accumulates_reward_modulated_plasticity_update_in_phase_2_5() {
                             modulation: Some(RewardModulationConfig {
                                 reward_source: OutcomeChannel::EnergyDelta,
                                 trace_decay: 0.9,
+                                expectation_rate: 0.0,
                             }),
                             retention: 1.0,
                         }),
@@ -172,10 +174,10 @@ fn run_tick_counts_only_dispatches_that_ran_out_of_energy() {
 #[test]
 fn run_tick_counts_passes_that_reach_the_hop_cap() {
     let mut genome = vm_program_genome(vec![VmInstruction::Halt]);
-    let mut copy = genome.nodes[0].clone();
+    let mut copy = genome.nodes()[0].clone();
     copy.node_id = NodeId::new(1);
-    genome.nodes.push(copy);
-    genome.nodes[0].targets = vec![crate::contracts::RouteTarget {
+    genome.append_node(copy);
+    *genome.node_mut(0).unwrap().targets_mut() = vec![crate::contracts::RouteTarget {
         target_id: NodeId::new(1),
         slot: 0,
         gate_bias: 0.0,
@@ -223,6 +225,7 @@ fn mixed_learning_genome(hebbian_edges: usize, reward_edges: usize) -> CreatureG
                 modulation: modulated.then_some(RewardModulationConfig {
                     reward_source: OutcomeChannel::ActionSuccess,
                     trace_decay: 0.0,
+                    expectation_rate: 0.0,
                 }),
                 retention: 1.0,
             }),

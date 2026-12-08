@@ -431,7 +431,7 @@ fn sample_program_exercises_all_vm_opcodes_e2e() {
             .steps
             .iter()
             .find(|step| step.pc == pc)
-            .map(|step| step.instruction.clone())
+            .map(|step| step.instruction)
     };
     assert_eq!(
         instruction_at(emit_vm_trace, after_jiz_emit),

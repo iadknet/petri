@@ -7,5 +7,7 @@ export type LastTickActions = {
 	noop: number;
 	steal: number;
 	give: number;
+	pick_up: number;
+	place: number;
 	predation_kills: number;
 };

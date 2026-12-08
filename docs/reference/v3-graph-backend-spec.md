@@ -168,7 +168,7 @@ kinds — no input/output/shared-memory kinds.
 | Arithmetic | Add, Multiply, Negate, Abs, Min, Max, WeightedSum | Pure math |
 | Activation | Sigmoid, Tanh, Relu, Clamp01, Threshold | Nonlinear transforms |
 | Logic | GreaterThan, Select | Decision/gating |
-| Stateful | DecayIntegrator, Momentum, Oscillator, AdaptiveGain | Per-tick memory |
+| Stateful | DecayIntegrator, Momentum, Oscillator, AdaptiveGain | Per-visit memory (Section 8) |
 | Constant | Constant(f32) | Fixed value source |
 
 ---
@@ -181,43 +181,46 @@ pub enum OutputSinkKind {
     RouterGate(u8),          // eight routing gate scores, indices 0-7
     WriteSlot(u8),           // 16 slots, indices 0-15: shared memory write
     ClearSlot(u8),           // 16 slots, indices 0-15: shared memory clear
-    ActionVote(VoteSink),    // 39 vote sinks
-    ActionParam(ActionParamField), // 5 decoded parameter fields
+    ActionVote(VoteSink),    // 57 vote sinks
+    ActionParam(ActionParamField), // 7 decoded parameter fields
+    WriteSignal(u8),         // 8 held signal channels, indices 0-7 (T27.F02)
 }
 ```
 
 The full sink catalog is fixed at genome construction: 24 CustomOutput + 8
-RouterGate + 16 WriteSlot + 16 ClearSlot + 39 ActionVote + 5 ActionParam = 108
-sinks. Mutations can only modify edges TO sinks, not add/remove/change sink
+RouterGate + 16 WriteSlot + 16 ClearSlot + 57 ActionVote + 7 ActionParam + 8
+WriteSignal = 136 sinks. Mutations can only modify edges TO sinks, not add/remove/change sink
 kinds.
 
 `VoteSink` is the fixed vote catalog: `Eat`, `Directed(K, d)`, `Drive(K)`,
 `Terminate` and `Decide`, for `K` a `DirectedVoteKind` (`Move`, `Reproduce`,
-`StealEnergy`, `GiveEnergy`, in `DirectedVoteKind::ALL` order) and `d` in the eight
+`StealEnergy`, `GiveEnergy`, `PickUp`, `Place`, in `DirectedVoteKind::ALL` order) and `d` in the eight
 `Direction::ALL` slots. With `N` directed kinds the index rule is `Eat` 0,
 `Directed(K, d)` `1 + 8·K.index() + d`, `Drive(K)` `1 + 8·N + K.index()`,
 `Terminate` `VOTE_SINK_COUNT − 2` and `Decide` `VOTE_SINK_COUNT − 1`, with
 `VOTE_SINK_COUNT = 3 + 9·N`: `Directed(Move, d)` (`1 + d`),
 `Directed(Reproduce, d)` (`9 + d`), `Directed(StealEnergy, d)` (`17 + d`),
-`Directed(GiveEnergy, d)` (`25 + d`), `Drive(Move)` (33), `Drive(Reproduce)`
-(34), `Drive(StealEnergy)` (35), `Drive(GiveEnergy)` (36), `Terminate` (37),
-and `Decide` (38): `N` = 4 and 39 vote sinks. A new directed kind is appended to
+`Directed(GiveEnergy, d)` (`25 + d`), `Directed(PickUp, d)` (`33 + d`),
+`Directed(Place, d)` (`41 + d`), `Drive(Move)` (49), `Drive(Reproduce)` (50),
+`Drive(StealEnergy)` (51), `Drive(GiveEnergy)` (52), `Drive(PickUp)` (53),
+`Drive(Place)` (54), `Terminate` (55), and `Decide` (56): `N` = 6 and 57 vote
+sinks (T28.F01). A new directed kind is appended to
 `DirectedVoteKind::ALL` and the rule places its sinks. A directed sink
 serializes as `{"Directed":["Move",3]}`. A drive
 (T11.F30) votes for its kind without naming a direction: the pass end adds it
 to the kind's best direction vote, and it is never committed itself; it
 serializes as `{"Drive":"Move"}`. `VoteKind` is
 `Eat` followed by the directed kinds' vote kinds in `DirectedVoteKind::ALL`
-order: `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`.
-`ActionParamField` holds exactly the fields the commit decoder reads, in the
-order `EatFoodType`, `EatLeaveShare`, `ReproduceTransferFraction`,
-`StealEffort`, `GiveEffort` (T11.F27, T02.F08, T27.F03); `Move` has no
-parameter field.
+order: `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, `PickUp`,
+`Place`. `ActionParamField` holds exactly the fields the commit decoder reads,
+in the order `EatFoodType`, `EatLeaveShare`, `ReproduceTransferFraction`,
+`StealEffort`, `GiveEffort`, `PickUpSlot`, `PlaceSlot` (T11.F27, T02.F08,
+T27.F03, T28.F01); `Move` has no parameter field.
 
 A wired `ActionVote` sink writes its weighted sum into the visit's vote
 contribution, which replaces the node's earlier contribution in the pass; a
 wired `ActionParam(field)` sink overwrites `action_params[field.index()]`
-on the tick's five-field parameter surface. The pass end reads both
+on the tick's seven-field parameter surface. The pass end reads both
 (`v3-mesh-execution-spec.md` Section 2); votes are how the graph acts, so a
 graph with no wired vote sink never commits an action. `pick_random_surface`
 makes one uniform draw over the compute nodes and then every sink in vector
@@ -265,8 +268,8 @@ A graph selects actions through its `ActionVote` and `ActionParam` sinks
 ### Qualified zero vote connections (T20.F02)
 
 F04 may append an ordinary `GraphEdge { source, weight: 0.0 }` to a
-**present** `ActionVote` sink. All 39 identities qualify: Eat, the eight
-Move, Reproduce, StealEnergy and GiveEnergy directions, the four drives,
+**present** `ActionVote` sink. All 57 identities qualify: Eat, the eight
+Move, Reproduce, StealEnergy, GiveEnergy, PickUp and Place directions, the six drives,
 Terminate and Decide. Both empty
 and wired vote sinks qualify; their position in `output_sinks` is irrelevant.
 Preserve the incumbent edge order and coefficients, compute nodes, input
@@ -457,16 +460,20 @@ Iterate `output_sinks`. For each sink with non-empty `inputs`:
   from the runtime weight table (Section 6). On a learning graph each plastic
   edge records the value the sum read as its pre sample and the sink's
   `sanitize_f32(wsum)` as its post sample (Section 13).
-- Write to target:
-  - `CustomOutput(slot)`: `output_slots[slot] = wsum` (slot < 12).
-  - `RouterOutput`: emit `RouteDecision::CgpNormalized { raw_value: wsum }`.
-    Mesh routing resolves that decision with
-    `idx = min(floor(clamp01(raw_value) * target_count), target_count - 1)`.
-  - `WriteSlot(slot)`: `shared_memory[slot % 16] = sanitize_f32(wsum)`.
-  - `ClearSlot(slot)`: `shared_memory[slot % 16] = 0.0` (wsum is ignored;
+- Write to target, with `value = sanitize_f32(wsum)` (`runtime/cgp/effects.rs`);
+  every slot index is in range by catalog construction (Section 5):
+  - `CustomOutput(slot)`: `output_slots[slot] = value` (slots 0–23).
+  - `RouterGate(slot)`: `route_gates.scores[slot] = value` (slots 0–7),
+    read by the mesh's gate choice (Section 10).
+  - `WriteSlot(slot)`: `shared_memory[slot] = value` (slots 0–15).
+  - `ClearSlot(slot)`: `shared_memory[slot] = 0.0` (wsum is ignored;
     the act of having edges and firing is what clears).
-  - `ActionVote(sink)`: `contribution[sink] = sanitize_f32(wsum)`.
-  - `ActionParam(field)`: `action_params[field.index()] = sanitize_f32(wsum)`.
+  - `ActionVote(sink)`: `contribution[sink.index()] = value`.
+  - `ActionParam(field)`: `action_params[field.index()] = value`.
+  - `WriteSignal(c)`: the tick's signal write for channel `c` becomes
+    `value`, the latest committed write winning; the creature holds it
+    after the mesh (T27.F02). Its edges learn like a `WriteSlot` sink's,
+    and a wired one anchors liveness and adds the `signal` write class.
 
 Sinks with empty `inputs` are inert — no write occurs. A visit that reaches
 its effects stages its vote contribution; an exhausted visit stages nothing.
@@ -478,7 +485,7 @@ addition to the single entered evaluation:
 - `output_sinks: Vec<GraphOutputSinkTrace>` (1:1 with `output_sinks`)
   - fields: `wired`, `weighted_inputs` (each edge's value times its applied
     weight, in sink order, as the node trace carries them; empty when
-    unwired), `weighted_sum`, `applied`, `applied_value`
+    unwired), `weighted_sum`, `applied_value`
   - built only when the tracer records; the production pass allocates
     nothing per visit
 
@@ -567,6 +574,7 @@ pub struct Learning {
 pub struct RewardModulationConfig {
     pub reward_source: OutcomeChannel,  // EnergyDelta, ActionSuccess, DamageDelta, OffspringSuccess
     pub trace_decay: f32,               // [0.0, 1.0]
+    pub expectation_rate: f32,          // [0.0, 1.0], the expectation's tracking rate (T31.F02)
 }
 
 pub enum MemberPolicy { Inherit, Static, Own(Learning) }
@@ -621,9 +629,10 @@ in Phase 2.5.
 `GraphRuntimeState::for_genome(genome, seeds)` is the only constructor and
 builds the learned state once per birth (`runtime::plasticity::LearnedState`)
 from each Graph node's layout, after the child's mutation and before its
-first visit: per learner its effective learning, value, birth value, trace
-and seeded flag, the contributor and member indices, and a visited flag per
-backend. `runtime::plasticity` names no member policy, `credits` or slot. A
+first visit: per learner one quantity (its effective learning, value,
+birth value, trace, expectation and seeded flag; decay, relaxation and the
+reward step are its steps), the contributor and member indices, and a
+visited flag per backend. `runtime::plasticity` names no member policy, `credits` or slot. A
 genome whose layouts are all empty allocates no learned state and runs the
 static loops. One composition gives every dynamic edge's **applied
 weight** (an edge learner, or a member of a bundle with a scale learner):
@@ -641,9 +650,10 @@ order) and the view agree; the applied weight is never clamped. The
 executor hands the learner each edge's occurrence and value and the learner
 decides whether the edge is dynamic. Readers use the read-only views: per
 edge learner `(occurrence, genomic, birth, learned, applied, trace,
-learning, source, initialized)`, where `genomic` is the genomic own weight
-(a member's modifier), `birth` its birth value, `learned` present once
-initialized, `trace` present only for an initialized modulated learner,
+expectation, learning, source, initialized)`, where `genomic` is the
+genomic own weight (a member's modifier), `birth` its birth value, `learned`
+present once initialized, `trace` and `expectation` present only for an
+initialized modulated learner,
 `learning` the effective learning it runs and `source` where that learning
 is stored; and per scale learner `(bundle, genomic, birth, learned,
 learning)`, `learned` present once initialized and `learning` its
@@ -660,7 +670,9 @@ learning)`, `learned` present once initialized and `learning` its
   and `scale_learning`. A seeded learner is initialized; every other one
   stays uninitialized until its backend's first visit. A scale learner
   without contributors keeps its value, decays, is captured and is seeded
-  like any other; it only receives no credit. Traces start at zero. See
+  like any other; it only receives no credit. Traces start at zero, and so
+  does every expectation, at every birth: it is never seeded, captured or
+  inherited (T31.F02). See
   [reproduction inheritance](v3-reproduction-spec.md#graph-state).
 - Birth seeds are temporary, excluded from serialization and genome
   equality, and consumed by the constructor.
@@ -727,16 +739,29 @@ energy. Learning charges no energy or work (T25.F02).
 ### Reward-modulated update (Phase 2.5)
 
 ```text
-x <- clamp(x + learning_rate * outcome_signal[reward_source] * trace, -weight_clamp, weight_clamp)
+s     = outcome_read(bank, energy_scale)[reward_source]
+delta = s - e
+x    <- clamp(x + learning_rate * delta * trace, -weight_clamp, weight_clamp)
+e    <- clamp(round_f32((1 - expectation_rate) * e + expectation_rate * s), between e and s)
 ```
 
-The reward step is `three_factor` per initialized modulated learner, an
-edge's or a scale's, at its own source, rate and clamp. A modulated learner
-changes no value at a visit.
+Phase 2.5 hands learning the tick's outcome bank through the one outcome
+read on the creature's energy scale (`sensors::static_inputs::outcome_read`
+at `creature::body::energy_scale`, the read the `PreviousOutcome` sensor
+applies): `EnergyDelta / scale` clamped to `[-1, 1]`, `DamageDelta / scale`
+clamped to `[-1, 0]`, the other two as computed; `previous_outcome` keeps
+the raw bank. The reward step is `three_factor` with `delta` for the signal
+per initialized modulated learner, an edge's or a scale's, at its own
+source, rate and clamp, then the learner's expectation `e` moves toward its
+read signal `s` at its `expectation_rate` (T31.F02): the blend is computed
+in f64, rounded to f32 and clamped to the interval between `e` and `s`, so
+rate 0 keeps `e` and rate 1 sets it to `s`. The expectation moves on every
+step whatever the trace and is not counted; `begin_tick` does not touch it.
+A modulated learner changes no value at a visit.
 
 Eta applies once: unit activity/reward at eta 0.5 yields trace 1 and delta
-0.5. At lambda 0 and unit reward, a feed-forward edge matches its pure
-Hebbian update. Phase 2.5 updates every initialized modulated learner each
+0.5. At lambda 0, unit read signal and a zero expectation, a feed-forward
+edge matches its pure Hebbian update. Phase 2.5 updates every initialized modulated learner each
 tick, even on skipped visits or zero deltas, and counts each update; a
 seeded modulated learner counts from birth. Reward does not clear
 eligibility.
@@ -775,8 +800,9 @@ from imposing a constant complexity tax.
 - 8 `RouterGate(0..7)` sinks (24..32)
 - 16 `WriteSlot(0..15)` sinks (32..48)
 - 16 `ClearSlot(0..15)` sinks (48..64)
-- 39 `ActionVote` sinks in `VoteSink` index order (64..103)
-- 5 `ActionParam` sinks in `ActionParamField::ALL` order (103..108)
+- 57 `ActionVote` sinks in `VoteSink` index order (64..121)
+- 7 `ActionParam` sinks in `ActionParamField::ALL` order (121..128)
+- 8 `WriteSignal(0..7)` sinks in channel order (128..136, T27.F02)
 
 All sinks start with empty edge Vecs (inert until evolution wires them).
 
@@ -803,7 +829,7 @@ Two-layer validation: mutation-time (bound values at creation) and runtime
 | `InputLeaf { ref_idx }` where `ref_idx >= input_refs.len()` | Resolve to 0.0 |
 | `InputLeaf { sub_idx }` where `sub_idx >= sub_value_count` | Resolve to 0.0 |
 | `SharedMemory { slot }` where `slot >= 16` | Bound at mutation time to 0-15; defensive fallback: 0.0 |
-| `CustomOutput(s)` where `s >= 12` | Constructor invariant; defensive fallback: 0.0 |
+| `CustomOutput(s)` where `s >= 24` | Outside the catalog: a genome's sinks are slots 0–23 only, and such a kind has no sink (Section 5) |
 | Unwired `ActionParam` sink | The parameter keeps its last write this tick (zero at tick start) |
 | Graph with no wired vote sink | Votes nothing; the pass commits only what other nodes vote |
 | Edge with NaN/Inf weight | `sanitize_f32()` to 0.0 |

@@ -9,10 +9,11 @@ use v3_core::contracts::votes::DirectedVoteKind;
 use rayon::prelude::*;
 use serde::Serialize;
 use v3_core::contracts::votes::VoteSink;
-use v3_core::contracts::NodeId;
+use v3_core::contracts::{InputKey, NodeId};
 use v3_core::genome::analysis::mesh_reachable_nodes;
 use v3_core::genome::cgp::OutputSinkKind;
-use v3_core::genome::{BackendDef, CreatureGenome, NodeGenome, VmInstruction};
+use v3_core::genome::vm_isa::{OperandRole, OperandValue};
+use v3_core::genome::{BackendDef, CreatureGenome, NodeGenome};
 use v3_core::mutation::{MutationEventOutcome, MutationSummary};
 use v3_core::neighborhood::input_use::catalog::Family;
 use v3_core::neighborhood::{classify, Class, Signature as BatterySignature};
@@ -21,37 +22,41 @@ use super::{Children, LadderRow, Pooled, RetentionRow, Supply, Targeted};
 use crate::eval::{Boundary, SceneScore};
 use crate::scene::Assay;
 
-/// Whether `family` is one of the assay's relevant families.
-#[must_use]
-pub fn relevant_family(assay: Assay, family: Family) -> bool {
-    let food = matches!(
-        family,
-        Family::FoodHere(_) | Family::NeighborFoodRing(_) | Family::AreaFoodSummary(_)
-    );
+/// The food-seeking assay's relevant keys, each at every food type.
+const FOOD_KEYS: [InputKey; 3] = [
+    InputKey::FoodHere,
+    InputKey::NeighborFoodRing,
+    InputKey::AreaFoodSummary,
+];
+
+/// The keys barrier navigation adds to [`FOOD_KEYS`].
+const BARRIER_KEYS: [InputKey; 2] = [InputKey::NeighborBarrierRing, InputKey::AreaBarrierSummary];
+
+/// The assay's relevant keys beyond [`FOOD_KEYS`].
+const fn extra_keys(assay: Assay) -> &'static [InputKey] {
     match assay {
-        Assay::FoodSeeking => food,
-        Assay::BarrierNavigation => {
-            food || matches!(
-                family,
-                Family::NeighborBarrierRing | Family::AreaBarrierSummary
-            )
-        }
+        Assay::FoodSeeking => &[],
+        Assay::BarrierNavigation => &BARRIER_KEYS,
     }
 }
 
-/// The relevant families' labels, as `provenance.sizes` records them.
+/// Whether `family` is one of the assay's relevant families.
+#[must_use]
+pub fn relevant_family(assay: Assay, family: Family) -> bool {
+    family
+        .input_key()
+        .is_some_and(|key| FOOD_KEYS.contains(&key) || extra_keys(assay).contains(&key))
+}
+
+/// The relevant families' labels, as `provenance.sizes` records them: a
+/// food key's name with `(*)` (every food type), a barrier key's name.
 #[must_use]
 pub fn relevant_family_labels(assay: Assay) -> Vec<String> {
-    let mut labels = vec![
-        "FoodHere(*)".to_owned(),
-        "NeighborFoodRing(*)".to_owned(),
-        "AreaFoodSummary(*)".to_owned(),
-    ];
-    if assay == Assay::BarrierNavigation {
-        labels.push("NeighborBarrierRing".to_owned());
-        labels.push("AreaBarrierSummary".to_owned());
-    }
-    labels
+    FOOD_KEYS
+        .iter()
+        .map(|key| format!("{}(*)", key.name()))
+        .chain(extra_keys(assay).iter().map(|key| key.name().to_owned()))
+        .collect()
 }
 
 /// A sink the capability acts through: `Eat` or `Move(_)`.
@@ -63,7 +68,7 @@ fn motor_sink(sink: VoteSink) -> bool {
 }
 
 /// Whether `node` votes `Eat` or `Move(_)`: a graph `ActionVote` sink with
-/// at least one input edge, or a VM `AddVote` naming such a sink.
+/// at least one input edge, or a VM `VoteSink` operand naming such a sink.
 #[must_use]
 pub fn motor_node(node: &NodeGenome) -> bool {
     match node.backend_def() {
@@ -72,8 +77,11 @@ pub fn motor_node(node: &NodeGenome) -> bool {
                 && !sink.inputs.is_empty()
         }),
         BackendDef::Vm(vm) => vm.program.iter().any(|instruction| {
-            matches!(instruction, VmInstruction::AddVote { sink, .. }
-                if VoteSink::from_index(usize::from(*sink)).is_some_and(motor_sink))
+            instruction
+                .operand(OperandRole::VoteSink)
+                .and_then(OperandValue::as_u8)
+                .and_then(|sink| VoteSink::from_index(usize::from(sink)))
+                .is_some_and(motor_sink)
         }),
     }
 }
@@ -102,7 +110,7 @@ impl Sites {
             .collect();
         let sites = reachable
             .iter()
-            .filter_map(|&index| genome.nodes.get(index).map(|node| (index, node)))
+            .filter_map(|&index| genome.nodes().get(index).map(|node| (index, node)))
             .filter(|(index, node)| sensors.contains(index) || motor_node(node))
             .map(|(_, node)| node.node_id)
             .collect();
@@ -136,18 +144,19 @@ impl Change {
     #[must_use]
     pub fn between(parent: &CreatureGenome, child: &CreatureGenome) -> Self {
         let added = child
-            .nodes
+            .nodes()
             .iter()
             .filter(|node| parent.find_node(node.node_id) != Some(*node))
             .cloned()
             .collect();
         let removed = parent
-            .nodes
+            .nodes()
             .iter()
             .filter(|node| child.find_node(node.node_id).is_none())
             .cloned()
             .collect();
-        let entry = (child.entry_node_id != parent.entry_node_id).then_some(child.entry_node_id);
+        let entry =
+            (child.entry_node_id() != parent.entry_node_id()).then_some(child.entry_node_id());
         Self {
             added,
             removed,
@@ -163,7 +172,9 @@ impl Change {
         let present = |node: &NodeGenome| genome.find_node(node.node_id) == Some(node);
         self.added.iter().all(present)
             && !self.removed.iter().any(present)
-            && self.entry.is_none_or(|entry| genome.entry_node_id == entry)
+            && self
+                .entry
+                .is_none_or(|entry| genome.entry_node_id() == entry)
     }
 }
 

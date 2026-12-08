@@ -1,4 +1,5 @@
 import { memo, useMemo, useState } from "react";
+import type { CarriedSlots } from "../../stores/creatureInspector.ts";
 import type { ActionLogEntry } from "../../types/generated/ActionLogEntry.ts";
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
 import { PhenotypeDetail } from "./PhenotypeDetail.tsx";
@@ -10,7 +11,43 @@ const ACTION_COLORS: Record<string, string> = {
 	Reproduce: "#fbbf24",
 	StealEnergy: "#f87171",
 	GiveEnergy: "#c084fc",
+	PickUp: "#a3e635",
+	Place: "#2dd4bf",
 };
+
+type CarriedItem = NonNullable<CarriedSlots[number]>;
+
+/** A carried item's square colour: lime for food, stone grey for a barrier. */
+function carriedClass(item: CarriedItem | null): string {
+	if (!item) return "border-slate-600";
+	return item.kind === "food" ? "bg-lime-400 border-lime-400" : "bg-stone-400 border-stone-400";
+}
+
+function carriedTitle(slot: number, item: CarriedItem | null): string {
+	if (!item) return `Slot ${slot}: empty`;
+	return item.kind === "food"
+		? `Slot ${slot}: food type ${item.food_type}, ${item.amount.toFixed(3)}`
+		: `Slot ${slot}: barrier`;
+}
+
+/** The carry slots as four squares: lime for a carried bite of food, grey
+ * for a carried barrier, hollow for an empty slot (T28.F01, T28.F02). */
+function CarriedSlotsView({ carried }: { carried: CarriedSlots }) {
+	return (
+		<span data-testid="vitals-carried" className="flex items-center gap-0.5 text-slate-400">
+			Carry
+			{carried.map((item, slot) => (
+				<span
+					// biome-ignore lint/suspicious/noArrayIndexKey: the slot index is the slot's identity
+					key={slot}
+					data-testid={`vitals-carried-slot-${slot}`}
+					className={`w-2 h-2 rounded-sm border ${carriedClass(item)}`}
+					title={carriedTitle(slot, item)}
+				/>
+			))}
+		</span>
+	);
+}
 
 const MAX_ACTION_DOTS = 50;
 const COL_W = 7; // 6px dot + 1px gap
@@ -50,6 +87,8 @@ interface VitalsBannerProps {
 	generation: number;
 	/** The direction of the creature's last committed `Move`. */
 	heading: string;
+	/** The carry slots in slot order, `null` for an empty one (T28.F01). */
+	carried: CarriedSlots;
 	age: number;
 	energy: number;
 	maxEnergy: number;
@@ -65,6 +104,7 @@ export const VitalsBanner = memo(function VitalsBanner({
 	rgb,
 	generation,
 	heading,
+	carried,
 	age,
 	energy,
 	maxEnergy,
@@ -114,6 +154,7 @@ export const VitalsBanner = memo(function VitalsBanner({
 				<span data-testid="vitals-heading" className="text-slate-400">
 					Heading {heading}
 				</span>
+				<CarriedSlotsView carried={carried} />
 
 				{/* Energy bar */}
 				<div className="flex items-center gap-1.5 min-w-0">

@@ -15,11 +15,10 @@ use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
 use crate::mutation::reachability::TargetSelector;
 use crate::neighborhood::battery::{Battery, Signature};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::types::{MeshSideOutputs, NodeResult};
 use crate::runtime::vm::execute_vm_node;
-use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-use crate::sensors::static_inputs::StaticInputs;
-use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+use crate::sensors::perception::SensorSnapshot;
 use proptest::prelude::*;
 use rand::rngs::SmallRng;
 use rand::{Rng as _, SeedableRng};
@@ -57,14 +56,14 @@ fn vm_genome(program: Vec<VmInstruction>) -> CreatureGenome {
 }
 
 fn program_of(genome: &CreatureGenome) -> Vec<VmInstruction> {
-    match genome.nodes[0].backend_def() {
+    match genome.nodes()[0].backend_def() {
         BackendDef::Vm(vm) => vm.program.clone(),
         BackendDef::Graph(_) => panic!("expected a VM backend"),
     }
 }
 
 fn set_program(genome: &mut CreatureGenome, program: Vec<VmInstruction>) {
-    match genome.nodes[0].backend_edit().1 {
+    match genome.node_mut(0).unwrap().into_backend_edit().1 {
         BackendDef::Vm(vm) => vm.program = program,
         BackendDef::Graph(_) => panic!("expected a VM backend"),
     }
@@ -86,21 +85,7 @@ fn apply(
 }
 
 fn empty_sensor_snapshot() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 /// One VM dispatch's full observable outcome plus the budget readings the
@@ -129,21 +114,23 @@ fn run(program: &[VmInstruction], config: &RuntimeConfig) -> Run {
     let result = execute_vm_node(
         &def,
         &[],
-        &[0.0f32; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        &mut memory,
-        &prev_memory,
-        &empty_sensor_snapshot(),
-        config,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &empty_sensor_snapshot(),
+            config,
+            upstream_slots: &[0.0f32; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &prev_memory,
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side_outputs,
+        },
     );
     let steps = side_outputs.work_counters.vm_steps;
     Run {
         result,
         actions: (
             side_outputs.commit_vote_contribution(0),
-            side_outputs.action_params,
+            side_outputs.surfaces.action_params,
         ),
         memory,
         steps,
@@ -358,7 +345,7 @@ fn vm_copy_diverge_and_activate_trajectory() {
     for (label, genome, expect_equal) in [("exact", copied, true), ("diverged", diverged, false)] {
         let mut activated = genome;
         let mut program = program_of(&activated);
-        crate::mutation::vm::insert_new_instruction_with_reference_repair(
+        crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
             &mut program,
             0,
             VmInstruction::Jump {
@@ -367,7 +354,7 @@ fn vm_copy_diverge_and_activate_trajectory() {
         )
         .unwrap();
         assert_eq!(
-            crate::runtime::vm::jump_target(0, span_start as i32, program.len()),
+            crate::genome::analysis::vm_jump_target(0, span_start as i32, program.len()),
             span_start + 1,
             "{label}: the authored jump lands on the first copied instruction"
         );

@@ -34,6 +34,7 @@ fn sort_by_priority_bid_orders_descending() {
         energy_observation: Default::default(),
         termination_reason: TerminationReason::NoDecision,
         heading: crate::contracts::Direction::N,
+        signal_writes: Default::default(),
         commit_counts: Default::default(),
     };
 
@@ -68,6 +69,7 @@ fn sort_by_priority_bid_stable_for_equal_bids() {
         energy_observation: Default::default(),
         termination_reason: TerminationReason::NoDecision,
         heading: crate::contracts::Direction::N,
+        signal_writes: Default::default(),
         commit_counts: Default::default(),
     };
 

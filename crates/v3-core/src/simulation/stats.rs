@@ -2,8 +2,12 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::config::OrdinaryFoodTypeId;
-use crate::contracts::WorldInputKey;
+use crate::contracts::{
+    ActionOutcome, ActionType, WorldInputKey, ACTION_TYPE_COUNT, CARRY_SLOT_COUNT,
+    SIGNAL_CHANNEL_COUNT,
+};
 use crate::kernel::FoodGrowthSummary;
+use crate::mutation::event::BundleCreations;
 use crate::mutation::{
     BirthEdgeClass, MutationAddedNodeInputClass, MutationDomain, MutationOperator,
     MutationOperatorFunnel, MutationSkipReason,
@@ -226,6 +230,66 @@ pub struct FoodPassSpan {
     pub timing: PhaseTiming,
 }
 
+/// The actions committed in one tick, indexed by [`ActionType`] (T28.F01).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct LastTickActions([u32; ACTION_TYPE_COUNT as usize]);
+
+impl LastTickActions {
+    /// The sum over every action type, in [`ActionType::ALL`] order.
+    #[must_use]
+    pub fn total(&self) -> u32 {
+        self.0.iter().sum()
+    }
+}
+
+impl std::ops::Index<ActionType> for LastTickActions {
+    type Output = u32;
+    fn index(&self, action: ActionType) -> &u32 {
+        &self.0[action.index()]
+    }
+}
+
+impl std::ops::IndexMut<ActionType> for LastTickActions {
+    fn index_mut(&mut self, action: ActionType) -> &mut u32 {
+        &mut self.0[action.index()]
+    }
+}
+
+/// One carrying kind's run totals (T28.F01): attempts, applied and rejected
+/// acts, the attempts by outcome, and the applied acts by carry slot (the
+/// per-slot-use reading).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct KindTotals {
+    pub attempted: u64,
+    pub applied: u64,
+    pub rejected: u64,
+    pub by_result: HashMap<ActionOutcome, u64>,
+    pub by_slot: [u64; CARRY_SLOT_COUNT],
+}
+
+impl KindTotals {
+    /// Count one attempt at `slot` that ended in `outcome`.
+    pub fn record(&mut self, outcome: ActionOutcome, slot: u8) {
+        self.attempted += 1;
+        *self.by_result.entry(outcome).or_insert(0) += 1;
+        if outcome.succeeded() {
+            self.applied += 1;
+            if let Some(count) = self.by_slot.get_mut(usize::from(slot)) {
+                *count += 1;
+            }
+        } else {
+            self.rejected += 1;
+        }
+    }
+}
+
+/// The pick-up and place run totals (T28.F01).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CarryTotals {
+    pub pick_up: KindTotals,
+    pub place: KindTotals,
+}
+
 /// Observability counters for the simulation.
 ///
 /// Cumulative counters never reset. Per-tick counters are reset at the start
@@ -236,6 +300,8 @@ pub struct SimStats {
     pub reproductive_success_by_cognitive_class:
         super::reproductive_success::ReproductiveSuccessByCognitiveClass,
     pub energy_flows: crate::ledger::EnergyFlows,
+    /// Carried-food transfers and sinks per food type (T28.F01).
+    pub material_flows: crate::ledger::MaterialFlows,
     /// Parent age at every delivered birth, by birth order.
     pub birth_parent_age: super::birth_age::BirthParentAge,
     // ── Cumulative (never reset) ─────────────────────────────────────────────
@@ -346,9 +412,8 @@ pub struct SimStats {
     /// `Broadcast::index` (T25.F12).
     pub mutation_attribute_changes_total_by_broadcast: [u64; 2],
     /// Bundles committed creation events made (T25.F11), by operator, then
-    /// wiring (`plain`, `ring`, `pair`) and creation form (`uniform`,
-    /// `randomized`).
-    pub bundles_created_total: HashMap<MutationOperator, [[u64; 2]; 3]>,
+    /// wiring and creation form.
+    pub bundles_created_total: HashMap<MutationOperator, BundleCreations>,
     /// Lifecycle value aggregates keyed by mutation operator on carrier creatures.
     pub mutation_value_totals_by_operator: HashMap<MutationOperator, MutationValueTotals>,
     /// The same aggregates keyed by birth edge class (`drive_births`,
@@ -398,6 +463,9 @@ pub struct SimStats {
     pub passes_total: u64,
     /// Passes that ended `Decided`, summed in queue order (T19.F04).
     pub decided_passes_total: u64,
+    /// Applied signal writes by channel (T27.F02): each channel a creature's
+    /// mesh run wrote counts once per creature-tick.
+    pub signal_writes_by_channel: [u64; SIGNAL_CHANNEL_COUNT],
     /// Every action the action phase executed (move, eat, noop, reproduce, steal).
     pub actions_applied_total: u64,
 
@@ -444,14 +512,12 @@ pub struct SimStats {
     pub give_actions_rejected_total: u64,
     /// Per-result give outcome breakdown (cumulative).
     pub give_actions_by_result: HashMap<GiveActionResult, u64>,
+    /// Pick-up and place totals (cumulative, T28.F01).
+    pub carrying: CarryTotals,
 
     // ── Per-tick (reset at start of each tick) ───────────────────────────────
-    pub last_tick_move: u32,
-    pub last_tick_eat: u32,
-    pub last_tick_noop: u32,
-    pub last_tick_reproduce: u32,
-    pub last_tick_steal: u32,
-    pub last_tick_give: u32,
+    /// The actions committed this tick, by type (T28.F01).
+    pub last_tick_actions: LastTickActions,
     /// Per-tick predation event buffer for frontend visualization.
     pub last_tick_predation_events: Vec<PredationEventRecord>,
     /// Per-tick kill count for time-series charting.
@@ -595,12 +661,10 @@ impl SimStats {
         self.graph_edges_detached_total += u64::from(summary.graph_edges_detached);
         self.bundles_removed_total += u64::from(summary.bundles_removed);
         for (&operator, created) in &summary.bundles_created_by_operator {
-            let total = self.bundles_created_total.entry(operator).or_default();
-            for (row, add) in total.iter_mut().zip(created) {
-                for (count, add) in row.iter_mut().zip(add) {
-                    *count += u64::from(*add);
-                }
-            }
+            self.bundles_created_total
+                .entry(operator)
+                .or_default()
+                .merge(created);
         }
         for (total, count) in self
             .mutation_attribute_changes_total_by_broadcast
@@ -615,12 +679,7 @@ impl SimStats {
     ///
     /// Cumulative totals and the `*_by_*` breakdown maps are untouched.
     pub fn reset_tick_counters(&mut self) {
-        self.last_tick_move = 0;
-        self.last_tick_eat = 0;
-        self.last_tick_noop = 0;
-        self.last_tick_reproduce = 0;
-        self.last_tick_steal = 0;
-        self.last_tick_give = 0;
+        self.last_tick_actions = LastTickActions::default();
         self.last_tick_predation_events.clear();
         self.last_tick_predation_kills = 0;
         self.last_tick_compute_total_mean = 0.0;

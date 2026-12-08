@@ -59,7 +59,10 @@ food: 15 energy per unit, placed only inside twenty-four orchards (radius
 a lineage that changes its Eat parameter. What the living population feels
 is the meadow structure: the diffuse grass feeds the boom and is gone; the
 plateau lives on meadows. What the report watches is whether fruit is ever
-eaten.
+eaten. A scatter of boulders, Confluence's boulder form at about half its
+density (noise density 0.005, clusters of 3, 12,800 cells or 0.5% of the
+world, T28.F02), gives the world barrier material to dig and build with
+without dividing it: 99.999% of the passable cells stay one component.
 
 ## Canyon country (barrier topology, seed 22)
 
@@ -95,10 +98,12 @@ From `world inspect` (tick zero) and the stored closure report
 (`docs/progress/features/t12-f04-baseline-world-set-goal.json`, one
 2,000-tick run per world, 474.33 s for the whole `make bench PROFILE=goal`
 command). Regenerate the previews with `world inspect` after any recipe edit.
+Orchards' four tick-zero columns are its `world inspect` reading after
+T28.F02 added the boulder scatter; its run columns are still T12.F04's.
 
 | World | Passable | Largest component / passable | Type-0 fertile cells | Type-1 habitat cells | Final / minimum / plateau population | Type-1 share of applied eats | Moves blocked by barrier |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Orchards in grassland | 100% | 100% | all 2,560,000 | 468,253 (18.3%) | 8,818 / 1,273 / 7,805 | 0.031% (2,199 eats) | 0% |
+| Orchards in grassland | 99.5% | 99.999% | 2,547,200 (99.5%) | 465,853 (18.2%) | 8,818 / 1,273 / 7,805 | 0.031% (2,199 eats) | 0% |
 | Canyon country | 52.7% | 98.1% | 1,349,524 (52.7%) | none | 7,715 / 3,202 / 8,144 | – | 15.04% |
 | Confluence | 76.6% | 99.5% | 1,961,687 (76.6%) | 208,503 (8.1%) | 21,818 / 1,054 / 12,004 | 4.97% (304,166 eats) | 7.60% |
 

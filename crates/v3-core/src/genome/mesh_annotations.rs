@@ -5,7 +5,8 @@ use crate::contracts::{InputReference, NodeId, WorldInputKey, OUTPUT_SLOT_COUNT}
 use super::analysis::{mesh_reachable_nodes, vm_backward_slice, vm_is_output_instruction};
 use super::cgp::{GraphSource, OutputSinkKind};
 use super::cgp_analysis::wired_surface_edges;
-use super::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use super::vm_isa::{MeshWriteClass, OperandRole, OperandValue, VmEffect};
+use super::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef};
 
 #[derive(
     Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
@@ -36,22 +37,6 @@ impl MeshReadClass {
         Self::ActionQueue,
         Self::Decision,
     ];
-}
-
-#[derive(
-    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum MeshWriteClass {
-    Route,
-    Action,
-    Memory,
-    Payload,
-}
-
-impl MeshWriteClass {
-    /// Every write class, in declaration order.
-    pub const ALL: [Self; 4] = [Self::Route, Self::Action, Self::Memory, Self::Payload];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -104,40 +89,25 @@ fn derive_node_annotation(node: &NodeGenome, reachable: bool) -> MeshNodeAnnotat
                 let Some(instruction) = vm.program.get(*index) else {
                     continue;
                 };
-                match instruction {
-                    super::VmInstruction::ReadInput { ref_idx, .. } => {
-                        if let Some(input_ref) = node.input_refs.get(*ref_idx as usize) {
+                match instruction.effect() {
+                    VmEffect::InputRead => {
+                        let input_ref = instruction
+                            .operand(OperandRole::InputReference)
+                            .and_then(OperandValue::as_u16)
+                            .and_then(|ref_idx| node.input_refs.get(usize::from(ref_idx)));
+                        if let Some(input_ref) = input_ref {
                             read_classes.insert(classify_input_ref(input_ref));
                         }
                     }
-                    super::VmInstruction::ReadActionQueueLength { .. }
-                    | super::VmInstruction::ReadActionQueueType { .. }
-                    | super::VmInstruction::ReadActionQueueParam { .. } => {
+                    VmEffect::ActionQueueRead => {
                         read_classes.insert(MeshReadClass::ActionQueue);
                     }
-                    super::VmInstruction::LoadSlot { .. }
-                    | super::VmInstruction::LoadSlotImm { .. }
-                    | super::VmInstruction::LoadSlotPrev { .. } => {
-                        has_stateful_behavior = true;
+                    VmEffect::SharedMemoryRead(_) => has_stateful_behavior = true,
+                    VmEffect::Write(class) => {
+                        has_stateful_behavior |= class == MeshWriteClass::Memory;
+                        write_classes.insert(class);
                     }
-                    super::VmInstruction::StoreSlot { .. }
-                    | super::VmInstruction::StoreSlotImm { .. }
-                    | super::VmInstruction::ClearSlot { .. } => {
-                        has_stateful_behavior = true;
-                        write_classes.insert(MeshWriteClass::Memory);
-                    }
-                    super::VmInstruction::WriteInternalPayload { .. } => {
-                        write_classes.insert(MeshWriteClass::Payload);
-                    }
-                    super::VmInstruction::WriteActionParam { .. }
-                    | super::VmInstruction::SetPriorityBid { .. }
-                    | super::VmInstruction::AddVote { .. } => {
-                        write_classes.insert(MeshWriteClass::Action);
-                    }
-                    super::VmInstruction::WriteRouteGate { .. } => {
-                        write_classes.insert(MeshWriteClass::Route);
-                    }
-                    _ => {}
+                    VmEffect::None | VmEffect::Branch | VmEffect::Terminal => {}
                 }
             }
         }
@@ -205,16 +175,19 @@ pub fn node_bus_slots(node: &NodeGenome, annotation: &MeshNodeAnnotation) -> Nod
                 .iter()
                 .filter_map(|&index| vm.program.get(index));
             for instruction in live {
-                match *instruction {
-                    VmInstruction::ReadInput {
-                        ref_idx, sub_idx, ..
-                    } => slots
+                let operand = |role| instruction.operand(role);
+                if let (Some(ref_idx), Some(sub_idx)) = (
+                    operand(OperandRole::InputReference).and_then(OperandValue::as_u16),
+                    operand(OperandRole::InputSubIndex).and_then(OperandValue::as_u16),
+                ) {
+                    slots
                         .upstream_read
-                        .extend(read(usize::from(ref_idx), sub_idx)),
-                    VmInstruction::WriteInternalPayload { slot_idx, .. } => {
-                        slots.payload_written.extend(on_bus(usize::from(slot_idx)))
-                    }
-                    _ => {}
+                        .extend(read(usize::from(ref_idx), sub_idx));
+                }
+                if let Some(slot_idx) =
+                    operand(OperandRole::PayloadSlot).and_then(OperandValue::as_u8)
+                {
+                    slots.payload_written.extend(on_bus(usize::from(slot_idx)));
                 }
             }
         }
@@ -246,7 +219,8 @@ pub(crate) fn classify_input_ref(input_ref: &InputReference) -> MeshReadClass {
         InputReference::World(key) => classify_world_input(key),
         InputReference::StaticIntrospection(_)
         | InputReference::DynamicIntrospection(_)
-        | InputReference::PreviousOutcome => MeshReadClass::Introspection,
+        | InputReference::PreviousOutcome
+        | InputReference::OwnSignals => MeshReadClass::Introspection,
         InputReference::ActionVotes
         | InputReference::PreviousPassVotes
         | InputReference::CommitCounts => MeshReadClass::Decision,
@@ -486,6 +460,35 @@ mod tests {
         let annotation = &derive_mesh_annotations(&genome)[0];
 
         assert_eq!(annotation.write_classes, vec![MeshWriteClass::Payload]);
+        assert!(!annotation.has_stateful_behavior);
+        assert_eq!(annotation.live_instruction_indices, vec![0, 1]);
+    }
+
+    #[test]
+    fn classifies_a_live_write_signal_as_a_signal_write() {
+        let node = NodeGenome::new(
+            NodeId::new(1),
+            vec![],
+            BackendDef::Vm(VmBackendDef {
+                register_count: 1,
+                constants: vec![1.0],
+                program: vec![
+                    VmInstruction::LoadConst {
+                        dst: 0,
+                        const_idx: 0,
+                    },
+                    VmInstruction::WriteSignal {
+                        channel: 11,
+                        src: 0,
+                    },
+                ],
+            }),
+            vec![],
+        );
+
+        let annotation = derive_node_annotation(&node, true);
+
+        assert_eq!(annotation.write_classes, vec![MeshWriteClass::Signal]);
         assert!(!annotation.has_stateful_behavior);
         assert_eq!(annotation.live_instruction_indices, vec![0, 1]);
     }

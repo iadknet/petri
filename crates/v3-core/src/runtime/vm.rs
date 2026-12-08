@@ -1,62 +1,36 @@
-use crate::config::RuntimeConfig;
 use crate::contracts::votes::{VoteSink, VoteVector, VOTE_SINK_COUNT};
 use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{InputReference, MAX_GATE_SLOTS, SHARED_MEMORY_SLOTS};
+use crate::contracts::{
+    InputReference, SignalWrites, MAX_GATE_SLOTS, SHARED_MEMORY_SLOTS, SIGNAL_CHANNEL_COUNT,
+};
+use crate::genome::analysis::vm_jump_target;
 use crate::genome::{VmBackendDef, VmInstruction};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
-use crate::runtime::inputs::{resolve_input, ResolveCtx};
+use crate::runtime::dispatch::DispatchCtx;
+use crate::runtime::inputs::resolve_input;
 use crate::runtime::routing::RouteGateMap;
-use crate::runtime::types::{
-    sanitize_f32, shared_memory_write_changed, MeshSideOutputs, NodeResult,
-};
-use crate::sensors::perception::SensorSnapshot;
+use crate::runtime::types::{sanitize_f32, shared_memory_write_changed, NodeResult};
 
 /// Execute a VM backend node.
 ///
 /// # Arguments
 /// - `def`: the VM backend genome definition
 /// - `input_refs`: the node's InputReference list (from NodeGenome.input_refs)
-/// - `upstream_slots`: incoming output slots from the previous node (or zeroed for entry)
-/// - `energy`: creature's current energy; the dispatch's opcode and activity-ramp
-///   charges are accumulated locally and subtracted once on the way out; NOT
-///   restored on exhaustion
-/// - `energy_consumed`: total energy consumed this tick so far (for dynamic introspection)
-/// - `shared_memory`: creature's persistent shared memory (16 f32 slots); NOT modified on energy exhaustion
-/// - `prev_shared_memory`: snapshot of shared memory from previous tick (read-only)
-/// - `sensors`: pre-assembled sensor snapshot (local + extended perception)
-/// - `config`: runtime config (max_vm_steps, vm.opcode_cost_multiplier,
-///   vm.step_ramp_allowance, vm.step_ramp_cost)
-/// - `side_outputs`: mesh-scoped side outputs (action queue, priority bid) that persist across hops
+/// - `dispatch`: the dispatch's reads and accounts. The opcode and
+///   activity-ramp charges are accumulated locally and subtracted from its
+///   energy once on the way out, NOT restored on exhaustion; its shared
+///   memory is NOT modified on energy exhaustion. Its config supplies
+///   max_vm_steps, vm.opcode_cost_multiplier, vm.step_ramp_allowance and
+///   vm.step_ramp_cost.
 ///
 /// # Returns
 /// `NodeResult` — the mesh executor checks `energy_exhausted` and routes on the gates.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_vm_node(
     def: &VmBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
+    dispatch: DispatchCtx<'_>,
 ) -> NodeResult {
-    execute_vm_node_impl(
-        def,
-        input_refs,
-        upstream_slots,
-        energy,
-        energy_consumed,
-        shared_memory,
-        prev_shared_memory,
-        sensors,
-        config,
-        side_outputs,
-        NoopVmTraceSink,
-    )
-    .0
+    execute_vm_node_impl(def, input_refs, dispatch, NoopVmTraceSink).0
 }
 
 /// Compile-time hook for observing VM execution without duplicating the opcode loop.
@@ -110,48 +84,46 @@ impl VmTraceSink for NoopVmTraceSink {
     fn finish(self, _def: &VmBackendDef, _registers: &[f32], _payload: [f32; OUTPUT_SLOT_COUNT]) {}
 }
 
-#[allow(clippy::too_many_arguments)]
 #[allow(
     clippy::too_many_lines,
-    reason = "the opcode dispatch match covers all 39 VM instructions; keeping \
+    reason = "the opcode dispatch match covers every VM instruction; keeping \
               them in one interpreter loop keeps the stack and trace sink local"
 )]
 pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
     def: &VmBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
+    mut dispatch: DispatchCtx<'_>,
     mut trace_sink: T,
 ) -> (NodeResult, T::Output) {
     // Safety: register_count == 0 → immediate halt.
     let reg_count = def.register_count as usize;
     if reg_count == 0 {
-        let result = NodeResult::halted(*upstream_slots, RouteGateMap::default());
-        return (result, trace_sink.finish_empty(def, upstream_slots));
+        let result = NodeResult::halted(*dispatch.upstream_slots, RouteGateMap::default());
+        return (
+            result,
+            trace_sink.finish_empty(def, dispatch.upstream_slots),
+        );
     }
 
     // Safety: empty program → immediate halt.
     let program_len = def.program.len();
     if program_len == 0 {
-        let result = NodeResult::halted(*upstream_slots, RouteGateMap::default());
-        return (result, trace_sink.finish_empty(def, upstream_slots));
+        let result = NodeResult::halted(*dispatch.upstream_slots, RouteGateMap::default());
+        return (
+            result,
+            trace_sink.finish_empty(def, dispatch.upstream_slots),
+        );
     }
 
-    let max_steps = config.max_vm_steps.max(1) as usize;
-    let cost_mult = config.vm.opcode_cost_multiplier;
-    let ramp_allowance = config.vm.step_ramp_allowance;
-    let ramp_cost = config.vm.step_ramp_cost;
+    let max_steps = dispatch.config.max_vm_steps.max(1) as usize;
+    let cost_mult = dispatch.config.vm.opcode_cost_multiplier;
+    let ramp_allowance = dispatch.config.vm.step_ramp_allowance;
+    let ramp_cost = dispatch.config.vm.step_ramp_cost;
 
     // Stack-allocated registers covering the full u8 range (256 * 4 = 1KB).
     const MAX_REGS: usize = 256;
     let mut regs = [0.0f32; MAX_REGS];
-    let mut payload: [f32; OUTPUT_SLOT_COUNT] = *upstream_slots;
+    let mut payload: [f32; OUTPUT_SLOT_COUNT] = *dispatch.upstream_slots;
     // This dispatch's vote contribution (T19.F03): starts at zeros, sums the
     // dispatch's own `AddVote`s, and is staged wherever the dispatch commits.
     let mut vote_contribution: VoteVector = [0.0; VOTE_SINK_COUNT];
@@ -160,7 +132,10 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
     let mut steps: usize = 0;
 
     // Working copy of shared memory slots (64 bytes — unconditional copy).
-    let mut slot_copy: [f32; SHARED_MEMORY_SLOTS] = *shared_memory;
+    let mut slot_copy: [f32; SHARED_MEMORY_SLOTS] = *dispatch.shared_memory;
+    // Working copy of the tick's signal writes (T27.F02), committed with the
+    // memory copy.
+    let mut signal_copy: SignalWrites = dispatch.side_outputs.surfaces.signals;
 
     // What this dispatch owes so far (T03.F10). Held in `f64` and settled once
     // on the way out: summed into `f32` energy step by step, every charge below
@@ -168,23 +143,44 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
     // would round away.
     let mut debt: f64 = 0.0;
 
-    /// Commit the working slot copy back to the creature's shared memory, and
-    /// stage this dispatch's vote contribution (T19.F03). Every exit of the
+    /// Commit the working slot copy back to the creature's shared memory and
+    /// the signal copy to the tick's signal writes (T27.F02), and stage this
+    /// dispatch's vote contribution (T19.F03). Every exit of the
     /// opcode loop but energy exhaustion passes through here, which is exactly
     /// the boundary at which a dispatch commits. The two pre-loop returns
     /// (no registers, empty program) execute nothing and stage nothing.
     macro_rules! commit_slots {
         () => {
-            *shared_memory = slot_copy;
-            side_outputs.stage_vote_contribution(&vote_contribution);
+            *dispatch.shared_memory = slot_copy;
+            dispatch.side_outputs.surfaces.signals = signal_copy;
+            dispatch
+                .side_outputs
+                .stage_vote_contribution(&vote_contribution);
         };
     }
 
     /// Energy the creature still has once this dispatch's debt is settled.
     macro_rules! effective_energy {
         () => {
-            f64::from(*energy) - debt
+            f64::from(*dispatch.energy) - debt
         };
+    }
+
+    /// Write `value` to working slot `idx`, counting a changed write and
+    /// recording it on the trace sink.
+    macro_rules! write_slot {
+        ($idx:expr, $value:expr) => {{
+            let idx = $idx;
+            let old_value = slot_copy[idx];
+            let new_value = $value;
+            slot_copy[idx] = new_value;
+            dispatch
+                .side_outputs
+                .work_counters
+                .shared_memory_writes_changed +=
+                u32::from(shared_memory_write_changed(old_value, new_value));
+            trace_sink.record_slot_write(idx, old_value, new_value);
+        }};
     }
 
     let result = loop {
@@ -217,7 +213,7 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
         debt += charge;
         let effective = effective_energy!();
         observe_energy_change(
-            &mut side_outputs.energy_observation.pending_cause,
+            &mut dispatch.side_outputs.energy_observation.pending_cause,
             effective_before,
             effective,
             DeathCause::VmCompute,
@@ -235,7 +231,7 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
         }
 
         steps += 1;
-        side_outputs.work_counters.vm_steps += 1;
+        dispatch.side_outputs.work_counters.vm_steps += 1;
         let mut next_pc = pc + 1;
 
         match instr {
@@ -367,12 +363,12 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
 
             VmInstruction::JumpIfZero { cond, offset } => {
                 if !is_truthy(regs[nr(*cond, reg_count)]) {
-                    next_pc = jump_target(pc, *offset, program_len);
+                    next_pc = vm_jump_target(pc, *offset, program_len);
                 }
             }
 
             VmInstruction::Jump { offset } => {
-                next_pc = jump_target(pc, *offset, program_len);
+                next_pc = vm_jump_target(pc, *offset, program_len);
             }
 
             VmInstruction::ReadInput {
@@ -384,17 +380,8 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                     // A brain introspecting mid-dispatch sees what it has left
                     // after the charges it already owes, and counts them as
                     // consumed this tick.
-                    let ctx = ResolveCtx {
-                        sensors,
-                        upstream_slots,
-                        energy: effective as f32,
-                        energy_consumed: energy_consumed + debt as f32,
-                        action_queue: &side_outputs.action_queue,
-                        votes: &side_outputs.votes,
-                        previous_pass_votes: &side_outputs.previous_pass_votes,
-                        commit_counts: &side_outputs.commit_counts,
-                        mesh_hops: side_outputs.work_counters.mesh_hops,
-                    };
+                    let energy_consumed = dispatch.energy_consumed + debt as f32;
+                    let (ctx, _) = dispatch.resolve_ctx(effective as f32, energy_consumed);
                     resolve_input(&input_refs[*ref_idx as usize], *sub_idx, &ctx)
                 } else {
                     0.0 // soft default: out-of-range ref_idx
@@ -413,7 +400,12 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                 // The parameter surface (T11.F27): `field_idx` is the
                 // `ActionParamField::ALL` position, overwriting. An invalid
                 // field is ignored.
-                if let Some(param) = side_outputs.action_params.get_mut(usize::from(*field_idx)) {
+                if let Some(param) = dispatch
+                    .side_outputs
+                    .surfaces
+                    .action_params
+                    .get_mut(usize::from(*field_idx))
+                {
                     *param = regs[nr(*src, reg_count)];
                 }
             }
@@ -428,12 +420,12 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
             }
 
             VmInstruction::ReadActionQueueLength { dst } => {
-                regs[nr(*dst, reg_count)] = side_outputs.action_queue.len() as f32;
+                regs[nr(*dst, reg_count)] = dispatch.side_outputs.action_queue.len() as f32;
             }
 
             VmInstruction::ReadActionQueueType { index_src, dst } => {
                 let idx = regs[nr(*index_src, reg_count)] as usize;
-                regs[nr(*dst, reg_count)] = side_outputs.action_queue.action_type_at(idx);
+                regs[nr(*dst, reg_count)] = dispatch.side_outputs.action_queue.action_type_at(idx);
             }
 
             VmInstruction::ReadActionQueueParam {
@@ -442,7 +434,8 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                 dst,
             } => {
                 let idx = regs[nr(*index_src, reg_count)] as usize;
-                regs[nr(*dst, reg_count)] = side_outputs
+                regs[nr(*dst, reg_count)] = dispatch
+                    .side_outputs
                     .action_queue
                     .param_at(idx, *param_slot as usize);
             }
@@ -452,7 +445,7 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                 // end of the evaluation. Last write wins; a negative or
                 // non-finite read is no bid.
                 let raw = regs[nr(*src, reg_count)];
-                side_outputs.priority_bid = if raw.is_finite() && raw > 0.0 {
+                dispatch.side_outputs.priority_bid = if raw.is_finite() && raw > 0.0 {
                     raw
                 } else {
                     0.0
@@ -479,18 +472,13 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
             }
 
             VmInstruction::LoadSlot { dst, slot_reg } => {
-                let idx = (regs[nr(*slot_reg, reg_count)] as i64).rem_euclid(16) as usize;
+                let idx = slot_register_address(&regs[..reg_count], *slot_reg);
                 regs[nr(*dst, reg_count)] = sanitize_f32(slot_copy[idx]);
             }
 
             VmInstruction::StoreSlot { slot_reg, src } => {
-                let idx = (regs[nr(*slot_reg, reg_count)] as i64).rem_euclid(16) as usize;
-                let old_value = slot_copy[idx];
-                let new_value = sanitize_f32(regs[nr(*src, reg_count)]);
-                slot_copy[idx] = new_value;
-                side_outputs.work_counters.shared_memory_writes_changed +=
-                    u32::from(shared_memory_write_changed(old_value, new_value));
-                trace_sink.record_slot_write(idx, old_value, new_value);
+                let idx = slot_register_address(&regs[..reg_count], *slot_reg);
+                write_slot!(idx, sanitize_f32(regs[nr(*src, reg_count)]));
             }
 
             VmInstruction::LoadSlotImm { dst, slot_idx } => {
@@ -498,28 +486,25 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
                 regs[nr(*dst, reg_count)] = sanitize_f32(slot_copy[idx]);
             }
 
+            VmInstruction::WriteSignal { channel, src } => {
+                signal_copy[usize::from(*channel) % SIGNAL_CHANNEL_COUNT] =
+                    Some(sanitize_f32(regs[nr(*src, reg_count)]));
+            }
+
             VmInstruction::StoreSlotImm { slot_idx, src } => {
-                let idx = (*slot_idx as usize) % 16;
-                let old_value = slot_copy[idx];
-                let new_value = sanitize_f32(regs[nr(*src, reg_count)]);
-                slot_copy[idx] = new_value;
-                side_outputs.work_counters.shared_memory_writes_changed +=
-                    u32::from(shared_memory_write_changed(old_value, new_value));
-                trace_sink.record_slot_write(idx, old_value, new_value);
+                write_slot!(
+                    (*slot_idx as usize) % 16,
+                    sanitize_f32(regs[nr(*src, reg_count)])
+                );
             }
 
             VmInstruction::LoadSlotPrev { dst, slot_idx } => {
                 let idx = (*slot_idx as usize) % 16;
-                regs[nr(*dst, reg_count)] = sanitize_f32(prev_shared_memory[idx]);
+                regs[nr(*dst, reg_count)] = sanitize_f32(dispatch.prev_shared_memory[idx]);
             }
 
             VmInstruction::ClearSlot { slot_idx } => {
-                let idx = (*slot_idx as usize) % 16;
-                let old_value = slot_copy[idx];
-                slot_copy[idx] = 0.0;
-                side_outputs.work_counters.shared_memory_writes_changed +=
-                    u32::from(shared_memory_write_changed(old_value, 0.0));
-                trace_sink.record_slot_write(idx, old_value, 0.0);
+                write_slot!((*slot_idx as usize) % 16, 0.0);
             }
         }
 
@@ -536,16 +521,16 @@ pub(crate) fn execute_vm_node_impl<T: VmTraceSink>(
 
     // Single settlement: every exit path leaves the loop here, so the dispatch's
     // accumulated charge rounds against the creature's energy exactly once.
-    let before = *energy;
+    let before = *dispatch.energy;
     let effective_before_settlement = effective_energy!();
-    *energy -= debt as f32;
-    side_outputs.energy_observation.vm_compute += applied_debit(before, *energy);
+    *dispatch.energy -= debt as f32;
+    dispatch.side_outputs.energy_observation.vm_compute += applied_debit(before, *dispatch.energy);
     // A positive effective remainder can round to stored zero. Observe that
     // final compute crossing without changing the node result or queued actions.
     observe_energy_change(
-        &mut side_outputs.energy_observation.pending_cause,
+        &mut dispatch.side_outputs.energy_observation.pending_cause,
         effective_before_settlement,
-        f64::from(*energy),
+        f64::from(*dispatch.energy),
         DeathCause::VmCompute,
     );
     let trace = trace_sink.finish(def, &regs[..reg_count], payload);
@@ -570,6 +555,15 @@ pub(crate) fn step_charge(
     f64::from(base_cost) * f64::from(cost_mult) + f64::from(ramp_cost) * excess as f64
 }
 
+/// The shared-memory slot a `SlotRegister` operand addresses: the value of
+/// register `slot_reg` (normalized by [`nr`] over `registers`), truncated
+/// and wrapped modulo 16. `LoadSlot`, `StoreSlot` and the input-use reader
+/// share it.
+#[inline]
+pub(crate) fn slot_register_address(registers: &[f32], slot_reg: u8) -> usize {
+    (registers[nr(slot_reg, registers.len())] as i64).rem_euclid(16) as usize
+}
+
 /// Normalize a register index via rem_euclid wrapping.
 #[inline]
 pub(crate) fn nr(idx: u8, reg_count: usize) -> usize {
@@ -580,14 +574,6 @@ pub(crate) fn nr(idx: u8, reg_count: usize) -> usize {
 #[inline]
 pub(crate) fn is_truthy(v: f32) -> bool {
     v >= 0.5
-}
-
-/// Compute jump target PC with rem_euclid wrapping.
-/// `offset` is signed relative to the instruction AFTER the jump.
-#[inline]
-pub(crate) fn jump_target(pc: usize, offset: i32, program_len: usize) -> usize {
-    let provisional = pc as i64 + 1 + offset as i64;
-    provisional.rem_euclid(program_len as i64) as usize
 }
 
 /// Base energy cost per opcode per v3-vm-isa-spec.md Section 6.
@@ -631,6 +617,7 @@ pub(crate) fn opcode_base_cost(instr: &crate::genome::VmInstruction) -> f32 {
         VmInstruction::StoreSlot { .. } => 0.14,
         VmInstruction::LoadSlotImm { .. } => 0.10,
         VmInstruction::StoreSlotImm { .. } => 0.12,
+        VmInstruction::WriteSignal { .. } => 0.12,
         VmInstruction::LoadSlotPrev { .. } => 0.10,
         VmInstruction::ClearSlot { .. } => 0.12,
     }

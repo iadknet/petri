@@ -1,6 +1,16 @@
 {
   "world": {
     "world_seed": 1104,
+    "terrain": [
+      {
+        "params": {
+          "pattern_type": "Noise",
+          "density": 0.005,
+          "cluster_size": 3
+        },
+        "seed": 1105
+      }
+    ],
     "food": {
       "types": [
         {

@@ -34,7 +34,9 @@ fn assemble_tick(tick: core_trace::TickTrace) -> TickTracePayload {
             neighbor_barrier: tick.static_inputs.neighbor_barrier,
             neighbor_occupied: tick.static_inputs.neighbor_occupied,
             age_ticks: tick.static_inputs.age_ticks,
+            carried: tick.static_inputs.carried,
             previous_outcome: tick.static_inputs.previous_outcome,
+            signals: tick.static_inputs.signals,
         },
         debug_perception: tick
             .debug_perception
@@ -65,6 +67,7 @@ fn assemble_tick(tick: core_trace::TickTrace) -> TickTracePayload {
         },
         priority_bid: tick.priority_bid,
         commit_counts: tick.commit_counts,
+        signal_writes: tick.signal_writes,
     }
 }
 
@@ -201,6 +204,7 @@ mod tests {
         BackendTrace, ExecutionSample, GraphOutputSinkTrace, GraphTrace, MeshHopTrace,
         MeshPassTrace, PassEndReason, TickTrace, TraceGateScore, TraceRouteDecision, VmTrace,
     };
+    use v3_core::sensors::static_inputs::StaticInputs;
 
     #[test]
     fn assembler_preserves_route_shape() {
@@ -211,13 +215,9 @@ mod tests {
                 heading: v3_core::contracts::Direction::N,
                 energy_before: 10.0,
                 energy_after: 9.5,
-                static_inputs: core_trace::StaticInputsSnapshot {
-                    food_here: 0.0,
-                    neighbor_food: [0.0; 8],
-                    neighbor_barrier: [0.0; 8],
-                    neighbor_occupied: [0.0; 8],
+                static_inputs: StaticInputs {
                     age_ticks: 0.004,
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 debug_perception: None,
                 hops: vec![MeshHopTrace {
@@ -270,6 +270,7 @@ mod tests {
                 termination_reason: core_trace::TerminationReason::NoDecision,
                 priority_bid: 0.0,
                 commit_counts: [0; VOTE_KIND_COUNT],
+                signal_writes: [None; v3_core::contracts::SIGNAL_CHANNEL_COUNT],
             }],
         };
 
@@ -293,13 +294,11 @@ mod tests {
                 tick_number: 1,
                 energy_before: 5.0,
                 energy_after: 4.5,
-                static_inputs: core_trace::StaticInputsSnapshot {
-                    food_here: 0.0,
-                    neighbor_food: [0.0; 8],
-                    neighbor_barrier: [0.0; 8],
-                    neighbor_occupied: [0.0; 8],
+                static_inputs: StaticInputs {
                     age_ticks: 0.002,
+                    carried: [0.0, 1.0, 0.0, 0.0],
                     previous_outcome: [0.25, 0.5, 0.0, 1.0],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 debug_perception: None,
                 hops: vec![MeshHopTrace {
@@ -318,7 +317,7 @@ mod tests {
                     decision_inputs: core_trace::DecisionInputs {
                         action_votes: [0.5; VOTE_SINK_COUNT],
                         previous_pass_votes: [0.25; VOTE_SINK_COUNT],
-                        commit_counts: [1.0, 0.0, 0.0, 2.0, 0.0],
+                        commit_counts: [1.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0],
                         hops_this_tick: 3.0,
                     },
                     route: Some(TraceRouteDecision {
@@ -355,6 +354,8 @@ mod tests {
                             VoteSink::Directed(DirectedVoteKind::Reproduce, 0),
                             VoteSink::Directed(DirectedVoteKind::StealEnergy, 7),
                             VoteSink::Directed(DirectedVoteKind::GiveEnergy, 1),
+                            VoteSink::Directed(DirectedVoteKind::PickUp, 3),
+                            VoteSink::Directed(DirectedVoteKind::Place, 5),
                         ],
                         bars: [0; VOTE_KIND_COUNT],
                         effective_votes: [1.0; VOTE_KIND_COUNT],
@@ -368,8 +369,8 @@ mod tests {
                         end_reason: PassEndReason::PassCapReached,
                         votes: [0.0; VOTE_SINK_COUNT],
                         best: [VoteSink::Eat; VOTE_KIND_COUNT],
-                        bars: [1, 0, 0, 0, 0],
-                        effective_votes: [-1.0, 0.0, 0.0, 0.0, 0.0],
+                        bars: [1, 0, 0, 0, 0, 0, 0],
+                        effective_votes: [-1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
                         committed: None,
                         hops: 64,
                     },
@@ -379,8 +380,9 @@ mod tests {
                 )],
                 termination_reason: core_trace::TerminationReason::NoDecision,
                 priority_bid: 0.0,
-                commit_counts: [1, 0, 0, 0, 0],
+                commit_counts: [1, 0, 0, 0, 0, 0, 0],
                 heading: v3_core::contracts::Direction::SE,
+                signal_writes: [Some(0.5), None, None, None, None, None, None, None],
             }],
         };
 
@@ -404,21 +406,21 @@ mod tests {
             PassEndReasonPayload::PassCapReached
         ));
         assert!(tick.passes[1].committed.is_none());
-        assert_eq!(tick.commit_counts, [1, 0, 0, 0, 0]);
+        assert_eq!(tick.commit_counts, [1, 0, 0, 0, 0, 0, 0]);
         let json = serde_json::to_value(tick).expect("pass records serialize");
         assert_eq!(json["passes"][0]["end_reason"], "Decided");
         assert_eq!(json["heading"], "SE");
         assert_eq!(
             json["passes"][0]["best"],
-            serde_json::json!(["Eat", {"Directed": ["Move", 2]}, {"Directed": ["Reproduce", 0]}, {"Directed": ["StealEnergy", 7]}, {"Directed": ["GiveEnergy", 1]}])
+            serde_json::json!(["Eat", {"Directed": ["Move", 2]}, {"Directed": ["Reproduce", 0]}, {"Directed": ["StealEnergy", 7]}, {"Directed": ["GiveEnergy", 1]}, {"Directed": ["PickUp", 3]}, {"Directed": ["Place", 5]}])
         );
         assert_eq!(
             json["passes"][1]["bars"],
-            serde_json::json!([1, 0, 0, 0, 0])
+            serde_json::json!([1, 0, 0, 0, 0, 0, 0])
         );
         assert_eq!(
             json["passes"][0]["votes"].as_array().map(Vec::len),
-            Some(39)
+            Some(57)
         );
         assert_eq!(json["termination_reason"], "NoDecision");
         assert_eq!(
@@ -430,7 +432,7 @@ mod tests {
         assert_eq!(hop["decision_inputs"]["previous_pass_votes"][0], 0.25);
         assert_eq!(
             hop["decision_inputs"]["commit_counts"],
-            serde_json::json!([1.0, 0.0, 0.0, 2.0, 0.0])
+            serde_json::json!([1.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0])
         );
         assert_eq!(hop["decision_inputs"]["hops_this_tick"], 3.0);
         // A hop's input references are flat records (T30.F01 invariant 7).

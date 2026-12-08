@@ -32,11 +32,12 @@ pub enum InputReference {
     PreviousPassVotes,
     CommitCounts,
     PreviousOutcome,
+    OwnSignals,
 }
 ```
 
 All node backends consume the same `input_refs` vector. The mutation draw
-covers 27 entries (`v3-mutation-spec.md`).
+covers 35 buckets over the 27 input keys (`v3-mutation-spec.md`).
 
 ### Compound vs Scalar Inputs
 
@@ -51,15 +52,18 @@ Compound inputs in v3alpha1:
 - `World(AreaFoodSummary { type_idx })` — 7 sub-values
 - `World(AreaBarrierSummary)` — 7 sub-values
 - `World(AreaOccupancySummary)` — 7 sub-values
-- `World(NearbyCreature)` — 40 sub-values
-- `ActionVotes`, `PreviousPassVotes` — 39 sub-values (Section 3.6)
-- `CommitCounts` — 5 sub-values (Section 3.6)
+- `World(NearbyCreature)` — 72 sub-values
+- `ActionVotes`, `PreviousPassVotes` — 57 sub-values (Section 3.6)
+- `CommitCounts` — 7 sub-values (Section 3.6)
 - `PreviousOutcome` — 4 sub-values (Section 3.7)
+- `OwnSignals` — 8 sub-values (Section 3.2)
 
 For scalar inputs, `sub_idx` is ignored (the scalar value is returned regardless).
 For compound world inputs, `sub_idx` wraps via modular arithmetic
-(`sub_idx % width`); the queue and the four decision-state compounds read
-`0.0` at or past their width.
+(`sub_idx % width`); the queue, the four decision-state compounds and
+`OwnSignals` read `0.0` at or past their width. One rule,
+`runtime::inputs::input_channel`, gives the channel a read addresses; the
+brain reads by it and the input-use census counts by it (T27.F04).
 
 ---
 
@@ -151,6 +155,10 @@ pub enum StaticIntrospectionKey {
     OwnRed,
     OwnGreen,
     OwnBlue,
+    CarriedSlot0,
+    CarriedSlot1,
+    CarriedSlot2,
+    CarriedSlot3,
 }
 ```
 
@@ -163,10 +171,24 @@ Resolved value (T17.F02):
   `[0.0, 1.0]`: the creature's own colour, exactly what a neighbour's
   `NearbyCreature` slot reads of it in the same tick (Section 6.5). Each is
   scalar.
+- `CarriedSlot0` to `CarriedSlot3` (T28.F01) = carry slot `i`'s code,
+  `CarriedSlots::codes()[i]` read through `BodyView.carried_codes`: `0.0` for
+  an empty slot, `1.0` for a carried bite of food, `2.0` for a carried
+  barrier (T28.F02). Each is scalar; the founder wires none.
+
+`OwnSignals` (T27.F04) is the compound self input of the held signals:
+sub-value `c` is the creature's `signals[c]` (`BodyView.signals`, copied into
+`StaticInputs.signals` with no normalization or clamp), `0.0` at or past
+`SIGNAL_CHANNEL_COUNT` (8). Assembled at tick start like every static input,
+it reads the values held after the previous tick's cognition, so channel `c`
+equals what each neighbour's `NearbyCreature` field `10 + c` reads of the
+creature in the same tick (Section 6.5); a write is first read the next
+tick, and a newborn reads zeros. Its read class is `Introspection`; the
+founder wires none.
 
 There is no generation input: a body cannot sense its ancestor count.
 
-The previous tick's outcome (`PreviousOutcome`, Section 3.7) is the other
+The previous tick's outcome (`PreviousOutcome`, Section 3.7) is another
 self-read frozen at tick start.
 
 ### 3.3 Dynamic Introspection
@@ -226,9 +248,9 @@ starts from zeros.
 
 | Reference | Width | Sub-value `i` | Value |
 | --- | --- | --- | --- |
-| `ActionVotes` | 39 | `VoteSink::from_index(i)` | The current pass's vote vector: the sanitized sum of every contribution committed so far this pass. A dispatch sees its own earlier contribution this pass, never the one it is staging. |
-| `PreviousPassVotes` | 39 | same | The vote vector at the previous pass's end; zeros in the tick's first pass. |
-| `CommitCounts` | 5 | `VoteKind` index (Eat, Move, Reproduce, StealEnergy, GiveEnergy) | The per-kind bar as a raw count: commits of that kind this tick. |
+| `ActionVotes` | 57 | `VoteSink::from_index(i)` | The current pass's vote vector: the sanitized sum of every contribution committed so far this pass. A dispatch sees its own earlier contribution this pass, never the one it is staging. |
+| `PreviousPassVotes` | 57 | same | The vote vector at the previous pass's end; zeros in the tick's first pass. |
+| `CommitCounts` | 7 | `VoteKind` index (Eat, Move, Reproduce, StealEnergy, GiveEnergy, PickUp, Place) | The per-kind bar as a raw count: commits of that kind this tick. |
 
 ### 3.7 Previous Outcome (Compound, T19.F05)
 
@@ -338,11 +360,12 @@ is computed for a single configured ordinary-food type.
 
 ### 5.4 `NearbyCreature`
 
-4 ranked slots × 10 fields = `40` (T25.F05: one family where
+4 ranked slots × 18 fields = `72` (T25.F05: one family where
 `NearbyCreatureCore`, `NearbyCreatureVitals` and `NearbyCreatureIdentity`
-stood; T27.F01: the two identity comparisons replaced by the seen colour).
-Slot `k` field `f` is channel `10k + f` (`nearby_idx::SLOTS`,
-`nearby_idx::FIELDS_PER_SLOT`); `nearby_idx::FIELDS` names each field.
+stood; T27.F01: the two identity comparisons replaced by the seen colour;
+T27.F02: the seen creature's eight held signals). Slot `k` field `f` is
+channel `18k + f` (`nearby_idx::SLOTS`, `nearby_idx::FIELDS_PER_SLOT`);
+`nearby_idx::FIELDS` names each field.
 
 Per-slot order:
 - 0 `present`
@@ -355,6 +378,10 @@ Per-slot order:
 - 7 `red`
 - 8 `green`
 - 9 `blue`
+- 10–17 `signal0`..`signal7`
+
+A slot's `DirectionPair` facts are every field but `rel_x` and `rel_y`, in
+layout order: 16 facts (T27.F02).
 
 Ranking order:
 1. ascending Euclidean distance
@@ -445,6 +472,17 @@ Area-summary denominator rule:
 
 No field compares lineage or hidden colour genes; `lineage_id` is
 observation-only telemetry.
+
+### 6.6 Nearby Creature Signals (`NearbyCreature` fields 10–17)
+
+- `signal{c}` = the seen creature's held `signals[c]` (`BodyView.signals`),
+  verbatim: no normalization or clamp (T27.F02)
+- a creature holds a channel's value from the tick its mesh output commits a
+  write to it until it rewrites it; values are zero at every birth, never
+  decay and are never inherited
+- sensor assembly at tick `t` reads the values held after tick `t − 1`'s
+  cognition, so a neighbour first reads a write at `t + 1`
+- an empty slot reads all zeros
 
 Missing/absent conventions:
 - out-of-range compound `sub_idx` returns `0.0`

@@ -1,24 +1,20 @@
-use std::collections::BTreeSet;
-
 use rand::Rng;
 
 use crate::config::MutationConfig;
 use crate::contracts::{NodeId, SensorContext};
-use crate::creature::parseability::ParseabilityGate;
 use crate::genome::body::{BodyGenome, BodyRanges};
-use crate::genome::cgp::validate_graph;
 use crate::genome::learning::InheritanceMapping;
-use crate::genome::{BackendDef, CreatureGenome};
+use crate::genome::validity::GenomeValidityError;
+use crate::genome::CreatureGenome;
 use crate::mutation::body::sample_body_edit;
-use crate::mutation::graph::{GraphMutator, GraphOperator};
+use crate::mutation::graph::GraphMutator;
 use crate::mutation::input_ref::InputRefMutator;
 use crate::mutation::pressure;
 use crate::mutation::reachability::{BirthMembership, ParentExecuted, TargetSelector, TargetSets};
-use crate::mutation::topology::{TopologyMutator, TopologyOperator};
+use crate::mutation::topology::TopologyMutator;
 use crate::mutation::types::{
-    BrainDomain, BrainOperator, EventReport, MutationAddedNodeInputClass, MutationDomain,
-    MutationEventOutcome, MutationEventRecord, MutationOperator, MutationSkipReason,
-    MutationSummary, TargetReachability,
+    BrainDomain, BrainOperator, EventReport, MutationDomain, MutationEventOutcome,
+    MutationEventRecord, MutationOperator, MutationSkipReason, MutationSummary, TargetReachability,
 };
 use crate::mutation::vm::VmMutator;
 
@@ -46,25 +42,21 @@ impl ChromosomeUnits {
 
 /// Draw requested supply from normalized config, independently of operator success.
 ///
-/// The one supply rule (T11.F19, T11.F20): one Bernoulli trial per unit at
-/// `per_unit_rate`, so the count is `Binomial(units, per_unit_rate)` with no
-/// trigger, minimum, maximum, or continuation. The caller supplies `units`.
-fn requested_event_count(config: &MutationConfig, units: u32, rng: &mut impl Rng) -> u32 {
-    (0..units)
-        .map(|_| u32::from(rng.gen_bool(config.per_unit_rate)))
-        .sum()
+/// The one supply rule (T11.F19, T11.F20, T29.F04): one Bernoulli trial per
+/// unit at its chromosome's `rate`, so the count is `Binomial(units, rate)`
+/// with no trigger, minimum, maximum, or continuation. The caller supplies
+/// `units` and the rate.
+fn requested_event_count(rate: f64, units: u32, rng: &mut impl Rng) -> u32 {
+    (0..units).map(|_| u32::from(rng.gen_bool(rate))).sum()
 }
 
 /// What one attempted mutation event produced, once an operator of the drawn
 /// domain accepted the attempt.
 struct SelectedEvent {
     operator: MutationOperator,
-    // WORKAROUND(T30.F11): operators return the node they added, not a
-    // whole-genome clone taken before the event (at each domain's draw) and
-    // diffed after it.
-    tracked_before: Option<CreatureGenome>,
     /// The reachability and what the event reported (vote-sink class, bundle
-    /// edits, broadcast), counted only when it commits (T25.F03).
+    /// edits, broadcast, the node it added or removed), counted only when it
+    /// commits (T25.F03).
     result: Result<(TargetReachability, EventReport), MutationSkipReason>,
     executed_hits: u32,
     /// The index this event's kept selector first returned, into the genome as
@@ -112,8 +104,6 @@ impl BirthDraw<'_> {
             let idx = select_weighted_index(&available, |(_, weight)| weight, rng);
             let (brain_operator, _) = available[idx];
             let operator = MutationOperator::from(brain_operator);
-            let tracked_before =
-                operator_requires_added_node_input_tracking(operator).then(|| genome.clone());
             let mut targets = sets.selector(bias, self.executed_bias);
             let result = apply_event(
                 genome,
@@ -133,7 +123,6 @@ impl BirthDraw<'_> {
             }
             return Some(SelectedEvent {
                 operator,
-                tracked_before,
                 result,
                 executed_hits: targets.executed_hits(),
                 first_pick: targets.first_pick(),
@@ -150,10 +139,12 @@ impl MutationEngine {
     /// Apply mutation events to a child genome using the configured number of
     /// available food types for typed input-ref/topology sampling.
     ///
-    /// Every production birth and reading comes through here: the supply
-    /// draws run on the genome's own [`ChromosomeUnits`], read once before
-    /// any event. The child starts as the parent's copy, so these are the
-    /// parent's. Body edits apply under `ranges` (`creature::body`).
+    /// The engine half of a birth: a production birth, and every reading
+    /// that promises one, reaches it through the birth constructor's
+    /// mutation step (`creature::birth::MutationStep`), which adds the body
+    /// clamp. The supply draws run on the genome's own [`ChromosomeUnits`],
+    /// read once before any event. The child starts as the parent's copy, so
+    /// these are the parent's. Body edits apply under `ranges` (`creature::body`).
     /// Returns the summary beside the birth's inheritance mapping: every
     /// committed event's mapping composed in order (T29.F01 invariant 5);
     /// callers that only screen genomes ignore it.
@@ -180,10 +171,10 @@ impl MutationEngine {
     }
 
     /// [`Self::apply_mutations_in`] with the supply draws on caller-supplied
-    /// per-chromosome counts (T29.F02 invariant 3): `Binomial(units.brain,
+    /// per-chromosome counts (T29.F02 invariant 3, T29.F04): `Binomial(units.brain,
     /// per_unit_rate)` brain events run first (the size-pressure draw, the
     /// two-layer dispatch, the gate, the mappings), then
-    /// `Binomial(units.body, per_unit_rate)` body events, each drawing its
+    /// `Binomial(units.body, body_per_unit_rate)` body events, each drawing its
     /// gene uniformly and that gene's draws (`mutation::body`), applied under
     /// `ranges`. A body event is never rejected, ignores the size-pressure
     /// restriction and maps every learnable to itself. The drift walk passes
@@ -205,7 +196,7 @@ impl MutationEngine {
         rng: &mut impl Rng,
         context: &SensorContext,
     ) -> (MutationSummary, InheritanceMapping) {
-        let brain_events = requested_event_count(config, units.brain, rng);
+        let brain_events = requested_event_count(config.per_unit_rate, units.brain, rng);
         let (mut summary, inheritance) = if brain_events == 0 {
             (MutationSummary::zero(), InheritanceMapping::Identity)
         } else {
@@ -219,7 +210,7 @@ impl MutationEngine {
                 context,
             )
         };
-        for _ in 0..requested_event_count(config, units.body, rng) {
+        for _ in 0..requested_event_count(config.body_per_unit_rate, units.body, rng) {
             let edit = sample_body_edit(config, rng);
             genome.body_mut().apply(edit, ranges);
             summary.record_body_event(edit.gene().into());
@@ -263,7 +254,7 @@ impl MutationEngine {
         let mut membership = BirthMembership::new(
             parent_reachable_nodes,
             executed.as_ref(),
-            genome.nodes.len(),
+            genome.nodes().len(),
         );
 
         let mut summary = MutationSummary::zero();
@@ -273,10 +264,10 @@ impl MutationEngine {
         // Reused across events: the ids the genome carries before each event,
         // so a selected index can be recorded as the node it named (T13.F01)
         // and membership can follow the event.
-        let mut node_ids: Vec<NodeId> = Vec::with_capacity(genome.nodes.len());
+        let mut node_ids: Vec<NodeId> = Vec::with_capacity(genome.nodes().len());
         for _ in 0..event_count {
             node_ids.clear();
-            node_ids.extend(genome.nodes.iter().map(|node| node.node_id));
+            node_ids.extend(genome.nodes().iter().map(|node| node.node_id));
             // Every operator this event tried and threw away for reporting no
             // applicable site, with the node it first selected (T13.F01).
             let mut discarded: Vec<(MutationOperator, Option<NodeId>)> = Vec::new();
@@ -302,7 +293,6 @@ impl MutationEngine {
             );
             let Some(SelectedEvent {
                 operator,
-                tracked_before,
                 result,
                 executed_hits,
                 first_pick,
@@ -345,21 +335,17 @@ impl MutationEngine {
                     if let Some(class) = report.class {
                         summary.record_vote_edge_class(class);
                     }
-                    if let Some(before) = tracked_before.as_ref() {
-                        if let Some(classes) =
-                            collect_added_node_input_classes(before, genome, operator)
-                        {
-                            summary.record_added_node_input_classes(operator, &classes);
-                        }
-                        if let Some(keys) =
-                            collect_added_node_world_inputs_for_operator(before, genome, operator)
-                        {
-                            summary.record_added_node_world_inputs(operator, &keys);
-                        }
+                    if let Some(added) = report.added_node {
+                        summary.record_added_node(operator, genome.nodes()[added].input_refs());
                     }
                     summary.record_reachability(reachability);
                     summary.record_executed_targets(executed_hits);
-                    membership.observe_event(&node_ids, &genome.nodes);
+                    debug_assert_eq!(
+                        report.removed_node.is_some(),
+                        genome.nodes().len() + 1 == node_ids.len(),
+                        "{operator:?}: the node count falls by one exactly when a removal is reported"
+                    );
+                    membership.observe_event(report.removed_node);
                     inheritance = report.inheritance.after(&inheritance);
                 }
                 // A skipped attempt restored the genome, so membership stands.
@@ -381,116 +367,7 @@ fn pressure_adjusted_bias(base_bias: f64, restricted: bool) -> f64 {
     }
 }
 
-fn operator_requires_added_node_input_tracking(operator: MutationOperator) -> bool {
-    matches!(
-        operator,
-        MutationOperator::Topology(TopologyOperator::AddNode)
-            | MutationOperator::Topology(TopologyOperator::SpliceNode)
-            | MutationOperator::Graph(GraphOperator::AddInternalGraphNode)
-    )
-}
-
-fn classify_added_node_input_classes(
-    input_refs: &[crate::contracts::InputReference],
-) -> Vec<MutationAddedNodeInputClass> {
-    let classes: BTreeSet<_> = input_refs
-        .iter()
-        .map(MutationAddedNodeInputClass::from)
-        .collect();
-    if classes.is_empty() {
-        vec![MutationAddedNodeInputClass::None]
-    } else {
-        classes.into_iter().collect()
-    }
-}
-
-fn collect_added_node_world_inputs(
-    input_refs: &[crate::contracts::InputReference],
-) -> Vec<crate::contracts::WorldInputKey> {
-    input_refs
-        .iter()
-        .filter_map(|input_ref| match input_ref {
-            crate::contracts::InputReference::World(key) => Some(*key),
-            _ => None,
-        })
-        .collect::<BTreeSet<_>>()
-        .into_iter()
-        .collect()
-}
-
-fn collect_added_node_input_classes(
-    before: &CreatureGenome,
-    after: &CreatureGenome,
-    operator: MutationOperator,
-) -> Option<Vec<MutationAddedNodeInputClass>> {
-    match operator {
-        MutationOperator::Topology(TopologyOperator::AddNode)
-        | MutationOperator::Topology(TopologyOperator::SpliceNode) => {
-            let before_ids: BTreeSet<_> = before.nodes.iter().map(|node| node.node_id).collect();
-            let newborn = after
-                .nodes
-                .iter()
-                .find(|node| !before_ids.contains(&node.node_id))?;
-            Some(classify_added_node_input_classes(newborn.input_refs()))
-        }
-        MutationOperator::Graph(GraphOperator::AddInternalGraphNode) => {
-            let target = before.nodes.iter().zip(after.nodes.iter()).find_map(
-                |(before_node, after_node)| match (
-                    before_node.backend_def(),
-                    after_node.backend_def(),
-                ) {
-                    (BackendDef::Graph(before_graph), BackendDef::Graph(after_graph))
-                        if after_graph.compute_nodes().len()
-                            == before_graph.compute_nodes().len() + 1 =>
-                    {
-                        Some(after_node)
-                    }
-                    _ => None,
-                },
-            )?;
-            Some(classify_added_node_input_classes(target.input_refs()))
-        }
-        _ => None,
-    }
-}
-
-fn collect_added_node_world_inputs_for_operator(
-    before: &CreatureGenome,
-    after: &CreatureGenome,
-    operator: MutationOperator,
-) -> Option<Vec<crate::contracts::WorldInputKey>> {
-    match operator {
-        MutationOperator::Topology(TopologyOperator::AddNode)
-        | MutationOperator::Topology(TopologyOperator::SpliceNode) => {
-            let before_ids: BTreeSet<_> = before.nodes.iter().map(|node| node.node_id).collect();
-            let newborn = after
-                .nodes
-                .iter()
-                .find(|node| !before_ids.contains(&node.node_id))?;
-            Some(collect_added_node_world_inputs(newborn.input_refs()))
-        }
-        MutationOperator::Graph(GraphOperator::AddInternalGraphNode) => {
-            let target = before.nodes.iter().zip(after.nodes.iter()).find_map(
-                |(before_node, after_node)| match (
-                    before_node.backend_def(),
-                    after_node.backend_def(),
-                ) {
-                    (BackendDef::Graph(before_graph), BackendDef::Graph(after_graph))
-                        if after_graph.compute_nodes().len()
-                            == before_graph.compute_nodes().len() + 1 =>
-                    {
-                        Some(after_node)
-                    }
-                    _ => None,
-                },
-            )?;
-            Some(collect_added_node_world_inputs(target.input_refs()))
-        }
-        _ => None,
-    }
-}
-
-fn select_weighted_index<T: Copy>(
+pub(in crate::mutation) fn select_weighted_index<T: Copy>(
     options: &[T],
     mut weight_of: impl FnMut(T) -> u16,
     rng: &mut impl Rng,
@@ -512,10 +389,10 @@ fn select_weighted_index<T: Copy>(
     unreachable!("weight draw must return an index");
 }
 
-/// Apply one mutation event with the parseability and graph-invariant gate:
-/// snapshot the genome, apply, and commit when the event applied, the
-/// genome still parses and every Graph backend passes `validate_graph`
-/// (T25.F03); otherwise restore the snapshot. A rejected event leaves the
+/// Apply one mutation event with the genome validity gate: snapshot the
+/// genome, apply, and commit when the event applied and
+/// [`CreatureGenome::validate`] passes (T25.F03, T30.F05); otherwise restore
+/// the snapshot. A rejected event leaves the
 /// draft exactly as it was, and its report, the inheritance mapping
 /// included, is dropped with the `Err`. Shared by all four domains.
 fn apply_gated<T>(
@@ -523,20 +400,13 @@ fn apply_gated<T>(
     apply: impl FnOnce(&mut CreatureGenome) -> Result<T, MutationSkipReason>,
 ) -> Result<T, MutationSkipReason> {
     let snapshot = genome.clone();
-    let result = match apply(genome) {
-        Ok(_) if ParseabilityGate::validate(genome).is_err() => {
+    let result = apply(genome).and_then(|applied| match genome.validate() {
+        Ok(()) => Ok(applied),
+        Err(GenomeValidityError::Graph { .. }) => Err(MutationSkipReason::GraphInvariantViolation),
+        Err(GenomeValidityError::EmptyNodeList | GenomeValidityError::DuplicateNodeId { .. }) => {
             Err(MutationSkipReason::ParseabilityViolation)
         }
-        Ok(_)
-            if genome
-                .nodes
-                .iter()
-                .any(|node| validate_graph(node).is_err()) =>
-        {
-            Err(MutationSkipReason::GraphInvariantViolation)
-        }
-        result => result,
-    };
+    });
     if result.is_err() {
         *genome = snapshot;
     }
@@ -587,7 +457,7 @@ pub(crate) fn apply_event(
 }
 
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 #[cfg(test)]
 mod tests;

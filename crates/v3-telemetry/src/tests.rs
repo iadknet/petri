@@ -1218,7 +1218,8 @@ fn a_snapshot_counts_drive_carriers_and_fanout_creatures_per_kind() {
                 return;
             }
             let entry = mesh_reachable_nodes(genome)[0];
-            let BackendDef::Graph(def) = genome.nodes[entry].backend_edit().1 else {
+            let BackendDef::Graph(def) = genome.node_mut(entry).unwrap().into_backend_edit().1
+            else {
                 panic!("the default founder's entry node is a Graph node");
             };
             let surface = def.sink_surface(OutputSinkKind::ActionVote(VoteSink::Drive(
@@ -1288,11 +1289,11 @@ fn a_snapshot_counts_declared_wired_and_read_sensors_per_world_input() {
                 return;
             }
             let entry = genome
-                .nodes
+                .nodes()
                 .iter()
-                .position(|node| node.node_id == genome.entry_node_id)
+                .position(|node| node.node_id == genome.entry_node_id())
                 .expect("the founder has its entry node");
-            let node = &mut genome.nodes[entry];
+            let mut node = genome.node_mut(entry).unwrap();
             let ring = node
                 .input_refs()
                 .iter()
@@ -1418,7 +1419,8 @@ fn a_snapshot_counts_plastic_carriers_edges_drift_and_clamped_edges_per_kind() {
                 return;
             }
             let entry = mesh_reachable_nodes(genome)[0];
-            let BackendDef::Graph(def) = genome.nodes[entry].backend_edit().1 else {
+            let BackendDef::Graph(def) = genome.node_mut(entry).unwrap().into_backend_edit().1
+            else {
                 panic!("the default founder's entry node is a Graph node");
             };
             let edge = |slot, weight| {
@@ -1448,6 +1450,7 @@ fn a_snapshot_counts_plastic_carriers_edges_drift_and_clamped_edges_per_kind() {
                     modulation: Some(RewardModulationConfig {
                         reward_source: OutcomeChannel::EnergyDelta,
                         trace_decay: 0.5,
+                        expectation_rate: 0.0,
                     }),
                     retention: [1.0, 0.5][index],
                 }));
@@ -1459,7 +1462,7 @@ fn a_snapshot_counts_plastic_carriers_edges_drift_and_clamped_edges_per_kind() {
     let id = sim.creatures.keys().next().unwrap();
     let founder = &sim.creatures[id];
     let entry = mesh_reachable_nodes(founder.genome())[0];
-    let BackendDef::Graph(def) = founder.genome().nodes[entry].backend_def() else {
+    let BackendDef::Graph(def) = founder.genome().nodes()[entry].backend_def() else {
         panic!("the default founder's entry node is a Graph node");
     };
     let compute = def.compute_nodes().len() - 1;

@@ -1,7 +1,6 @@
 //! Passive trace-domain data structures for the Execution Sampler.
 
 use crate::contracts::votes::{VoteSink, VoteVector, VOTE_KIND_COUNT};
-use crate::contracts::OUTCOME_CHANNEL_COUNT;
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, NodeId, WorldAction};
 use crate::genome::cgp::ComputeNodeKind;
@@ -34,7 +33,8 @@ pub struct TickTrace {
     pub heading: crate::contracts::Direction,
     pub energy_before: f32,
     pub energy_after: f32,
-    pub static_inputs: StaticInputsSnapshot,
+    /// The static inputs the run read.
+    pub static_inputs: StaticInputs,
     /// Optional extended perception debug snapshot.
     /// `null` when the sample request did not set `include_perception_debug = true`.
     pub debug_perception: Option<PerceptionDebugSnapshot>,
@@ -48,6 +48,9 @@ pub struct TickTrace {
     /// Final per-kind bars: commits of each kind this tick, in `VoteKind`
     /// index order.
     pub commit_counts: [u32; VOTE_KIND_COUNT],
+    /// The tick's committed signal writes per channel (T27.F02), `null`
+    /// where nothing wrote.
+    pub signal_writes: crate::contracts::SignalWrites,
 }
 
 /// Why a tick's pass loop ended (T19.F04).
@@ -101,45 +104,19 @@ pub struct MeshPassTrace {
     pub hops: u32,
 }
 
-/// Serializable mirror of [`StaticInputs`].
-#[derive(Debug, Clone, Serialize)]
-pub struct StaticInputsSnapshot {
-    pub food_here: f32,
-    pub neighbor_food: [f32; 8],
-    pub neighbor_barrier: [f32; 8],
-    pub neighbor_occupied: [f32; 8],
-    pub age_ticks: f32,
-    /// The scaled previous-outcome channels the genome reads
-    /// (`PreviousOutcome`, T19.F06).
-    pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
-}
-
-impl From<&StaticInputs> for StaticInputsSnapshot {
-    fn from(si: &StaticInputs) -> Self {
-        Self {
-            food_here: si.food_here,
-            neighbor_food: si.neighbor_food,
-            neighbor_barrier: si.neighbor_barrier,
-            neighbor_occupied: si.neighbor_occupied,
-            age_ticks: si.age_ticks,
-            previous_outcome: si.previous_outcome,
-        }
-    }
-}
-
 /// Serializable mirror of [`PerceptionSnapshot`] for trace debug output.
 #[derive(Debug, Clone, Serialize)]
 pub struct PerceptionDebugSnapshot {
     pub area_food: [f32; 7],
     pub area_barrier: [f32; 7],
     pub area_occupancy: [f32; 7],
-    /// The `NearbyCreature` family, 4 slots × 10 fields (T27.F01).
+    /// The `NearbyCreature` family, 4 slots × 18 fields (T27.F01, T27.F02).
     #[serde(serialize_with = "serialize_array")]
     pub nearby: [f32; crate::contracts::nearby_idx::WIDTH],
 }
 
 /// Serialize an array of any length as a sequence: serde derives arrays only
-/// up to 32 elements, and `NearbyCreature` is 40 wide.
+/// up to 32 elements, and `NearbyCreature` is 72 wide.
 ///
 /// # Errors
 ///
@@ -322,26 +299,6 @@ pub fn kind_label(kind: &ComputeNodeKind) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn static_inputs_snapshot_from_static_inputs() {
-        let si = StaticInputs {
-            food_here: 0.75,
-            neighbor_food: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8],
-            neighbor_barrier: [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.084,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.25, 0.5, 0.0, 1.0],
-        };
-        let snapshot = StaticInputsSnapshot::from(&si);
-        assert_eq!(snapshot.food_here, 0.75);
-        assert_eq!(snapshot.neighbor_food, si.neighbor_food);
-        assert_eq!(snapshot.neighbor_barrier, si.neighbor_barrier);
-        assert_eq!(snapshot.age_ticks, 0.084);
-        assert_eq!(snapshot.previous_outcome, si.previous_outcome);
-    }
 
     #[test]
     fn kind_label_covers_all_variants() {

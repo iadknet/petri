@@ -1,12 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { SamplerPosition } from "../../stores/samplePlayback.ts";
-import {
-	zeroDecisionInputs,
-	zeroKindCounts,
-	zeroRing,
-	zeroVotes,
-} from "../../test/traceFixtures.ts";
+import { staticInputsPayload } from "../../test/fixtures.ts";
+import { zeroDecisionInputs, zeroKindCounts, zeroVotes } from "../../test/traceFixtures.ts";
 import type { ExecutionSamplePayload } from "../../types/generated/ExecutionSamplePayload.ts";
 import type { TickTracePayload } from "../../types/generated/TickTracePayload.ts";
 import { SamplerBar } from "./SamplerBar.tsx";
@@ -24,14 +20,7 @@ function buildSample(tickCount = 2): ExecutionSamplePayload {
 		heading: "N",
 		energy_before: 10,
 		energy_after: 9,
-		static_inputs: {
-			food_here: 0,
-			neighbor_food: zeroRing(),
-			neighbor_barrier: zeroRing(),
-			neighbor_occupied: zeroRing(),
-			age_ticks: 5,
-			previous_outcome: [0, 0, 0, 0],
-		},
+		static_inputs: { ...staticInputsPayload(), age_ticks: 5 },
 		hops: [
 			{
 				hop_index: 0,
@@ -99,6 +88,7 @@ function buildSample(tickCount = 2): ExecutionSamplePayload {
 		termination_reason: "NoDecision" as const,
 		debug_perception: null,
 		priority_bid: 0,
+		signal_writes: [null, null, null, null, null, null, null, null],
 		commit_counts: zeroKindCounts(),
 	}));
 

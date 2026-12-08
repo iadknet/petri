@@ -12,11 +12,13 @@ pub enum ActionType {
     Reproduce = 3,
     StealEnergy = 4,
     GiveEnergy = 5,
+    PickUp = 6,
+    Place = 7,
 }
 
-/// Number of meaningful action type discriminants (NoOp..GiveEnergy).
-pub const ACTION_TYPE_COUNT: u8 = 6;
-const _: () = assert!(ActionType::GiveEnergy as u8 + 1 == ACTION_TYPE_COUNT);
+/// Number of meaningful action type discriminants (NoOp..Place).
+pub const ACTION_TYPE_COUNT: u8 = 8;
+const _: () = assert!(ActionType::Place as u8 + 1 == ACTION_TYPE_COUNT);
 
 impl ActionType {
     /// Every action type in discriminant order, for fixed-order reports.
@@ -27,6 +29,8 @@ impl ActionType {
         Self::Reproduce,
         Self::StealEnergy,
         Self::GiveEnergy,
+        Self::PickUp,
+        Self::Place,
     ];
 
     /// Stable diagnostics key for this action type.
@@ -41,6 +45,8 @@ impl ActionType {
             Self::Reproduce => "Reproduce",
             Self::StealEnergy => "StealEnergy",
             Self::GiveEnergy => "GiveEnergy",
+            Self::PickUp => "PickUp",
+            Self::Place => "Place",
         }
     }
 
@@ -54,6 +60,8 @@ impl ActionType {
             Self::Reproduce => "reproduce",
             Self::StealEnergy => "steal_energy",
             Self::GiveEnergy => "give_energy",
+            Self::PickUp => "pick_up",
+            Self::Place => "place",
         }
     }
 
@@ -72,7 +80,9 @@ pub enum ActionOutcome {
     Success = 0,
     /// An eat found no food of its type on the cell.
     NoFood = 1,
-    /// A move's target cell was off-world, a barrier or occupied.
+    /// A move's target cell was off-world, a barrier or occupied; a pick-up's
+    /// target cell was off-world; a place's target cell was off-world or a
+    /// barrier (T28.F01), or, for a carried barrier, occupied (T28.F02).
     Blocked = 2,
     /// A reproduce's target cell was off-world, a barrier or occupied.
     InvalidTarget = 3,
@@ -92,12 +102,18 @@ pub enum ActionOutcome {
     NothingToGive = 11,
     /// A reproduce's litter fell under `initial_energy` (T17.F01).
     LitterTooSmall = 12,
+    /// A pick-up named a slot that already carries an item (T28.F01).
+    SlotOccupied = 13,
+    /// A place named a slot that carries nothing.
+    SlotEmpty = 14,
+    /// A place found no room for its food on the target cell.
+    NoRoom = 15,
 }
 
-/// Number of action outcomes (Success..LitterTooSmall).
-const ACTION_OUTCOME_COUNT: usize = 13;
+/// Number of action outcomes (Success..NoRoom).
+const ACTION_OUTCOME_COUNT: usize = 16;
 const _: () = {
-    assert!(ActionOutcome::LitterTooSmall as usize + 1 == ACTION_OUTCOME_COUNT);
+    assert!(ActionOutcome::NoRoom as usize + 1 == ACTION_OUTCOME_COUNT);
     // `ALL[i]` has discriminant `i`, so the list is complete and ordered.
     let mut i = 0;
     while i < ACTION_OUTCOME_COUNT {
@@ -122,6 +138,9 @@ impl ActionOutcome {
         Self::NothingToTake,
         Self::NothingToGive,
         Self::LitterTooSmall,
+        Self::SlotOccupied,
+        Self::SlotEmpty,
+        Self::NoRoom,
     ];
 
     /// Stable diagnostics key: the variant name the derived `Serialize`
@@ -142,6 +161,9 @@ impl ActionOutcome {
             Self::NothingToTake => "NothingToTake",
             Self::NothingToGive => "NothingToGive",
             Self::LitterTooSmall => "LitterTooSmall",
+            Self::SlotOccupied => "SlotOccupied",
+            Self::SlotEmpty => "SlotEmpty",
+            Self::NoRoom => "NoRoom",
         }
     }
 
@@ -212,6 +234,12 @@ pub enum WorldAction {
     /// direction; `effort` is the decoded modifier in `[0.25, 4]` that
     /// scales the giver's `give_share` (T27.F03).
     GiveEnergy { direction: Direction, effort: f32 },
+    /// Pick the densest food type's bite off the neighbour cell in
+    /// `direction` into carry slot `slot` (T28.F01).
+    PickUp { direction: Direction, slot: u8 },
+    /// Set carry slot `slot`'s food down on the neighbour cell in
+    /// `direction` (T28.F01).
+    Place { direction: Direction, slot: u8 },
 }
 
 impl WorldAction {
@@ -240,6 +268,8 @@ impl WorldAction {
             WorldAction::Reproduce { .. } => ActionType::Reproduce,
             WorldAction::StealEnergy { .. } => ActionType::StealEnergy,
             WorldAction::GiveEnergy { .. } => ActionType::GiveEnergy,
+            WorldAction::PickUp { .. } => ActionType::PickUp,
+            WorldAction::Place { .. } => ActionType::Place,
         }
     }
 
@@ -251,15 +281,17 @@ impl WorldAction {
             WorldAction::Move(direction)
             | WorldAction::Reproduce { direction, .. }
             | WorldAction::StealEnergy { direction, .. }
-            | WorldAction::GiveEnergy { direction, .. } => Some(*direction),
+            | WorldAction::GiveEnergy { direction, .. }
+            | WorldAction::PickUp { direction, .. }
+            | WorldAction::Place { direction, .. } => Some(*direction),
             WorldAction::NoOp | WorldAction::Eat { .. } => None,
         }
     }
 
     /// Read back a parameter slot for `ReadActionQueueParam`.
     /// Slot 0 = direction index (as f32), or the food type index (Eat);
-    /// slot 1 = the effort modifier (StealEnergy, GiveEnergy), energy_transfer_fraction (Reproduce) or
-    /// the leave share (Eat). Returns 0.0 for unknown slots or
+    /// slot 1 = the effort modifier (StealEnergy, GiveEnergy), energy_transfer_fraction (Reproduce),
+    /// the carry slot (PickUp, Place) or the leave share (Eat). Returns 0.0 for unknown slots or
     /// variants without that parameter.
     #[inline]
     pub fn param(&self, slot: usize) -> f32 {
@@ -276,7 +308,12 @@ impl WorldAction {
                 1,
             ) => *energy_transfer_fraction,
             (WorldAction::StealEnergy { direction, .. }, 0)
-            | (WorldAction::GiveEnergy { direction, .. }, 0) => direction.to_index() as f32,
+            | (WorldAction::GiveEnergy { direction, .. }, 0)
+            | (WorldAction::PickUp { direction, .. }, 0)
+            | (WorldAction::Place { direction, .. }, 0) => direction.to_index() as f32,
+            (WorldAction::PickUp { slot, .. }, 1) | (WorldAction::Place { slot, .. }, 1) => {
+                f32::from(*slot)
+            }
             (WorldAction::StealEnergy { effort, .. }, 1)
             | (WorldAction::GiveEnergy { effort, .. }, 1) => *effort,
             _ => 0.0,
@@ -471,6 +508,9 @@ mod tests {
                 "NothingToTake",
                 "NothingToGive",
                 "LitterTooSmall",
+                "SlotOccupied",
+                "SlotEmpty",
+                "NoRoom",
             ]
         );
     }

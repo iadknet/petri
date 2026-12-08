@@ -4,13 +4,15 @@ use axum::Json;
 use slotmap::{Key, KeyData};
 use std::collections::{BTreeMap, BTreeSet};
 use v3_core::contracts::ActionOutcome;
-use v3_core::contracts::CreatureId;
+use v3_core::contracts::{CreatureId, CARRY_SLOT_COUNT};
 use v3_core::creature::action_log::{ActionLogEntry, ActionType};
+use v3_core::creature::carry::Carried;
 use v3_core::creature::colour::channels_to_rgb;
 use v3_core::genome::mesh_annotations::{
     derive_mesh_annotations_with_reachable_indices, node_bus_slots, MeshNodeAnnotation,
-    MeshReadClass, MeshWriteClass,
+    MeshReadClass,
 };
+use v3_core::genome::vm_isa::MeshWriteClass;
 use v3_core::sensors::static_inputs::assemble_static_inputs;
 use v3_core::simulation::recording::ActiveTrace;
 
@@ -45,6 +47,31 @@ pub(crate) struct CreaturePhenotypeResponse {
     rgb: [u8; 3],
 }
 
+/// One occupied carry slot (T28.F01).
+#[derive(serde::Serialize)]
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum CarriedSlotWire {
+    Food {
+        food_type: v3_core::contracts::OrdinaryFoodTypeId,
+        amount: f32,
+    },
+    /// One carried barrier unit (T28.F02).
+    Barrier,
+}
+
+impl From<Carried> for CarriedSlotWire {
+    fn from(item: Carried) -> Self {
+        match item {
+            Carried::Food { type_idx, amount } => Self::Food {
+                food_type: type_idx,
+                amount,
+            },
+            Carried::Barrier => Self::Barrier,
+        }
+    }
+}
+
 #[derive(serde::Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub(crate) struct CreatureDetailResponse<'a> {
@@ -63,6 +90,8 @@ pub(crate) struct CreatureDetailResponse<'a> {
     generation: u64,
     /// The direction of the creature's last committed `Move` (T11.F30).
     heading: v3_core::contracts::Direction,
+    /// The carry slots in slot order, `null` for an empty slot (T28.F01).
+    carried: [Option<CarriedSlotWire>; CARRY_SLOT_COUNT],
     complexity: u32,
     genome_size: u32,
     phenotype: CreaturePhenotypeResponse,
@@ -85,6 +114,11 @@ pub(crate) struct CreatureDetailResponse<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     shared_memory: Option<&'a [f32]>,
+    /// The held signal values by channel (T27.F02); excluded by the
+    /// `signals` token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    signals: Option<[f32; v3_core::contracts::SIGNAL_CHANNEL_COUNT]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     action_log: Option<Vec<WireActionLogEntry>>,
@@ -257,7 +291,7 @@ fn build_creature_diagnostics(
     let mut payload_slots: BTreeSet<usize> = BTreeSet::new();
     let reachable = creature
         .genome()
-        .nodes
+        .nodes()
         .iter()
         .zip(mesh_annotations)
         .filter(|(_, annotation)| annotation.reachable);
@@ -383,6 +417,7 @@ pub async fn get_creature(
         age: creature.age,
         generation: creature.generation,
         heading: creature.heading,
+        carried: std::array::from_fn(|slot| creature.carried.get(slot).map(Into::into)),
         complexity: creature.complexity(),
         genome_size: creature.genome().genome_size(),
         phenotype: CreaturePhenotypeResponse {
@@ -407,6 +442,7 @@ pub async fn get_creature(
             learning_view(creature.genome(), creature.graph_runtime().learned())
         },
         shared_memory: (!exclude.contains("shared_memory")).then(|| &creature.shared_memory[..]),
+        signals: (!exclude.contains("signals")).then(|| creature.signals()),
         action_log: (!exclude.contains("action_log")).then(|| {
             action_log_entries
                 .into_iter()

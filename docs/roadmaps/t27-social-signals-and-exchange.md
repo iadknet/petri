@@ -1,7 +1,7 @@
 # T27 — Social Signals and Exchange
 
-**Status**: In Progress
-**Last updated**: 2026-10-27
+**Status**: Complete
+**Last updated**: 2026-11-04
 **Master**: [Program Roadmap](../roadmap.md)
 
 ## Goal
@@ -17,18 +17,21 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
 ## Track Success Criteria
 
 - [x] Each NearbyCreature slot carries the seen creature's red, green and blue, and the creature senses its own; the lineage oracle `LINEAGE_MATCH` and the genotype comparison `PHENOTYPE_SIMILARITY` are retired, and `KIN_AFFINITY` stays as the one self-referent matching sense.
-- [ ] A creature holds eight signal values it writes like memory, held until rewritten, and its neighbours read them per slot one tick later; no channel carries an assigned meaning.
-- [ ] Giving and stealing each move a share of the source's energy, set by a heritable per-kind share and an effort field that is neutral when unwired, through named ledger flows; a zero transfer is a failure with no kill credit, and the steal amount parameter is gone.
-- [ ] Signals and giving run in all three goal worlds, and their goal readings report occurrences and use, including zero.
+- [x] A creature holds eight signal values it writes like memory, held until rewritten, and its neighbours read them per slot one tick later; no channel carries an assigned meaning.
+- [x] Giving and stealing each move a share of the source's energy, set by a heritable per-kind share and an effort field that is neutral when unwired, through named ledger flows; a zero transfer is a failure with no kill credit, and the steal amount parameter is gone.
+- [x] Signals and giving run in all three goal worlds, and their goal readings report occurrences and use, including zero.
+- [x] A creature senses its own eight held signals, the values its neighbours read of it, through self inputs; the goal reading reports their use, including zero.
 
 ## Executable Features
 
 - [x] **T27.F01 — Colour Vision** — Depends on: None
   - Goal: Colour vision: a creature sees the red, green and blue of each nearby creature and knows its own, so a visible marking can come to mean kin, rival or prey.
-- [ ] **T27.F02 — Held Signals** — Depends on: T27.F01, T25.F11, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17
+- [x] **T27.F02 — Held Signals** — Depends on: T27.F01, T25.F11, T27.F03, T29.F03, T30.F05, T30.F09, T30.F17, T30.F19
   - Goal: Song and scent: a creature writes eight held signal channels and its neighbours read them, so meaning can arise from who sends what.
 - [x] **T27.F03 — Giving Energy** — Depends on: T26.F01
   - Goal: Trophallaxis and parental feeding: a creature can pass part of its store to a neighbour, and stealing takes part of the victim's the same way; how much is inherited and pushed by effort, so care and exploitation are both possible.
+- [x] **T27.F04 — Own Signal Sense** — Depends on: T27.F02, T30.F21, T30.F22, T30.F23, T30.F24
+  - Goal: Hearing one's own call: a creature senses the eight signal values it holds, the same values its neighbours read of it, so it can keep, vary or answer its own broadcast without routing a copy through memory.
 
 ## Notes for AI Agents
 
@@ -81,7 +84,17 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   16 facts, one gene by T25.F10). F02 waits for T25.F11, which makes the
   bundle the one wiring route (user, 2026-10-22). F02's goal-long run
   also carries T25.F10's deferred reading: group, materialized-member and
-  corrected-member counts beside genome size, compute and energy.
+  corrected-member counts beside genome size, compute and energy. It is the
+  carrier every closed spec's deferred long-run reading names, and F02's
+  spec lists each: T25.F11's bundle bloat, `sensor_read` beside
+  `sensor_wired` and the by-family pair read; T25.F12's selection of
+  learning policies, slots and `credits`; T27.F01's colour use; T27.F03's
+  giving, stealing and share distributions. T25.F05–F09 deferred theirs to
+  "the next goal-long carrier" and named none; they measured mechanisms
+  T25.F11 and T25.F12 rebuilt (recruitment, groups, detached members, plastic
+  edges, learned scales, decay `ρ`), so those questions are read on today's
+  bundles and learning through the T25.F11 and T25.F12 readings, not as
+  separate readings (user, 2026-10-29, from a process check-in).
 - F03 amount (user decisions, 2026-10-21): the user rejected the fixed
   `exchange.bite` of the first implementation (closed at d36f7be6, reverted
   at 58121149) as a global amount no creature shapes. This row supersedes the
@@ -161,3 +174,33 @@ review: [T26–T28 design review](../progress/readings/t26-t28-design-review.md)
   goal-long (the track's one goal-long carrier); F03 viability first, gate +
   goal. Each spec predeclares its expected changes by artifact: trajectory
   pins, serialization fingerprints and mutation draws.
+- F04 (user, 2026-11-03). Told that F02 gives a creature no sense of its
+  own signals, only neighbours read them, the user answered "This seems
+  like something we should add a feature for. A creature should be able to
+  sense its own signals." It reverses F02's non-goal "A sense of the
+  creature's own signals; memory already holds its own state"
+  (`docs/specs/roadmap/t27-f02-held-signals.md`): a memory copy needs a
+  second sink wired beside the signal sink and decays when memory decay is
+  configured (default 0), so it is an independent value, not the creature's
+  view of what it broadcasts. Shape (assistant proposal): eight static introspection
+  inputs `OwnSignal0`..`OwnSignal7` beside T27.F01's `OwnRed`/`OwnGreen`/
+  `OwnBlue` (`contracts/inputs.rs` `StaticIntrospectionKey`), snapshot at
+  tick start from the held values, so a creature reads its own signals on
+  the same tick and with the same verbatim values (no normalization) as its
+  neighbours do; a write in tick `t` is first read at `t + 1` by writer and
+  neighbours alike. No cost, decay or rule of its own, as F02. The founder
+  reads none, so founder-only viability is unchanged; the self-input draw
+  universe widens, so mutation-on draws move and are re-pinned by artifact.
+  The goal reading adds the own-signal inputs' use rows, including zero.
+  Placement in T27 and the priority position after T28.F03 are planner
+  proposals. Verification (proposal): viability first, gate + goal.
+  F04 also waits on T30.F21 and T30.F22 under the debt-first rule (user,
+  2026-11-04: "Add F21 and F22 to the roots") and on T30.F23 and T30.F24
+  as a scheduling choice (user, 2026-11-05: "Make F23/F24 roots"). Its spec declares one shared empty-`SensorSnapshot`
+  test constructor as an in-feature preparatory refactor (user,
+  2026-11-04: "Yes, declare it"): six test modules build that snapshot by
+  hand (`mutation/vm/f08_tests.rs`, `runtime/mesh.rs` and
+  `runtime/traced_mesh.rs` tests, `runtime/cgp/execute.rs` tests,
+  `runtime/tests/vm_tests.rs`, `runtime/tests/traced_vm_tests.rs`), and
+  every self input so far edited each copy (`85d4232f0`, `abebb1754`,
+  `42d26d43e`).

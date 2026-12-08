@@ -1,0 +1,79 @@
+#!/bin/sh
+# Fail when Rust source gains a copy-paste clone that scripts/clone-baseline.json
+# does not list. jscpd fingerprints each clone by content, so the baseline holds
+# the clones that existed when it was written and a moved or reformatted one
+# still matches. The check ratchets: only a new clone fails.
+#
+#   scripts/clone-check                    check against the baseline
+#   scripts/clone-check --update-baseline  rewrite the baseline from this tree
+#
+# Rewrite the baseline in a commit of its own: after a refactor removes clones,
+# or for a clone kept on purpose, which the feature spec records as a
+# `Decision:` (the code-health lens reports any entry added without one).
+#
+# Environment: CLONE_CHECK_ROOT (default: this repository), JSCPD (default:
+# the jscpd that aqua.yaml pins, else jscpd on PATH).
+# Exit status: 0 pass, 1 new clones or a usage error, 3 jscpd unavailable.
+set -eu
+
+script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+repo=$(CDPATH='' cd -- "$script_dir/.." && pwd)
+root=${CLONE_CHECK_ROOT:-$repo}
+baseline=scripts/clone-baseline.json
+
+fail() {
+  printf 'clone-check: %s\n' "$*" >&2
+  exit 1
+}
+
+mode=check
+case ${1-} in
+  '') ;;
+  --update-baseline) mode=update ;;
+  *) fail "unknown argument: $1 (expected nothing or --update-baseline)" ;;
+esac
+
+# Resolve the aqua pin from this repository before leaving it: aqua's proxy
+# finds aqua.yaml from the working directory, which CLONE_CHECK_ROOT may move.
+jscpd=${JSCPD:-}
+if [ -z "$jscpd" ] && command -v aqua >/dev/null 2>&1; then
+  # aqua which only names the path; the exec downloads the pinned release on first use.
+  jscpd=$(cd "$repo" && AQUA_POLICY_CONFIG=${AQUA_POLICY_CONFIG:-$repo/aqua-policy.yaml} &&
+    export AQUA_POLICY_CONFIG && aqua exec -- jscpd --version >/dev/null 2>&1 && aqua which jscpd 2>/dev/null) || jscpd=''
+fi
+jscpd=${jscpd:-jscpd}
+if ! command -v "$jscpd" >/dev/null 2>&1; then
+  printf 'clone-check: %s not found; run make setup (aqua downloads the pinned jscpd)\n' "$jscpd" >&2
+  exit 3
+fi
+
+cd "$root" || fail "cannot enter $root"
+
+# Production sources only: test files are left out. Inline #[cfg(test)]
+# modules stay in, since jscpd ignores whole files, not regions of one.
+set --
+for dir in crates/*/src; do
+  [ -d "$dir" ] && set -- "$@" "$dir"
+done
+[ "$#" -gt 0 ] || fail "no crates/*/src directory under $root"
+ignore='**/tests/**,**/*_tests.rs,**/tests.rs,**/test_*.rs,**/*_test.rs'
+
+# 70 tokens is about ten lines of Rust: below it, match arms and struct
+# literals repeat by idiom rather than by copying.
+if [ "$mode" = update ]; then
+  "$jscpd" --format rust --min-tokens 70 --no-colors --ignore "$ignore" \
+    --baseline "$baseline" --update-baseline "$@"
+  exit 0
+fi
+
+[ -f "$baseline" ] || fail "$baseline is missing; create it with scripts/clone-check --update-baseline"
+if output=$("$jscpd" --format rust --min-tokens 70 --no-colors --ignore "$ignore" \
+  --baseline "$baseline" --fail-on-new-clones=0 "$@" 2>&1); then
+  printf 'Clone check passed: no copy-paste clone outside %s.\n' "$baseline"
+  exit 0
+fi
+
+new=$(printf '%s\n' "$output" | awk '/^Clone found .*\[NEW\]/ { print; getline; print; getline; print }')
+[ -n "$new" ] || { printf '%s\n' "$output" >&2; fail 'jscpd failed'; }
+printf '%s\n' "$new" >&2
+fail 'new copy-paste clones (above). Reuse or extract the shared code; a clone kept on purpose needs a Decision: in the spec and scripts/clone-check --update-baseline in its own commit'

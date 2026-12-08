@@ -5,13 +5,14 @@
 # with inherited COMPOSE_PROJECT_NAME, PETRI_TELEMETRY_PROJECT and
 # PETRI_TELEMETRY_VOLUME naming another stack: the helper still addresses
 # project and volume petri-telemetry, makes no `up` call when every service
-# runs, starts missing or stopped services with `up -d --no-recreate`, and
-# never stops the stack, takes it down or removes its volume.
+# runs, starts missing or stopped services with `up -d --no-recreate`, never
+# stops the stack, takes it down or removes its volume, and addresses the main
+# checkout's compose file when the caller's is in a linked worktree.
 set -eu
 
 script_dir=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(dirname -- "$script_dir")
-test_root=$(mktemp -d "${TMPDIR:-/tmp}/petri-telemetry-stack-test.XXXXXX")
+test_root=$(mktemp -d "${TMPDIR:-/tmp}/petri-stack-test.XXXXXX")
 trap 'rm -rf "$test_root"' 0
 trap 'exit 130' INT
 trap 'exit 143' HUP TERM
@@ -40,27 +41,31 @@ chmod +x "$test_root/bin/docker" "$test_root/bin/curl"
 
 fail() { printf 'telemetry-stack-test: %s\n' "$*" >&2; exit 1; }
 
+# run_helper [CHECKOUT [MAIN]]: the caller's compose_file is CHECKOUT's
+# (default the repository root); every compose call must use MAIN's.
 run_helper() {
+  checkout=${1:-$root}
+  main=${2:-$(dirname -- "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")}
   rm -f "$test_root/docker-calls" "$test_root/compose-volumes"
   status=0
   PATH="$test_root/bin:$PATH" PETRI_TELEMETRY_VOLUME=other-volume PETRI_TELEMETRY_PROJECT=other-project \
     COMPOSE_PROJECT_NAME=other-project sh -c '
-    compose_file=$1/telemetry/compose.yaml
+    compose_file=$2/telemetry/compose.yaml
     . "$1/scripts/telemetry-stack.sh"
     stack_up
-  ' helper "$root" >"$test_root/output" 2>&1 || status=$?
+  ' helper "$root" "$checkout" >"$test_root/output" 2>&1 || status=$?
   [ "$status" -eq 0 ] || { cat "$test_root/output" >&2; fail "stack_up failed (status $status)"; }
   if grep -Eq '(^| )(down|stop|pause|restart|rm)( |$)|petri-telemetry-|other-' "$test_root/docker-calls"; then
     fail "stopped, removed or renamed the stack: $(cat "$test_root/docker-calls")"
   fi
   if grep '^compose ' "$test_root/docker-calls" |
-    grep -qv "^compose -p petri-telemetry -f $root/telemetry/compose.yaml "; then
-    fail "a compose call is not on project petri-telemetry: $(cat "$test_root/docker-calls")"
+    grep -qv "^compose -p petri-telemetry -f $main/telemetry/compose.yaml "; then
+    fail "a compose call is not on project petri-telemetry from $main: $(cat "$test_root/docker-calls")"
   fi
   [ "$(sort -u "$test_root/compose-volumes")" = petri-telemetry ] ||
     fail "a compose call is not on volume petri-telemetry: $(sort -u "$test_root/compose-volumes")"
 }
-up_call="compose -p petri-telemetry -f $root/telemetry/compose.yaml up -d --no-recreate"
+up_call="compose -p petri-telemetry -f $(dirname -- "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")/telemetry/compose.yaml up -d --no-recreate"
 
 # Nothing runs and the volume is missing: the volume is created, as make
 # telemetry-up does, and the services start without recreation.
@@ -80,6 +85,17 @@ grep -q "^$up_call" "$test_root/docker-calls" || fail 'did not start a stopped s
 printf 'window-store\nlgtm\n' >"$test_root/running"
 run_helper
 if grep -q ' up ' "$test_root/docker-calls"; then fail "ran up on a running stack: $(cat "$test_root/docker-calls")"; fi
+
+# A caller in a linked worktree still binds the stack to the main checkout, so
+# removing the worktree cannot leave the running stack on missing paths.
+repo=$test_root/repo
+git init -q "$repo"
+git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -q --allow-empty -m init
+git -C "$repo" worktree add -q "$test_root/linked" 2>/dev/null
+mkdir "$repo/telemetry" "$test_root/linked/telemetry"
+repo=$(CDPATH='' cd -- "$repo" && pwd -P)
+rm -f "$test_root/running"
+run_helper "$test_root/linked" "$repo"
 
 # Both checks use the helper, and no telemetry script selects a scratch stack.
 for script in overhead dashboards-check; do

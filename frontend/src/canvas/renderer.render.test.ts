@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { MAX_PATCHES, buildBarrierGrid, patchBarrierGrid } from "../adapters/barrierGrid.ts";
 import type { Frame } from "../types/protocol.ts";
 import type { CameraState } from "./camera.ts";
 import { FLASH_MS } from "./flash-overlay.ts";
@@ -54,6 +55,8 @@ interface StrokeCall {
 
 interface Recorder {
 	fills: FillCall[];
+	clears: { x: number; y: number; w: number; h: number }[];
+	puts: number;
 	strokes: StrokeCall[];
 	transforms: number[][];
 	ctx: CanvasRenderingContext2D;
@@ -62,6 +65,8 @@ interface Recorder {
 function recordingContext(): Recorder {
 	const recorder: Recorder = {
 		fills: [],
+		clears: [],
+		puts: 0,
 		strokes: [],
 		transforms: [],
 		ctx: null as unknown as CanvasRenderingContext2D,
@@ -71,6 +76,12 @@ function recordingContext(): Recorder {
 	const target: Record<string, unknown> = {
 		fillRect(x: number, y: number, w: number, h: number) {
 			recorder.fills.push({ style: fillStyle, x, y, w, h });
+		},
+		clearRect(x: number, y: number, w: number, h: number) {
+			recorder.clears.push({ x, y, w, h });
+		},
+		putImageData() {
+			recorder.puts += 1;
 		},
 		setTransform(...args: number[]) {
 			recorder.transforms.push(args);
@@ -134,10 +145,20 @@ function model(frame: Frame, camera: CameraState, extra: Partial<RenderModel> = 
 }
 
 function emptyFrame(width: number, height: number): Frame {
-	return { width, height, creatures: [], food: [], barriers: [] };
+	return {
+		width,
+		height,
+		creatures: [],
+		food: [],
+		barriers: buildBarrierGrid([], width, height, 1),
+	};
 }
 
+/** The recorders of the offscreen layers the renderer created, in order. */
+let layers: Recorder[] = [];
+
 beforeEach(() => {
+	layers = [];
 	// jsdom has no canvas backend: layers draw into inert recording contexts.
 	vi.stubGlobal(
 		"OffscreenCanvas",
@@ -149,7 +170,9 @@ beforeEach(() => {
 				this.height = height;
 			}
 			getContext() {
-				return recordingContext().ctx;
+				const recorder = recordingContext();
+				layers.push(recorder);
+				return recorder.ctx;
 			}
 		},
 	);
@@ -276,7 +299,7 @@ describe("WorldRenderer detail view", () => {
 	it("keeps barriers distinct from barren ground and marks them with a hatch", () => {
 		// Arrange
 		const recorder = recordingContext();
-		const frame: Frame = { ...emptyFrame(2, 1), barriers: [{ x: 1, y: 0 }] };
+		const frame: Frame = { ...emptyFrame(2, 1), barriers: buildBarrierGrid([0b10], 2, 1, 1) };
 		const renderer = new WorldRenderer(fakeCanvas(recorder, 20, 10), () =>
 			model(
 				frame,
@@ -286,7 +309,6 @@ describe("WorldRenderer detail view", () => {
 						worldGrid: new Uint8Array([0, 0]),
 						worldWidth: 2,
 						worldHeight: 1,
-						worldStaticRevision: 1,
 					},
 				},
 			),
@@ -299,6 +321,73 @@ describe("WorldRenderer detail view", () => {
 		// Assert: colours differ, and the barrier carries a non-colour cue (a hatch stroke).
 		expect(BARRIER_RGB).not.toEqual(FERT_BARREN_RGB);
 		expect(recorder.strokes.some((stroke) => stroke.style === "rgb(66,30,6)")).toBe(true);
+	});
+});
+
+describe("WorldRenderer barrier layer", () => {
+	/** A 4x4 world, cell 1 walled, the fertility overlay on; `frame` is what renders. */
+	function patchedWorld() {
+		const recorder = recordingContext();
+		const fertility = new Uint8Array(16).fill(200);
+		let frame: Frame = { ...emptyFrame(4, 4), barriers: buildBarrierGrid([0b10], 4, 4, 1) };
+		const renderer = new WorldRenderer(fakeCanvas(recorder, 40, 40), () =>
+			model(
+				frame,
+				{ x: 0, y: 0, zoom: 10 },
+				{ fertilityOverlay: { worldGrid: fertility, worldWidth: 4, worldHeight: 4 } },
+			),
+		);
+		renderer.resize(40, 40, 1);
+		renderer.render(0);
+		return {
+			renderer,
+			apply(added: number[], removed: number[]) {
+				const grid = frame.barriers;
+				frame = {
+					...frame,
+					barriers: patchBarrierGrid(grid, {
+						fromRevision: grid.revision,
+						revision: grid.revision + 1,
+						added,
+						removed,
+					}),
+				};
+			},
+		};
+	}
+
+	it("repaints only a one-cell diff's cell and keeps the barrier and fertility layers", () => {
+		// Arrange
+		const world = patchedWorld();
+		const built = layers.length;
+		expect(built).toBe(2);
+		for (const layer of layers) layer.fills.length = 0;
+
+		// Act
+		world.apply([6], [1]);
+		world.renderer.render(16);
+
+		// Assert: no layer rebuilt, one pixel painted and one erased.
+		expect(layers).toHaveLength(built);
+		expect(layers.reduce((puts, layer) => puts + layer.puts, 0)).toBe(2);
+		expect(layers.flatMap((layer) => layer.fills)).toEqual([
+			{ style: "rgb(66,30,6)", x: 2, y: 1, w: 1, h: 1 },
+		]);
+		expect(layers.flatMap((layer) => layer.clears)).toEqual([{ x: 1, y: 0, w: 1, h: 1 }]);
+	});
+
+	it("rebuilds the barrier layer once the grid's patches no longer cover its revision", () => {
+		// Arrange
+		const world = patchedWorld();
+		const built = layers.length;
+
+		// Act: more diffs than the grid keeps, between two renders.
+		for (let step = 0; step <= MAX_PATCHES; step++) world.apply([2], []);
+		world.renderer.render(16);
+
+		// Assert: a new barrier layer; the fertility layer is kept.
+		expect(layers).toHaveLength(built + 1);
+		expect(layers.at(-1)?.puts).toBe(1);
 	});
 });
 

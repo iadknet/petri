@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ApiRequestError, api } from "../../../api/rest.ts";
 import { useConfigStore } from "../../../stores/config.ts";
+import { loadMissingConfigSources } from "../../../stores/configDefaults.ts";
 import { useSimulationStore } from "../../../stores/simulation.ts";
 import { useStartupConfigStore } from "../../../stores/startupConfig.ts";
 import { useStatsHistoryStore } from "../../../stores/stats.ts";
@@ -20,6 +21,8 @@ export function RecipeControls() {
 	const [busy, setBusy] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [message, setMessage] = useState("");
+	// Load restarts with the preset's Run Seed, so it waits for a preset.
+	const hasPreset = useStartupConfigStore((state) => state.preset !== null);
 
 	async function save() {
 		setBusy(true);
@@ -56,8 +59,9 @@ export function RecipeControls() {
 		setMessage("");
 		let restarted = false;
 		try {
-			const seed = useStartupConfigStore.getState().preset.seed;
-			const response = await api.loadRecipe(await file.text(), seed);
+			const preset = useStartupConfigStore.getState().preset;
+			if (!preset) return;
+			const response = await api.loadRecipe(await file.text(), preset.seed);
 			restarted = true;
 			useSimulationStore.getState().setSimState(response.state);
 			useSimulationStore.getState().setTick(response.tick);
@@ -65,6 +69,7 @@ export function RecipeControls() {
 			const config = await api.getConfig();
 			useConfigStore.getState().commitServerConfig(config.config, config.state);
 			useStartupConfigStore.getState().applyRecipeConfig(config.config);
+			void loadMissingConfigSources();
 			setMessage("Recipe loaded at tick zero.");
 		} catch (error) {
 			setError(
@@ -86,7 +91,7 @@ export function RecipeControls() {
 				</button>
 				<button
 					type="button"
-					disabled={busy}
+					disabled={busy || !hasPreset}
 					onClick={() => fileInput.current?.click()}
 					className={button}
 				>
@@ -99,7 +104,7 @@ export function RecipeControls() {
 					accept=".json,application/json"
 					aria-label="Recipe file"
 					className="hidden"
-					disabled={busy}
+					disabled={busy || !hasPreset}
 					onChange={(event) => {
 						const file = event.currentTarget.files?.[0];
 						event.currentTarget.value = "";

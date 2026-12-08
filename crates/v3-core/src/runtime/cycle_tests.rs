@@ -10,29 +10,11 @@ use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::TerminationReason;
 use crate::runtime::traced_mesh::execute_creature_mesh_traced;
 use crate::runtime::types::MeshOutput;
-use crate::sensors::{
-    perception::{PerceptionSnapshot, SensorSnapshot},
-    static_inputs::StaticInputs,
-    typed_food::TypedFoodLocalSnapshot,
-};
+use crate::sensors::perception::SensorSnapshot;
 use proptest::prelude::*;
 
 fn sensors() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 fn node(id: u32, targets: &[u32]) -> NodeGenome {
     NodeGenome::new(
@@ -314,7 +296,7 @@ proptest! {
         let g=CreatureGenome::new(NodeId::new(0), edges.iter().enumerate().map(|(i,e)|node(i as u32,e)).collect(), crate::creature::founder::default_founder_body());
         let (output, result)=observe(&g,cap);
         prop_assert!(result.hops.len()<=cap as usize);
-        prop_assert!(result.hops.iter().all(|(id,_)| g.nodes.iter().any(|n| n.node_id==*id)));
+        prop_assert!(result.hops.iter().all(|(id,_)| g.nodes().iter().any(|n| n.node_id==*id)));
         prop_assert_eq!(output.work_counters.passes, 1);
         let capped = output.work_counters.pass_cap_hits == 1;
         prop_assert!(output.work_counters.pass_cap_hits <= 1);

@@ -1,6 +1,7 @@
-//! The per-world `drives` block (T11.F30, `drives-v2`): the drive census of
-//! the terminal population, projected from `v3_core::neighborhood::drives`, with
-//! the canonical founder's fan-outs read by the same code.
+//! The per-world `drives` block (T11.F30, [`DRIVES_VERSION`]): the drive
+//! census of the terminal population, projected from
+//! `v3_core::neighborhood::drives`, with the canonical founder's fan-outs
+//! read by the same code.
 
 use serde::{Deserialize, Serialize};
 use v3_core::contracts::votes::DirectedVoteKind;
@@ -107,11 +108,21 @@ mod tests {
         config.population.initial_creatures = 3;
         let sim = seed_simulation(config, 1);
         let block = observe_world(&sim);
-        assert_eq!(block.version, "drives-v2");
+        assert_eq!(block.version, "drives-v3");
         assert_eq!(block.creatures, sim.creatures.len() as u64);
         assert_eq!((block.founder_fanouts, block.founder_fanout_edges), (4, 16));
         let kinds: Vec<_> = block.kinds.iter().map(|row| row.kind.as_str()).collect();
-        assert_eq!(kinds, ["Move", "Reproduce", "StealEnergy", "GiveEnergy"]);
+        assert_eq!(
+            kinds,
+            [
+                "Move",
+                "Reproduce",
+                "StealEnergy",
+                "GiveEnergy",
+                "PickUp",
+                "Place"
+            ]
+        );
         assert!(block.kinds.iter().all(|row| row.drive_carriers == 0));
         assert_eq!(block.kinds[0].fanout_creatures, block.creatures);
         assert_eq!(block.kinds[0].fanouts, 3 * block.creatures);

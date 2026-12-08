@@ -1,13 +1,14 @@
 //! The graph genome's edge container (T25.F01).
 //!
 //! The only code that edits a graph's compute nodes and edges. The
-//! compute-node list, the sink list and both `inputs` lists are newtypes that
-//! read as slices and cannot be written from outside this module: every edit
-//! goes through a primitive below, which returns the edit's inheritance
+//! compute-node list and both `inputs` lists are newtypes that read as
+//! slices; the sink list stores its wired sinks only and reads as the whole
+//! catalog (T33.F03). None can be written from outside this module: every
+//! edit goes through a primitive below, which returns the edit's inheritance
 //! mapping ([`GraphMapping`], T29.F01) when it moves, copies, composes, drops
 //! or invalidates a learnable. The container draws no random numbers.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::ops::Deref;
 
@@ -85,19 +86,237 @@ read_only_list!(
     ComputeNodes,
     ComputeNode
 );
-/// A graph's output sinks: the fixed catalog, sink `i` of
-/// [`OutputSinkKind::at_catalog_index`]`(i)`. Built only by
+/// A graph's output sinks: logically the fixed catalog, sink `i` of
+/// [`OutputSinkKind::at_catalog_index`]`(i)`, of which only the wired sinks
+/// (at least one edge) are stored (T33.F03). Every read sees the whole
+/// catalog, an unwired sink as the empty record of its kind; JSON and
+/// `Debug` print all [`FIXED_SINK_COUNT`] records. Built only by
 /// [`CgpGraphBackendDef::new_with_fixed_outputs`]; deserializing any other
-/// list fails.
-#[derive(Clone, PartialEq, serde::Deserialize)]
+/// list than the catalog fails.
+#[derive(Clone, serde::Deserialize)]
 #[serde(try_from = "Vec<OutputSink>")]
-pub struct OutputSinks(Vec<OutputSink>);
+pub struct OutputSinks {
+    /// The wired records, strictly ascending by catalog index; each has an
+    /// edge.
+    records: Box<[OutputSink]>,
+    /// Entry `i` is the position of catalog sink `i`'s record in `records`,
+    /// [`UNWIRED`] when it has none.
+    index: Box<[u8; FIXED_SINK_COUNT]>,
+}
 
-read_only_list!(@reads OutputSinks, OutputSink);
+/// The index-table entry of an unwired sink.
+const UNWIRED: u8 = u8::MAX;
+// Every position fits below the sentinel.
+const _: () = assert!(FIXED_SINK_COUNT < UNWIRED as usize);
+// No node genome grows: the two boxes are the `Vec` they replaced.
+const _: () = assert!(std::mem::size_of::<OutputSinks>() == 24);
+
+/// The empty record of every catalog kind, in catalog order: what an unwired
+/// sink reads as, shared by every graph.
+static EMPTY_CATALOG: std::sync::LazyLock<Box<[OutputSink]>> = std::sync::LazyLock::new(|| {
+    OutputSinkKind::catalog()
+        .map(|kind| OutputSink::new(kind, Vec::new()))
+        .collect()
+});
+
+#[allow(
+    clippy::len_without_is_empty,
+    reason = "the logical catalog is never empty"
+)]
+impl OutputSinks {
+    /// The catalog with no sink wired.
+    fn unwired() -> Self {
+        Self::from_records(Vec::new())
+    }
+
+    /// The storage of `records`, wired and ascending by catalog index.
+    fn from_records(records: Vec<OutputSink>) -> Self {
+        let mut sinks = Self {
+            records: records.into_boxed_slice(),
+            index: Box::new([UNWIRED; FIXED_SINK_COUNT]),
+        };
+        sinks.reindex();
+        sinks.debug_assert_storage();
+        sinks
+    }
+
+    /// The number of catalog sinks, [`FIXED_SINK_COUNT`].
+    #[inline]
+    #[must_use]
+    pub const fn len(&self) -> usize {
+        FIXED_SINK_COUNT
+    }
+
+    /// The record of catalog sink `index`, its kind's empty record when it is
+    /// unwired; `None` at or above [`FIXED_SINK_COUNT`].
+    #[inline]
+    #[must_use]
+    pub fn get(&self, index: usize) -> Option<&OutputSink> {
+        match *self.index.get(index)? {
+            UNWIRED => Some(&EMPTY_CATALOG[index]),
+            position => Some(&self.records[usize::from(position)]),
+        }
+    }
+
+    /// Every catalog sink's record, in catalog order.
+    #[inline]
+    pub fn iter(&self) -> OutputSinksIter<'_> {
+        OutputSinksIter {
+            sinks: self,
+            catalog: 0..FIXED_SINK_COUNT,
+        }
+    }
+
+    /// The wired sinks, in catalog order, each with its catalog index.
+    #[inline]
+    pub fn wired(&self) -> impl ExactSizeIterator<Item = (usize, &OutputSink)> + '_ {
+        self.records
+            .iter()
+            .map(|sink| (sink.kind.catalog_index(), sink))
+    }
+
+    /// The one sink edit (invariant 2): run `edit` on the inputs of catalog
+    /// sink `index`, an unwired sink's starting empty; a sink that gains an
+    /// edge is stored and one left without edges is dropped.
+    fn edit<R>(&mut self, index: usize, edit: impl FnOnce(&mut Vec<GraphEdge>) -> R) -> R {
+        let result = match self.index[index] {
+            UNWIRED => {
+                let mut inputs = Vec::new();
+                let result = edit(&mut inputs);
+                if !inputs.is_empty() {
+                    let kind = OutputSinkKind::at_catalog_index(index).expect("a catalog sink");
+                    let mut records = std::mem::take(&mut self.records).into_vec();
+                    let at = records.partition_point(|sink| sink.kind.catalog_index() < index);
+                    records.reserve_exact(1);
+                    records.insert(at, OutputSink::new(kind, inputs));
+                    self.records = records.into_boxed_slice();
+                    self.reindex();
+                }
+                result
+            }
+            position => {
+                let position = usize::from(position);
+                let result = edit(&mut self.records[position].inputs.0);
+                if self.records[position].inputs.is_empty() {
+                    let mut records = std::mem::take(&mut self.records).into_vec();
+                    records.remove(position);
+                    self.records = records.into_boxed_slice();
+                    self.reindex();
+                }
+                result
+            }
+        };
+        self.debug_assert_storage();
+        result
+    }
+
+    /// The stored records, for edits that change edges in place and never
+    /// a sink's edge count.
+    fn records_mut(&mut self) -> impl Iterator<Item = &mut OutputSink> {
+        self.records.iter_mut()
+    }
+
+    /// Rebuild the index table from the records.
+    fn reindex(&mut self) {
+        self.index.fill(UNWIRED);
+        for (position, sink) in self.records.iter().enumerate() {
+            self.index[sink.kind.catalog_index()] =
+                u8::try_from(position).expect("positions below the sentinel");
+        }
+    }
+
+    /// Invariant 1: every stored record has an edge, the records are strictly
+    /// ascending by catalog index, and the table names exactly the records at
+    /// their positions.
+    fn storage_holds(&self) -> bool {
+        let wired = self.records.iter().all(|sink| !sink.inputs.is_empty());
+        let ascending = self
+            .records
+            .windows(2)
+            .all(|pair| pair[0].kind.catalog_index() < pair[1].kind.catalog_index());
+        let named =
+            self.records.iter().enumerate().all(|(position, sink)| {
+                usize::from(self.index[sink.kind.catalog_index()]) == position
+            }) && self.index.iter().filter(|&&at| at != UNWIRED).count() == self.records.len();
+        wired && ascending && named
+    }
+
+    fn debug_assert_storage(&self) {
+        debug_assert!(self.storage_holds(), "sparse sink storage (invariant 1)");
+    }
+}
+
+impl std::ops::Index<usize> for OutputSinks {
+    type Output = OutputSink;
+
+    /// # Panics
+    ///
+    /// At or above [`FIXED_SINK_COUNT`].
+    #[inline]
+    fn index(&self, index: usize) -> &OutputSink {
+        self.get(index).expect("a catalog sink index")
+    }
+}
+
+/// Logical equality: the stored records decide it, the table follows them.
+impl PartialEq for OutputSinks {
+    fn eq(&self, other: &Self) -> bool {
+        self.records == other.records
+    }
+}
+
+impl fmt::Debug for OutputSinks {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+
+impl<'a> IntoIterator for &'a OutputSinks {
+    type Item = &'a OutputSink;
+    type IntoIter = OutputSinksIter<'a>;
+
+    #[inline]
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+/// Every catalog sink's record in catalog order ([`OutputSinks::iter`]).
+#[derive(Clone)]
+pub struct OutputSinksIter<'a> {
+    sinks: &'a OutputSinks,
+    catalog: std::ops::Range<usize>,
+}
+
+impl<'a> Iterator for OutputSinksIter<'a> {
+    type Item = &'a OutputSink;
+
+    #[inline]
+    fn next(&mut self) -> Option<&'a OutputSink> {
+        self.catalog.next().map(|index| &self.sinks[index])
+    }
+
+    #[inline]
+    fn size_hint(&self) -> (usize, Option<usize>) {
+        self.catalog.size_hint()
+    }
+}
+
+impl DoubleEndedIterator for OutputSinksIter<'_> {
+    #[inline]
+    fn next_back(&mut self) -> Option<Self::Item> {
+        self.catalog.next_back().map(|index| &self.sinks[index])
+    }
+}
+
+impl ExactSizeIterator for OutputSinksIter<'_> {}
+
+impl std::iter::FusedIterator for OutputSinksIter<'_> {}
 
 impl serde::Serialize for OutputSinks {
+    /// The whole catalog, as the dense list serialized.
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        self.0.serialize(serializer)
+        serializer.collect_seq(self.iter())
     }
 }
 
@@ -105,7 +324,7 @@ impl TryFrom<Vec<OutputSink>> for OutputSinks {
     type Error = String;
 
     /// Accepts exactly the fixed catalog: [`FIXED_SINK_COUNT`] sinks, each of
-    /// its catalog kind.
+    /// its catalog kind; keeps the wired ones.
     fn try_from(sinks: Vec<OutputSink>) -> Result<Self, Self::Error> {
         let mismatch = |detail: String| {
             format!(
@@ -124,7 +343,12 @@ impl TryFrom<Vec<OutputSink>> for OutputSinks {
                 )));
             }
         }
-        Ok(Self(sinks))
+        Ok(Self::from_records(
+            sinks
+                .into_iter()
+                .filter(|sink| !sink.inputs.is_empty())
+                .collect(),
+        ))
     }
 }
 
@@ -251,7 +475,7 @@ impl EdgeMut<'_> {
         self.def
             .mapped(|def, map| {
                 map.row_mut(occurrence.surface)[occurrence.index] = Origin::Fresh;
-                def.edge_slot(occurrence).own_weight = weight;
+                def.edit_edge(occurrence, |edge| edge.own_weight = weight);
             })
             .1
     }
@@ -272,12 +496,13 @@ impl EdgeMut<'_> {
             learning.is_none() || self.def.can_learn(self.occurrence),
             "set_learning: a ClearSlot edge does not learn"
         );
-        let edge = self.def.edge_slot(self.occurrence);
-        assert!(
-            matches!(edge.role, EdgeRole::Lone(_)),
-            "set_learning: the edge is lone"
-        );
-        edge.role = EdgeRole::Lone(learning);
+        self.def.edit_edge(self.occurrence, |edge| {
+            assert!(
+                matches!(edge.role, EdgeRole::Lone(_)),
+                "set_learning: the edge is lone"
+            );
+            edge.role = EdgeRole::Lone(learning);
+        });
     }
 
     /// Set a member's policy (T25.F12), the only writer; no seed change. An
@@ -287,23 +512,24 @@ impl EdgeMut<'_> {
             policy.stored().is_none_or(|learning| learning.in_range()),
             "set_policy: an override is in range (I1)"
         );
-        self.membership_mut().policy = policy;
+        self.edit_membership(|membership| membership.policy = policy);
     }
 
     /// Set whether a member's activity feeds its bundle's scale (T25.F12),
     /// the only writer; no seed change.
     pub fn set_credits(&mut self, credits: bool) {
-        self.membership_mut().credits = credits;
+        self.edit_membership(|membership| membership.credits = credits);
     }
 
     /// # Panics
     ///
     /// If the edge is not a member.
-    fn membership_mut(&mut self) -> &mut Membership {
-        match &mut self.def.edge_slot(self.occurrence).role {
-            EdgeRole::Member(membership) => membership,
-            EdgeRole::Lone(_) => panic!("the edge is a member"),
-        }
+    fn edit_membership(&mut self, edit: impl FnOnce(&mut Membership)) {
+        self.def
+            .edit_edge(self.occurrence, |edge| match &mut edge.role {
+                EdgeRole::Member(membership) => edit(membership),
+                EdgeRole::Lone(_) => panic!("the edge is a member"),
+            });
     }
 }
 
@@ -390,6 +616,15 @@ fn member_field(source: GraphSource) -> Option<u16> {
     }
 }
 
+/// The index of a sink's first member among its `inputs`, their count when
+/// it has none.
+fn first_member(inputs: &[GraphEdge]) -> usize {
+    inputs
+        .iter()
+        .position(|edge| edge.membership().is_some())
+        .unwrap_or(inputs.len())
+}
+
 /// Whether `source` reads `bundle`'s source: the sensor's declaration, or
 /// the memory bank of its `previous` flag.
 fn reads_source(source: GraphSource, bundle: &Bundle) -> bool {
@@ -430,7 +665,7 @@ pub fn validate_graph(node: &NodeGenome) -> Result<(), GraphInvariantViolation> 
             _ => return Err(GraphInvariantViolation::ShapeReference),
         }
     }
-    for sink in def.output_sinks.iter() {
+    for (_, sink) in def.output_sinks.wired() {
         for edge in sink.inputs.iter() {
             let Some(Membership { bundle, .. }) = edge.membership() else {
                 continue;
@@ -460,12 +695,9 @@ impl CgpGraphBackendDef {
     /// All sinks start with empty edges (inert).
     #[must_use]
     pub fn new_with_fixed_outputs() -> Self {
-        let output_sinks = OutputSinkKind::catalog()
-            .map(|kind| OutputSink::new(kind, Vec::new()))
-            .collect();
         Self {
             compute_nodes: ComputeNodes::default(),
-            output_sinks: OutputSinks(output_sinks),
+            output_sinks: OutputSinks::unwired(),
             bundles: Vec::new(),
         }
     }
@@ -478,14 +710,16 @@ impl CgpGraphBackendDef {
     }
 
     /// Replace the inputs of the catalog sink of `kind` with `inputs`, exactly
-    /// as given; the sink keeps its kind and place.
+    /// as given; the sink keeps its kind and place, and empty inputs leave
+    /// it unwired.
     ///
     /// # Panics
     ///
     /// If `kind` is outside the catalog.
     #[must_use = "the builder returns the modified def"]
     pub fn with_sink_inputs(mut self, kind: OutputSinkKind, inputs: Vec<GraphEdge>) -> Self {
-        self.output_sinks.0[kind.catalog_index()].inputs = EdgeList(inputs);
+        self.output_sinks
+            .edit(kind.catalog_index(), |edges| *edges = inputs);
         self
     }
 
@@ -530,7 +764,11 @@ impl CgpGraphBackendDef {
         self.compute_nodes
             .iter()
             .flat_map(|node| node.inputs.iter())
-            .chain(self.output_sinks.iter().flat_map(|sink| sink.inputs.iter()))
+            .chain(
+                self.output_sinks
+                    .wired()
+                    .flat_map(|(_, sink)| sink.inputs.iter()),
+            )
     }
 
     /// Every edge occurrence in canonical order: compute inputs in node
@@ -541,7 +779,7 @@ impl CgpGraphBackendDef {
             (0..node.inputs.len())
                 .map(move |index| EdgeOccurrence::new(EdgeSurface::ComputeInput(i), index))
         });
-        let sinks = self.output_sinks.iter().enumerate().flat_map(|(i, sink)| {
+        let sinks = self.output_sinks.wired().flat_map(|(i, sink)| {
             (0..sink.inputs.len())
                 .map(move |index| EdgeOccurrence::new(EdgeSurface::SinkInput(i), index))
         });
@@ -700,18 +938,19 @@ impl CgpGraphBackendDef {
         )
     }
 
-    /// One row per sink, one genomic weight per sink edge in order: the
-    /// runtime weight table of this graph (T25.F03).
+    /// The genomic weight of every sink edge in catalog-sink then edge order
+    /// (the sink half of [`Self::edge_sites`]): the runtime weight table of
+    /// this graph (T25.F03, T33.F02). A sink's weights are the next
+    /// `inputs.len()` entries; empty when no sink has an edge.
     #[must_use]
-    pub fn sink_weight_rows(&self, input_refs: &[InputReference]) -> Vec<Box<[f32]>> {
+    pub fn sink_weight_table(&self, input_refs: &[InputReference]) -> Box<[f32]> {
         self.output_sinks
-            .iter()
-            .map(|entry| {
+            .wired()
+            .flat_map(|(_, entry)| {
                 entry
                     .inputs
                     .iter()
                     .map(|edge| self.edge_weight(edge, entry.kind, input_refs))
-                    .collect()
             })
             .collect()
     }
@@ -724,8 +963,7 @@ impl CgpGraphBackendDef {
     /// free. Derived from the genome on every visit and stored nowhere.
     #[must_use]
     pub fn enters_visit(&self) -> bool {
-        !self.compute_nodes.is_empty()
-            || self.output_sinks.iter().any(|sink| !sink.inputs.is_empty())
+        !self.compute_nodes.is_empty() || !self.output_sinks.records.is_empty()
     }
 
     /// Run `edit` beside an inheritance mapping that starts with every
@@ -774,21 +1012,18 @@ impl CgpGraphBackendDef {
         self.compute_nodes.0.remove(idx);
         map.compute.remove(idx);
         let read_removed = GraphSource::ComputeNode(idx as u16);
-        {
-            let containers = self
-                .compute_nodes
-                .iter()
-                .map(|node| &node.inputs)
-                .chain(self.output_sinks.iter().map(|sink| &sink.inputs));
-            for (inputs, origins) in
-                containers.zip(map.compute.iter_mut().chain(map.sinks.iter_mut()))
-            {
-                for (edge, origin) in inputs.iter().zip(origins) {
-                    if edge.source == read_removed {
-                        *origin = Origin::Fresh;
-                    }
+        let refresh = |inputs: &EdgeList, origins: &mut Vec<Origin>| {
+            for (edge, origin) in inputs.iter().zip(origins) {
+                if edge.source == read_removed {
+                    *origin = Origin::Fresh;
                 }
             }
+        };
+        for (node, origins) in self.compute_nodes.iter().zip(&mut map.compute) {
+            refresh(&node.inputs, origins);
+        }
+        for (i, sink) in self.output_sinks.wired() {
+            refresh(&sink.inputs, &mut map.sinks[i]);
         }
         let removed = idx as u16;
         self.remap_compute_sources(|src_idx| {
@@ -932,8 +1167,11 @@ impl CgpGraphBackendDef {
                         || !matches!(self.output_sinks[i].kind, OutputSinkKind::ClearSlot(_)),
                     "a ClearSlot edge never learns"
                 );
-                let at = self.first_member(i);
-                self.output_sinks.0[i].inputs.0.insert(at, edge);
+                let at = self.output_sinks.edit(i, |inputs| {
+                    let at = first_member(inputs);
+                    inputs.insert(at, edge);
+                    at
+                });
                 map.row_mut(surface).insert(at, Origin::Fresh);
             }
         }
@@ -952,7 +1190,7 @@ impl CgpGraphBackendDef {
                     def.compute_nodes.0[i].inputs.0.remove(index);
                 }
                 EdgeSurface::SinkInput(i) => {
-                    let removed = def.output_sinks.0[i].inputs.0.remove(index);
+                    let removed = def.output_sinks.edit(i, |inputs| inputs.remove(index));
                     if let Some(Membership { bundle, .. }) = removed.membership() {
                         if def.members(bundle).next().is_none() {
                             def.drop_bundle_record(bundle, map);
@@ -1029,8 +1267,9 @@ impl CgpGraphBackendDef {
                     let source = def.output_sinks[sink].inputs[index].source;
                     identity.inputs.0.push(GraphEdge::new(source, 1.0));
                     def.append_compute_node_in(identity, map);
-                    def.output_sinks.0[sink].inputs.0[index].source =
-                        GraphSource::ComputeNode(new_idx);
+                    def.edit_edge(edit.occurrence, |edge| {
+                        edge.source = GraphSource::ComputeNode(new_idx);
+                    });
                 }
             }
             edit
@@ -1053,7 +1292,7 @@ impl CgpGraphBackendDef {
         }
         self.mapped(|def, map| {
             let edit = def.detach_member(occurrence, input_refs, map);
-            def.edge_slot(edit.occurrence).source = source;
+            def.edit_edge(edit.occurrence, |edge| edge.source = source);
             map.row_mut(edit.occurrence.surface)[edit.occurrence.index] = Origin::Fresh;
             edit
         })
@@ -1141,17 +1380,14 @@ impl CgpGraphBackendDef {
 
     /// Every member of `bundle`, in canonical edge order.
     pub fn members(&self, bundle: BundleId) -> impl Iterator<Item = EdgeOccurrence> + '_ {
-        self.output_sinks
-            .iter()
-            .enumerate()
-            .flat_map(move |(sink, entry)| {
-                entry
-                    .inputs
-                    .iter()
-                    .enumerate()
-                    .filter(move |(_, edge)| edge.is_member_of(bundle))
-                    .map(move |(index, _)| EdgeOccurrence::new(EdgeSurface::SinkInput(sink), index))
-            })
+        self.output_sinks.wired().flat_map(move |(sink, entry)| {
+            entry
+                .inputs
+                .iter()
+                .enumerate()
+                .filter(move |(_, edge)| edge.is_member_of(bundle))
+                .map(move |(index, _)| EdgeOccurrence::new(EdgeSurface::SinkInput(sink), index))
+        })
     }
 
     /// The birth coordinates of `bundle` with their members (T30.F01,
@@ -1223,14 +1459,13 @@ impl CgpGraphBackendDef {
             record.scale = birth.scale;
             def.bundles.push(record);
             map.bundles.push(Origin::Fresh);
-            for (field, site) in birth.wiring.coordinates(&set) {
-                def.insert_member(
-                    Self::new_member(id, source, field),
-                    site,
-                    Origin::Fresh,
-                    map,
-                );
-            }
+            let members = birth
+                .wiring
+                .coordinates(&set)
+                .into_iter()
+                .map(|(field, site)| (Self::new_member(id, source, field), site, Origin::Fresh))
+                .collect();
+            def.insert_members(members, map);
             def.debug_assert_bundles();
             id
         }))
@@ -1299,7 +1534,7 @@ impl CgpGraphBackendDef {
         );
         let moved = self.take_members(bundle, map);
         self.bundles[bundle.index()].wiring = wiring;
-        for (edge, site, inherited) in moved {
+        let moved = moved.into_iter().map(|(edge, site, inherited)| {
             let site = match (wiring, site) {
                 (Wiring::Ring { offset, .. }, Site::Direction(_)) => {
                     let field = member_field(edge.source).expect("a member reads a field");
@@ -1312,8 +1547,9 @@ impl CgpGraphBackendDef {
                 }
                 (_, site) => site,
             };
-            self.insert_member(edge, site, inherited, map);
-        }
+            (edge, site, inherited)
+        });
+        self.insert_members(moved.collect(), map);
         self.debug_assert_bundles();
     }
 
@@ -1343,34 +1579,39 @@ impl CgpGraphBackendDef {
         let EdgeSurface::SinkInput(sink) = occurrence.surface else {
             panic!("detach_at: only a sink edge is a member");
         };
-        let mut edge = self.output_sinks.0[sink].inputs.0.remove(occurrence.index);
-        let modifier = map.row_mut(occurrence.surface).remove(occurrence.index);
-        let Membership { bundle, policy, .. } =
-            edge.membership().expect("detach_at: the edge is a member");
-        let scale = self.bundles[bundle.index()].scale;
-        // The composed origin (T25.F07 invariant 6): what the detached edge
-        // weighed at the parent, from the edge's and the bundle's inherited
-        // values, each falling back to its genomic value; no flag read and no
-        // clamp (the learned state clamps at construction).
-        let scale_origin = map.bundles[bundle.index()].clone();
-        let inherited = if modifier == Origin::Fresh && scale_origin == Origin::Fresh {
-            Origin::Fresh
-        } else {
-            Origin::Compose(Box::new(Composed {
-                modifier,
-                scale: scale_origin,
-                modifier_genomic: edge.own_weight,
-                scale_genomic: scale,
-                pattern,
-            }))
-        };
-        edge.own_weight = compose(edge.own_weight, scale, pattern);
-        // The detach table (T25.F12 invariant 8): the member's effective
-        // learning becomes its lone learning; `credits` is dropped.
-        edge.role = EdgeRole::Lone(policy.effective(self.bundles[bundle.index()].member_default));
-        let at = self.first_member(sink);
-        self.output_sinks.0[sink].inputs.0.insert(at, edge);
-        map.row_mut(occurrence.surface).insert(at, inherited);
+        let bundles = &self.bundles;
+        let (at, bundle) = self.output_sinks.edit(sink, |inputs| {
+            let mut edge = inputs.remove(occurrence.index);
+            let modifier = map.row_mut(occurrence.surface).remove(occurrence.index);
+            let Membership { bundle, policy, .. } =
+                edge.membership().expect("detach_at: the edge is a member");
+            let record = &bundles[bundle.index()];
+            // The composed origin (T25.F07 invariant 6): what the detached
+            // edge weighed at the parent, from the edge's and the bundle's
+            // inherited values, each falling back to its genomic value; no
+            // flag read and no clamp (the learned state clamps at
+            // construction).
+            let scale_origin = map.bundles[bundle.index()].clone();
+            let inherited = if modifier == Origin::Fresh && scale_origin == Origin::Fresh {
+                Origin::Fresh
+            } else {
+                Origin::Compose(Box::new(Composed {
+                    modifier,
+                    scale: scale_origin,
+                    modifier_genomic: edge.own_weight,
+                    scale_genomic: record.scale,
+                    pattern,
+                }))
+            };
+            edge.own_weight = compose(edge.own_weight, record.scale, pattern);
+            // The detach table (T25.F12 invariant 8): the member's effective
+            // learning becomes its lone learning; `credits` is dropped.
+            edge.role = EdgeRole::Lone(policy.effective(record.member_default));
+            let at = first_member(inputs);
+            inputs.insert(at, edge);
+            map.row_mut(occurrence.surface).insert(at, inherited);
+            (at, bundle)
+        });
         let removed = self.members(bundle).next().is_none();
         if removed {
             self.drop_bundle_record(bundle, map);
@@ -1401,15 +1642,6 @@ impl CgpGraphBackendDef {
         BundleMut { def: self, bundle }
     }
 
-    /// The index of `sink`'s first member, its input count when it has none.
-    fn first_member(&self, sink: usize) -> usize {
-        let inputs = &self.output_sinks[sink].inputs;
-        inputs
-            .iter()
-            .position(|edge| edge.membership().is_some())
-            .unwrap_or(inputs.len())
-    }
-
     /// The I10 sort key of a member: `(BundleId, field)`, unique within a
     /// sink (a wiring puts each field of a bundle on a sink at most once);
     /// a compute-node source keys `u16::MAX`.
@@ -1418,49 +1650,98 @@ impl CgpGraphBackendDef {
         Some((bundle, member_field(edge.source).unwrap_or(u16::MAX)))
     }
 
-    /// Insert member `edge` with its origin on the sink `site` names under
-    /// its bundle's wiring, in the I10 position.
-    fn insert_member(&mut self, edge: GraphEdge, site: Site, origin: Origin, map: &mut OriginRows) {
-        let key = Self::member_key(&edge);
-        let (bundle, _) = key.expect("a member");
-        let sink = Self::site_sink(&self.bundles[bundle.index()].wiring, site)
-            .expect("a member's site is one its bundle's wiring names");
-        let inputs = &mut self.output_sinks.0[sink].inputs.0;
-        let at = inputs
-            .iter()
-            .position(|other| other.membership().is_some() && Self::member_key(other) > key)
-            .unwrap_or(inputs.len());
-        inputs.insert(at, edge);
-        map.row_mut(EdgeSurface::SinkInput(sink)).insert(at, origin);
+    /// Insert `members`, each an edge with the site its bundle's wiring puts
+    /// it on and its origin, in the I10 position: grouped by sink, ordered by
+    /// [`Self::member_key`] (equal keys in batch order) and merged into the
+    /// sink's run in one pass over its edges and origin row, each after the
+    /// existing members whose key is not greater. The result is that of
+    /// inserting the members one at a time in batch order.
+    fn insert_members(&mut self, members: Vec<(GraphEdge, Site, Origin)>, map: &mut OriginRows) {
+        let mut by_sink: BTreeMap<usize, Vec<(GraphEdge, Origin)>> = BTreeMap::new();
+        for (edge, site, origin) in members {
+            let (bundle, _) = Self::member_key(&edge).expect("a member");
+            let sink = Self::site_sink(&self.bundles[bundle.index()].wiring, site)
+                .expect("a member's site is one its bundle's wiring names");
+            by_sink.entry(sink).or_default().push((edge, origin));
+        }
+        for (sink, mut batch) in by_sink {
+            // Stable, so equal keys keep their batch order.
+            batch.sort_by_key(|(edge, _)| Self::member_key(edge));
+            let row = map.row_mut(EdgeSurface::SinkInput(sink));
+            self.output_sinks.edit(sink, |inputs| {
+                let existing = std::mem::take(inputs);
+                let existing_origins = std::mem::take(row);
+                debug_assert_eq!(
+                    existing.len(),
+                    existing_origins.len(),
+                    "one origin per sink edge"
+                );
+                let mut edges = Vec::with_capacity(existing.len() + batch.len());
+                let mut origins = Vec::with_capacity(edges.capacity());
+                let mut batch = batch.into_iter().peekable();
+                for (edge, origin) in existing.into_iter().zip(existing_origins) {
+                    if edge.membership().is_some() {
+                        let key = Self::member_key(&edge);
+                        while let Some((new, new_origin)) =
+                            batch.next_if(|(new, _)| Self::member_key(new) < key)
+                        {
+                            edges.push(new);
+                            origins.push(new_origin);
+                        }
+                    }
+                    edges.push(edge);
+                    origins.push(origin);
+                }
+                for (new, new_origin) in batch {
+                    edges.push(new);
+                    origins.push(new_origin);
+                }
+                *inputs = edges;
+                *row = origins;
+            });
+        }
     }
 
     /// Remove every member of `bundle` from its sink, in canonical order,
-    /// each with its site and its origin.
+    /// each with its site and its origin: one pass per sink partitions its
+    /// edges and origin row, keeping the order of both the kept and the
+    /// taken.
     fn take_members(
         &mut self,
         bundle: BundleId,
         map: &mut OriginRows,
     ) -> Vec<(GraphEdge, Site, Origin)> {
         let wiring = self.bundles[bundle.index()].wiring;
-        let mut taken = Vec::new();
-        for (sink_idx, sink) in self.output_sinks.0.iter_mut().enumerate() {
-            let Some(site) = Site::of(sink.kind, &wiring) else {
+        let sites: Vec<(usize, Site)> = self
+            .output_sinks
+            .wired()
+            .filter_map(|(sink_idx, sink)| {
+                let site = Site::of(sink.kind, &wiring);
                 debug_assert!(
-                    !sink.inputs.iter().any(|edge| edge.is_member_of(bundle)),
+                    site.is_some() || !sink.inputs.iter().any(|edge| edge.is_member_of(bundle)),
                     "a member sits on a sink of its bundle's wiring"
                 );
-                continue;
-            };
-            let mut index = 0;
-            while index < sink.inputs.len() {
-                if sink.inputs[index].is_member_of(bundle) {
-                    let edge = sink.inputs.0.remove(index);
-                    let origin = map.sinks[sink_idx].remove(index);
-                    taken.push((edge, site, origin));
-                } else {
-                    index += 1;
+                site.map(|site| (sink_idx, site))
+            })
+            .collect();
+        let mut taken = Vec::new();
+        for (sink_idx, site) in sites {
+            let row = &mut map.sinks[sink_idx];
+            self.output_sinks.edit(sink_idx, |inputs| {
+                let edges = std::mem::take(inputs);
+                let origins = std::mem::take(row);
+                debug_assert_eq!(edges.len(), origins.len(), "one origin per sink edge");
+                let mut kept_origins = Vec::with_capacity(origins.len());
+                for (edge, origin) in edges.into_iter().zip(origins) {
+                    if edge.is_member_of(bundle) {
+                        taken.push((edge, site, origin));
+                    } else {
+                        inputs.push(edge);
+                        kept_origins.push(origin);
+                    }
                 }
-            }
+                *row = kept_origins;
+            });
         }
         taken
     }
@@ -1469,7 +1750,7 @@ impl CgpGraphBackendDef {
     fn drop_bundle_record(&mut self, bundle: BundleId, map: &mut OriginRows) {
         self.bundles.remove(bundle.index());
         map.bundles.remove(bundle.index());
-        for sink in &mut self.output_sinks.0 {
+        for sink in self.output_sinks.records_mut() {
             for edge in &mut sink.inputs.0 {
                 if let EdgeRole::Member(Membership { bundle: id, .. }) = &mut edge.role {
                     debug_assert_ne!(*id, bundle, "the dropped bundle has no member");
@@ -1542,7 +1823,7 @@ impl CgpGraphBackendDef {
         }
         let mut members = vec![0u32; self.bundles.len()];
         let mut coordinates = HashSet::new();
-        for sink in self.output_sinks.iter() {
+        for (_, sink) in self.output_sinks.wired() {
             let mut previous: Option<(BundleId, u16)> = None;
             let mut in_members = false;
             for edge in sink.inputs.iter() {
@@ -1585,10 +1866,19 @@ impl CgpGraphBackendDef {
 
     // ── Internal helpers ────────────────────────────────────────────────────
 
-    fn edge_slot(&mut self, occurrence: EdgeOccurrence) -> &mut GraphEdge {
-        match occurrence.surface {
-            EdgeSurface::ComputeInput(i) => &mut self.compute_nodes.0[i].inputs.0[occurrence.index],
-            EdgeSurface::SinkInput(i) => &mut self.output_sinks.0[i].inputs.0[occurrence.index],
+    /// Run `edit` on the edge at `occurrence`, an existing edge: a sink edge
+    /// through the one sink edit, which never materializes a record here.
+    fn edit_edge<R>(
+        &mut self,
+        occurrence: EdgeOccurrence,
+        edit: impl FnOnce(&mut GraphEdge) -> R,
+    ) -> R {
+        let EdgeOccurrence { surface, index } = occurrence;
+        match surface {
+            EdgeSurface::ComputeInput(i) => edit(&mut self.compute_nodes.0[i].inputs.0[index]),
+            EdgeSurface::SinkInput(i) => {
+                self.output_sinks.edit(i, |inputs| edit(&mut inputs[index]))
+            }
         }
     }
 
@@ -1607,7 +1897,7 @@ impl CgpGraphBackendDef {
         for node in &mut self.compute_nodes.0 {
             node.inputs.0.iter_mut().for_each(&mut f);
         }
-        for sink in &mut self.output_sinks.0 {
+        for sink in self.output_sinks.records_mut() {
             sink.inputs.0.iter_mut().for_each(&mut f);
         }
     }

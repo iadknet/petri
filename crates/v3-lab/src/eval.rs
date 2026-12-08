@@ -816,6 +816,7 @@ mod tests {
         // the reference, so the factor is 1.
         let per_tick = move_effort(
             actor.genome().body(),
+            0,
             &setup.config.energy,
             actor.complexity(),
             actor.age,
@@ -880,6 +881,7 @@ mod tests {
             actor.age = age;
             expected -= move_effort(
                 actor.genome().body(),
+                0,
                 energy_config,
                 actor.complexity(),
                 actor.age,
@@ -1398,7 +1400,7 @@ mod tests {
 
     fn plastic(genome: &CreatureGenome) -> CreatureGenome {
         let mut plastic = genome.clone();
-        for node in &mut plastic.nodes {
+        for mut node in plastic.nodes_mut() {
             if let BackendDef::Graph(graph) = node.backend_edit().1 {
                 let compute: Vec<_> = graph
                     .edge_sites()

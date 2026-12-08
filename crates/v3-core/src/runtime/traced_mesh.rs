@@ -6,16 +6,18 @@ use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{
     Direction, DynamicIntrospectionKey, InputReference, NodeId, SHARED_MEMORY_SLOTS,
 };
+use crate::genome::routes::effective_gate_score;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::runtime::cgp::execute_graph_node_traced;
-use crate::runtime::inputs::{resolve_input, ResolveCtx};
+use crate::runtime::dispatch::DispatchCtx;
+use crate::runtime::inputs::resolve_input;
 use crate::runtime::mesh::{execute_creature_mesh_impl, MeshExecutionMode, UntracedMeshExecution};
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::{
     BackendTrace, DecisionInputs, MeshHopTrace, MeshPassTrace, TraceGateScore, TraceRouteDecision,
 };
 use crate::runtime::traced_vm::execute_vm_node_traced;
-use crate::runtime::types::{MeshOutput, MeshSideOutputs, NodeResult};
+use crate::runtime::types::{MeshOutput, NodeResult};
 use crate::sensors::perception::SensorSnapshot;
 
 /// Execute the creature's mesh with trace recording: the output, every hop
@@ -200,24 +202,9 @@ fn admit<T>(
 /// Each decision-state input as `resolve_input` returns it to this dispatch.
 /// Nothing commits mid-dispatch, so these are the values every read in the
 /// dispatch sees (T19.F05).
-fn decision_inputs(
-    sensors: &SensorSnapshot,
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: f32,
-    energy_consumed: f32,
-    side_outputs: &MeshSideOutputs,
-) -> DecisionInputs {
-    let ctx = ResolveCtx {
-        sensors,
-        upstream_slots,
-        energy,
-        energy_consumed,
-        action_queue: &side_outputs.action_queue,
-        votes: &side_outputs.votes,
-        previous_pass_votes: &side_outputs.previous_pass_votes,
-        commit_counts: &side_outputs.commit_counts,
-        mesh_hops: side_outputs.work_counters.mesh_hops,
-    };
+fn decision_inputs(dispatch: &mut DispatchCtx<'_>) -> DecisionInputs {
+    let (energy, energy_consumed) = (*dispatch.energy, dispatch.energy_consumed);
+    let (ctx, _) = dispatch.resolve_ctx(energy, energy_consumed);
     let read =
         |reference: InputReference, sub_idx: usize| resolve_input(&reference, sub_idx as u16, &ctx);
     DecisionInputs {
@@ -241,74 +228,31 @@ impl MeshExecutionMode for RecordingMeshExecution {
 
     const RECORDS_HOPS: bool = true;
 
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        mut dispatch: DispatchCtx<'_>,
     ) -> (NodeResult, Option<BackendTrace>) {
         if !self.recording() {
-            let (result, ()) = UntracedMeshExecution.execute_node(
-                node,
-                node_idx,
-                upstream_slots,
-                energy,
-                energy_consumed,
-                shared_memory,
-                prev_shared_memory,
-                graph_runtime,
-                sensors,
-                config,
-                side_outputs,
-            );
+            let (result, ()) =
+                UntracedMeshExecution.execute_node(node, node_idx, graph_runtime, dispatch);
             return (result, None);
         }
-        self.dispatch_inputs = Some(decision_inputs(
-            sensors,
-            upstream_slots,
-            *energy,
-            energy_consumed,
-            side_outputs,
-        ));
+        self.dispatch_inputs = Some(decision_inputs(&mut dispatch));
         match node.backend_def() {
             BackendDef::Vm(def) => {
-                let (result, trace) = execute_vm_node_traced(
-                    def,
-                    node.input_refs(),
-                    upstream_slots,
-                    energy,
-                    energy_consumed,
-                    shared_memory,
-                    prev_shared_memory,
-                    sensors,
-                    config,
-                    side_outputs,
-                );
+                let (result, trace) = execute_vm_node_traced(def, node.input_refs(), dispatch);
                 (result, Some(BackendTrace::Vm(trace)))
             }
             BackendDef::Graph(def) => {
                 let (result, trace) = execute_graph_node_traced(
                     def,
                     node.input_refs(),
-                    upstream_slots,
-                    energy,
-                    energy_consumed,
                     node_idx,
                     graph_runtime,
-                    sensors,
-                    config,
-                    side_outputs,
-                    shared_memory,
-                    prev_shared_memory,
+                    dispatch,
                 );
                 (result, Some(BackendTrace::Graph(trace)))
             }
@@ -344,7 +288,7 @@ impl MeshExecutionMode for RecordingMeshExecution {
                         target_id: target.target_id,
                         gate_bias: target.gate_bias,
                         runtime_score,
-                        effective_score: target.gate_bias + runtime_score,
+                        effective_score: effective_gate_score(target, &result.route_gates.scores),
                     }
                 })
                 .collect();
@@ -416,33 +360,15 @@ mod tests {
     };
     use crate::runtime::mesh::execute_creature_mesh;
     use crate::runtime::state::GraphRuntimeState;
-    use crate::runtime::trace::domain::{
-        BackendTrace, PassEndReason, StaticInputsSnapshot, TerminationReason,
-    };
-    use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-    use crate::sensors::static_inputs::StaticInputs;
-    use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+    use crate::runtime::trace::domain::{BackendTrace, PassEndReason, TerminationReason};
+    use crate::sensors::perception::SensorSnapshot;
 
     fn default_config() -> RuntimeConfig {
         RuntimeConfig::default()
     }
 
     fn empty_ss() -> SensorSnapshot {
-        SensorSnapshot {
-            world_reads: Default::default(),
-            local: StaticInputs {
-                food_here: 0.0,
-                neighbor_food: [0.0; 8],
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
-                energy_scale: 200.0,
-                age_ticks: 0.0,
-                own_colour: [0.0; 3],
-                previous_outcome: [0.0; 4],
-            },
-            typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-            perception: PerceptionSnapshot::zeroed(1),
-        }
+        SensorSnapshot::zeroed(1, 200.0)
     }
 
     fn wrap_targets(ids: Vec<NodeId>) -> Vec<RouteTarget> {
@@ -1352,7 +1278,7 @@ mod tests {
                     inputs.previous_pass_votes[decide],
                     inputs.commit_counts[VoteKind::Eat.index()],
                     inputs.hops_this_tick,
-                    StaticInputsSnapshot::from(&sensors.local).previous_outcome[2],
+                    sensors.local.previous_outcome[2],
                 ],
                 "hop {}",
                 hop.hop_index

@@ -10,6 +10,9 @@ pub struct OrdinaryFoodState {
     height: u16,
     density_by_type: Vec<Grid<f32>>,
     fertility_by_type: Vec<Grid<f32>>,
+    /// Bumped on every raw fertility write, so a set derived from the grids
+    /// knows when it is stale (T33.F01).
+    fertility_revision: u64,
     grazing: GrazingLayer,
 }
 
@@ -25,6 +28,7 @@ impl OrdinaryFoodState {
             fertility_by_type: (0..type_count)
                 .map(|_| Grid::new(width, height, 0.0))
                 .collect(),
+            fertility_revision: 0,
             grazing: GrazingLayer::new(width, height, type_count),
         }
     }
@@ -38,6 +42,7 @@ impl OrdinaryFoodState {
         self.fertility_by_type = (0..type_count)
             .map(|_| Grid::new(width, height, 0.0))
             .collect();
+        self.fertility_revision += 1;
         self.grazing.resize_type_storage(type_count);
     }
 
@@ -203,7 +208,14 @@ impl OrdinaryFoodState {
         let idx = usize::from(type_idx.get());
         if let Some(slot) = self.fertility_by_type.get_mut(idx) {
             *slot = grid;
+            self.fertility_revision += 1;
         }
+    }
+
+    /// The revision of the raw fertility grids: it moves on every grid write.
+    #[must_use]
+    pub fn fertility_revision(&self) -> u64 {
+        self.fertility_revision
     }
 
     #[must_use]

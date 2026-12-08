@@ -1,13 +1,14 @@
 use std::mem::size_of;
 
 use crate::config::{EnergyCapacityConfig, RuntimeConfig};
-use crate::contracts::OUTCOME_CHANNEL_COUNT;
 use crate::contracts::{
     CreatureId, Direction, OrdinaryFoodTypeId, PerceptionRequirements, Position, WorldInputKey,
     SHARED_MEMORY_SLOTS,
 };
+use crate::contracts::{OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::creature::action_log::{ActionType, ACTION_TYPE_COUNT};
 use crate::creature::body::energy_scale;
+use crate::creature::carry::CarriedSlots;
 use crate::creature::colour::unit_rgb;
 use crate::genome::analysis::mesh_reachable_nodes;
 use crate::genome::learning::Seeds;
@@ -116,6 +117,13 @@ pub struct CreatureState {
     /// direction, `N` at every other construction. The pass end breaks a tie
     /// within a directed kind toward it. Never inherited, never sensed.
     pub heading: Direction,
+    /// The carry slots (T28.F01): world-facing state, empty at every
+    /// birth, never inherited, never in the genome.
+    pub carried: CarriedSlots,
+    /// The held signal values (T27.F02): zero at every birth, rewritten
+    /// only by this creature's own committed `WriteSignal` writes, never
+    /// decayed or inherited; neighbours read them through [`BodyView`].
+    signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 impl CreatureState {
@@ -132,7 +140,15 @@ impl CreatureState {
             colour: unit_rgb(self.genome.body().colour().channels()),
             kin_tag: self.genome.body().kin_tag(),
             previous_outcome: self.previous_outcome,
+            carried_codes: self.carried.codes(),
+            signals: self.signals,
         }
+    }
+
+    /// The held signal values, by channel (T27.F02).
+    #[must_use]
+    pub fn signals(&self) -> [f32; SIGNAL_CHANNEL_COUNT] {
+        self.signals
     }
 
     /// Count one Phase 2 action attempt in both the lifetime total and its
@@ -231,6 +247,8 @@ impl CreatureState {
             previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
             pending_birth: None,
             heading: Direction::N,
+            carried: CarriedSlots::default(),
+            signals: [0.0; SIGNAL_CHANNEL_COUNT],
         }
     }
 
@@ -317,9 +335,10 @@ impl CreatureState {
 
     /// Run the brain once on `sensors` from this creature's heading
     /// ([`execute_creature_mesh`]), spending its energy and writing its
-    /// shared memory and runtime; the output is the runtime's, unchanged.
+    /// shared memory and runtime, and take the run's after-mesh state
+    /// (`apply_mesh_output`); the output is the runtime's, unchanged.
     pub fn think(&mut self, sensors: &SensorSnapshot, config: &RuntimeConfig) -> MeshOutput {
-        execute_creature_mesh(
+        let output = execute_creature_mesh(
             &self.genome,
             sensors,
             &mut self.energy,
@@ -328,7 +347,24 @@ impl CreatureState {
             &mut self.graph_runtime,
             config,
             self.heading,
-        )
+        );
+        self.apply_mesh_output(sensors, &output);
+        output
+    }
+
+    /// The after-mesh state a creature takes from its own run on `sensors`,
+    /// the same in every execution mode: the pending death cause, the
+    /// heading, the world keys the run read and each signal channel the run
+    /// wrote. Executors that re-run a mesh to observe it apply nothing.
+    fn apply_mesh_output(&mut self, sensors: &SensorSnapshot, output: &MeshOutput) {
+        self.pending_death_cause = output.energy_observation.pending_cause;
+        self.heading = output.heading;
+        self.last_mesh_world_reads = sensors.world_reads.set();
+        for (held, written) in self.signals.iter_mut().zip(output.signal_writes) {
+            if let Some(value) = written {
+                *held = value;
+            }
+        }
     }
 
     /// [`Self::think`] with trace recording ([`execute_creature_mesh_traced`]).
@@ -338,7 +374,7 @@ impl CreatureState {
         sensors: &SensorSnapshot,
         config: &RuntimeConfig,
     ) -> (MeshOutput, Vec<MeshHopTrace>, Vec<MeshPassTrace>) {
-        execute_creature_mesh_traced(
+        let traced = execute_creature_mesh_traced(
             &self.genome,
             sensors,
             &mut self.energy,
@@ -347,7 +383,9 @@ impl CreatureState {
             &mut self.graph_runtime,
             config,
             self.heading,
-        )
+        );
+        self.apply_mesh_output(sensors, &traced.0);
+        traced
     }
 
     /// [`Self::think`] with trace recording under a record budget
@@ -360,7 +398,7 @@ impl CreatureState {
         config: &RuntimeConfig,
         limit: Option<RecordLimit>,
     ) -> RecordedMesh {
-        execute_creature_mesh_budgeted(
+        let recorded = execute_creature_mesh_budgeted(
             &self.genome,
             sensors,
             &mut self.energy,
@@ -370,7 +408,9 @@ impl CreatureState {
             config,
             self.heading,
             limit,
-        )
+        );
+        self.apply_mesh_output(sensors, &recorded.output);
+        recorded
     }
 
     /// Drive the three-factor update of every initialized reward-modulated
@@ -429,7 +469,7 @@ const _: () = assert!(size_of::<[f32; SHARED_MEMORY_SLOTS]>() == 64);
 mod tests {
     use super::*;
     use crate::contracts::{DynamicIntrospectionKey, InputReference, NodeId, WorldInputKey};
-    use crate::genome::body::{BodyGenome, Phenotype};
+    use crate::genome::body::{BodyGenome, MemoryMasks, Phenotype};
     use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
     use proptest::prelude::*;
     use slotmap::SlotMap;
@@ -438,7 +478,7 @@ mod tests {
     /// kin tag 0 and the default capacity and shares.
     fn body(channels: [u8; 6]) -> BodyGenome {
         let colour = Phenotype::new(channels, 0, [true; 6]).expect("channel 0 is in range");
-        BodyGenome::new(colour, 0, 200.0, 0.2, 0.2)
+        BodyGenome::new(colour, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
     }
 
     fn minimal_genome() -> CreatureGenome {
@@ -586,6 +626,7 @@ mod tests {
         (0..profiles.len(), any::<u64>(), 0usize..6).prop_map(move |(profile, seed, rounds)| {
             let config = MutationConfig {
                 per_unit_rate: 0.05,
+                body_per_unit_rate: 0.05,
                 ..MutationConfig::default()
             };
             let mut rng = SmallRng::seed_from_u64(seed);
@@ -645,7 +686,7 @@ mod tests {
                 .into_iter()
                 .collect();
             prop_assert_eq!(state.wired_world_inputs(), &wired);
-            prop_assert_eq!(state.lifetime_actions_attempted_by_type, [0; 6]);
+            prop_assert_eq!(state.lifetime_actions_attempted_by_type, [0; 8]);
             prop_assert!(state.lifetime_eats_applied_by_type.is_empty());
             prop_assert_eq!(state.lifetime_predation_kills_count, 0);
             prop_assert_eq!(state.lifetime_predation_hits_taken_count, 0);
@@ -663,7 +704,10 @@ mod tests {
         state.record_action_attempt(ActionType::Eat);
         state.record_action_attempt(ActionType::Eat);
         assert_eq!(state.lifetime_action_attempted_count, 3);
-        assert_eq!(state.lifetime_actions_attempted_by_type, [0, 2, 0, 0, 1, 0]);
+        assert_eq!(
+            state.lifetime_actions_attempted_by_type,
+            [0, 2, 0, 0, 1, 0, 0, 0]
+        );
         state.record_applied_eat(OrdinaryFoodTypeId::new(2));
         state.record_applied_eat(OrdinaryFoodTypeId::new(0));
         state.record_applied_eat(OrdinaryFoodTypeId::new(2));
@@ -715,21 +759,21 @@ mod tests {
     /// canonical founder is node 0 = 1 mesh node + 5 input references + 1 route
     /// target + 3 compute nodes + 4 compute edges + 6 sink edges = 20 and
     /// node 1 = 1 + 7 references + 10 compute nodes + 13 compute edges + 29
-    /// sink edges = 60: 80 brain units. With the five body genes (T29.F02) it
-    /// pays `85 * genome_carry_cost_per_unit` per tick. The replication and
+    /// sink edges = 60: 80 brain units. With the seven body genes (T29.F02,
+    /// T29.F03) it pays `87 * genome_carry_cost_per_unit` per tick. The replication and
     /// gestation anchor `FOUNDER_GENOME_SIZE_UNITS` is pinned to the same
     /// measurement, so the founder's multiplier is exactly 1.0. The
-    /// ForageFirst profiles carry one more 2-input compute node: 88. No
+    /// ForageFirst profiles carry one more 2-input compute node: 90. No
     /// founder carries an edge bundle, so the T25.F10 unit rule (a gene one
     /// unit, its members nothing) leaves every founder size and the anchor
     /// unchanged: remeasured, not recalibrated.
     #[test]
-    fn founder_is_eighty_five_units() {
+    fn founder_is_eighty_seven_units() {
         use crate::config::FounderProfile;
         use crate::creature::founder::{founder_genome, FOUNDER_GENOME_SIZE_UNITS};
 
         let no_bundle = |genome: &CreatureGenome| {
-            genome.nodes.iter().all(|node| match node.backend_def() {
+            genome.nodes().iter().all(|node| match node.backend_def() {
                 BackendDef::Graph(def) => def.bundles().is_empty(),
                 BackendDef::Vm(_) => true,
             })
@@ -740,7 +784,7 @@ mod tests {
         );
         assert!(no_bundle(&genome), "the founder carries no edge bundle");
         assert_eq!(genome.brain_units(), 80);
-        assert_eq!(genome.genome_size(), 85);
+        assert_eq!(genome.genome_size(), 87);
         assert_eq!(genome.genome_size(), FOUNDER_GENOME_SIZE_UNITS);
         for profile in [
             FounderProfile::ForageFirstSparse,
@@ -750,7 +794,7 @@ mod tests {
         ] {
             let genome = founder_genome(profile, crate::creature::founder::default_founder_body());
             assert!(no_bundle(&genome), "{profile:?}");
-            assert_eq!(genome.genome_size(), 88, "{profile:?}");
+            assert_eq!(genome.genome_size(), 90, "{profile:?}");
         }
     }
 
@@ -780,7 +824,7 @@ mod tests {
         use crate::config::SensorScale;
         let mut sm: SlotMap<CreatureId, ()> = SlotMap::with_key();
         let colour = *body([150, 0, 200, 200, 60, 60]).colour();
-        let body = BodyGenome::new(colour, 0xABCD, 50.0, 0.2, 0.2);
+        let body = BodyGenome::new(colour, 0xABCD, 50.0, 0.2, 0.2, MemoryMasks::FOUNDER);
         let mut state = crate::creature::birth::Zygote::founder(
             minimal_genome().with_body(body),
             0,
@@ -804,6 +848,8 @@ mod tests {
                     colour: [13.0 / 255.0, 89.0 / 255.0, 174.0 / 255.0],
                     kin_tag: 0xABCD,
                     previous_outcome: [1.0, 0.0, -2.0, 1.0],
+                    carried_codes: [0.0; 4],
+                    signals: [0.0; SIGNAL_CHANNEL_COUNT],
                 },
                 "{scale:?}"
             );

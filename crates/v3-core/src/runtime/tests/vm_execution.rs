@@ -22,14 +22,16 @@ fn register_count_zero_halts_immediately() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
 }
@@ -72,14 +74,16 @@ fn program_counter_past_program_len_soft_halts() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
     // Noop base cost = 0.05, multiplier = 1.0 → energy = 99.95
@@ -175,14 +179,16 @@ fn energy_is_deducted_per_opcode() {
     let _ = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(e < 100.0);
     assert!(e > 99.0);
@@ -206,14 +212,16 @@ fn energy_exhaustion_returns_exhausted() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(r.energy_exhausted);
 }
@@ -247,14 +255,16 @@ fn energy_exhaustion_does_not_commit_memory_writes() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(r.energy_exhausted);
     // mem[10] should still be 0.0 (not written)
@@ -282,14 +292,16 @@ fn max_vm_steps_enforced() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
 }
@@ -399,14 +411,16 @@ fn an_oversized_bid_is_recorded_without_charging_the_dispatch() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!(!r.energy_exhausted);
     assert_eq!(side_outputs.priority_bid, 500.0);
@@ -431,7 +445,7 @@ fn inserted_noop_preserves_outputs_with_ample_budget_but_charges_its_cost() {
         VmInstruction::Halt,
     ];
     let mut inserted = original.clone();
-    crate::mutation::vm::insert_new_instruction_with_reference_repair(
+    crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
         &mut inserted,
         1,
         VmInstruction::Noop,
@@ -465,7 +479,7 @@ fn inserted_noop_preserves_outputs_with_ample_budget_but_charges_its_cost() {
 
 #[test]
 fn copied_unreachable_middle_span_preserves_outputs_with_ample_budget() {
-    use crate::mutation::vm::{splice_program_with_reference_repair, SpliceInstruction};
+    use crate::genome::vm_edit::{splice_program_with_reference_repair, SpliceInstruction};
 
     // The entry jump skips indices 1..=3.  The copied action suffix remains
     // unreachable because repair follows the original output instruction.
@@ -488,7 +502,7 @@ fn copied_unreachable_middle_span_preserves_outputs_with_ample_budget() {
     let selected = [1, 2]
         .into_iter()
         .map(|source_index| SpliceInstruction {
-            instruction: original[source_index].clone(),
+            instruction: original[source_index],
             source_index: Some(source_index),
         })
         .collect();
@@ -522,7 +536,7 @@ proptest! {
         cfg.vm.opcode_cost_multiplier = 1.0;
         for insert_at in 0..=original.len() {
             let mut inserted = original.clone();
-            crate::mutation::vm::insert_new_instruction_with_reference_repair(
+            crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
                 &mut inserted,
                 insert_at,
                 VmInstruction::Noop,
@@ -579,12 +593,12 @@ proptest! {
         let mut copied = original.clone();
         let selected = [1, 2]
             .into_iter()
-            .map(|source_index| crate::mutation::vm::SpliceInstruction {
-                instruction: original[source_index].clone(),
+            .map(|source_index| crate::genome::vm_edit::SpliceInstruction {
+                instruction: original[source_index],
                 source_index: Some(source_index),
             })
             .collect();
-        crate::mutation::vm::splice_program_with_reference_repair(
+        crate::genome::vm_edit::splice_program_with_reference_repair(
             &mut copied,
             original.len()..original.len(),
             selected,
@@ -611,7 +625,7 @@ fn noop_insertion_can_change_step_cap_without_being_an_energy_exhaustion() {
         VmInstruction::Halt,
     ];
     let mut inserted = original.clone();
-    crate::mutation::vm::insert_new_instruction_with_reference_repair(
+    crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
         &mut inserted,
         0,
         VmInstruction::Noop,
@@ -653,7 +667,7 @@ fn noop_insertion_can_cause_energy_exhaustion_without_reaching_the_step_cap() {
         VmInstruction::Halt,
     ];
     let mut inserted = original.clone();
-    crate::mutation::vm::insert_new_instruction_with_reference_repair(
+    crate::genome::vm_edit::insert_new_instruction_with_reference_repair(
         &mut inserted,
         0,
         VmInstruction::Noop,

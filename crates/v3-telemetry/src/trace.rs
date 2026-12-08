@@ -23,7 +23,7 @@ use v3_core::config::SimulationConfig;
 use v3_core::simulation::stats::{FoodPassSpan, TickPhaseTimings};
 use v3_core::simulation::SimStats;
 
-use crate::{saturating_nanos, RunHandle, Switch, RUN_ID_KEY};
+use crate::{saturating_nanos, IdentityValue, RunHandle, Switch};
 
 /// The environment variable that turns tick traces off while telemetry is on.
 pub const TICK_TRACES_ENV: &str = "PETRI_TELEMETRY_TICK_TRACES";
@@ -115,6 +115,16 @@ impl Attributes {
         }
     }
 
+    /// `run`'s identity ([`RunHandle::identity`]) under `config_digest`.
+    pub(crate) fn run_identity(&mut self, run: &RunHandle, config_digest: &str) {
+        for (key, value) in run.identity(config_digest) {
+            match value {
+                IdentityValue::Text(text) => self.text(key, text),
+                IdentityValue::Int(number) => self.int(key, number),
+            }
+        }
+    }
+
     pub(crate) fn count(&mut self, key: impl Into<String>, value: usize) {
         self.int(key, u64::try_from(value).unwrap_or(u64::MAX));
     }
@@ -159,13 +169,7 @@ impl Attributes {
 /// The attributes every span of the trace carries.
 fn identity(run: &RunHandle, tick: u64, sample: TickSample) -> Attributes {
     let mut a = Attributes::default();
-    a.text(RUN_ID_KEY, run.id.clone());
-    a.int("petri.seed", run.seed);
-    a.text("petri.world", run.world.clone());
-    if let Some(recipe) = &run.recipe {
-        a.text("petri.recipe", recipe.clone());
-    }
-    a.text("petri.config_digest", run.config_digest.clone());
+    a.run_identity(run, &run.config_digest);
     a.int("petri.tick", tick);
     a.text("petri.sample_policy", sample.policy());
     a
@@ -186,15 +190,11 @@ fn tick_attributes(
     a.count("petri.population_start", seam.population_start);
     a.count("petri.threads", seam.threads);
     a.count("petri.population", population);
-    for (action, count) in [
-        ("move", stats.last_tick_move),
-        ("eat", stats.last_tick_eat),
-        ("noop", stats.last_tick_noop),
-        ("reproduce", stats.last_tick_reproduce),
-        ("steal", stats.last_tick_steal),
-        ("give", stats.last_tick_give),
-    ] {
-        a.int(format!("petri.actions.{action}"), count);
+    for (action, key) in crate::metrics::TICK_ACTION_KEYS {
+        a.int(
+            format!("petri.actions.{key}"),
+            stats.last_tick_actions[action],
+        );
     }
     a.int("petri.predation_kills", stats.last_tick_predation_kills);
     a.double(
@@ -239,19 +239,23 @@ fn phase_attributes(a: &mut Attributes, index: usize, config: &SimulationConfig)
             if let Some(edge_mode) = edge_mode {
                 a.text(config_key("world.edge_mode"), edge_mode);
             }
-            // The energy reads' denominator (T26.F02).
-            let capacity = &config.energy.capacity;
-            a.double(config_key("energy.capacity.reference"), capacity.reference);
-            a.text(
-                config_key("energy.capacity.sensor_scale"),
-                capacity.sensor_scale.as_key(),
-            );
+            energy_scale(a, config);
         }
         3 => cognition(a, config),
         4 => actions(a, config),
-        // Reward learning is free (T25.F02): no config value governs it.
-        _ => {}
+        // The outcome bank is read at the energy scale (T31.F02).
+        _ => energy_scale(a, config),
     }
+}
+
+/// The energy reads' denominator (T26.F02).
+fn energy_scale(a: &mut Attributes, config: &SimulationConfig) {
+    let capacity = &config.energy.capacity;
+    a.double(config_key("energy.capacity.reference"), capacity.reference);
+    a.text(
+        config_key("energy.capacity.sensor_scale"),
+        capacity.sensor_scale.as_key(),
+    );
 }
 
 fn world_update(a: &mut Attributes, config: &SimulationConfig) {
@@ -363,6 +367,8 @@ pub(crate) fn actions(a: &mut Attributes, config: &SimulationConfig) {
         ("noop_cost", costs.noop_cost),
         ("reproduce_cost", costs.reproduce_cost),
         ("reproduce_attempt_cost", costs.reproduce_attempt_cost),
+        ("handling_cost", costs.handling_cost),
+        ("load_per_slot", costs.load_per_slot),
     ] {
         a.double(config_key(&format!("energy.costs.{field}")), value);
     }
@@ -410,6 +416,10 @@ pub(crate) fn actions(a: &mut Attributes, config: &SimulationConfig) {
     );
     let mutation = &config.mutation;
     a.double(config_key("mutation.per_unit_rate"), mutation.per_unit_rate);
+    a.double(
+        config_key("mutation.body_per_unit_rate"),
+        mutation.body_per_unit_rate,
+    );
     a.int(
         config_key("mutation.genome_size_cap"),
         mutation.genome_size_cap,

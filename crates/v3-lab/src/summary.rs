@@ -9,6 +9,7 @@ use std::fmt::Write as _;
 use serde::{Deserialize, Serialize};
 
 use crate::arena::{Policy, Role};
+use crate::ladder::add_keyed;
 use crate::readings::{ReplicateReadings, SignatureArms};
 use crate::scene::Assay;
 
@@ -16,7 +17,12 @@ pub const SUMMARY_KIND: &str = "petri-lab-summary";
 pub const SUMMARY_VERSION: u32 = 4;
 /// The oldest summary version `report` still renders.
 pub const SUMMARY_VERSION_MIN: u32 = 2;
-/// Genome-file format: 12 since T29.F02 (the genome carries its body
+/// Genome-file format: 16 since T31.F02 (a modulated learning carries its
+/// `expectation_rate`); 15 since T27.F02 (the `WriteSignal` sink and opcode,
+/// sink catalog 136, and `NearbyCreature` 72 wide); 14 since T28.F01 (the
+/// `PickUp` and `Place` kinds move the drive, `Terminate` and `Decide` sink
+/// indices and add `PickUpSlot` and `PlaceSlot`); 13 since T29.F03 (the body carries its two memory
+/// masks, `memory_masks`); 12 since T29.F02 (the genome carries its body
 /// chromosome, `body`); 10 since T27.F03 commit 4 (the `GiveEnergy` kind
 /// moves the drive, `Terminate` and `Decide` sink indices and adds
 /// `GiveEffort`); 9 since T27.F03 commit 3 (parameter field 3 is
@@ -32,7 +38,7 @@ pub const SUMMARY_VERSION_MIN: u32 = 2;
 /// the three creature families); 2 since T25.F03
 /// (`own_weight`, edge membership and bundles replace `weight` and ring
 /// projections).
-pub const GENOME_FORMAT: u32 = 12;
+pub const GENOME_FORMAT: u32 = 16;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Summary {
@@ -318,18 +324,12 @@ impl Events {
         self.requested += other.requested;
         self.applied += other.applied;
         self.skipped += other.skipped;
-        for (into, from) in [
-            (
-                &mut self.requested_by_operator,
-                &other.requested_by_operator,
-            ),
-            (&mut self.applied_by_operator, &other.applied_by_operator),
-            (&mut self.skipped_by_operator, &other.skipped_by_operator),
-        ] {
-            for (key, count) in from {
-                *into.entry(key.clone()).or_default() += count;
-            }
-        }
+        add_keyed(
+            &mut self.requested_by_operator,
+            &other.requested_by_operator,
+        );
+        add_keyed(&mut self.applied_by_operator, &other.applied_by_operator);
+        add_keyed(&mut self.skipped_by_operator, &other.skipped_by_operator);
         self.offspring += other.offspring;
         self.identical_offspring += other.identical_offspring;
     }
@@ -344,6 +344,9 @@ impl Events {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Fidelity {
     pub per_unit_rate: f64,
+    /// The body chromosome's rate (T29.F04); absent from earlier summaries.
+    #[serde(default)]
+    pub body_per_unit_rate: Option<f64>,
     pub executed_bias: f64,
     pub executed_window_ticks: u64,
     #[serde(flatten)]
@@ -373,6 +376,28 @@ pub struct Timing {
     /// `creature_ticks`); absent from v2 summaries.
     #[serde(default)]
     pub readings_creature_ticks: u64,
+}
+
+/// The report's fidelity sentence; the body rate only when the summary has it.
+fn fidelity_line(fidelity: &Fidelity) -> String {
+    let body = fidelity
+        .body_per_unit_rate
+        .map(|rate| format!("body_per_unit_rate {rate}, "))
+        .unwrap_or_default();
+    format!(
+        "Fidelity (reference): per_unit_rate {}, {body}executed_bias {}, window {} ticks; events requested {}, applied {}, skipped {}; identical offspring {}; elite carry-overs {}; phenotype mutation {}, learned-weight capture {}, lifetime learning {}.",
+        fidelity.per_unit_rate,
+        fidelity.executed_bias,
+        fidelity.executed_window_ticks,
+        fidelity.events.requested,
+        fidelity.events.applied,
+        fidelity.events.skipped,
+        fmt_opt(fidelity.identical_offspring_fraction),
+        fidelity.elite_carry_overs,
+        fidelity.phenotype_mutation,
+        fidelity.learned_weight_capture,
+        label(fidelity.lifetime_learning),
+    )
 }
 
 fn fmt_opt(value: Option<f64>) -> String {
@@ -538,21 +563,7 @@ pub fn render_report(summary: &Summary) -> String {
         arm_table(&mut out, &diagnostic);
     }
     if let Some(fidelity) = &summary.fidelity {
-        let _ = writeln!(
-            out,
-            "\nFidelity (reference): per_unit_rate {}, executed_bias {}, window {} ticks; events requested {}, applied {}, skipped {}; identical offspring {}; elite carry-overs {}; phenotype mutation {}, learned-weight capture {}, lifetime learning {}.",
-            fidelity.per_unit_rate,
-            fidelity.executed_bias,
-            fidelity.executed_window_ticks,
-            fidelity.events.requested,
-            fidelity.events.applied,
-            fidelity.events.skipped,
-            fmt_opt(fidelity.identical_offspring_fraction),
-            fidelity.elite_carry_overs,
-            fidelity.phenotype_mutation,
-            fidelity.learned_weight_capture,
-            label(fidelity.lifetime_learning),
-        );
+        let _ = writeln!(out, "\n{}", fidelity_line(fidelity));
     }
     if summary.summary_version >= 3 && !summary.arms.is_empty() {
         readings_section(&mut out, &summary.arms);
@@ -756,6 +767,34 @@ mod tests {
         assert_eq!(some.identical_offspring_fraction(), Some(0.25));
         some.identical_offspring = 0;
         assert_eq!(some.identical_offspring_fraction(), Some(0.0));
+    }
+
+    #[test]
+    fn fidelity_body_rate_is_absent_before_t29_f04_and_omitted_from_the_report() {
+        let fidelity = Fidelity {
+            per_unit_rate: 0.005,
+            body_per_unit_rate: Some(0.25),
+            executed_bias: 0.9,
+            executed_window_ticks: 100,
+            events: Events::default(),
+            identical_offspring_fraction: None,
+            elite_carry_overs: 0,
+            phenotype_mutation: false,
+            learned_weight_capture: false,
+            lifetime_learning: LifetimeLearning::Masked,
+        };
+        assert!(fidelity_line(&fidelity).contains("per_unit_rate 0.005, body_per_unit_rate 0.25, "));
+
+        let mut json = serde_json::to_value(&fidelity).unwrap();
+        json.as_object_mut().unwrap().remove("body_per_unit_rate");
+        let pre_t29_f04: Fidelity = serde_json::from_value(json).unwrap();
+        assert_eq!(pre_t29_f04.body_per_unit_rate, None);
+        let line = fidelity_line(&pre_t29_f04);
+        assert!(
+            line.contains("per_unit_rate 0.005, executed_bias 0.9"),
+            "{line}"
+        );
+        assert!(!line.contains("body_per_unit_rate"), "{line}");
     }
 
     #[test]

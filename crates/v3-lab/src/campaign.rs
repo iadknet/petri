@@ -1,6 +1,6 @@
 //! The campaign: per replicate, every arm is scored each generation on that
 //! generation's shared training scenes; evolving arms vary by the
-//! production engine and select by truncation with elites.
+//! production birth's mutation step and select by truncation with elites.
 
 use std::collections::{BTreeMap, HashMap};
 
@@ -9,10 +9,11 @@ use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 use rayon::prelude::*;
 use serde::Serialize;
+use v3_core::creature::birth::MutationStep;
 use v3_core::genome::analysis::mesh_reachable_nodes;
 use v3_core::genome::CreatureGenome;
 use v3_core::mutation::reachability::ParentExecuted;
-use v3_core::mutation::{MutationEngine, MutationSummary};
+use v3_core::mutation::MutationSummary;
 
 use crate::arena::{Policy, Role};
 use crate::calibration::scripted_seed;
@@ -842,8 +843,8 @@ fn ladder_step(
 
 /// Truncation with elites: the first `survivors` of `order` carry over
 /// unchanged; the rest are mutants of parents drawn uniformly with
-/// replacement from the survivors, each passed once through the engine
-/// with the parent's frozen record.
+/// replacement from the survivors, each passed once through the production
+/// birth's mutation step with the parent's frozen record.
 fn breed(arm: &Arm, lineage: &mut Lineage, members: &[Scored], order: &[usize], step: &Step<'_>) {
     let survivors = step.plan.survivors().min(members.len());
     let mut population: Vec<Individual> = order[..survivors]
@@ -860,7 +861,7 @@ fn breed(arm: &Arm, lineage: &mut Lineage, members: &[Scored], order: &[usize], 
         .map(|_| lineage.selection.gen_range(0..survivors))
         .collect();
     let next_generation = u64::from(step.generation) + 1;
-    let config = &arm.setup.config;
+    let mutation_step = MutationStep::of(&arm.setup.config);
     let mutation_seed = lineage.mutation_seed;
     let parents = &population;
     // Survivors are drawn repeatedly; compute each one's reachable set and
@@ -886,22 +887,17 @@ fn breed(arm: &Arm, lineage: &mut Lineage, members: &[Scored], order: &[usize], 
             let parent = &parents[pick];
             let frozen = members[order[pick]].frozen();
             let parent_genome = parent.genome.as_ref().expect("evolving arms carry genomes");
-            let mut child = parent_genome.clone();
             let mut rng = SmallRng::seed_from_u64(hash(&[
                 Part::U(mutation_seed),
                 Part::U(next_generation),
                 Part::U((survivors + offset) as u64),
             ]));
-            let summary = MutationEngine::apply_mutations_in(
-                &mut child,
-                &config.mutation,
-                &v3_core::creature::body::body_ranges(config),
+            let (child, summary, _) = mutation_step.apply(
+                parent_genome,
                 &reachable[pick],
                 ParentExecuted::Query(&|window| frozen.executed_indices(window)),
                 &mut rng,
-                &config.sensor_context(config.world.food.types.len()),
-            )
-            .0;
+            );
             let identical = child == *parent_genome;
             let birth = birth_events(&summary, identical);
             let ladder = Birth::of(
@@ -936,6 +932,7 @@ pub fn fidelity(reference: &Arm, totals: &Totals) -> Fidelity {
     let mutation = &reference.setup.config.mutation;
     Fidelity {
         per_unit_rate: mutation.per_unit_rate,
+        body_per_unit_rate: Some(mutation.body_per_unit_rate),
         executed_bias: mutation.executed_bias,
         executed_window_ticks: mutation.executed_window_ticks,
         identical_offspring_fraction: totals.reference_events.identical_offspring_fraction(),
@@ -1097,6 +1094,7 @@ mod tests {
         let mut native = founder_arm(100.0, 40);
         // About one event per birth: some children identical, some not.
         native.setup.config.mutation.per_unit_rate = 0.01;
+        native.setup.config.mutation.body_per_unit_rate = 0.01;
         let arms = vec![
             native.clone(),
             fixed(&native, "founder-only", Role::Control),
@@ -1242,6 +1240,7 @@ mod tests {
         let mut arm = founder_arm(100.0, 40);
         // A high rate makes every child differ from its parent.
         arm.setup.config.mutation.per_unit_rate = 0.2;
+        arm.setup.config.mutation.body_per_unit_rate = 0.2;
         let ArmKind::Evolving { start, .. } = arm.kind.clone() else {
             unreachable!()
         };
@@ -1291,25 +1290,19 @@ mod tests {
         assert!(carried.birth.is_none());
         assert_eq!(carried.ancestry, inherited, "a carried elite keeps its own");
         let reachable = mesh_reachable_nodes(&start);
+        let mutation_step = MutationStep::of(&arm.setup.config);
         let child = |generation: u64, slot: u64| {
-            let mut genome = start.clone();
             let mut rng = SmallRng::seed_from_u64(hash(&[
                 Part::U(lineage.mutation_seed),
                 Part::U(generation),
                 Part::U(slot),
             ]));
-            let summary = MutationEngine::apply_mutations_in(
-                &mut genome,
-                &arm.setup.config.mutation,
-                &v3_core::creature::body::body_ranges(&arm.setup.config),
+            let (genome, summary, _) = mutation_step.apply(
+                &start,
                 &reachable,
                 ParentExecuted::Query(&|window| frozen.executed_indices(window)),
                 &mut rng,
-                &arm.setup
-                    .config
-                    .sensor_context(arm.setup.config.world.food.types.len()),
-            )
-            .0;
+            );
             (genome, summary)
         };
         for (offset, member) in population[1..].iter().enumerate() {
@@ -1395,7 +1388,7 @@ mod tests {
         off.name = "mutation-off".into();
         off.role = Role::Control;
         off.policy = Policy::PolicyDeviation;
-        off.setup.config.mutation.per_unit_rate = 0.0;
+        off.setup.config.mutation.disable_supply();
         let arms = vec![off.clone(), fixed(&off, "founder-only", Role::Control)];
         // 4 members, 1 survivor: 3 births in each of generations 1 and 2;
         // ρ = 0.5 needs ⌈3 / 0.5⌉ = 6 births.

@@ -1,11 +1,11 @@
+import type { ByteArrayLike } from "../types/bytes.ts";
 import type { FoodTypePayload } from "../types/generated/FoodTypePayload.ts";
 import type { OverviewFoodCellPayload } from "../types/generated/OverviewFoodCellPayload.ts";
 import type { PredationEventSnapshot } from "../types/generated/PredationEventSnapshot.ts";
 import type { ViewDetailPayload } from "../types/generated/ViewDetailPayload.ts";
 import type { ViewOverviewPayload } from "../types/generated/ViewOverviewPayload.ts";
 import type { ViewRectPayload } from "../types/generated/ViewRectPayload.ts";
-import type { WorldStaticPayload } from "../types/generated/WorldStaticPayload.ts";
-import type { ByteArrayLike, Frame } from "../types/protocol.ts";
+import type { Frame, WorldStaticBase } from "../types/protocol.ts";
 import type { CameraState } from "./camera.ts";
 
 export interface OverviewRenderLayer {
@@ -22,7 +22,6 @@ export interface FertilityOverlay {
 	worldGrid: ByteArrayLike;
 	worldWidth: number;
 	worldHeight: number;
-	worldStaticRevision: number;
 }
 
 export interface RenderModel {
@@ -43,12 +42,11 @@ export function buildRenderModel(input: {
 	frame: Frame | null;
 	overviewView: ViewOverviewPayload | null;
 	detailView?: ViewDetailPayload | null;
-	worldStatic: WorldStaticPayload | null;
+	worldStatic: WorldStaticBase | null;
 	tick: number;
 	predationEvents: PredationEventSnapshot[];
 	camera: CameraState;
 	fertilityGrid: ByteArrayLike | null;
-	fertilityRevision: number;
 	showFertilityOverlay: boolean;
 	maxEnergy?: number | null;
 }): RenderModel | null {
@@ -79,7 +77,6 @@ export function buildRenderModel(input: {
 						worldGrid: input.fertilityGrid,
 						worldWidth: input.frame.width,
 						worldHeight: input.frame.height,
-						worldStaticRevision: input.fertilityRevision,
 					}
 				: null,
 		maxEnergy: input.maxEnergy ?? null,

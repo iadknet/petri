@@ -10,7 +10,6 @@ export const EXCHANGE_FIELDS: FieldDef[] = [
 		max: 1,
 		step: 0.01,
 		testId: "config-field-exchange-effort-rate",
-		defaultValue: 0.05,
 		tooltip: `Fraction of the actor's own energy, times the act's intensity, a steal or a give pays before the target resolves. ${EFFORT_RULE}; an attempt that moves nothing pays it and nothing more`,
 	},
 	{
@@ -20,7 +19,6 @@ export const EXCHANGE_FIELDS: FieldDef[] = [
 		max: 1,
 		step: 0.001,
 		testId: "config-field-exchange-share-min",
-		defaultValue: 0.01,
 		tooltip: "Lowest heritable steal or give share a newborn can carry; the highest is 1",
 	},
 	{
@@ -30,7 +28,6 @@ export const EXCHANGE_FIELDS: FieldDef[] = [
 		max: 1,
 		step: 0.01,
 		testId: "config-field-exchange-founder-share",
-		defaultValue: 0.2,
 		tooltip:
 			"Every founder's heritable steal and give share: the part of a neighbour's energy a steal takes, or of its own a gift passes, at effort 1",
 	},
@@ -45,7 +42,6 @@ export const PREDATION_FIELDS: FieldDef[] = [
 		step: 0.01,
 		sliderMax: 1,
 		testId: "config-field-predation-kill-complexity-bonus",
-		defaultValue: 0.0,
 		tooltip: "Energy bonus per unit of victim genome complexity on kill",
 	},
 ];

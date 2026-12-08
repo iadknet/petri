@@ -3,30 +3,14 @@ use crate::config::RuntimeConfig;
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::genome::{VmBackendDef, VmInstruction};
 use crate::runtime::types::MeshSideOutputs;
-use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-use crate::sensors::static_inputs::StaticInputs;
-use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+use crate::sensors::perception::SensorSnapshot;
 
 fn config() -> RuntimeConfig {
     RuntimeConfig::default()
 }
 
 fn empty_sensor_snapshot() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 fn zeroed_upstream() -> [f32; OUTPUT_SLOT_COUNT] {
@@ -74,14 +58,16 @@ fn run_vm_with_config(
     let result = execute_vm_node(
         &def,
         input_refs,
-        &upstream,
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     (result, e, side_outputs)
 }
@@ -97,6 +83,9 @@ mod io_memory;
 
 #[path = "vm_step_ramp.rs"]
 mod step_ramp;
+
+#[path = "vm_declaration.rs"]
+mod declaration;
 
 #[test]
 fn applied_vm_settlement_observation_survives_every_exit() {

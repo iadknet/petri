@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use crate::contracts::OrdinaryFoodTypeId;
+use crate::contracts::{InputKey, InputShape, OrdinaryFoodTypeId};
 
 // ── Compound sub-field index constants ──────────────────────────────────────
 // Per v3-sensor-spec.md Section 5. Prevents magic-number indexing in assembly.
@@ -46,13 +46,13 @@ pub struct NearbyField {
     pub description: &'static str,
 }
 
-/// `NearbyCreature` layout (T25.F05, T27.F01): `SLOTS` ranked slots of
+/// `NearbyCreature` layout (T25.F05, T27.F01, T27.F02): `SLOTS` ranked slots of
 /// `FIELDS_PER_SLOT` fields; slot `k` field `f` is channel `k * FIELDS_PER_SLOT + f`.
 pub mod nearby_idx {
     use super::NearbyField;
 
     pub const SLOTS: usize = 4;
-    pub const FIELDS_PER_SLOT: usize = 10;
+    pub const FIELDS_PER_SLOT: usize = 18;
     /// The family's channel count.
     pub const WIDTH: usize = SLOTS * FIELDS_PER_SLOT;
     pub const PRESENT: usize = 0;
@@ -66,6 +66,11 @@ pub mod nearby_idx {
     pub const RED: usize = 7;
     pub const GREEN: usize = 8;
     pub const BLUE: usize = 9;
+    /// The seen creature's held signal channels 0..8, verbatim (T27.F02):
+    /// channel `c` is field `SIGNAL_0 + c`.
+    pub const SIGNAL_0: usize = 10;
+    pub const SIGNAL_7: usize = SIGNAL_0 + crate::contracts::SIGNAL_CHANNEL_COUNT - 1;
+    const _: () = assert!(SIGNAL_7 + 1 == FIELDS_PER_SLOT);
 
     const fn field(name: &'static str, description: &'static str) -> NearbyField {
         NearbyField { name, description }
@@ -90,6 +95,17 @@ pub mod nearby_idx {
         fields[RED] = field("red", "Red channel of its colour (0 to 1).");
         fields[GREEN] = field("green", "Green channel of its colour (0 to 1).");
         fields[BLUE] = field("blue", "Blue channel of its colour (0 to 1).");
+        const SIGNAL_NAMES: [&str; crate::contracts::SIGNAL_CHANNEL_COUNT] = [
+            "signal0", "signal1", "signal2", "signal3", "signal4", "signal5", "signal6", "signal7",
+        ];
+        let mut c = 0;
+        while c < SIGNAL_NAMES.len() {
+            fields[SIGNAL_0 + c] = field(
+                SIGNAL_NAMES[c],
+                "Its held signal on this channel, as it last wrote it (unscaled).",
+            );
+            c += 1;
+        }
         fields
     };
 }
@@ -162,17 +178,21 @@ const OCCUPANCY_PAIRS: &[DirectionPair] = &[
     ),
 ];
 
-/// A slot's facts: every field but the offset pair, in layout order.
-const NEARBY_FACT_FIELDS: [usize; nearby_idx::FIELDS_PER_SLOT - 2] = [
-    nearby_idx::PRESENT,
-    nearby_idx::DIST,
-    nearby_idx::ENERGY_RATIO,
-    nearby_idx::REPRODUCE_READY,
-    nearby_idx::KIN_AFFINITY,
-    nearby_idx::RED,
-    nearby_idx::GREEN,
-    nearby_idx::BLUE,
-];
+/// A slot's facts: every field but the offset pair, in layout order, derived
+/// from the layout so a new field joins them.
+const NEARBY_FACT_FIELDS: [usize; nearby_idx::FIELDS_PER_SLOT - 2] = {
+    let mut facts = [0; nearby_idx::FIELDS_PER_SLOT - 2];
+    let (mut field, mut n) = (0, 0);
+    while field < nearby_idx::FIELDS_PER_SLOT {
+        if field != nearby_idx::REL_X && field != nearby_idx::REL_Y {
+            facts[n] = field;
+            n += 1;
+        }
+        field += 1;
+    }
+    assert!(n == facts.len(), "the offset pair is two layout fields");
+    facts
+};
 const NEARBY_FACTS: [[u16; NEARBY_FACT_FIELDS.len()]; nearby_idx::SLOTS] = {
     let mut facts = [[0; NEARBY_FACT_FIELDS.len()]; nearby_idx::SLOTS];
     let mut k = 0;
@@ -186,8 +206,8 @@ const NEARBY_FACTS: [[u16; NEARBY_FACT_FIELDS.len()]; nearby_idx::SLOTS] = {
     }
     facts
 };
-/// Slot `k`: `(rel_x, rel_y)`, facts the slot's eight other fields; the
-/// four pairs partition the layout.
+/// Slot `k`: `(rel_x, rel_y)`, facts the slot's other fields; the four
+/// pairs partition the layout.
 const NEARBY_PAIRS: [DirectionPair; nearby_idx::SLOTS] = {
     let mut pairs = [pair(0, 0, &[]); nearby_idx::SLOTS];
     let mut k = 0;
@@ -222,28 +242,32 @@ pub enum WorldInputKey {
     AreaBarrierSummary,
     /// Compound: area occupancy summary (7 sub-values). See v3-sensor-spec.md Section 5.3.
     AreaOccupancySummary,
-    /// Compound: the nearby creatures (4 slots × 10 fields = 40 sub-values,
+    /// Compound: the nearby creatures (4 slots × 18 fields = 72 sub-values,
     /// laid out by [`nearby_idx`]). See v3-sensor-spec.md Section 5.4.
     NearbyCreature,
 }
 
 impl WorldInputKey {
     /// Every world input key a world with these ordinary food types can
-    /// present: the five unparameterized keys plus the three
-    /// food-parameterized families, once per food type.
+    /// present: each world key of the input vocabulary, a food-typed one
+    /// once per food type.
     #[must_use]
     pub fn universe(food_types: impl IntoIterator<Item = OrdinaryFoodTypeId>) -> BTreeSet<Self> {
-        let mut keys = BTreeSet::from([
-            Self::NeighborBarrierRing,
-            Self::NeighborOccupiedRing,
-            Self::AreaBarrierSummary,
-            Self::AreaOccupancySummary,
-            Self::NearbyCreature,
-        ]);
-        for type_idx in food_types {
-            keys.insert(Self::food_here(type_idx));
-            keys.insert(Self::neighbor_food_ring(type_idx));
-            keys.insert(Self::area_food_summary(type_idx));
+        let food_types: Vec<_> = food_types.into_iter().collect();
+        let mut keys = BTreeSet::new();
+        for key in InputKey::ALL {
+            match key.shape() {
+                InputShape::FoodTyped => {
+                    keys.extend(
+                        food_types
+                            .iter()
+                            .filter_map(|&type_idx| key.world_key(type_idx)),
+                    );
+                }
+                InputShape::Fixed | InputShape::UpstreamSlot => {
+                    keys.extend(key.world_key(OrdinaryFoodTypeId::default()));
+                }
+            }
         }
         keys
     }
@@ -283,16 +307,7 @@ impl WorldInputKey {
     /// `directionPairs.json` fixture names families this way).
     #[must_use]
     pub const fn family_name(self) -> &'static str {
-        match self {
-            Self::FoodHere { .. } => "FoodHere",
-            Self::NeighborFoodRing { .. } => "NeighborFoodRing",
-            Self::NeighborBarrierRing => "NeighborBarrierRing",
-            Self::NeighborOccupiedRing => "NeighborOccupiedRing",
-            Self::AreaFoodSummary { .. } => "AreaFoodSummary",
-            Self::AreaBarrierSummary => "AreaBarrierSummary",
-            Self::AreaOccupancySummary => "AreaOccupancySummary",
-            Self::NearbyCreature => "NearbyCreature",
-        }
+        InputKey::of(&InputReference::World(self)).name()
     }
 
     /// Whether this is one of the three neighbor rings: width 8, sub-value `c`
@@ -418,6 +433,15 @@ pub enum StaticIntrospectionKey {
     OwnGreen,
     /// Own colour, blue channel over 255.
     OwnBlue,
+    /// Carry slot 0's code (T28.F01): 0 empty, 1 food (2 a carried barrier,
+    /// T28.F02).
+    CarriedSlot0,
+    /// Carry slot 1's code.
+    CarriedSlot1,
+    /// Carry slot 2's code.
+    CarriedSlot2,
+    /// Carry slot 3's code.
+    CarriedSlot3,
 }
 
 /// Dynamic introspection values resolved live at read time (not snapshot).
@@ -463,9 +487,23 @@ pub enum InputReference {
     /// Compound (T19.F05): the previous tick's outcome channels, one per
     /// `OutcomeChannel` discriminant, frozen at tick start.
     PreviousOutcome,
+    /// Compound (T27.F04): the creature's own held signals, sub-value `c`
+    /// its `signals[c]` verbatim, frozen at tick start: what a neighbour's
+    /// `NearbyCreature` slot reads of it; width `SIGNAL_CHANNEL_COUNT`.
+    OwnSignals,
 }
 
 impl InputReference {
+    /// The food type of a food-typed world reference; `None` for every
+    /// other reference.
+    #[must_use]
+    pub const fn food_type_idx(&self) -> Option<OrdinaryFoodTypeId> {
+        match self {
+            Self::World(key) => key.food_type_idx(),
+            _ => None,
+        }
+    }
+
     /// The upstream bus slot a read of this reference at `sub_idx` takes,
     /// as `resolve_input` reads it: `UpstreamSlot(k)` slot `k`, an
     /// `UpstreamBus` field slot `sub_idx`; none past the bus or for any
@@ -601,19 +639,7 @@ impl SensorDescriptor {
     /// The descriptor of `reference` under `context`.
     #[must_use]
     pub fn of(reference: &InputReference, context: &SensorContext) -> Self {
-        let width = match reference {
-            InputReference::World(key) => u32::from(key.compound_width()),
-            InputReference::ActionQueue => context.action_queue_width(),
-            InputReference::ActionVotes | InputReference::PreviousPassVotes => {
-                crate::contracts::votes::VOTE_SINK_COUNT as u32
-            }
-            InputReference::CommitCounts => crate::contracts::votes::VOTE_KIND_COUNT as u32,
-            InputReference::PreviousOutcome => crate::contracts::OUTCOME_CHANNEL_COUNT as u32,
-            InputReference::UpstreamBus => crate::contracts::OUTPUT_SLOT_COUNT as u32,
-            InputReference::StaticIntrospection(_)
-            | InputReference::DynamicIntrospection(_)
-            | InputReference::UpstreamSlot(_) => 1,
-        };
+        let width = Self::width_of(reference, context);
         let layout = match reference {
             InputReference::World(key) if key.is_neighbor_ring() => Layout::Ring,
             InputReference::World(key) if !key.direction_pairs().is_empty() => {
@@ -622,6 +648,27 @@ impl SensorDescriptor {
             _ => Layout::Plain,
         };
         Self { width, layout }
+    }
+
+    /// The width of `reference`'s descriptor under `context`, without its
+    /// layout: what a per-read width lookup needs.
+    #[inline]
+    #[must_use]
+    pub fn width_of(reference: &InputReference, context: &SensorContext) -> u32 {
+        match reference {
+            InputReference::World(key) => u32::from(key.compound_width()),
+            InputReference::ActionQueue => context.action_queue_width(),
+            InputReference::ActionVotes | InputReference::PreviousPassVotes => {
+                crate::contracts::votes::VOTE_SINK_COUNT as u32
+            }
+            InputReference::CommitCounts => crate::contracts::votes::VOTE_KIND_COUNT as u32,
+            InputReference::PreviousOutcome => crate::contracts::OUTCOME_CHANNEL_COUNT as u32,
+            InputReference::OwnSignals => crate::contracts::SIGNAL_CHANNEL_COUNT as u32,
+            InputReference::UpstreamBus => crate::contracts::OUTPUT_SLOT_COUNT as u32,
+            InputReference::StaticIntrospection(_)
+            | InputReference::DynamicIntrospection(_)
+            | InputReference::UpstreamSlot(_) => 1,
+        }
     }
 
     /// The number of sub-values the sensor exposes.
@@ -760,10 +807,11 @@ mod tests {
     #[test]
     fn the_descriptor_widths_follow_the_brain_io_catalog() {
         let width = |reference: InputReference| SensorDescriptor::of(&reference, &CONTEXT).width();
-        assert_eq!(width(InputReference::ActionVotes), 39);
-        assert_eq!(width(InputReference::PreviousPassVotes), 39);
-        assert_eq!(width(InputReference::CommitCounts), 5);
+        assert_eq!(width(InputReference::ActionVotes), 57);
+        assert_eq!(width(InputReference::PreviousPassVotes), 57);
+        assert_eq!(width(InputReference::CommitCounts), 7);
         assert_eq!(width(InputReference::PreviousOutcome), 4);
+        assert_eq!(width(InputReference::OwnSignals), 8);
         assert_eq!(width(InputReference::UpstreamBus), 24);
         assert_eq!(width(InputReference::UpstreamSlot(9)), 1);
         assert_eq!(width(InputReference::ActionQueue), 30);
@@ -839,8 +887,8 @@ mod tests {
                 WorldInputKey::NearbyCreature,
                 (0..4u16)
                     .map(|k| {
-                        let base = 10 * k;
-                        let facts = [0, 3, 4, 5, 6, 7, 8, 9].map(|f| base + f).to_vec();
+                        let base = 18 * k;
+                        let facts = std::iter::once(0).chain(3..18).map(|f| base + f).collect();
                         (base + 1, base + 2, facts)
                     })
                     .collect(),
@@ -879,8 +927,9 @@ mod tests {
             occupancy_idx::CROWDING_RATIO,
         ];
         assert!(area.iter().all(|&last| last + 1 == 7));
-        assert_eq!(nearby_idx::BLUE + 1, nearby_idx::FIELDS_PER_SLOT);
-        assert_eq!(WorldInputKey::NearbyCreature.compound_width(), 40);
+        assert_eq!(nearby_idx::BLUE + 1, nearby_idx::SIGNAL_0);
+        assert_eq!(nearby_idx::SIGNAL_7 + 1, nearby_idx::FIELDS_PER_SLOT);
+        assert_eq!(WorldInputKey::NearbyCreature.compound_width(), 72);
     }
 
     #[test]
@@ -925,6 +974,24 @@ mod tests {
         assert_eq!(fixture, serde_json::Value::Object(declared));
     }
 
+    /// The frontend's `ringSensors.json` is the neighbor-ring families,
+    /// as `directionPairs.json` is the pairs (T30.F20 invariant 8).
+    #[test]
+    fn the_frontend_fixture_equals_the_ring_sensors() {
+        let fixture: Vec<String> = serde_json::from_str(include_str!(
+            "../../../../frontend/src/components/inspector/ringSensors.json"
+        ))
+        .expect("fixture parses");
+        let mut declared: Vec<String> = Vec::new();
+        for key in every_world_key() {
+            let name = key.family_name().to_owned();
+            if key.is_neighbor_ring() && !declared.contains(&name) {
+                declared.push(name);
+            }
+        }
+        assert_eq!(fixture, declared);
+    }
+
     /// The frontend's `nearbyFields.json` is the declared field table
     /// (T27.F01 invariant 6), as `directionPairs.json` is the pairs.
     #[test]
@@ -941,7 +1008,11 @@ mod tests {
         let names: Vec<_> = nearby_idx::FIELDS.iter().map(|f| f.name).collect();
         assert_eq!(
             names,
-            ["present", "dx", "dy", "dist", "energy", "ready", "kin", "red", "green", "blue"]
+            [
+                "present", "dx", "dy", "dist", "energy", "ready", "kin", "red", "green", "blue",
+                "signal0", "signal1", "signal2", "signal3", "signal4", "signal5", "signal6",
+                "signal7"
+            ]
         );
     }
 

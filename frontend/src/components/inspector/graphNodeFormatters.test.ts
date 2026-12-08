@@ -13,19 +13,23 @@ import {
 } from "./graphNodeFormatters.ts";
 
 describe("vote sink catalog", () => {
-	it("places the four drives between GiveEnergy[7] and Terminate", () => {
-		expect(VOTE_SINK_COUNT).toBe(39);
+	it("places the six drives between Place[7] and Terminate", () => {
+		expect(VOTE_SINK_COUNT).toBe(57);
 		expect(voteSinkFromIndex(24)).toEqual({ Directed: ["StealEnergy", 7] });
 		expect(voteSinkFromIndex(25)).toEqual({ Directed: ["GiveEnergy", 0] });
 		expect(voteSinkFromIndex(32)).toEqual({ Directed: ["GiveEnergy", 7] });
-		expect(voteSinkFromIndex(33)).toEqual({ Drive: "Move" });
-		expect(voteSinkFromIndex(34)).toEqual({ Drive: "Reproduce" });
-		expect(voteSinkFromIndex(35)).toEqual({ Drive: "StealEnergy" });
-		expect(voteSinkFromIndex(36)).toEqual({ Drive: "GiveEnergy" });
-		expect(voteSinkFromIndex(37)).toBe("Terminate");
-		expect(voteSinkFromIndex(38)).toBe("Decide");
-		expect(voteSinkFromIndex(39)).toBeNull();
-		expect(driveSinkIndex("Reproduce")).toBe(34);
+		expect(voteSinkFromIndex(33)).toEqual({ Directed: ["PickUp", 0] });
+		expect(voteSinkFromIndex(48)).toEqual({ Directed: ["Place", 7] });
+		expect(voteSinkFromIndex(49)).toEqual({ Drive: "Move" });
+		expect(voteSinkFromIndex(50)).toEqual({ Drive: "Reproduce" });
+		expect(voteSinkFromIndex(51)).toEqual({ Drive: "StealEnergy" });
+		expect(voteSinkFromIndex(52)).toEqual({ Drive: "GiveEnergy" });
+		expect(voteSinkFromIndex(53)).toEqual({ Drive: "PickUp" });
+		expect(voteSinkFromIndex(54)).toEqual({ Drive: "Place" });
+		expect(voteSinkFromIndex(55)).toBe("Terminate");
+		expect(voteSinkFromIndex(56)).toBe("Decide");
+		expect(voteSinkFromIndex(57)).toBeNull();
+		expect(driveSinkIndex("Reproduce")).toBe(50);
 	});
 
 	it("round-trips every index and names a drive by its kind", () => {
@@ -34,10 +38,12 @@ describe("vote sink catalog", () => {
 			expect(sink).not.toBeNull();
 			if (sink !== null) expect(voteSinkIndex(sink)).toBe(index);
 		}
-		expect(voteSinkLabel(33)).toBe("Drive Move");
-		expect(voteSinkLabel(35)).toBe("Drive StealEnergy");
+		expect(voteSinkLabel(49)).toBe("Drive Move");
+		expect(voteSinkLabel(51)).toBe("Drive StealEnergy");
 		expect(voteSinkLabel(26)).toBe("GiveEnergy[NE]");
-		expect(voteSinkLabel(39)).toBe("invalid(39)");
+		expect(voteSinkLabel(33)).toBe("PickUp[N]");
+		expect(voteSinkLabel(45)).toBe("Place[S]");
+		expect(voteSinkLabel(57)).toBe("invalid(57)");
 	});
 
 	it("names a directed sink by its compass direction", () => {

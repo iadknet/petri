@@ -25,7 +25,8 @@ use crate::config::RuntimeConfig;
 use crate::contracts::votes::{VoteKind, VoteSink};
 use crate::contracts::{Direction, NodeId, WorldAction};
 use crate::genome::cgp::OutputSinkKind;
-use crate::genome::{BackendDef, CreatureGenome, VmInstruction};
+use crate::genome::vm_isa::{OperandRole, OperandValue};
+use crate::genome::{BackendDef, CreatureGenome};
 use crate::runtime::mesh::UntracedMeshExecution;
 
 pub const STEERING_VERSION: &str = "steering-v1";
@@ -97,20 +98,22 @@ impl SteeringPooled {
 }
 
 /// Whether a node in `executed` structurally contributes to a `Move` sink
-/// (T19.F04): a VM program with an `AddVote` naming a `Move` sink, or a graph
+/// (T19.F04): a VM program with a `VoteSink` operand naming a `Move` sink, or a graph
 /// with a wired `ActionVote(Move(_))` sink, bundle members included
 /// (T25.F03); the `Move` drive counts as a `Move` sink (T11.F30).
 #[must_use]
 pub fn votes_move(genome: &CreatureGenome, executed: &BTreeSet<NodeId>) -> bool {
     let is_move = |sink: Option<VoteSink>| sink.and_then(VoteSink::kind) == Some(VoteKind::Move);
     genome
-        .nodes
+        .nodes()
         .iter()
         .filter(|node| executed.contains(&node.node_id))
         .any(|node| match node.backend_def() {
             BackendDef::Vm(vm) => vm.program.iter().any(|instruction| {
-                matches!(instruction, VmInstruction::AddVote { sink, .. }
-                    if is_move(VoteSink::from_index(usize::from(*sink))))
+                instruction
+                    .operand(OperandRole::VoteSink)
+                    .and_then(OperandValue::as_u8)
+                    .is_some_and(|sink| is_move(VoteSink::from_index(usize::from(sink))))
             }),
             BackendDef::Graph(graph) => graph.output_sinks().iter().any(|sink| {
                 !sink.inputs.is_empty()
@@ -213,6 +216,7 @@ mod tests {
         CgpGraphBackendDef, ComputeNode, ComputeNodeKind, GraphEdge, GraphSource,
     };
     use crate::genome::NodeGenome;
+    use crate::genome::VmInstruction;
     use crate::neighborhood::Battery;
 
     fn config() -> SimulationConfig {
@@ -465,7 +469,7 @@ mod tests {
     /// `graph_mover` with one edge `ring[d] * weight -> Move(d)`.
     fn graph_mover_with_edge(scalar: u8, ring: u16, d: u8, weight: f32) -> CreatureGenome {
         let mut genome = graph_mover(scalar);
-        let BackendDef::Graph(graph) = genome.nodes[0].backend_edit().1 else {
+        let BackendDef::Graph(graph) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
             unreachable!()
         };
         wire(
@@ -486,7 +490,7 @@ mod tests {
     /// node, reading `ring` through a new input reference.
     fn founder_with_edge(ring: InputReference, d: u8, weight: f32) -> CreatureGenome {
         let mut genome = founder();
-        let node = &mut genome.nodes[1];
+        let mut node = genome.node_mut(1).unwrap();
         let ref_idx = node.input_refs().len() as u16;
         node.input_refs_mut().push(ring);
         let BackendDef::Graph(graph) = node.backend_edit().1 else {
@@ -583,7 +587,7 @@ mod tests {
         assert!(!votes_move(&graph_mover(2), &BTreeSet::new()));
         // A graph voting only `Eat` does not.
         let mut eater = graph_mover(2);
-        let BackendDef::Graph(graph) = eater.nodes[0].backend_edit().1 else {
+        let BackendDef::Graph(graph) = eater.node_mut(0).unwrap().into_backend_edit().1 else {
             unreachable!()
         };
         let mover = OutputSinkKind::ActionVote(VoteSink::Directed(DirectedVoteKind::Move, 2));

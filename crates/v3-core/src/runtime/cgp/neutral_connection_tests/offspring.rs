@@ -24,7 +24,7 @@ fn fixture() -> CreatureGenome {
 }
 
 fn native_run(genome: &CreatureGenome) {
-    let node = &genome.nodes[0];
+    let node = &genome.nodes()[0];
     let mut energy = 10.0;
     let mut state =
         GraphRuntimeState::for_genome(genome, &crate::genome::learning::Seeds::default());
@@ -34,16 +34,18 @@ fn native_run(genome: &CreatureGenome) {
     let result = execute_graph_node(
         graph(node),
         node.input_refs(),
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
         0,
         &mut state,
-        &snapshot,
-        &RuntimeConfig::default(),
-        &mut side,
-        &mut memory,
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &snapshot,
+            config: &RuntimeConfig::default(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side,
+        },
     );
     assert!(!result.energy_exhausted);
     let staged = side.dispatch_effects().0;
@@ -78,10 +80,14 @@ fn deleted_positions_survive_native_offspring_construction() {
     };
     let mut genome = fixture();
     let mut rng = SmallRng::seed_from_u64(29_005_002);
-    remove_edge(graph_mut(&mut genome.nodes[0]), &mut rng).unwrap();
+    remove_edge(
+        graph_mut(genome.node_mut(0).unwrap().into_backend_edit().1),
+        &mut rng,
+    )
+    .unwrap();
     let mut config = crate::config::SimulationConfig::default();
     config.population.initial_creatures = 1;
-    config.mutation.per_unit_rate = 0.0;
+    config.mutation.disable_supply();
     // Rate 0.0 delivers at conception (T03.F12): the child exists at return.
     config.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
     let mut sim = seed_simulation_with_founder_genomes(config, 83, |_, founder| {

@@ -274,10 +274,35 @@ fn fbm_threshold_is_strict_at_zero_and_clips_coordinate_edges() {
 /// of the per-birth body draws (default 14525610195308079782 ->
 /// 1980607843120964359, rate 0.0 16460463457823769532 ->
 /// 5154707634105745401).
+/// Re-pinned by T29.F03 after two agreeing runs: the 87-unit founder's
+/// carrying units, the rate 0.485 / 87 and the two memory-mask genes' draws
+/// (default 1980607843120964359 -> 12029679054993786652, rate 0.0
+/// 5154707634105745401 -> 5949151922842180451).
+/// Re-pinned by T29.F04: the body default 0.1, the sweep's pick, draws the
+/// body events at the body's own rate (default 12029679054993786652 ->
+/// 3750534670126565183, rate 0.0 5949151922842180451 ->
+/// 9752098956592506858).
+/// Re-pinned by T28.F01 commit 2 after two agreeing runs: kind draws
+/// `0..6`, sink draws 57 / 128 and field draws `0..7` (default
+/// 3750534670126565183 -> 4818174951894943070, rate 0.0
+/// 9752098956592506858 -> 4866556463895528940). Re-pinned by T28.F01
+/// commit 3 after two agreeing runs: bucket draws `0..34` (default
+/// 4818174951894943070 -> 7156259606678203821, rate 0.0
+/// 4866556463895528940 -> 13743449967703672344). Re-pinned by T27.F02 after
+/// two agreeing runs: the 136-sink catalog, the 40-opcode draw and the
+/// 72-wide `NearbyCreature` family (default 7156259606678203821 ->
+/// 3607961198906946240, rate 0.0 13743449967703672344 ->
+/// 6531839248842743256). Re-pinned by T31.F02 after two agreeing runs: the
+/// 34-operator Graph catalog at weight 77, the expectation-rate birth draw
+/// and the reward law against the expectation (default
+/// 3607961198906946240 -> 4149519560912745043, rate 0.0
+/// 6531839248842743256 -> 7135504854425024917).
 #[test]
 fn legacy_default_short_run_identity() {
-    assert_eq!(short_run_identity(None), 1980607843120964359);
-    assert_eq!(short_run_identity(Some(0.0)), 5154707634105745401);
+    assert_eq!(
+        [short_run_identity(None), short_run_identity(Some(0.0))],
+        [4149519560912745043, 7135504854425024917]
+    );
 }
 
 /// The short-run identity hash at the default gestation rate or `rate`.
@@ -897,11 +922,12 @@ fn seeded_map_digest(sim: &v3_core::simulation::Simulation) -> u64 {
 /// pinned on the code before the terrain schema moved into `config`. A moved
 /// value is a changed world. The digests are computed over `RECIPES`, so a
 /// recipe added there without a pinned entry fails here.
+/// T28.F02 re-pinned Orchards: its recipe gained the boulder scatter.
 #[test]
 fn recipe_seed_time_maps_are_pinned() {
     const PINNED: [(&str, u64); RECIPES.len()] = [
         ("plains", 14_775_210_727_583_933_416),
-        ("orchards-in-grassland", 3_471_738_112_455_463_929),
+        ("orchards-in-grassland", 8_041_247_693_606_315_281),
         ("canyon-country", 7_111_894_697_302_656_956),
         ("confluence", 13_834_098_584_569_698_020),
     ];

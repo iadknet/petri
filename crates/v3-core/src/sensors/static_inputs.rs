@@ -1,8 +1,8 @@
 use slotmap::SecondaryMap;
 
 use crate::config::EnergyConfig;
-use crate::contracts::{CreatureId, Direction, Position, StaticIntrospectionKey};
-use crate::contracts::{OutcomeChannel, OUTCOME_CHANNEL_COUNT};
+use crate::contracts::{CreatureId, Direction, Position, StaticIntrospectionKey, CARRY_SLOT_COUNT};
+use crate::contracts::{OutcomeChannel, OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::kernel::WorldState;
 
 /// What sensors read of one body: the creature record builds it
@@ -20,6 +20,11 @@ pub struct BodyView {
     pub kin_tag: u32,
     /// The stored outcome bank, indexed by `OutcomeChannel` discriminant.
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
+    /// Each carry slot's code (`creature::carry::CarriedSlots::codes`,
+    /// T28.F01): 0 empty, 1 food.
+    pub carried_codes: [f32; CARRY_SLOT_COUNT],
+    /// The held signal values, by channel (T27.F02).
+    pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 /// One tick's body views of every living creature, which the scheduler
@@ -34,7 +39,7 @@ pub type BodyViews = SecondaryMap<CreatureId, BodyView>;
 ///
 /// All food values are normalized to [0.0, 1.0] by clamping raw food density;
 /// introspection is on the unit scale (T17.F02).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct StaticInputs {
     /// Food density at the creature's current cell, normalized to [0.0, 1.0].
     pub food_here: f32,
@@ -53,6 +58,8 @@ pub struct StaticInputs {
     /// The creature's own colour on the unit scale
     /// (`creature::colour::unit_rgb`): `OwnRed`, `OwnGreen`, `OwnBlue`.
     pub own_colour: [f32; 3],
+    /// Each carry slot's code (T28.F01): `CarriedSlot0` to `CarriedSlot3`.
+    pub carried: [f32; CARRY_SLOT_COUNT],
     /// The creature's energy sensor denominator
     /// ([`energy_scale`](crate::creature::body::energy_scale),
     /// T26.F02): the reference capacity or the creature's own, by
@@ -63,13 +70,18 @@ pub struct StaticInputs {
     /// indexed by `OutcomeChannel` discriminant: the energy channels as
     /// fractions of `energy_scale`, the other two as stored.
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
+    /// The creature's held signals (`OwnSignals`, T27.F04), by channel,
+    /// verbatim: what a neighbour's `NearbyCreature` slot reads of it.
+    pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
-/// The `PreviousOutcome` read of a stored outcome bank: `EnergyDelta` over
-/// `energy_scale` clamped to [-1, 1], `DamageDelta` over `energy_scale`
-/// clamped to [-1, 0], `ActionSuccess` and `OffspringSuccess` as stored.
+/// The one read of an outcome bank on the creature's energy scale, shared
+/// by the `PreviousOutcome` sensor and the reward step (T31.F02):
+/// `EnergyDelta` over `energy_scale` clamped to [-1, 1], `DamageDelta` over
+/// `energy_scale` clamped to [-1, 0], `ActionSuccess` and
+/// `OffspringSuccess` as stored.
 #[must_use]
-pub fn previous_outcome_read(
+pub fn outcome_read(
     stored: &[f32; OUTCOME_CHANNEL_COUNT],
     energy_scale: f32,
 ) -> [f32; OUTCOME_CHANNEL_COUNT] {
@@ -98,6 +110,24 @@ pub fn age_fraction(age: u64, age_reference_ticks: u64) -> f32 {
 }
 
 impl StaticInputs {
+    /// Every value zero under the sensor denominator `energy_scale`: the
+    /// base a hand-built snapshot (a test, a battery scene) updates.
+    #[must_use]
+    pub const fn zeroed(energy_scale: f32) -> Self {
+        Self {
+            food_here: 0.0,
+            neighbor_food: [0.0; 8],
+            neighbor_barrier: [0.0; 8],
+            neighbor_occupied: [0.0; 8],
+            age_ticks: 0.0,
+            own_colour: [0.0; 3],
+            carried: [0.0; CARRY_SLOT_COUNT],
+            energy_scale,
+            previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
+            signals: [0.0; SIGNAL_CHANNEL_COUNT],
+        }
+    }
+
     /// Look up a resolved f32 value by StaticIntrospectionKey.
     pub fn resolve_static(&self, key: &StaticIntrospectionKey) -> f32 {
         match key {
@@ -105,6 +135,10 @@ impl StaticInputs {
             StaticIntrospectionKey::OwnRed => self.own_colour[0],
             StaticIntrospectionKey::OwnGreen => self.own_colour[1],
             StaticIntrospectionKey::OwnBlue => self.own_colour[2],
+            StaticIntrospectionKey::CarriedSlot0 => self.carried[0],
+            StaticIntrospectionKey::CarriedSlot1 => self.carried[1],
+            StaticIntrospectionKey::CarriedSlot2 => self.carried[2],
+            StaticIntrospectionKey::CarriedSlot3 => self.carried[3],
         }
     }
 }
@@ -154,8 +188,10 @@ pub fn assemble_static_inputs(
         neighbor_occupied,
         age_ticks: age_fraction(body.age, energy.lifecycle.age_reference_ticks),
         own_colour: body.colour,
+        carried: body.carried_codes,
         energy_scale: body.energy_scale,
-        previous_outcome: previous_outcome_read(&body.previous_outcome, body.energy_scale),
+        previous_outcome: outcome_read(&body.previous_outcome, body.energy_scale),
+        signals: body.signals,
     }
 }
 
@@ -181,11 +217,26 @@ mod tests {
             colour: [0.5, 0.25, 0.125],
             kin_tag: 0,
             previous_outcome: [0.0; OUTCOME_CHANNEL_COUNT],
+            carried_codes: [0.0; 4],
+            signals: [0.0; SIGNAL_CHANNEL_COUNT],
         }
     }
 
     fn assemble(world: &WorldState, view: &BodyView) -> StaticInputs {
         assemble_static_inputs(world, view, &EnergyConfig::default())
+    }
+
+    proptest! {
+        /// The snapshot's `signals` are the body's held signals verbatim:
+        /// no normalization or clamp (T27.F04 invariant 2).
+        #[test]
+        fn own_signals_are_the_held_signals_verbatim(
+            signals in prop::array::uniform8(-1e6f32..1e6),
+        ) {
+            let world = make_world(4, 4);
+            let view = BodyView { signals, ..view_at(Position::new(1, 1)) };
+            prop_assert_eq!(assemble(&world, &view).signals, signals);
+        }
     }
 
     #[test]
@@ -323,17 +374,17 @@ mod tests {
     /// The `PreviousOutcome` read scales the two energy channels by
     /// `energy_scale` into their clamps and passes the other two through.
     #[test]
-    fn previous_outcome_read_scales_and_clamps_the_energy_channels() {
+    fn outcome_read_scales_and_clamps_the_energy_channels() {
         assert_eq!(
-            previous_outcome_read(&[50.0, 0.5, -20.0, 2.0], 200.0),
+            outcome_read(&[50.0, 0.5, -20.0, 2.0], 200.0),
             [0.25, 0.5, -0.1, 2.0]
         );
         assert_eq!(
-            previous_outcome_read(&[-900.0, 1.0, -900.0, 0.0], 200.0),
+            outcome_read(&[-900.0, 1.0, -900.0, 0.0], 200.0),
             [-1.0, 1.0, -1.0, 0.0]
         );
         assert_eq!(
-            previous_outcome_read(&[900.0, 0.0, 5.0, 0.0], 200.0),
+            outcome_read(&[900.0, 0.0, 5.0, 0.0], 200.0),
             [1.0, 0.0, 0.0, 0.0]
         );
     }

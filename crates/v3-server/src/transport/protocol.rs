@@ -198,6 +198,27 @@ pub enum ServerMessage {
         tick: u64,
         payload: WorldStaticPayload,
     },
+    /// A barrier-only static change (T28.F02): the client replaces only its
+    /// barrier mask and its `world_static_revision`.
+    WorldBarriers {
+        protocol_version: String,
+        projection_revision: u64,
+        world_static_revision: u64,
+        tick: u64,
+        barrier_mask: Vec<u8>,
+    },
+    /// A barrier-only static change as the cells that changed since the
+    /// mask the session was last sent, at `from_world_static_revision`
+    /// (T28.F03). Cell indices are `y * width + x`, ascending.
+    WorldBarrierDiff {
+        protocol_version: String,
+        projection_revision: u64,
+        from_world_static_revision: u64,
+        world_static_revision: u64,
+        tick: u64,
+        added: Vec<u32>,
+        removed: Vec<u32>,
+    },
     ViewOverview {
         protocol_version: String,
         request_id: u64,
@@ -564,6 +585,8 @@ mod tests {
                 noop: 4,
                 steal: 5,
                 give: 0,
+                pick_up: 0,
+                place: 0,
                 predation_kills: 6,
             },
             reproduction_actions_attempted_total: 0,

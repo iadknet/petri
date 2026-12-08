@@ -27,7 +27,7 @@ use v3_core::config::SimulationConfig;
 use v3_core::contracts::ActionOutcome;
 use v3_core::contracts::{CreatureId, Position};
 use v3_core::creature::action_log::ActionType;
-use v3_core::genome::body::{BodyGenome, Phenotype};
+use v3_core::genome::body::{BodyGenome, MemoryMasks, Phenotype};
 use v3_core::mutation::reachability::ParentExecuted;
 use v3_core::mutation::MutationEngine;
 use v3_core::neighborhood::population::PopulationCensus;
@@ -36,7 +36,7 @@ use v3_core::simulation::{run_tick, seed_simulation, Simulation};
 
 /// A founder-colour body with kin tag 0.
 fn founder_body() -> BodyGenome {
-    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
 }
 
 /// A hand-placed founder: the V3Alpha1 genome in a founder body at
@@ -252,7 +252,7 @@ fn canonical_founder_consumes_primary_food_and_reproduces() {
     let mut cfg = viability_config();
     cfg.population.initial_creatures = 20;
     cfg.world.food.growth_rate = 0.0;
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     let mut sim = seed_simulation(cfg, 2026);
     let primary_before = sim
         .world
@@ -290,7 +290,7 @@ fn canonical_founder_consumes_primary_food_and_reproduces() {
 #[test]
 fn founders_only_run_has_no_energy_rejected_reproduce_attempts() {
     let mut cfg = viability_config();
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     let mut sim = seed_simulation(cfg, 2026);
 
     for _ in 0..2_000 {
@@ -517,7 +517,8 @@ fn founder_does_not_attempt_reproduce_when_below_min_reproduce_age() {
 
     assert_eq!(sim.creature_count(), 1, "no child should be spawned");
     assert_eq!(
-        sim.stats.last_tick_reproduce, 0,
+        sim.stats.last_tick_actions[ActionType::Reproduce],
+        0,
         "founder should not attempt reproduce before min age"
     );
     let moved_to = sim.creatures[founder_id].position;
@@ -578,6 +579,7 @@ fn mutation_offspring_diverge_from_parent_over_time() {
     // About 0.2 colour events per founder birth (0.2 per unit on the five
     // body genes, one in five a colour step).
     cfg.mutation.per_unit_rate = 0.2;
+    cfg.mutation.body_per_unit_rate = 0.2;
 
     let mut sim = seed_simulation(cfg, 42);
     let mut ever_diverged = false;
@@ -607,10 +609,11 @@ fn mutation_accounting_invariant_in_viability() {
     use v3_core::creature::founder::v3alpha1_founder_genome;
 
     let mut cfg = SimulationConfig::default().mutation;
-    // Rate 1.0 on three brain units and the five body units: exactly eight
+    // Rate 1.0 on three brain units and the seven body units: exactly ten
     // requested events per call. The genome carries its mutations from seed
     // to seed, so a draw on its own growing size would compound.
     cfg.per_unit_rate = 1.0;
+    cfg.body_per_unit_rate = 1.0;
     let ranges = v3_core::creature::body::body_ranges(&SimulationConfig::default());
 
     let mut genome = v3alpha1_founder_genome();
@@ -618,7 +621,10 @@ fn mutation_accounting_invariant_in_viability() {
         let mut rng = SmallRng::seed_from_u64(seed);
         let summary = MutationEngine::apply_mutations_on_units(
             &mut genome,
-            v3_core::mutation::engine::ChromosomeUnits { brain: 3, body: 5 },
+            v3_core::mutation::engine::ChromosomeUnits {
+                brain: 3,
+                body: v3_core::genome::body::BodyGenome::UNITS,
+            },
             &cfg,
             &ranges,
             &[],
@@ -646,6 +652,7 @@ fn mutation_reachability_telemetry_accumulates() {
     let mut cfg = SimulationConfig::default().mutation;
     // About five requested events per founder birth (0.05 per unit).
     cfg.per_unit_rate = 0.05;
+    cfg.body_per_unit_rate = 0.05;
     cfg.reachable_bias.topology = 0.7;
     cfg.reachable_bias.vm = 0.7;
     cfg.reachable_bias.graph = 0.7;
@@ -695,7 +702,7 @@ fn mutation_reachability_telemetry_accumulates() {
     );
 }
 
-/// When per_unit_rate=0.0, child must inherit parent phenotype unchanged.
+/// With mutation supply off, child must inherit parent phenotype unchanged.
 #[test]
 fn phenotype_inherits_unchanged_when_no_genome_mutation() {
     use slotmap::SlotMap;
@@ -705,7 +712,7 @@ fn phenotype_inherits_unchanged_when_no_genome_mutation() {
     let mut cfg = SimulationConfig::default();
     cfg.world.width = 10;
     cfg.world.height = 10;
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     cfg.energy.lifecycle.max_energy = 120.0;
     cfg.energy.costs.reproduce_cost = 1.0;
     cfg.runtime.graph_node_base_cost = 0.1;
@@ -726,13 +733,13 @@ fn phenotype_inherits_unchanged_when_no_genome_mutation() {
         assert_eq!(
             child.genome().body(),
             &founder_body(),
-            "child body must be identical to parent when per_unit_rate=0.0"
+            "child body must be identical to parent with mutation supply off"
         );
     }
     // If no child was produced this tick, the test is vacuously satisfied (no mutation check needed).
 }
 
-/// When per_unit_rate=0.0, child must inherit parent lineage and kin tag
+/// With mutation supply off, child must inherit parent lineage and kin tag
 /// unchanged.
 #[test]
 fn identity_inherits_unchanged_when_no_genome_mutation() {
@@ -744,7 +751,7 @@ fn identity_inherits_unchanged_when_no_genome_mutation() {
     let mut cfg = SimulationConfig::default();
     cfg.world.width = 10;
     cfg.world.height = 10;
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     cfg.energy.lifecycle.max_energy = 120.0;
     cfg.energy.costs.reproduce_cost = 1.0;
     cfg.runtime.graph_node_base_cost = 0.1;
@@ -778,7 +785,7 @@ fn identity_inherits_unchanged_when_no_genome_mutation() {
         assert_eq!(
             child.genome().body().kin_tag(),
             parent_body.kin_tag(),
-            "child kin_tag must be unchanged when per_unit_rate=0.0"
+            "child kin_tag must be unchanged with mutation supply off"
         );
     }
 }
@@ -789,6 +796,7 @@ fn viability_still_passes_with_real_mutations() {
     let mut cfg = viability_config();
     // About two requested events per founder birth (0.02 per unit).
     cfg.mutation.per_unit_rate = 0.02;
+    cfg.mutation.body_per_unit_rate = 0.02;
 
     let mut sim = seed_simulation(cfg, 42);
     let metrics = run_ticks_with_metrics(&mut sim, BIRTH_HORIZON_TICKS);
@@ -813,6 +821,7 @@ fn viability_still_passes_with_real_mutations() {
 fn viability_still_passes_with_per_unit_mutations() {
     let mut cfg = viability_config();
     cfg.mutation.per_unit_rate = 0.05;
+    cfg.mutation.body_per_unit_rate = 0.05;
 
     let mut sim = seed_simulation(cfg, 42);
     let metrics = run_ticks_with_metrics(&mut sim, BIRTH_HORIZON_TICKS);
@@ -943,11 +952,11 @@ fn stats_last_tick_counters_reset_each_tick() {
     let mut sim = seed_simulation(viability_config(), 88);
     // Run tick 1 and capture last_tick_reproduce.
     run_tick(&mut sim, &mut None);
-    let tick1_reproduce = sim.stats.last_tick_reproduce;
+    let tick1_reproduce = sim.stats.last_tick_actions[ActionType::Reproduce];
     let tick1_attempted = sim.stats.reproduction_actions_attempted_total;
     // Run tick 2.
     run_tick(&mut sim, &mut None);
-    let tick2_reproduce = sim.stats.last_tick_reproduce;
+    let tick2_reproduce = sim.stats.last_tick_actions[ActionType::Reproduce];
     // Per-tick counter must not be cumulative from tick 1.
     // Total cumulative must have grown by tick2_reproduce.
     assert_eq!(
@@ -989,6 +998,7 @@ fn mutation_skip_reason_tracking_accumulates_correctly() {
     cfg.population.initial_creatures = 10;
     // About three requested events per founder birth (0.03 per unit).
     cfg.mutation.per_unit_rate = 0.03;
+    cfg.mutation.body_per_unit_rate = 0.03;
     cfg.world.food.types[0].initial_coverage = 0.8;
     cfg.world.food.types[0].initial_density = 1.0;
     cfg.world.food.growth_rate = 0.5;
@@ -1028,7 +1038,7 @@ fn ordinary_food_alone_replenishes_energy_and_reproduces() {
     let mut sim = seed_simulation(config, 42);
     let initial_energy = sim.creatures.values().next().unwrap().energy;
     run_tick(&mut sim, &mut None);
-    assert!(sim.stats.last_tick_eat > 0);
+    assert!(sim.stats.last_tick_actions[ActionType::Eat] > 0);
     assert!(sim
         .creatures
         .values()
@@ -1105,14 +1115,21 @@ fn founder_only_trajectory_digest_is_pinned() {
     // 24.04 container with gcc-x86-64-linux-gnu) run under emulated Ubuntu
     // 24.04 (glibc 2.39), which reproduced the three pins of the commit
     // before T29.F02. The default x86_64 digest now equals the macOS one.
+    // T29.F03 (memory masks: the 87-unit founder carries 2 more units; with
+    // mutation off no mask draw runs): default 98 -> 98 births (old digest
+    // b5a5cd1f...), rate 0.0 94 -> 94 (old digest 5a77e0e5...), carrying cost
+    // off unchanged. Measured on macOS aarch64; the GNU/Linux x86_64 pins (old
+    // b5a5cd1f..., a34d174b...) were re-measured at the same births the same
+    // way as T29.F02's, which reproduced the unchanged carrying-cost-off pin.
+    // The default x86_64 digest again differs from the macOS one.
     assert_eq!(
         founder_only_trajectory(None),
         (
             98,
             0,
             platform_digest(
-                "b5a5cd1f5016164f1fd179e231ff14fd44f81f049ec85a67b00681e5b93ed221",
-                "b5a5cd1f5016164f1fd179e231ff14fd44f81f049ec85a67b00681e5b93ed221"
+                "17c40a672ac588cc355a4086e22577689bf446aa24a6cae9222fa55410958c06",
+                "547241945d3614b2c32999c2ae1bfc75aa51f2e3560e6977c490061b7759acd3"
             )
         )
     );
@@ -1128,8 +1145,8 @@ fn founder_only_trajectory_without_gestation_is_pinned() {
             94,
             0,
             platform_digest(
-                "5a77e0e598a85c441e598b557efe7c0a3d857785185444ad2b091cda9e968bf9",
-                "a34d174bdaff45bfbb2fb6583d90ec2208899b2d3a4b730b8a571af2c47993d8"
+                "b6bd48e4f87651df6826add2450cceb7633c7db21b7a8f05b823b90e6a43c6c8",
+                "b53b1b9615b7924d7ea336432babc464f50c4bdcd26a09673add65d0f2522f96"
             )
         )
     );
@@ -1182,7 +1199,7 @@ fn founder_only_trajectory_with(
     use slotmap::Key;
 
     let mut cfg = viability_config();
-    cfg.mutation.per_unit_rate = 0.0;
+    cfg.mutation.disable_supply();
     if let Some(rate) = gestation_rate {
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = rate;
     }

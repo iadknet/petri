@@ -1,4 +1,7 @@
 mod actions;
+mod carry_actions;
+mod carry_barriers;
+mod carrying;
 mod clade_profile;
 mod dispatch_record;
 mod effort;
@@ -12,6 +15,7 @@ mod phase0;
 mod phase_timing;
 mod previous_outcome;
 mod reproductive_success;
+mod signals;
 mod support;
 mod trace;
 #[cfg(feature = "telemetry-seams")]

@@ -21,6 +21,7 @@ use crate::genome::{
 };
 use crate::runtime::cgp::execute::execute_graph_impl;
 use crate::runtime::cgp::tracer::GraphTracer;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::types::MeshSideOutputs;
 use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
@@ -54,6 +55,7 @@ fn modulated(eta: f32, clamp: f32) -> Learning {
         modulation: Some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.9,
+            expectation_rate: 0.0,
         }),
         ..hebbian(HebbianRule::Classic, eta, clamp)
     }
@@ -717,14 +719,8 @@ fn ring_sensors(values: [f32; 8]) -> SensorSnapshot {
     SensorSnapshot {
         world_reads: Default::default(),
         local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
             neighbor_barrier: values,
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
+            ..StaticInputs::zeroed(200.0)
         },
         typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
         perception: PerceptionSnapshot::zeroed(1),
@@ -799,16 +795,18 @@ fn applied_weight_agrees_with_the_executor_and_the_view() {
         &mut tracer,
         &def,
         &refs,
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
         0,
         &mut runtime,
-        &ring_sensors(values),
-        &RuntimeConfig::default(),
-        &mut side,
-        &mut [0.0; 16],
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &ring_sensors(values),
+            config: &RuntimeConfig::default(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut [0.0; 16],
+            side_outputs: &mut side,
+        },
     );
     for (at, weight) in expected {
         let EdgeSurface::SinkInput(sink) = at.surface else {
@@ -882,7 +880,6 @@ fn the_runtime_names_no_policy_credits_or_slot() {
         include_str!("learned.rs"),
         include_str!("mod.rs"),
         include_str!("rules.rs"),
-        include_str!("kind.rs"),
     ] {
         let code = code_only(source);
         for name in [

@@ -34,13 +34,19 @@ export interface PlasticEdgeRow {
 	initialized: boolean;
 }
 
+/** A rate drawn log-uniform over [10⁻⁴, 1], at two significant digits. */
+function rate(value: number): string {
+	return value.toPrecision(2);
+}
+
 /**
- * The per-edge plasticity badge: rule, pathway, trace decay and inheritance
- * (T25.F06), and where a member's learning is stored (T25.F12).
+ * The per-edge plasticity badge: rule, pathway, trace decay, expectation
+ * tracking rate (T31.F02) and inheritance (T25.F06), and where a member's
+ * learning is stored (T25.F12).
  */
 export function plasticityBadge(learner: EdgeLearner): string {
 	const pathway = learner.modulation
-		? `reward ${learner.modulation.reward_source} · decay ${learner.modulation.trace_decay.toFixed(2)}`
+		? `reward ${learner.modulation.reward_source} · decay ${learner.modulation.trace_decay.toFixed(2)} · tracks ${rate(learner.modulation.expectation_rate)}`
 		: "hebbian";
 	const inheritance = learner.lamarckian ? "lamarckian" : "darwinian";
 	const badge = `${learner.rule} · ${pathway} · ${inheritance}`;
@@ -61,7 +67,7 @@ export function plasticityDetail(learner: EdgeLearner): string[] {
 		...stored,
 		`${learner.rule} rule, learning rate ${learner.learning_rate.toFixed(3)}, weight clamp ±${learner.weight_clamp.toFixed(2)}.`,
 		learner.modulation
-			? `Reward-modulated by ${learner.modulation.reward_source}; its eligibility trace keeps ${learner.modulation.trace_decay.toFixed(2)} of itself each tick.`
+			? `Reward-modulated by ${learner.modulation.reward_source} against its expectation of it, which moves ${rate(learner.modulation.expectation_rate)} of the way to each tick's signal; its eligibility trace keeps ${learner.modulation.trace_decay.toFixed(2)} of itself each tick.`
 			: "Hebbian: learns from co-activity alone.",
 		...(learner.retention < 1
 			? [

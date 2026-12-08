@@ -1,9 +1,8 @@
 //! Per-birth treatment (T11.F01 Battery, "Per-birth treatment"): run the
-//! production mutation engine on fresh copies of the subject through
-//! [`MutationEngine::apply_mutations_in`], bucketed by
-//! `applied_events`. Zero-event births (the mutation gate did not fire, or
-//! every drawn event skipped) are counted, not evaluated — they are
-//! identical to the base by construction.
+//! production birth's [`MutationStep`] on the subject, bucketed by
+//! `applied_events`; the drift walk's checkpoint births draw on fixed units
+//! through the engine instead. Zero-event births (the mutation gate did not
+//! fire, or every drawn event skipped) are counted, not evaluated.
 
 use std::collections::BTreeMap;
 
@@ -12,6 +11,7 @@ use rand::SeedableRng;
 use rayon::prelude::*;
 
 use crate::config::MutationConfig;
+use crate::creature::birth::MutationStep;
 use crate::genome::analysis::{mesh_cycle_nodes, mesh_reachable_nodes};
 use crate::genome::CreatureGenome;
 use crate::mutation::engine::ChromosomeUnits;
@@ -221,9 +221,8 @@ pub fn per_birth_result(
     births: u32,
     seed_offset: u64,
 ) -> BirthResult {
-    per_birth_result_on_units(
+    per_birth_reading(
         subject,
-        ChromosomeUnits::of(subject),
         base,
         battery,
         mutation_config,
@@ -231,6 +230,7 @@ pub fn per_birth_result(
         births,
         seed_offset,
     )
+    .0
 }
 
 /// [`per_birth_result`] and the exposure strata of the same births (T11.F26).
@@ -244,12 +244,11 @@ pub fn per_birth_reading(
     births: u32,
     seed_offset: u64,
 ) -> (BirthResult, BirthExposure) {
-    per_birth_reading_on_units(
+    births_reading(
         subject,
-        ChromosomeUnits::of(subject),
+        Supply::Births(context.mutation_step(mutation_config)),
         base,
         battery,
-        mutation_config,
         context,
         births,
         seed_offset,
@@ -305,6 +304,37 @@ pub fn per_birth_reading_on_units(
     births: u32,
     seed_offset: u64,
 ) -> (BirthResult, BirthExposure) {
+    births_reading(
+        subject,
+        Supply::Units(units, mutation_config),
+        base,
+        battery,
+        context,
+        births,
+        seed_offset,
+    )
+}
+
+/// Where a reading's births come from: the production birth's mutation
+/// step (the subject's own units, the body clamped), or the engine drawing
+/// on fixed instrument units with no clamp (the drift walk's checkpoints).
+#[derive(Clone, Copy)]
+enum Supply<'a> {
+    Births(MutationStep<'a>),
+    Units(ChromosomeUnits, &'a MutationConfig),
+}
+
+/// The one per-birth loop behind every public entry: `births` births from
+/// `supply`, seeded by `seed_offset + BIRTH_SEED_BASE + birth_index`.
+fn births_reading(
+    subject: &CreatureGenome,
+    supply: Supply<'_>,
+    base: &Signature,
+    battery: &Battery,
+    context: &EvalContext,
+    births: u32,
+    seed_offset: u64,
+) -> (BirthResult, BirthExposure) {
     let reachable = mesh_reachable_nodes(subject);
     let identity = genome_identity(subject);
     // Observation stand-in for a live parent's dispatch record (T11.F17):
@@ -315,20 +345,31 @@ pub fn per_birth_reading_on_units(
     let outcomes: Vec<(BirthOutcome, bool)> = (0..births)
         .into_par_iter()
         .map(|birth_index| {
-            let mut genome = subject.clone();
             let mut rng =
                 SmallRng::seed_from_u64(seed_offset + BIRTH_SEED_BASE + u64::from(birth_index));
-            let summary = MutationEngine::apply_mutations_on_units(
-                &mut genome,
-                units,
-                mutation_config,
-                &context.body_ranges,
-                &reachable,
-                ParentExecuted::Indices(&executed),
-                &mut rng,
-                &context.sensors,
-            )
-            .0;
+            let parent_executed = ParentExecuted::Indices(&executed);
+            let (genome, summary) = match supply {
+                Supply::Births(step) => {
+                    let (genome, summary, _) =
+                        step.apply(subject, &reachable, parent_executed, &mut rng);
+                    (genome, summary)
+                }
+                Supply::Units(units, mutation_config) => {
+                    let mut genome = subject.clone();
+                    let summary = MutationEngine::apply_mutations_on_units(
+                        &mut genome,
+                        units,
+                        mutation_config,
+                        &context.body_ranges,
+                        &reachable,
+                        parent_executed,
+                        &mut rng,
+                        &context.sensors,
+                    )
+                    .0;
+                    (genome, summary)
+                }
+            };
             let cycle_carrying = !mesh_cycle_nodes(&genome).is_empty();
             if summary.applied_events == 0 {
                 let outcome = BirthOutcome {
@@ -392,8 +433,20 @@ fn fold_outcomes(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::{FounderProfile, SimulationConfig};
+    use crate::creature::founder::{default_founder_body, founder_genome};
     use crate::neighborhood::classify::{Class, Classification};
     use proptest::prelude::*;
+
+    /// The v3alpha1 founder as a reading's subject under `config`: its
+    /// genome, the config's battery and its base signature there.
+    fn founder_subject(config: &SimulationConfig) -> (CreatureGenome, Battery, Signature) {
+        let subject = founder_genome(FounderProfile::V3Alpha1, default_founder_body());
+        let battery = Battery::generate(config.world.food.types.len());
+        let context = EvalContext::from_config(config);
+        let base = battery.signature(&subject, context.runtime, context.shared_memory_decay_rate);
+        (subject, battery, base)
+    }
 
     fn outcome(requested: u32, applied: u32, tally: Tally, cycle_carrying: bool) -> BirthOutcome {
         BirthOutcome {
@@ -444,25 +497,16 @@ mod tests {
     /// `seed_offset + BIRTH_SEED_BASE + i`, and buckets a birth by
     /// `applied_events == 0` versus otherwise. This reconstructs the same
     /// per-birth outcome independently (using the public seed base and the
-    /// same production mutation call) and checks it against the function's
+    /// production birth's mutation step) and checks it against the function's
     /// own output byte-for-byte, which pins both the seed arithmetic (a `-`
     /// or `*` in place of either `+` would almost certainly draw different
     /// mutations) and the `== 0` bucketing test (an `!= 0` would swap which
     /// births count as zero-event).
     #[test]
     fn per_birth_result_seeds_each_birth_by_offset_plus_base_plus_index() {
-        use crate::config::SimulationConfig;
-        use crate::creature::founder::founder_genome;
-        use crate::mutation::MutationEngine;
-
         let config = SimulationConfig::default();
-        let subject = founder_genome(
-            crate::config::FounderProfile::V3Alpha1,
-            crate::creature::founder::default_founder_body(),
-        );
-        let battery = Battery::generate(config.world.food.types.len());
         let context = EvalContext::from_config(&config);
-        let base = battery.signature(&subject, context.runtime, context.shared_memory_decay_rate);
+        let (subject, battery, base) = founder_subject(&config);
         let reachable = mesh_reachable_nodes(&subject);
         let executed =
             battery.executed_indices(&subject, context.runtime, context.shared_memory_decay_rate);
@@ -481,24 +525,20 @@ mod tests {
             seed_offset,
         );
 
+        let step = MutationStep::of(&config);
         let mut expected = BirthResult {
             births_total: births,
             ..BirthResult::default()
         };
         for birth_index in 0..births {
-            let mut genome = subject.clone();
             let mut rng =
                 SmallRng::seed_from_u64(seed_offset + BIRTH_SEED_BASE + u64::from(birth_index));
-            let summary = MutationEngine::apply_mutations_in(
-                &mut genome,
-                &config.mutation,
-                &context.body_ranges,
+            let (genome, summary, _) = step.apply(
+                &subject,
                 &reachable,
                 ParentExecuted::Indices(&executed),
                 &mut rng,
-                &context.sensors,
-            )
-            .0;
+            );
             *expected
                 .by_requested_events
                 .entry(summary.attempted_events)
@@ -532,17 +572,9 @@ mod tests {
     /// matches its signature.
     #[test]
     fn exposure_reconciles_with_the_birth_result_it_is_folded_beside() {
-        use crate::config::SimulationConfig;
-        use crate::creature::founder::founder_genome;
-
         let config = SimulationConfig::default();
-        let subject = founder_genome(
-            crate::config::FounderProfile::V3Alpha1,
-            crate::creature::founder::default_founder_body(),
-        );
-        let battery = Battery::generate(config.world.food.types.len());
         let context = EvalContext::from_config(&config);
-        let base = battery.signature(&subject, context.runtime, context.shared_memory_decay_rate);
+        let (subject, battery, base) = founder_subject(&config);
         let (result, exposure) = per_birth_reading(
             &subject,
             &base,

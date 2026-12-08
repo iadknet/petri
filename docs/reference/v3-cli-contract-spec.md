@@ -195,7 +195,15 @@ Lamarckian edge's ancestral component no longer counts), and the block adds
 initialized, drift_sum, at_bound}` for the keys `none` (retention exactly
 1), `1e-3`, `1e-2`, `1e-1` and `1` (the bin's upper bound on `1 −
 retention`); drift and at-bound read initialized entries, and both lists
-are empty in a block stored before T25.F09.
+are empty in a block stored before T25.F09. Since T31.F01 the block adds
+`edges_by_reward_source` rows `{reward_source, surface, edges}` (8 rows:
+each outcome channel `energy_delta`, `action_success`, `damage_delta`,
+`offspring_success` by surface `compute`, `sink`) over the reachable
+reward-modulated edge learners, each surface's rows summing to its
+`reward_modulated` `edges` row, and `scales_by_reward_source` rows
+`{reward_source, scales}` (4 rows) over the reward-modulated scale
+learners; every row is present, and both lists are empty in a block stored
+before T31.F01.
 
 From T26.F02 every persistence checkpoint sample carries `capacity`, the
 living population's heritable energy capacity: `min`, `p10`, `median`,
@@ -206,6 +214,21 @@ shares whose capacity equals `energy.capacity.min` and
 samples stored before T26.F02. The case `energy_flows` block adds the
 signed `capacity_upkeep` and `offspring_capacity_overflow`, absent before
 T26.F02.
+
+From T27.F02 every persistence checkpoint sample carries `signals`
+(`signals-v1`): `version`, `creatures`, and per held signal channel a
+`channels` row `{channel, writers, nonzero, mean, variance, writes}` —
+the living creatures whose genome writes the channel on a reachable node
+(a wired `WriteSignal(c)` sink or a `WriteSignal` whose `channel % 8` is
+`c`), those holding `|value| > 1e-3`, the held values' mean and variance,
+and the run's applied writes so far; every channel is present, zero use
+included. It is `null` at extinction and absent in samples stored before
+T27.F02. Each `sensor_census.world_inputs` row adds `read`, the living
+creatures whose most recent mesh run resolved the key (the
+`petri.tick.sensor_read` definition), and each `bundles` wiring
+(`bundles-v3`) adds `sources`, its reachable bundles by source family
+(`memory` or the input family a sensor source reads) with `bundles`,
+`genomic_nonzero` and `members`.
 
 Beside `goal_indicators.memory_sensitivity`, optional `structural_companions`
 carries `per_seed` rows with `seed`, `final_creature_count`,

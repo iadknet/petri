@@ -1,6 +1,7 @@
 mod catalog;
 mod ecology;
 mod grazing;
+mod habitat;
 mod pass_clock;
 mod state;
 mod stream;
@@ -17,6 +18,7 @@ use self::ecology::{
     OccupancyDepletionLayer,
 };
 pub use self::ecology::{FoodGrowthSummary, FoodTypeTelemetry};
+use self::habitat::HabitatRule;
 pub use self::pass_clock::FoodPass;
 #[cfg(feature = "telemetry-seams")]
 pub use self::pass_clock::{FoodPassTiming, FoodPasses};
@@ -108,6 +110,39 @@ impl FoodResource {
         self.state.set_food_type_density(pos, type_idx, density);
     }
 
+    /// Clear every food type's density at `pos` and return the cleared
+    /// density per type, in catalog order, nonzero types only (T28.F01,
+    /// T28.F02).
+    pub fn clear_cell(&mut self, pos: Position) -> Vec<(OrdinaryFoodTypeId, f32)> {
+        let mut cleared = Vec::new();
+        for entry in self.catalog.entries() {
+            let density = self.state.food_at_type(pos, entry.id);
+            if density != 0.0 {
+                cleared.push((entry.id, density));
+            }
+            self.state.set_food_type_density(pos, entry.id, 0.0);
+        }
+        cleared
+    }
+
+    /// Add up to `amount` of `type_idx` at `pos`, never past `max_density`
+    /// (T28.F01), and return the applied change: the stored density after
+    /// minus before. An unknown type, a non-positive or `NaN` amount, a full
+    /// cell, or an addition `f32` rounding absorbs changes nothing and
+    /// returns 0.0, so a caller never books more than the grid holds.
+    pub fn add_food(&mut self, pos: Position, type_idx: OrdinaryFoodTypeId, amount: f32) -> f32 {
+        if !self.catalog.is_valid(type_idx) || amount.is_nan() || amount <= 0.0 {
+            return 0.0;
+        }
+        let before = self.state.food_at_type(pos, type_idx);
+        let after = (before + amount).min(self.config.shared.max_density.max(0.0));
+        if after <= before {
+            return 0.0;
+        }
+        self.state.set_food_type_density(pos, type_idx, after);
+        after - before
+    }
+
     #[must_use]
     pub fn total_food(&self) -> f32 {
         self.state.total_food()
@@ -147,32 +182,13 @@ impl FoodResource {
     /// tick-zero habitat (an unrun world's map) pass `0`.
     #[must_use]
     pub fn effective_fertility_grid(&self, type_idx: OrdinaryFoodTypeId, tick: u64) -> Grid<f32> {
-        let width = self.state.width();
-        let height = self.state.height();
-        let Some(raw) = self
-            .config
-            .fertility
-            .enabled
-            .then(|| self.fertility_for_type(type_idx))
-            .flatten()
-        else {
-            return Grid::new(width, height, 1.0);
+        let mut grid = Grid::new(self.state.width(), self.state.height(), 1.0);
+        let Some(raw) = self.fertility_for_type(type_idx) else {
+            return grid;
         };
-        let (min, max) = crate::kernel::fertility::effective_fertility_range(
-            &self.config.annealing,
-            self.config.fertility.min_fertility,
-            self.config.fertility.max_fertility,
-            tick,
-        );
-        let mut grid = Grid::new(width, height, 0.0);
-        for y in 0..height {
-            for x in 0..width {
-                grid.set(
-                    x,
-                    y,
-                    crate::kernel::fertility::map_fertility(*raw.get(x, y), min, max),
-                );
-            }
+        let habitat = HabitatRule::at_tick(&self.config, tick);
+        for (idx, cell) in grid.as_mut_slice().iter_mut().enumerate() {
+            *cell = habitat.fertility_at(raw.as_slice(), idx);
         }
         grid
     }
@@ -242,9 +258,15 @@ impl FoodResource {
 
     /// One growth pass; every random choice comes from `key`'s stream for
     /// `tick`, so the result does not depend on the rayon pool.
-    pub fn grow<T: Clone + Sync>(
+    /// `barrier_revision` must move whenever `barriers` changes: the
+    /// recovery pass keeps the fertile sets it derives from the grid until
+    /// it moves (T33.F01). The public pass is
+    /// [`WorldState::grow_food`](crate::kernel::WorldState::grow_food), which
+    /// supplies the grid it owns with that grid's revision.
+    pub(in crate::kernel) fn grow<T: Clone + Sync>(
         &mut self,
         barriers: &Grid<bool>,
+        barrier_revision: u64,
         occupancy: &Grid<Option<T>>,
         tick: u64,
         key: FoodStreamKey,
@@ -257,11 +279,27 @@ impl FoodResource {
             &mut self.occupancy_depletion,
             &mut self.growth_scratch,
             barriers,
+            barrier_revision,
             occupancy,
             self.edge_mode,
             tick,
             key,
         )
+    }
+
+    /// The fertile set the recovery pass keeps for `type_idx`, for tests.
+    #[cfg(test)]
+    pub(crate) fn kept_fertile_cells(&self, type_idx: OrdinaryFoodTypeId) -> Option<&[u32]> {
+        self.growth_scratch.kept_fertile_cells(type_idx)
+    }
+
+    /// The key the kept fertile set of `type_idx` was built under, for tests.
+    #[cfg(test)]
+    pub(crate) fn kept_fertile_key(
+        &self,
+        type_idx: OrdinaryFoodTypeId,
+    ) -> Option<ecology::FertileKey> {
+        self.growth_scratch.kept_fertile_key(type_idx)
     }
 
     pub fn seed_density(&mut self, barriers: &Grid<bool>, rng: &mut impl Rng) {

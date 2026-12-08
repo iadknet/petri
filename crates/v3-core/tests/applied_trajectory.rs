@@ -230,6 +230,53 @@
 //! d4a4194f... -> 79719383...; state-only e204e0f6... -> 004d2cf5...,
 //! 6438de4f... -> 61b4aaa4...; guard f13eb204... -> 88b1720b..., rate 0.0
 //! 9a01f495... -> b7f3a9a6...).
+//! Re-pinned by T29.F03 after two agreeing runs: the 87-unit founder's
+//! carrying units, the rate 0.485 / 87, the two memory-mask genes' draws and
+//! the masks in the genome JSON move all six digests (sampled 943668bb... ->
+//! 9b7fc6aa..., gestation rate 0.0 79719383... -> 864fdf89...; state-only
+//! 004d2cf5... -> a3f0b9d0..., 61b4aaa4... -> 289243c9...; guard 88b1720b...
+//! -> a93c0b62..., rate 0.0 b7f3a9a6... -> 389c16e6...).
+//! Re-pinned by T29.F04: the body default 0.1, the sweep's pick, moves the
+//! two guard digests (a93c0b62... -> ec073f30..., rate 0.0 389c16e6... ->
+//! 9529a631...); the sampled and state-only runs set both rates to 0.03 and
+//! hold.
+//! Re-pinned by T28.F01 commit 2 after two agreeing runs: kind draws
+//! `0..6`, sink draws 57 / 128 and field draws `0..7` move five digests
+//! (sampled 9b7fc6aa... -> c0980abf..., gestation rate 0.0 864fdf89... ->
+//! 0bddea32...; state-only a3f0b9d0... -> 298e694a..., 289243c9... ->
+//! 62519639...; guard rate 0.0 9529a631... -> 29fc2472...); the default
+//! guard ec073f30... holds.
+//! Re-pinned by T28.F01 commit 3 after two agreeing runs: bucket draws
+//! `0..34` move all six digests (sampled c0980abf... -> 4962ec65...,
+//! gestation rate 0.0 0bddea32... -> 6ce53442...; state-only 298e694a... ->
+//! 7b9e08b4..., 62519639... -> ef6ac13c...; guard ec073f30... -> 42c8ec90...,
+//! rate 0.0 29fc2472... -> 0f0050df...).
+//! Re-pinned by T28.F02 commit 1: the action-log entry's `food_type` field
+//! becomes `material`, so the two sampled digests, which hash the entries'
+//! JSON, move (4962ec65... -> 6422d9a5..., gestation rate 0.0 6ce53442... ->
+//! 9cfdd3bb...); serializing the old field shape reproduces both, and the
+//! four state-only and guard digests hold.
+//! Re-pinned by T27.F02 after two agreeing runs: the 136-sink catalog, the
+//! 40-opcode draw and the 72-wide `NearbyCreature` family move five digests
+//! (sampled 4962ec65... -> c187ae3b..., gestation rate 0.0 6ce53442... ->
+//! e8cbada2...; state-only 7b9e08b4... -> 694ff5ee..., ef6ac13c... ->
+//! 00db4fc6...; guard 42c8ec90... -> f6768f78...); the guard at rate 0.0
+//! 0f0050df... holds.
+//! Re-pinned on the rebase onto T28.F02 (`e7b50f368`) after two agreeing
+//! runs: the action log's `material` field moves the two sampled digests
+//! (c187ae3b... -> 07efa67a..., gestation rate 0.0 e8cbada2... ->
+//! 5e5d22de...); the two state-only digests and both guards hold.
+//! Re-pinned by T27.F04 after two agreeing runs: bucket draws `0..35` (the
+//! `OwnSignals` bucket) move the two gestation-rate-0.0 digests (sampled
+//! 5e5d22de... -> 31632c29..., state-only 00db4fc6... -> 14f002c4...); the
+//! two default-rate digests and both guards hold.
+//! Re-pinned by T31.F02 on the T27.F04 base after two agreeing runs: the
+//! 34-operator Graph catalog at weight 77, the expectation-rate birth draw
+//! and the reward law against the expectation on the energy-scaled bank
+//! move all six digests (sampled 07efa67a... -> 81c9e46e..., gestation rate
+//! 0.0 31632c29... -> ca396eb4...; state-only 694ff5ee... -> 440082b0...,
+//! 14f002c4... -> d5085863...; guard 4f1ec37a... -> a8f66eb4..., rate 0.0
+//! f23043e9... -> 31a4d840...).
 
 use sha2::{Digest, Sha256};
 use slotmap::Key;
@@ -240,20 +287,18 @@ use v3_core::simulation::{run_tick, seed_simulation};
 #[test]
 fn accounting_preserves_pre_feature_sampled_trajectories_and_actions() {
     assert_eq!(
-        sampled_trajectory_digest(None, true),
-        "943668bb514e0880a71877d1e66e1a2f61e49bf9ae6f71c107925f323c43b09a"
-    );
-    assert_eq!(
-        sampled_trajectory_digest(Some(0.0), true),
-        "79719383c6026b77140db1f7c885e816826cd5aeffd781632152285c9613adb5"
-    );
-    assert_eq!(
-        sampled_trajectory_digest(None, false),
-        "004d2cf5e2d75752c95b91013b7bed8027929d8161431b9dad179a522a229541"
-    );
-    assert_eq!(
-        sampled_trajectory_digest(Some(0.0), false),
-        "61b4aaa4214b620e6991798c80537ad7aa3dc844554d51802c22576a9e941b89"
+        [
+            sampled_trajectory_digest(None, true),
+            sampled_trajectory_digest(Some(0.0), true),
+            sampled_trajectory_digest(None, false),
+            sampled_trajectory_digest(Some(0.0), false),
+        ],
+        [
+            "81c9e46e83e1bdb79ee91fe966aaae6a5bf69898289fb37aa67e0d0b93b6106f",
+            "ca396eb49f6a1c07ea2d06b3c0e948b5d502489773d9a0fbae812cea156e1464",
+            "440082b0d7a1993cb909bc61e474464fa3cfe553d3c6b3ed22f2a8cec71eaed6",
+            "d508586367120a8814464d2f64ce0c2c290dbbca309ac38f7ebfdc8816e63417",
+        ]
     );
 }
 
@@ -274,6 +319,7 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
         // About three requested events per founder birth, the retired
         // two-to-four-event fixture's exposure (T11.F20).
         config.mutation.per_unit_rate = 0.03;
+        config.mutation.body_per_unit_rate = 0.03;
         let mut sim = seed_simulation(config, seed);
         for _ in 0..64 {
             run_tick(&mut sim, &mut None);
@@ -324,16 +370,19 @@ fn sampled_trajectory_digest(gestation_rate: Option<f32>, with_log: bool) -> Str
 /// energy bits, and ages only, with no genome bytes. T19.F03 held it through
 /// the inert vote surface; T19.F04 moves it by construction (the founder's
 /// actions now come from votes) and re-pins it after two agreeing runs;
-/// T19.F05 re-pins both digests here for the 27-entry input-reference draw.
+/// T19.F05 re-pins both digests here for the 27-entry input-reference draw;
+/// T33.F01 re-pins them for recovery drawn over the fertile set, since the
+/// run recovers over a set one barren cell short of the grid; T31.F02
+/// re-pins them for the 34-operator catalog, the expectation-rate birth draw
+/// and the reward law against the expectation.
 #[test]
 fn mutation_on_applied_trajectory_guard_is_pinned() {
     assert_eq!(
-        applied_guard_digest(None),
-        "88b1720bc46ce17a6b0ded1807bf1015b2d5c9690b48c3a3f1a31e4d7f6fabbf"
-    );
-    assert_eq!(
-        applied_guard_digest(Some(0.0)),
-        "b7f3a9a6723a01aab1b316f177b24c35abe2306cca2377d8043d55fbddef928a"
+        [applied_guard_digest(None), applied_guard_digest(Some(0.0))],
+        [
+            "a8f66eb4d88212ee4e1d857e76440ca1a1a6340ad7ad858beb8a2e465abcb529",
+            "31a4d840ffccbbb66ac0f6c0f0b6bbef9e9cb32d24ec891d61392d869fa7099b",
+        ]
     );
 }
 
@@ -384,7 +433,7 @@ fn learned_rows(
     if !learned.has_learning() {
         return Vec::new();
     }
-    (0..creature.genome().nodes.len())
+    (0..creature.genome().nodes().len())
         .map(|node| {
             let scales = learned
                 .scales(node)

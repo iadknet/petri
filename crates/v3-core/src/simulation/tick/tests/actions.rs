@@ -1,6 +1,6 @@
 use super::super::run_tick;
 use super::support::*;
-use crate::contracts::ActionOutcome;
+use crate::contracts::{ActionOutcome, Material};
 use crate::contracts::{Direction, InputReference, NodeId, Position, WorldInputKey};
 use crate::creature::action_log::ActionType;
 use crate::creature::founder::{v3alpha1_founder_genome, FOUNDER_GENOME_SIZE_UNITS};
@@ -95,9 +95,14 @@ fn queued_actions_stop_once_action_exhausts_creature_energy() {
 
     run_tick(&mut sim, &mut None);
 
-    assert_eq!(sim.stats.last_tick_eat, 1, "first queued Eat should run");
     assert_eq!(
-        sim.stats.last_tick_move, 0,
+        sim.stats.last_tick_actions[ActionType::Eat],
+        1,
+        "first queued Eat should run"
+    );
+    assert_eq!(
+        sim.stats.last_tick_actions[ActionType::Move],
+        0,
         "remaining queued actions should stop after fatal exhaustion"
     );
     assert!(
@@ -132,7 +137,7 @@ fn zero_transfer_reproduction_records_a_too_small_litter_in_action_log() {
         .expect("reproduce action log entry");
     assert_eq!(entry.action_type, ActionType::Reproduce);
     assert_eq!(entry.outcome, ActionOutcome::LitterTooSmall);
-    assert_eq!(sim.stats.last_tick_reproduce, 1);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::Reproduce], 1);
 }
 
 #[test]
@@ -190,8 +195,8 @@ fn tick_action_log_records_applied_food_type_amount_and_result() {
         .expect("eat action log entry");
     assert_eq!(entry.action_type, ActionType::Eat);
     assert_eq!(
-        entry.food_type,
-        Some(crate::config::OrdinaryFoodTypeId::new(1))
+        entry.material,
+        Some(Material::Food(crate::config::OrdinaryFoodTypeId::new(1)))
     );
     assert!((entry.amount - 0.35).abs() < 1e-6);
     assert_eq!(entry.outcome, ActionOutcome::Success);
@@ -494,9 +499,9 @@ fn reproduction_invalid_target_helper_classifies_out_of_bounds_and_contention() 
 #[test]
 fn last_tick_steal_resets_each_tick() {
     let mut sim = seed_simulation(small_config(), 42);
-    sim.stats.last_tick_steal = 5;
+    sim.stats.last_tick_actions[ActionType::StealEnergy] = 5;
     run_tick(&mut sim, &mut None);
-    assert_eq!(sim.stats.last_tick_steal, 0);
+    assert_eq!(sim.stats.last_tick_actions[ActionType::StealEnergy], 0);
 }
 
 #[test]
@@ -585,7 +590,8 @@ fn energy_floor_at_zero_after_action_execution() {
     // Only ONE move should have been attempted — the floor clamp ensures the
     // creature is removed before processing the second action.
     assert_eq!(
-        sim.stats.last_tick_move, 1,
+        sim.stats.last_tick_actions[ActionType::Move],
+        1,
         "only one move should execute before creature dies; second should be prevented",
     );
     // Verify no surviving creature has negative energy (global invariant).
@@ -622,6 +628,7 @@ fn reproduction_resets_child_reward_credit_and_keeps_parent_trace() {
                 modulation: Some(RewardModulationConfig {
                     reward_source: OutcomeChannel::EnergyDelta,
                     trace_decay: 0.5,
+                    expectation_rate: 0.0,
                 }),
                 retention: 1.0,
             }),
@@ -637,7 +644,7 @@ fn reproduction_resets_child_reward_credit_and_keeps_parent_trace() {
             crate::creature::founder::default_founder_body(),
         );
         let (mut sim, parent) = make_sim_with_custom_genome(1000.0, genome);
-        sim.config.mutation.per_unit_rate = 0.0;
+        sim.config.mutation.disable_supply();
         sim.creatures[parent].age = sim.config.energy.lifecycle.min_reproduce_age;
         sim.creatures[parent]
             .runtime_mut()
@@ -685,7 +692,7 @@ const CAPPED_TRANSFER: f32 = 100.0;
 fn charged_reproduction(genome: CreatureGenome, rate: f32) -> (f32, f32, f32) {
     let (mut sim, parent) = make_sim_with_custom_genome(1000.0, genome);
     sim.config.energy.lifecycle.genome_replication_cost_per_unit = rate;
-    sim.config.mutation.per_unit_rate = 0.0;
+    sim.config.mutation.disable_supply();
     // A zero effort floor isolates the replication charge (T16.F02).
     sim.config.energy.costs.noop_cost = 0.0;
     sim.config.energy.costs.reproduce_attempt_cost = 0.0;
@@ -991,7 +998,7 @@ fn partial_eat_retains_density_credits_the_eaten_amount_and_counts_partial() {
         .expect("eat action log entry");
     assert_eq!(entry.outcome, ActionOutcome::Success);
     assert_eq!(entry.amount, 0.25);
-    assert_eq!(entry.food_type, Some(staple));
+    assert_eq!(entry.material, Some(Material::Food(staple)));
     assert_eq!(
         sim.stats.eat_actions_applied_total_by_type.get(&staple),
         Some(&1)
@@ -1123,12 +1130,15 @@ fn bundle_costs_follow_applied_genome_growth() {
     ]
     .map(|key| {
         let mut child = parent.clone();
-        add_first_plan_sensor(&mut child.nodes[0], InputReference::World(key));
+        add_first_plan_sensor(child.node_mut(0).unwrap(), InputReference::World(key));
         child
     });
     let banks = [false, true].map(|previous| {
         let mut child = parent.clone();
-        add_first_plan_bundle(&mut child.nodes[0], BundleSource::Memory { previous });
+        add_first_plan_bundle(
+            child.node_mut(0).unwrap(),
+            BundleSource::Memory { previous },
+        );
         child
     });
     for child in sensors.into_iter().chain(banks) {

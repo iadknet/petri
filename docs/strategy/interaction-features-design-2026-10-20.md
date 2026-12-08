@@ -5,6 +5,14 @@ quotes and citations are in the companion
 [interaction features prior-art note](interaction-features-prior-art-2026-10-20.md);
 this note cites it by section (PA §n).
 
+**Superseded passages (T28 design review, 2026-11-02).** The live track rows own
+the requirements; this note keeps the rationale. Superseded here: §3 C's fixed
+bite (T27.F03 moves a heritable share of the source's energy); §3 E's `1.0`
+placement cap (food clamps to the type's configured `max_density`) and its
+move-cost hook (move-effort composition lives in the mechanics' action cost
+law since T30.F06); and the waves in the Answer and §4, whose dependencies
+are now the track rows' `Depends on` lists.
+
 ## Answer
 
 The user proposed five features: (A) colour vision, (B) signal channels,
@@ -18,7 +26,7 @@ touches, so that three sessions can run at once:
 | T27 Social Signals and Exchange | F01 colour vision (A); F02 signals (B); F03 giving energy, with steal taking a fixed bite (C) | perception and NearbyCreature; vote catalog |
 | T28 Niche Construction | F01 carrying and food caching (E1); F02 digging and building barriers (E2) | world grid, vote catalog, move cost |
 
-Waves (a wave starts when its dependencies close):
+Waves (a wave starts when its dependencies close; superseded by the track rows' dependencies):
 
 1. T26.F01 ∥ T25.F10 ∥ T27.F01
 2. T26.F02 ∥ T27.F03
@@ -199,7 +207,7 @@ its neighbours can perceive.
 **Shape.** `GiveEnergy` is a directed kind (drive plus eight directions),
 the analog of trophallaxis and parental feeding.
 
-- The giver moves one fixed **bite** per action (config), losslessly. The
+- *(Superseded by T27.F03's heritable share.)* The giver moves one fixed **bite** per action (config), losslessly. The
   recipient is clamped at capacity and the excess is booked as loss.
 - `StealEnergy` moves to the same bite rule, and the `StealEnergyAmount`
   parameter is retired. This owns the carried "unbounded steal request"
@@ -262,7 +270,7 @@ the evolvable range, so the lab sentinel still holds.
 - Carried food cannot be eaten from a slot. It must be placed on the
   ground and eaten there (user ruling, review round 5 finding 6).
 - Place puts the named slot's item into the target cell. Food adds density,
-  capped at 1.0. A barrier needs a free, unoccupied cell.
+  capped at 1.0 *(superseded: the type's configured `max_density`)*. A barrier needs a free, unoccupied cell.
 - Failures are: nothing there, slot occupied or empty, target blocked. Each
   failure pays the effort floor, and no fallback slot is chosen (archived
   T06.F01).
@@ -272,7 +280,7 @@ the evolvable range, so the lab sentinel still holds.
 
 **Other rules.**
 
-- A load surcharge per occupied slot goes through T26.F01's move-cost hook.
+- A load surcharge per occupied slot goes through T26.F01's move-cost hook *(superseded: the mechanics' action cost law, T30.F06)*.
   The initial value is the archived 0.05; the spec sets the default.
 - Death drops follow the archived T06.F01 contract.
 
@@ -375,7 +383,7 @@ dependencies instead:
 T27.F01 derives RGB at perception time rather than caching it on the
 creature, so it does not touch the constructors T26.F01 reorganizes.
 
-Waves (corrected after review rounds 1–5): wave 1 T26.F01 ∥ T25.F10 ∥
+Waves (corrected after review rounds 1–5; superseded by the track rows' dependencies): wave 1 T26.F01 ∥ T25.F10 ∥
 T27.F01; wave 2 T26.F02 ∥ T27.F03; wave 3 T27.F02 ∥ T28.F01 (T27.F02 waits
 for T27.F03 so the track's long run includes giving); wave 4 T28.F02.
 

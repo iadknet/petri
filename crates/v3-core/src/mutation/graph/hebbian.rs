@@ -16,7 +16,8 @@
 //! - ClearLearningOverride: a member not `Inherit` becomes `Inherit`
 //! - MutateHebbianRule, MutateHebbianRate, ToggleHebbianLamarckian,
 //!   EnableRewardModulation, DisableRewardModulation, MutateRewardSource,
-//!   MutateTraceDecay: change a stored learning (lone, `Own`, present slot)
+//!   MutateTraceDecay, MutateExpectationRate (T31.F02): change a stored
+//!   learning (lone, `Own`, present slot)
 //! - EnableRetention, DisableRetention, MutateRetention (T25.F09): move a
 //!   stored learning's retention `ρ` on and off 1 and step its deficit
 //!   `1 − ρ`
@@ -115,8 +116,8 @@ pub(super) fn can_enable_reward_modulation(def: &CgpGraphBackendDef, target: Tar
     stored(def, target).is_some_and(|learning| learning.modulation.is_none())
 }
 
-/// `DisableRewardModulation`, `MutateRewardSource`, `MutateTraceDecay`: a
-/// stored learning with modulation.
+/// `DisableRewardModulation`, `MutateRewardSource`, `MutateTraceDecay`,
+/// `MutateExpectationRate`: a stored learning with modulation.
 pub(super) fn is_reward_modulated(def: &CgpGraphBackendDef, target: Target) -> bool {
     stored(def, target).is_some_and(|learning| learning.modulation.is_some())
 }
@@ -230,6 +231,18 @@ fn mutate_broadcast<V, R: Rng>(
     Ok(broadcast)
 }
 
+/// `learning` with its modulation edited by `edit`, the rest of the
+/// learning kept; a learning without modulation is unchanged.
+fn edit_modulation(
+    learning: Option<Learning>,
+    edit: impl FnOnce(RewardModulationConfig) -> RewardModulationConfig,
+) -> Option<Learning> {
+    learning.map(|learning| Learning {
+        modulation: learning.modulation.map(edit),
+        ..learning
+    })
+}
+
 /// `EnableHebbian`'s value law: a fresh pure-Hebbian learning, in draw
 /// order rule, rate, clamp, inheritance.
 pub(super) fn draw_hebbian_config(rng: &mut dyn RngCore) -> Learning {
@@ -245,12 +258,15 @@ pub(super) fn draw_hebbian_config(rng: &mut dyn RngCore) -> Learning {
 }
 
 /// `EnableRewardModulation`'s value law: a fresh modulation, in draw order
-/// channel, decay.
+/// channel, decay, expectation rate (log-uniform over `[10⁻⁴, 1]`,
+/// T31.F02 invariant 6).
 pub(super) fn draw_modulation(rng: &mut dyn RngCore) -> RewardModulationConfig {
     let channel = OutcomeChannel::ALL[rng.gen_range(0..OutcomeChannel::ALL.len())];
+    let trace_decay = rng.gen_range(0.5f32..0.99);
     RewardModulationConfig {
         reward_source: channel,
-        trace_decay: rng.gen_range(0.5f32..0.99),
+        trace_decay,
+        expectation_rate: draw_rate(rng),
     }
 }
 
@@ -281,23 +297,34 @@ fn draw_u(_: Option<Learning>, rng: &mut dyn RngCore) -> f32 {
     rng.gen_range(-1.0f32..=1.0)
 }
 
-/// The smallest deficit `1 − ρ` the enable draw and the step reach
-/// (T25.F09 invariant 6).
-pub(super) const RETENTION_DEFICIT_MIN: f32 = 1e-4;
+/// The smallest rate the log-uniform draw and the step reach: a retention's
+/// deficit `1 − ρ` (T25.F09 invariant 6) and an expectation rate (T31.F02).
+pub(super) const RATE_MIN: f32 = 1e-4;
 
-/// `EnableRetention`'s value law: one `u = gen_range(−4..=0)`, `ρ = 1 −
-/// 10ᵘ`, so the deficit is log-uniform over `[10⁻⁴, 1]`.
-pub(super) fn draw_retention(rng: &mut dyn RngCore) -> f32 {
+/// A rate log-uniform over `[10⁻⁴, 1]`: one `u = gen_range(−4..=0)`,
+/// `10ᵘ`.
+pub(super) fn draw_rate(rng: &mut dyn RngCore) -> f32 {
     let u = rng.gen_range(-4.0f32..=0.0);
-    1.0 - 10f32.powf(u)
+    10f32.powf(u)
 }
 
-/// `MutateRetention`'s per-target law: the deficit `d = 1 − ρ` steps by
-/// one `u ∈ [−1, 1]`, `d ← (d · (1 + 0.3u)).clamp(10⁻⁴, 1)` (`perturb`'s
-/// multiplicative branch, a log-space step), and `ρ = 1 − d`.
+/// A rate's step by one `u ∈ [−1, 1]`: `(rate · (1 + 0.3u)).clamp(10⁻⁴,
+/// 1)` (`perturb`'s multiplicative branch, a log-space step); a rate below
+/// the floor steps up to it.
+pub(super) fn step_rate(rate: f32, u: f32) -> f32 {
+    (rate * (1.0 + 0.3 * u)).clamp(RATE_MIN, 1.0)
+}
+
+/// `EnableRetention`'s value law: `ρ = 1 − d` for a drawn rate `d`, so
+/// the deficit is log-uniform over `[10⁻⁴, 1]`.
+pub(super) fn draw_retention(rng: &mut dyn RngCore) -> f32 {
+    1.0 - draw_rate(rng)
+}
+
+/// `MutateRetention`'s per-target law: the deficit `d = 1 − ρ` takes the
+/// rate step and `ρ = 1 − d`.
 pub(super) fn step_retention(retention: f32, u: f32) -> f32 {
-    let deficit = 1.0 - retention;
-    1.0 - (deficit * (1.0 + 0.3 * u)).clamp(RETENTION_DEFICIT_MIN, 1.0)
+    1.0 - step_rate(1.0 - retention, u)
 }
 
 /// `EnableHebbian`: one fresh learning, written to every admitted target.
@@ -493,14 +520,9 @@ pub(crate) fn mutate_reward_source_in_def(
                 draw_other(&OutcomeChannel::ALL, current, rng)
             },
             apply: |learning, &reward_source| {
-                learning.map(|learning| Learning {
-                    modulation: learning
-                        .modulation
-                        .map(|modulation| RewardModulationConfig {
-                            reward_source,
-                            ..modulation
-                        }),
-                    ..learning
+                edit_modulation(learning, |modulation| RewardModulationConfig {
+                    reward_source,
+                    ..modulation
                 })
             },
         },
@@ -520,14 +542,31 @@ pub(crate) fn mutate_trace_decay_in_def(
         Law {
             draw: draw_u,
             apply: |learning, &u| {
-                learning.map(|learning| Learning {
-                    modulation: learning
-                        .modulation
-                        .map(|modulation| RewardModulationConfig {
-                            trace_decay: perturb(modulation.trace_decay, u),
-                            ..modulation
-                        }),
-                    ..learning
+                edit_modulation(learning, |modulation| RewardModulationConfig {
+                    trace_decay: perturb(modulation.trace_decay, u),
+                    ..modulation
+                })
+            },
+        },
+    )
+}
+
+/// `MutateExpectationRate` (T31.F02 invariant 7): one `u`, each target
+/// taking the rate step on its own expectation rate.
+pub(crate) fn mutate_expectation_rate_in_def(
+    def: &mut CgpGraphBackendDef,
+    rng: &mut impl Rng,
+) -> Result<Broadcast, MutationSkipReason> {
+    mutate_broadcast(
+        def,
+        is_reward_modulated,
+        rng,
+        Law {
+            draw: draw_u,
+            apply: |learning, &u| {
+                edit_modulation(learning, |modulation| RewardModulationConfig {
+                    expectation_rate: step_rate(modulation.expectation_rate, u),
+                    ..modulation
                 })
             },
         },
@@ -636,6 +675,7 @@ mod tests {
             modulation: Some(RewardModulationConfig {
                 reward_source: OutcomeChannel::EnergyDelta,
                 trace_decay: 0.9,
+                expectation_rate: 0.5,
             }),
             ..hebbian()
         }
@@ -872,6 +912,89 @@ mod tests {
         );
     }
 
+    /// `MutateExpectationRate` (T31.F02 invariant 7): the rate step
+    /// `α·(1 + 0.3u)`, `u ∈ [−1, 1]`, kept in `[10⁻⁴, 1]`, the rest of the
+    /// learning kept; a learning without modulation is never a target.
+    #[test]
+    fn mutate_expectation_rate_takes_the_rate_step_and_keeps_the_rest() {
+        let before = modulated();
+        let mut changed = 0usize;
+        for seed in 0u64..64 {
+            let mut def = def_with_nodes(vec![node_with_reward_modulation()]);
+            mutate_expectation_rate_in_def(&mut def, &mut rng(seed)).unwrap();
+            let after = first(&def).unwrap();
+            let modulation = after.modulation.unwrap();
+            let rate = modulation.expectation_rate;
+            assert!(
+                (0.5 * 0.7..=0.5 * 1.3).contains(&rate),
+                "seed {seed}: {rate}"
+            );
+            assert_eq!(
+                Learning {
+                    modulation: Some(RewardModulationConfig {
+                        expectation_rate: 0.5,
+                        ..modulation
+                    }),
+                    ..after
+                },
+                before,
+                "seed {seed}"
+            );
+            changed += usize::from(rate != 0.5);
+        }
+        assert!(changed > 0, "no seed moved the rate");
+        let mut def = def_with_nodes(vec![node_with_hebbian()]);
+        assert_eq!(
+            mutate_expectation_rate_in_def(&mut def, &mut rng(42)),
+            Err(MutationSkipReason::NoApplicableTarget)
+        );
+    }
+
+    /// The rate step clamps to `[10⁻⁴, 1]`: a loaded rate below the floor,
+    /// 0 included, steps up to it, and 1 cannot grow.
+    #[test]
+    fn the_rate_step_clamps_to_the_floor_and_one() {
+        assert_eq!(step_rate(0.0, 1.0), RATE_MIN);
+        assert_eq!(step_rate(1e-6, 0.0), RATE_MIN);
+        assert_eq!(step_rate(1.0, 1.0), 1.0);
+        assert_eq!(step_rate(0.5, -1.0), 0.5 * 0.7);
+    }
+
+    /// `draw_modulation` draws the channel, the trace decay and then the
+    /// rate `10ᵘ`, `u = gen_range(−4..=0)` (T31.F02 invariant 6).
+    #[test]
+    fn draw_modulation_draws_the_rate_third() {
+        for seed in 0u64..64 {
+            let mut expected = rng(seed);
+            let channel = OutcomeChannel::ALL[expected.gen_range(0..OutcomeChannel::ALL.len())];
+            let trace_decay = expected.gen_range(0.5f32..0.99);
+            let rate = 10f32.powf(expected.gen_range(-4.0f32..=0.0));
+            let mut actual = rng(seed);
+            assert_eq!(
+                draw_modulation(&mut actual),
+                RewardModulationConfig {
+                    reward_source: channel,
+                    trace_decay,
+                    expectation_rate: rate,
+                }
+            );
+            assert_eq!(actual.gen::<u64>(), expected.gen::<u64>());
+        }
+    }
+
+    proptest::proptest! {
+        /// The birth draw and the step keep every rate in `[10⁻⁴, 1]`.
+        #[test]
+        fn the_rate_draw_and_step_stay_in_range(
+            seed in proptest::prelude::any::<u64>(), rate in 0.0f32..=1.0, u in -1.0f32..=1.0,
+        ) {
+            let drawn = draw_rate(&mut rng(seed));
+            proptest::prop_assert!((RATE_MIN..=1.0).contains(&drawn), "{}", drawn);
+            let stepped = step_rate(rate, u);
+            proptest::prop_assert!((RATE_MIN..=1.0).contains(&stepped), "{}", stepped);
+        }
+    }
+
     type Operator =
         fn(&mut CgpGraphBackendDef, &mut SmallRng) -> Result<Broadcast, MutationSkipReason>;
 
@@ -906,7 +1029,7 @@ mod tests {
     }
 
     /// The learning operators over their predicates.
-    const OPERATORS: [(&str, Operator, TargetPredicate); 12] = [
+    const OPERATORS: [(&str, Operator, TargetPredicate); 13] = [
         ("enable", enable_hebbian_in_def, can_enable_hebbian),
         ("disable", disable_hebbian_in_def, can_disable_hebbian),
         ("rule", mutate_hebbian_rule_in_def, stores_learning),
@@ -935,6 +1058,11 @@ mod tests {
         ),
         ("disable_retention", disable_retention_in_def, is_decaying),
         ("retention", mutate_retention_in_def, is_decaying),
+        (
+            "expectation_rate",
+            mutate_expectation_rate_in_def,
+            is_reward_modulated,
+        ),
     ];
 
     /// Invariant 9: each operator picks one lone edge uniformly among the
@@ -1239,6 +1367,7 @@ mod tests {
             c.modulation = Some(RewardModulationConfig {
                 reward_source: OutcomeChannel::DamageDelta,
                 trace_decay: 0.004,
+                expectation_rate: 0.0,
             });
         });
         let high = with(modulated(), |c| c.learning_rate = 0.5);
@@ -1317,6 +1446,7 @@ mod tests {
                 c.modulation = Some(RewardModulationConfig {
                     reward_source: OutcomeChannel::ActionSuccess,
                     trace_decay: 0.7,
+                    expectation_rate: 0.0,
                 });
             })),
         ];
@@ -1487,6 +1617,13 @@ mod tests {
                 let u = draw_u(None, rng);
                 modulated(&|m| RewardModulationConfig {
                     trace_decay: perturb(m.trace_decay, u),
+                    ..m
+                })
+            }
+            "expectation_rate" => {
+                let u = draw_u(None, rng);
+                modulated(&|m| RewardModulationConfig {
+                    expectation_rate: step_rate(m.expectation_rate, u),
                     ..m
                 })
             }

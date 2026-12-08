@@ -3,7 +3,3 @@
 # scripts/architecture-check.mjs fails on any other violation, on an entry the
 # code no longer needs, and on a debt ID section 5 no longer lists. Paying a
 # debt deletes its lines here and its row there.
-
-G2 mutation/topology/routing.rs runtime::routing
-G2 mutation/vm/operators.rs runtime::vm
-G12 mutation/engine/mod.rs creature::parseability

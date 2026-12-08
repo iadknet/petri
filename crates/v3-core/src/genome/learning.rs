@@ -23,7 +23,28 @@ pub enum HebbianRule {
 impl HebbianRule {
     /// Every rule, in declaration order.
     pub const ALL: [Self; 4] = [Self::Classic, Self::Oja, Self::AntiHebb, Self::Covariance];
+
+    /// The `petri.plasticity_rule` key.
+    #[must_use]
+    pub const fn as_key(self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Oja => "oja",
+            Self::AntiHebb => "anti_hebb",
+            Self::Covariance => "covariance",
+        }
+    }
 }
+
+// `ALL[i]` is the rule with discriminant `i`, so `rule as usize` is its
+// position in `ALL`.
+const _: () = {
+    let mut i = 0;
+    while i < HebbianRule::ALL.len() {
+        assert!(HebbianRule::ALL[i] as usize == i);
+        i += 1;
+    }
+};
 
 /// Reward modulation config for three-factor plasticity.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -31,6 +52,9 @@ pub struct RewardModulationConfig {
     pub reward_source: OutcomeChannel,
     /// Eligibility retention per world tick, in [0.0, 1.0] (I1).
     pub trace_decay: f32,
+    /// The rate `α` the learner's expectation of its read signal tracks it
+    /// at, in [0.0, 1.0] (T31.F02): `e ← e + α·(s − e)` per reward step.
+    pub expectation_rate: f32,
 }
 
 /// One learnable number's learning (T25.F06, T25.F12): stored on a lone
@@ -62,8 +86,9 @@ pub struct Learning {
 }
 
 impl Learning {
-    /// I1 for learning (T25.F06, T25.F09): every value finite, the learning
-    /// rate, trace decay and retention in `[0, 1]` and the clamp in
+    /// I1 for learning (T25.F06, T25.F09, T31.F02): every value finite, the
+    /// learning rate, trace decay, expectation rate and retention in
+    /// `[0, 1]` and the clamp in
     /// `[0.01, 10]`. The enable draws and perturbation laws keep it by
     /// construction; the load boundary checks it
     /// ([`super::cgp::validate_graph`]).
@@ -72,9 +97,10 @@ impl Learning {
         (0.0..=1.0).contains(&self.learning_rate)
             && (0.01..=10.0).contains(&self.weight_clamp)
             && (0.0..=1.0).contains(&self.retention)
-            && self
-                .modulation
-                .is_none_or(|modulation| (0.0..=1.0).contains(&modulation.trace_decay))
+            && self.modulation.is_none_or(|modulation| {
+                (0.0..=1.0).contains(&modulation.trace_decay)
+                    && (0.0..=1.0).contains(&modulation.expectation_rate)
+            })
     }
 }
 

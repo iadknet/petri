@@ -22,7 +22,7 @@ fn noop_counts_each_applied_attempt() {
             sim.creatures[id].lifetime_action_attempted_count,
             u64::from(attempts)
         );
-        assert_eq!(sim.stats.last_tick_noop, attempts);
+        assert_eq!(sim.stats.last_tick_actions[ActionType::NoOp], attempts);
         assert_eq!(
             sim.stats.energy_flows.action_charges[ActionType::NoOp],
             f64::from(attempts)
@@ -377,7 +377,9 @@ fn food_credit_is_observed_before_cap_and_can_recover_an_exhausted_creature() {
 
 /// One Graph node whose single compute node carries plasticity; with
 /// `reward` it is reward-modulated on `EnergyDelta`.
-fn learning_genome(reward: bool) -> crate::genome::CreatureGenome {
+/// One reward-modulated (`Some` expectation rate) or pure-Hebbian (`None`)
+/// edge on `EnergyDelta`.
+fn learning_genome(expectation_rate: Option<f32>) -> crate::genome::CreatureGenome {
     use crate::contracts::NodeId;
     use crate::contracts::OutcomeChannel;
     use crate::genome::cgp::{CgpGraphBackendDef, ComputeNodeKind, GraphEdge, GraphSource};
@@ -405,9 +407,12 @@ fn learning_genome(reward: bool) -> crate::genome::CreatureGenome {
                             learning_rate: 0.5,
                             weight_clamp: 2.0,
                             lamarckian: false,
-                            modulation: reward.then_some(RewardModulationConfig {
-                                reward_source: OutcomeChannel::EnergyDelta,
-                                trace_decay: 0.5,
+                            modulation: expectation_rate.map(|expectation_rate| {
+                                RewardModulationConfig {
+                                    reward_source: OutcomeChannel::EnergyDelta,
+                                    trace_decay: 0.5,
+                                    expectation_rate,
+                                }
                             }),
                             retention: 1.0,
                         }),
@@ -425,7 +430,7 @@ fn learning_genome(reward: bool) -> crate::genome::CreatureGenome {
 /// death cause, while its reward-modulated updates still run.
 #[test]
 fn reward_learning_charges_no_energy() {
-    let (mut sim, id) = make_sim_with_custom_genome(1.0, learning_genome(true));
+    let (mut sim, id) = make_sim_with_custom_genome(1.0, learning_genome(Some(0.0)));
     sim.config.energy.lifecycle.energy_decay_per_tick = 0.0;
     sim.config.energy.lifecycle.genome_carry_cost_per_unit = 0.0;
     sim.config.energy.costs.noop_cost = 0.0;
@@ -447,7 +452,8 @@ fn reward_phase_zero_floor_reaches_only_reward_learners_with_an_outcome_bank() {
         ("plain Hebbian learner", false, true, false),
         ("newborn reward learner", true, false, false),
     ] {
-        let (mut sim, id) = make_sim_with_custom_genome(1.0, learning_genome(reward));
+        let (mut sim, id) =
+            make_sim_with_custom_genome(1.0, learning_genome(reward.then_some(0.0)));
         let mut outcomes = OutcomeAccumulator::default();
         if banked {
             outcomes.snapshot_energy(id, 1.0);
@@ -460,6 +466,45 @@ fn reward_phase_zero_floor_reaches_only_reward_learners_with_an_outcome_bank() {
     }
 }
 
+/// Phase 2.5 hands learning the tick's bank through the one outcome read on
+/// the creature's energy scale, under both `SensorScale` values, while
+/// `previous_outcome` keeps the raw bank (T31.F02 invariant 2). At
+/// expectation rate 1 the learner's expectation is the read signal itself.
+#[test]
+fn reward_learning_reads_the_energy_scaled_bank_and_stores_the_raw_one() {
+    use crate::config::SensorScale;
+    use crate::contracts::OutcomeChannel;
+    let energy = OutcomeChannel::EnergyDelta as usize;
+    let (mut sim, id) = make_sim_with_custom_genome(50.0, learning_genome(Some(1.0)));
+    let own = sim.creatures[id].genome().body().capacity();
+    let reference = 3.0 * own;
+    sim.config.energy.capacity.reference = reference;
+    let mut previous = 0.0;
+    for (scale, denominator) in [(SensorScale::Reference, reference), (SensorScale::Own, own)] {
+        sim.config.energy.capacity.sensor_scale = scale;
+        sim.creatures[id]
+            .runtime_mut()
+            .learned
+            .set_slot(0, 0, 0.5, 1.0);
+        let mut outcomes = OutcomeAccumulator::default();
+        outcomes.snapshot_energy(id, 40.0);
+        sim.creatures[id].energy = 50.0;
+        super::super::run_reward_learning(&mut sim, &outcomes);
+        let creature = &sim.creatures[id];
+        assert_eq!(creature.previous_outcome[energy], 10.0, "{scale:?}");
+        let edge = creature.graph_runtime().learned().edges(0).next().unwrap();
+        let read = 10.0 / denominator;
+        assert_eq!(edge.expectation, Some(read), "{scale:?}");
+        // δ = s − e: e is the previous scale's read, 0 the first time.
+        assert_eq!(
+            edge.learned,
+            Some(0.5 + 0.5 * (read - previous)),
+            "{scale:?}"
+        );
+        previous = read;
+    }
+}
+
 /// One Graph node with no compute node whose one `Eat` vote edge reads
 /// shared memory and is reward-modulated on `EnergyDelta` (T25.F06).
 fn sink_learning_genome() -> crate::genome::CreatureGenome {
@@ -469,7 +514,7 @@ fn sink_learning_genome() -> crate::genome::CreatureGenome {
         CgpGraphBackendDef, EdgeOccurrence, GraphEdge, GraphSource, OutputSinkKind,
     };
     use crate::genome::{BackendDef, HebbianRule, Learning, RewardModulationConfig};
-    let mut genome = learning_genome(true);
+    let mut genome = learning_genome(Some(0.0));
     let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
     let eat = def.sink_surface(OutputSinkKind::ActionVote(VoteSink::Eat));
     def.push_edge(
@@ -491,10 +536,11 @@ fn sink_learning_genome() -> crate::genome::CreatureGenome {
             modulation: Some(RewardModulationConfig {
                 reward_source: OutcomeChannel::EnergyDelta,
                 trace_decay: 0.5,
+                expectation_rate: 0.0,
             }),
             retention: 1.0,
         }));
-    *genome.nodes[0].backend_edit().1 = BackendDef::Graph(def);
+    *genome.node_mut(0).unwrap().into_backend_edit().1 = BackendDef::Graph(def);
     genome
 }
 

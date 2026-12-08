@@ -70,6 +70,8 @@ const DEATH_CAUSES: Record<string, string> = {
 	action_reproduce: "Reproducing",
 	action_steal_energy: "Stealing",
 	action_give_energy: "Giving",
+	action_pick_up: "Picking up food",
+	action_place: "Setting food down",
 	parental_transfer: "Litter handed over",
 	predation: "Killed by a predator",
 	gift: "Gave its last energy away",

@@ -2,9 +2,11 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiRequestError, api } from "../api/rest.ts";
 import { useConfigStore } from "../stores/config.ts";
+import { useConfigDefaultsStore } from "../stores/configDefaults.ts";
 import { useSimulationStore } from "../stores/simulation.ts";
 import { useStartupConfigStore } from "../stores/startupConfig.ts";
-import { MOCK_CONFIG } from "../test/fixtures.ts";
+import { heldPreset } from "../test/configPanel.tsx";
+import { MOCK_CONFIG, MOCK_DEFAULTS } from "../test/fixtures.ts";
 import { targetSize } from "../test/targetSize.ts";
 import type { FieldError } from "../types/generated/FieldError.ts";
 import { ConfigPanel } from "./ConfigPanel.tsx";
@@ -13,6 +15,8 @@ vi.mock("../api/rest.ts", async (importOriginal) => ({
 	...(await importOriginal<typeof import("../api/rest.ts")>()),
 	api: {
 		patchConfig: vi.fn(),
+		getConfig: vi.fn(),
+		getDefaults: vi.fn(),
 		pause: vi.fn(),
 	},
 }));
@@ -37,6 +41,8 @@ describe("ConfigPanel", () => {
 		useConfigStore.getState().setServerConfig(MOCK_CONFIG, "paused");
 		useSimulationStore.getState().setSimState("paused");
 		useStartupConfigStore.getState().hydrateFromServerConfig(MOCK_CONFIG);
+		useConfigDefaultsStore.getState().reset();
+		useConfigDefaultsStore.getState().setDefaults(MOCK_DEFAULTS);
 		vi.clearAllMocks();
 		vi.mocked(api.patchConfig).mockResolvedValue({
 			protocol_version: "v3alpha1",
@@ -66,8 +72,8 @@ describe("ConfigPanel", () => {
 	it("edits the per-unit rate in the runtime draft and offers no retired supply control", () => {
 		render(<ConfigPanel />);
 		const rate = screen.getByTestId("config-field-mutation-per-unit-rate");
-		// The field shows the default 0.485 / 85 to nine decimals.
-		expect(rate).toHaveValue(0.005705882);
+		// The field shows the default 0.485 / 87 to nine decimals.
+		expect(rate).toHaveValue(0.005574713);
 		for (const retired of [
 			"config-field-mutation-per-unit-supply-enabled",
 			"config-field-mutation-mutation-probability",
@@ -126,12 +132,103 @@ describe("ConfigPanel", () => {
 		expect(screen.getByTestId("startup-field-energy-initial-energy")).toBeInTheDocument();
 	});
 
-	it("renders the primary food defaults", () => {
-		act(() => useStartupConfigStore.getState().reset());
+	it("renders the startup preset hydrated from the live config", () => {
 		render(<ConfigPanel />);
-		expect(screen.getByTestId("startup-field-food-type-0-initial-coverage")).toHaveValue(0.54);
+		expect(screen.getByTestId("startup-field-food-type-0-initial-coverage")).toHaveValue(0.15);
 		expect(screen.queryByTestId("startup-food-type-card-1")).not.toBeInTheDocument();
 		expect(screen.getByTestId("config-field-energy-costs-eat-reward-per-food")).toHaveValue(5);
+	});
+
+	describe("defaults projection", () => {
+		it("resets a live row to the projection config's value", () => {
+			render(<ConfigPanel />);
+			fireEvent.click(screen.getByTestId("reset-mutation-per_unit_rate"));
+			expect(useConfigStore.getState().localDraft?.mutation.per_unit_rate).toBe(
+				MOCK_DEFAULTS.config.mutation.per_unit_rate,
+			);
+			fireEvent.click(screen.getByTestId("reset-mutation-genome_size_pressure_enabled"));
+			expect(useConfigStore.getState().localDraft?.mutation.genome_size_pressure_enabled).toBe(
+				MOCK_DEFAULTS.config.mutation.genome_size_pressure_enabled,
+			);
+		});
+
+		it("resets a restart row to the projection config's value at its config path", () => {
+			render(<ConfigPanel />);
+			fireEvent.click(screen.getByRole("tab", { name: /On Restart/ }));
+			fireEvent.click(screen.getByTestId("reset-population-initial_creatures"));
+			fireEvent.click(screen.getByTestId("reset-energy-initial_energy"));
+			fireEvent.click(screen.getByTestId("reset-world-edge_mode"));
+			expect(heldPreset().population.initial_creatures).toBe(
+				MOCK_DEFAULTS.config.population.initial_creatures,
+			);
+			expect(heldPreset().energy.initial_energy).toBe(
+				MOCK_DEFAULTS.config.energy.lifecycle.initial_energy,
+			);
+			expect(heldPreset().world.edge_mode).toBe(MOCK_DEFAULTS.config.world.edge_mode);
+			expect(screen.queryByTestId("reset-seed")).not.toBeInTheDocument();
+		});
+
+		it("renders the founder tooltips from the projection's counts, and the search finds them", () => {
+			render(<ConfigPanel />);
+			const search = screen.getByTestId("config-search");
+			const { brain_units, body_units, genome_size } = MOCK_DEFAULTS.founder;
+
+			fireEvent.change(search, {
+				target: { value: `the founder has ${brain_units} brain units` },
+			});
+			expect(screen.getByText("Rate per Brain Unit")).toBeInTheDocument();
+			// The matched help shows inline under its row.
+			expect(
+				screen.getAllByText(new RegExp(`the founder has ${brain_units} brain units`)).length,
+			).toBeGreaterThan(0);
+
+			fireEvent.change(search, {
+				target: { value: `the founder has ${body_units} body genes` },
+			});
+			expect(screen.getByText("Rate per Body Gene")).toBeInTheDocument();
+
+			fireEvent.change(search, { target: { value: `founder's ${genome_size}` } });
+			expect(screen.getByText("Replication Cost / Unit")).toBeInTheDocument();
+
+			fireEvent.change(search, {
+				target: { value: `founder-sized genome (${genome_size} units)` },
+			});
+			expect(screen.getByText("Gestation Ticks / Founder Genome")).toBeInTheDocument();
+
+			fireEvent.change(search, { target: { value: "founder's 87" } });
+			expect(screen.queryByText("Replication Cost / Unit")).not.toBeInTheDocument();
+		});
+
+		it.each([
+			["the live config", () => useConfigStore.getState().reset()],
+			["the defaults projection", () => useConfigDefaultsStore.getState().reset()],
+		])("renders no field before %s arrives", (_, clear) => {
+			act(clear);
+			render(<ConfigPanel />);
+			for (const tab of ["live", "restart"]) {
+				const panel = document.getElementById(`config-tabpanel-${tab}`)!;
+				expect(within(panel).getByTestId("config-loading")).toHaveTextContent("Loading settings");
+				expect(within(panel).queryByRole("spinbutton")).not.toBeInTheDocument();
+				expect(within(panel).queryByRole("switch")).not.toBeInTheDocument();
+			}
+		});
+
+		it("offers a Retry after a failed fetch that fetches the missing projection", async () => {
+			act(() => {
+				useConfigDefaultsStore.getState().reset();
+				useConfigDefaultsStore.getState().setStatus("failed");
+			});
+			vi.mocked(api.getDefaults).mockResolvedValueOnce(MOCK_DEFAULTS);
+			render(<ConfigPanel />);
+
+			fireEvent.click(screen.getAllByTestId("config-loading-retry")[0]!);
+
+			await waitFor(() =>
+				expect(screen.getByTestId("config-field-mutation-per-unit-rate")).toBeInTheDocument(),
+			);
+			expect(api.getDefaults).toHaveBeenCalledOnce();
+			expect(api.getConfig).not.toHaveBeenCalled();
+		});
 	});
 
 	it("startup edits do not modify runtime local draft for startup-only fields", () => {
@@ -140,7 +237,7 @@ describe("ConfigPanel", () => {
 			target: { value: "0.75" },
 		});
 
-		expect(useStartupConfigStore.getState().preset.world.food.types[0]!.initial_density).toBe(0.75);
+		expect(heldPreset().world.food.types[0]!.initial_density).toBe(0.75);
 		expect(useConfigStore.getState().localDraft?.world.food.types[0]?.initial_density).toBe(1.0);
 	});
 
@@ -157,15 +254,6 @@ describe("ConfigPanel", () => {
 			useSimulationStore.getState().setSimState("running");
 		});
 		expect(screen.getByTestId("config-field-energy-costs-move-cost")).toBeDisabled();
-	});
-
-	it("shows runtime unavailable message when runtime config is missing", () => {
-		useConfigStore.getState().reset();
-		render(<ConfigPanel />);
-
-		expect(
-			screen.getByText("Runtime config unavailable. Restart to initialize the simulation."),
-		).toBeInTheDocument();
 	});
 
 	it("omits retired newborn backend controls", () => {
@@ -279,12 +367,12 @@ describe("ConfigPanel", () => {
 			target: { value: "1.4" },
 		});
 
-		expect(useStartupConfigStore.getState().preset.world.food.fertility).toMatchObject({
+		expect(heldPreset().world.food.fertility).toMatchObject({
 			enabled: true,
 			min_fertility: 0.6,
 			max_fertility: 1.7,
 		});
-		expect(useStartupConfigStore.getState().preset.world.food.annealing).toMatchObject({
+		expect(heldPreset().world.food.annealing).toMatchObject({
 			enabled: true,
 			ramp_ticks: 9000,
 			initial_min_fertility: 0.8,
@@ -308,14 +396,12 @@ describe("ConfigPanel", () => {
 		fireEvent.change(screen.getByTestId("startup-field-food-type-1-growth-inhibitor"), {
 			target: { value: "0.45" },
 		});
-		expect(useStartupConfigStore.getState().preset.world.food.types[1]!.growth_inhibitor).toBe(
-			0.45,
-		);
+		expect(heldPreset().world.food.types[1]!.growth_inhibitor).toBe(0.45);
 		fireEvent.click(screen.getByTestId("startup-food-type-remove-1"));
 
 		expect(screen.queryByTestId("startup-food-type-card-1")).not.toBeInTheDocument();
-		expect(useStartupConfigStore.getState().preset.world.food.types).toHaveLength(1);
-		expect(useStartupConfigStore.getState().preset.world.food.types[0]).toMatchObject({
+		expect(heldPreset().world.food.types).toHaveLength(1);
+		expect(heldPreset().world.food.types[0]).toMatchObject({
 			name: "Primary Food",
 			color: "#22c55e",
 			growth_inhibitor: 0.2,
@@ -334,7 +420,7 @@ describe("ConfigPanel", () => {
 
 		fireEvent.change(target, { target: { value: "single_type:1" } });
 
-		expect(useStartupConfigStore.getState().preset.world.food.fertility.layers[0]!.target).toEqual({
+		expect(heldPreset().world.food.fertility.layers[0]!.target).toEqual({
 			SingleType: { type_idx: 1 },
 		});
 	});
@@ -350,9 +436,7 @@ describe("ConfigPanel", () => {
 		fireEvent.click(screen.getByTestId("startup-food-type-remove-1"));
 
 		expect(screen.getByTestId("startup-field-fertility-layer-0-target")).toHaveValue("all_foods");
-		expect(useStartupConfigStore.getState().preset.world.food.fertility.layers[0]!.target).toEqual(
-			"AllFoods",
-		);
+		expect(heldPreset().world.food.fertility.layers[0]!.target).toEqual("AllFoods");
 	});
 
 	it("supports editing fertility layer algorithm settings", () => {
@@ -383,7 +467,7 @@ describe("ConfigPanel", () => {
 			target: { value: "4242" },
 		});
 
-		expect(useStartupConfigStore.getState().preset.world.food.fertility.layers[0]).toEqual({
+		expect(heldPreset().world.food.fertility.layers[0]).toEqual({
 			weight: 0.65,
 			target: "AllFoods",
 			algorithm: {
@@ -408,7 +492,7 @@ describe("ConfigPanel", () => {
 			});
 			fireEvent.click(screen.getByTestId("startup-field-fertility-layer-0-fbm-seed-enabled"));
 			fireEvent.click(screen.getByTestId("startup-field-fertility-layer-0-fbm-seed-randomize"));
-			const fbm = useStartupConfigStore.getState().preset.world.food.fertility.layers[0]?.algorithm;
+			const fbm = heldPreset().world.food.fertility.layers[0]?.algorithm;
 			expect(fbm).toMatchObject({ Fbm: { seed: 2147483648 } });
 
 			fireEvent.change(screen.getByTestId("startup-field-fertility-layer-0-algorithm"), {
@@ -416,8 +500,7 @@ describe("ConfigPanel", () => {
 			});
 			fireEvent.click(screen.getByTestId("startup-field-fertility-layer-0-poisson-seed-enabled"));
 			fireEvent.click(screen.getByTestId("startup-field-fertility-layer-0-poisson-seed-randomize"));
-			const poisson =
-				useStartupConfigStore.getState().preset.world.food.fertility.layers[0]?.algorithm;
+			const poisson = heldPreset().world.food.fertility.layers[0]?.algorithm;
 			expect(poisson).toMatchObject({ PoissonBlobs: { seed: 2147483648 } });
 		} finally {
 			random.mockRestore();
@@ -559,13 +642,13 @@ describe("ConfigPanel", () => {
 		fireEvent.change(input, { target: { value: "20000" } });
 		fireEvent.blur(input);
 
-		expect(useStartupConfigStore.getState().preset.population.initial_creatures).toBe(20000);
+		expect(heldPreset().population.initial_creatures).toBe(20000);
 	});
 
 	it("clamps the slider to the draft-derived bound on every change", () => {
 		render(<ConfigPanel />);
 
-		fireEvent.change(screen.getByLabelText("Food Max Density slider"), {
+		fireEvent.change(screen.getByRole("slider", { name: "Food Max Density slider" }), {
 			target: { value: "0.5" },
 		});
 
@@ -731,9 +814,7 @@ describe("ConfigPanel", () => {
 			fireEvent.change(screen.getByTestId("startup-field-population-founder-profile"), {
 				target: { value: "forage_first_sparse" },
 			});
-			expect(useStartupConfigStore.getState().preset.population.founder_profile).toBe(
-				"forage_first_sparse",
-			);
+			expect(heldPreset().population.founder_profile).toBe("forage_first_sparse");
 		});
 	});
 
@@ -766,7 +847,7 @@ describe("ConfigPanel", () => {
 			expect(screen.getByRole("tab", { name: /On Restart/ })).toHaveTextContent("1");
 			expect(screen.getByText("was 50")).toBeInTheDocument();
 			fireEvent.click(screen.getByTestId("revert-population-initial_creatures"));
-			expect(useStartupConfigStore.getState().preset.population.initial_creatures).toBe(50);
+			expect(heldPreset().population.initial_creatures).toBe(50);
 		});
 	});
 

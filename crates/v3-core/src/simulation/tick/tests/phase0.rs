@@ -229,13 +229,13 @@ fn phase_0_charges_the_founder_its_carrying_cost_beside_decay() {
     let decay = sim.config.energy.lifecycle.energy_decay_per_tick;
     let rate = sim.config.energy.lifecycle.genome_carry_cost_per_unit;
     assert_eq!(rate, 1e-4);
-    // The canonical founder carries 85 genome units: 80 brain units under
-    // the T25.F02 unit rule and the five body genes (T29.F02).
-    assert_eq!(sim.creatures[id].genome_size(), 85);
+    // The canonical founder carries 87 genome units: 80 brain units under
+    // the T25.F02 unit rule and the seven body genes (T29.F02, T29.F03).
+    assert_eq!(sim.creatures[id].genome_size(), 87);
 
     run_phase_0(&mut sim);
 
-    let expected = initial - (decay + 85.0 * rate);
+    let expected = initial - (decay + 87.0 * rate);
     assert_eq!(sim.creatures[id].energy, expected);
     // The carrying charge is visible: decay alone would leave more energy.
     assert!(sim.creatures[id].energy < initial - decay);
@@ -244,14 +244,14 @@ fn phase_0_charges_the_founder_its_carrying_cost_beside_decay() {
 #[test]
 fn phase_0_charge_scales_with_the_genome_size() {
     let initial = 50.0f32;
-    let (mut sim, id) = make_sim_with_custom_genome(initial, sized_genome(7));
+    let (mut sim, id) = make_sim_with_custom_genome(initial, sized_genome(10));
     sim.config.energy.lifecycle.energy_decay_per_tick = 0.0;
     sim.config.energy.lifecycle.genome_carry_cost_per_unit = 1.0;
-    assert_eq!(sim.creatures[id].genome_size(), 7);
+    assert_eq!(sim.creatures[id].genome_size(), 10);
 
     run_phase_0(&mut sim);
 
-    assert_eq!(sim.creatures[id].energy, initial - 7.0);
+    assert_eq!(sim.creatures[id].energy, initial - 10.0);
 }
 
 #[test]

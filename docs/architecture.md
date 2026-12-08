@@ -3,7 +3,7 @@
 **State**: desired. This file describes where the system is going, not what
 the code does today. [Known debts](#5-known-debts) lists where the code
 differs and the row that pays each debt.
-**Last updated**: 2026-10-28
+**Last updated**: 2026-11-05
 
 ## Use this file
 
@@ -69,7 +69,7 @@ flowchart LR
 | `v3-cli` | commands, benchmarks, measurements | simulation rules |
 | `v3-server` | transport, sessions, query projections (the inspector's brain view among them) and its own wire types | simulation rules; core structs on the wire other than `Direction`, `Position`, the id types and the config schema |
 | `v3-lab` | capability assays ([lab contract](lab.md)) | being depended on; anything reaching production |
-| `frontend` | rendering and controls over the server API ([frontend rules](../frontend/AGENTS.md)) | copying a core type by hand or recomputing a simulation rule |
+| `frontend` | rendering and controls over the server API ([frontend rules](../frontend/AGENTS.md)) | copying a core type, a config default or a core constant by hand, or recomputing a simulation rule |
 
 The genome and runtime resolve what the inspector shows through their own
 read APIs; the server only selects, structures and serializes it, and the
@@ -103,11 +103,11 @@ behavior depending on readers. Two prohibitions it does not say:
 
 | Concept | Owner |
 | --- | --- |
-| shared vocabulary: ids, directions, actions, sensor descriptors (fields, field sets, geometry), the brain I/O catalog (action kinds, vote sinks, parameters, widths derived from it), the applied action result (outcome kind, attempt effort and the amount moved); values, and pure functions over them, that no domain above owns (deterministic hashing among them). Behavior a domain owns never moves here to dodge the order | `contracts` |
+| shared vocabulary: ids, directions, actions, sensor descriptors (fields, field sets, geometry), the brain I/O catalog (action kinds, vote sinks, parameters, widths derived from it; the input key vocabulary, one key per input family in catalog order, that sampling, readers, the wire and the inspector derive from), the applied action result (outcome kind, attempt effort and the amount moved); values, and pure functions over them, that no domain above owns (deterministic hashing among them). Behavior a domain owns never moves here to dodge the order | `contracts` |
 | configuration schema, pattern parameters included | `config` |
 | energy and material accounting primitives (death cause, debits, cognition energy, stock and sink records) | energy ledger (`ledger/`) |
 | world state and world-edit primitives | world (`kernel`) |
-| genome structure: chromosomes, nodes, declarations, edges, bundles and wiring; edits that validate and return their effects on inherited values; deterministic analysis, the learning layout among it | genome (the Graph is the aggregate root of edges and bundles) |
+| genome structure: chromosomes, nodes, declarations, edges, bundles and wiring; the VM instruction set with each opcode's operand roles and effect class, declared once; edits that validate and return their effects on inherited values; deterministic analysis, the learning layout among it | genome (the Graph is the aggregate root of edges and bundles) |
 | mutation supply, dispatch and every birth draw | `mutation` (samples; owners apply) |
 | perception | `sensors` |
 | brain execution, its state, learned values and the learning update law | `runtime` |
@@ -135,9 +135,17 @@ flowchart TD
   Reproduction draws from a stream derived from the scheduler's RNG each
   tick; that keeps draw streams as they are, and has been the design since
   independent per-purpose streams were cut on 2026-10-22.
+  A seeded run's results are the same bits on the supported hosts (macOS
+  arm64 and Linux x86_64, at the locked dependencies): core computes
+  its transcendental math (`exp`, `ln`, `powf`, `tanh`, `sin` and the like)
+  through one implementation it owns the choice of, never the host's libm.
 - **Birth**: the birth constructor drafts the child (genome, mutation,
   inherited payload, provenance) and finalizes it; the simulation supplies
-  world context. Design: [T29](roadmaps/t29-heredity.md).
+  world context. Its mutation step (the engine under the config's body
+  ranges and sensor context, then the body clamp) is one operation, which
+  every route that promises a production birth, the lab's and the readers'
+  among them, calls. Design: [T29](roadmaps/t29-heredity.md),
+  [T30.F22](specs/roadmap/t30-f22-the-lab-breeds-as-births-do.md).
 - **Mutation**: the engine dispatches each event to an operator, which
   samples one edit; the genome validates and applies it. Sensor wiring:
   [T25.F11](roadmaps/t25-edge-groups-and-learning.md).
@@ -152,17 +160,17 @@ Delete a line when the code matches. Rows name modules and symbols;
 `scripts/architecture-check.mjs` (in `make check-docs` and `make check`; its
 header says what it checks) enforces section 3 on `v3-core` imports and
 fails an import neither allowed nor listed, or listed and no longer needed.
-Review alone checks the rest: the wire, the frontend, binaries, and sensors'
-field access through another type. Design notes:
+It also fails a field with any `pub` visibility, bare or restricted, on the
+owner types whose state changes only through their own operations: the
+genome root `CreatureGenome` (`genome/mod.rs`), the body chromosome
+`BodyGenome` (`genome/body.rs`) and the Graph aggregate root
+`CgpGraphBackendDef` (`genome/cgp/container.rs`), and a listed type its file
+no longer declares. Review alone checks the rest: the wire, the frontend,
+binaries, and sensors' field access through another type. Design notes:
 [sensor wiring](strategy/group-creation-unification-2026-10-22.md),
 [bundle learning](strategy/bundle-learning-ownership-2026-10-22.md),
 [heredity](strategy/heredity-architecture-2026-10-22.md).
 
 | Debt | Today | Paid by |
 | --- | --- | --- |
-| G2 | Route resolution and jump targets imported from runtime (`mutation::topology::routing`, `mutation::vm::operators`) | T30.F05 |
-| G6 | Every memory slot passes to the child (`creature::birth`) | T29.F03 |
-| G28 | `CreatureGenome.nodes` is a public vector (`genome`), so readers, the lab and tests add, remove, reorder or rewrite nodes outside the genome's operations, behind the inheritance mapping's positional node indices | T30.F17 |
-| G12 | The genome validity gate lives in `creature::parseability`, imported by `mutation::engine` | T30.F05 |
-| G15 | Genome analysis draws randomness (`genome::analysis`, called by `mutation::vm::operators`) | T30.F05 |
-| G23 | Program edits applied in mutation: splice and insertion with jump-reference repair (`mutation::vm::operators::splice_program_with_reference_repair`, also used by `mutation::topology::routing`) the register-count resize with its width predicate (`register_count_moves`, `apply_register_count_mutation`), the dormant-tail copy with its terminal classification and conditional `Halt` (`copy_span_to_dormant_tail`), and route composition through gate writes (`mutation::topology::routing`: `add_gate_write`, `apply_add_route_target`, `apply_add_feedback_route`) | T30.F05 |
+| G31 | `v3-core`'s production transcendental calls (`f32`/`f64` `exp`, `exp2`, `ln`, `ln_1p`, `powf`, `tanh`, `sin`, `cos`, `hypot`; brain node evaluation, action decoding, body-gene mutation, grazing, the food stream, fertility, patterns, config derivation, clade entropy) reach the host's libm, whose last bit differs between macOS and Linux; pins taken on macOS move on Linux CI, and `census_pins`' crafted-population test is ignored off macOS under `WORKAROUND(T30.F27)`, and `platform_digest` in `crates/v3-core/tests/viability.rs` keeps a separate Linux x86_64 expectation for three trajectory tests | T30.F27 |

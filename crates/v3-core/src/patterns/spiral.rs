@@ -56,15 +56,12 @@ pub(super) fn generate(
                     for dx in -ir..=ir {
                         let dist2 = (dx as f64) * (dx as f64) + (dy as f64) * (dy as f64);
                         if dist2 <= thickness_r * thickness_r {
-                            let cell_x = (px + dx as f64).floor() as i32;
-                            let cell_y = (py + dy as f64).floor() as i32;
-                            if cell_x >= bounds.x as i32
-                                && cell_x < (bounds.x + bounds.width) as i32
-                                && cell_y >= bounds.y as i32
-                                && cell_y < (bounds.y + bounds.height) as i32
-                            {
-                                cells.insert((cell_x as u16, cell_y as u16));
-                            }
+                            super::insert_cell_at(
+                                &mut cells,
+                                bounds,
+                                px + dx as f64,
+                                py + dy as f64,
+                            );
                         }
                     }
                 }
@@ -76,10 +73,7 @@ pub(super) fn generate(
         }
     }
 
-    cells
-        .into_iter()
-        .map(|(x, y)| PaintPoint { x, y })
-        .collect()
+    super::into_paint_points(cells)
 }
 
 #[cfg(test)]
@@ -165,17 +159,5 @@ mod tests {
             r3.len(),
             r1.len()
         );
-    }
-
-    #[test]
-    fn spiral_deterministic() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(42);
-        let mut rng2 = SmallRng::seed_from_u64(42);
-        let r1 = generate(bounds, 3, 2, 4, true, 0, &mut rng1);
-        let r2 = generate(bounds, 3, 2, 4, true, 0, &mut rng2);
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
     }
 }

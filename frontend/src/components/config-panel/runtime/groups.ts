@@ -137,6 +137,8 @@ export const RUNTIME_CATEGORIES: ConfigCategory[] = [
 					"energy.costs.move_cost",
 					"energy.costs.eat_cost",
 					"energy.costs.reproduce_attempt_cost",
+					"energy.costs.handling_cost",
+					"energy.costs.load_per_slot",
 				),
 			},
 			{
@@ -225,6 +227,7 @@ export const RUNTIME_CATEGORIES: ConfigCategory[] = [
 				title: "Supply",
 				fields: pick(
 					"mutation.per_unit_rate",
+					"mutation.body_per_unit_rate",
 					"mutation.mesh_layer_probability",
 					"mutation.large_copy_weight_percent",
 				),

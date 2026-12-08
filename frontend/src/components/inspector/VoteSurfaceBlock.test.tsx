@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import { staticInputsPayload } from "../../test/fixtures.ts";
 import { kindCounts, zeroVotes } from "../../test/traceFixtures.ts";
 import type { DirectedVoteKind } from "../../types/generated/DirectedVoteKind.ts";
 import type { Direction } from "../../types/generated/Direction.ts";
@@ -20,20 +21,14 @@ function makeTick(
 		heading,
 		energy_before: 10,
 		energy_after: 9,
-		static_inputs: {
-			food_here: 0,
-			neighbor_food: [0, 0, 0, 0, 0, 0, 0, 0],
-			neighbor_barrier: [0, 0, 0, 0, 0, 0, 0, 0],
-			neighbor_occupied: [0, 0, 0, 0, 0, 0, 0, 0],
-			age_ticks: 0,
-			previous_outcome: [0, 0, 0, 0],
-		},
+		static_inputs: staticInputsPayload(),
 		debug_perception: null,
 		hops: [],
 		passes,
 		final_actions: ["NoOp"],
 		termination_reason: "NoDecision",
 		priority_bid: 0,
+		signal_writes: [null, null, null, null, null, null, null, null],
 		commit_counts: commitCounts,
 	};
 }

@@ -2,9 +2,13 @@ import { create } from "zustand";
 import type { ActionLogEntry } from "../types/generated/ActionLogEntry.ts";
 import type { BrainContext } from "../types/generated/BrainContext.ts";
 import type { BrainView } from "../types/generated/BrainView.ts";
+import type { CreatureDetailResponse } from "../types/generated/CreatureDetailResponse.ts";
 import type { CreatureDiagnosticsResponse } from "../types/generated/CreatureDiagnosticsResponse.ts";
 import type { CreaturePhenotypeResponse } from "../types/generated/CreaturePhenotypeResponse.ts";
 import type { NodeLearning } from "../types/generated/NodeLearning.ts";
+
+/** A creature's carry slots as the detail payload carries them (T28.F01). */
+export type CarriedSlots = CreatureDetailResponse["carried"];
 
 export interface CreatureStats {
 	id: number;
@@ -15,9 +19,13 @@ export interface CreatureStats {
 	generation: number;
 	/** The direction of the creature's last committed `Move` (T11.F30). */
 	heading: string;
+	/** The carry slots in slot order, `null` for an empty one (T28.F01). */
+	carried: CarriedSlots;
 	complexity: number;
 	genomeSize: number;
 	phenotype: CreaturePhenotypeResponse;
+	/** The held signal values by channel (T27.F02); `null` when excluded. */
+	signals: number[] | null;
 }
 
 export interface CreatureSelectionState {
@@ -68,6 +76,7 @@ interface CreatureInspectorState {
 		age: number;
 		generation: number;
 		heading: string;
+		carried: CarriedSlots;
 		complexity: number;
 		genomeSize: number;
 		phenotype: CreaturePhenotypeResponse;
@@ -75,6 +84,7 @@ interface CreatureInspectorState {
 		brainContext: BrainContext;
 		learning?: NodeLearning[];
 		sharedMemory?: number[];
+		signals?: number[];
 		actionLog?: ActionLogEntry[];
 		diagnostics?: CreatureDiagnosticsResponse;
 		incremental?: boolean;
@@ -146,9 +156,11 @@ export const useCreatureInspectorStore = create<CreatureInspectorState>()((set, 
 			age: detail.age,
 			generation: detail.generation,
 			heading: detail.heading,
+			carried: detail.carried,
 			complexity: detail.complexity,
 			genomeSize: detail.genomeSize,
 			phenotype: detail.phenotype,
+			signals: detail.signals ?? null,
 		};
 
 		// Polls exclude the brain; a fetch that carries one carries it under

@@ -4,7 +4,8 @@
 use crate::genome::analysis::{functional_complexity, mesh_reachable_nodes};
 use crate::genome::cgp::{GraphSource, NodeClass, OutputSinkKind};
 use crate::genome::learning::LearningLayout;
-use crate::genome::{BackendDef, CreatureGenome, VmInstruction};
+use crate::genome::vm_isa::{MeshWriteClass, VmEffect};
+use crate::genome::{BackendDef, CreatureGenome};
 
 /// Structural facts about a genome's reachable mesh, independent of any
 /// battery execution.
@@ -43,14 +44,15 @@ pub fn structural_companions(genome: &CreatureGenome) -> StructuralCompanions {
         match &node.backend_def {
             BackendDef::Vm(vm) => {
                 for instruction in &vm.program {
-                    match instruction {
-                        VmInstruction::LoadSlot { .. }
-                        | VmInstruction::LoadSlotImm { .. }
-                        | VmInstruction::LoadSlotPrev { .. } => reads_shared_memory = true,
-                        VmInstruction::StoreSlot { .. }
-                        | VmInstruction::StoreSlotImm { .. }
-                        | VmInstruction::ClearSlot { .. } => writes_shared_memory = true,
-                        _ => {}
+                    match instruction.effect() {
+                        VmEffect::SharedMemoryRead(_) => reads_shared_memory = true,
+                        VmEffect::Write(MeshWriteClass::Memory) => writes_shared_memory = true,
+                        VmEffect::None
+                        | VmEffect::Branch
+                        | VmEffect::Terminal
+                        | VmEffect::InputRead
+                        | VmEffect::ActionQueueRead
+                        | VmEffect::Write(_) => {}
                     }
                 }
             }
@@ -99,7 +101,7 @@ mod tests {
 
     use crate::contracts::NodeId;
     use crate::genome::cgp::{CgpGraphBackendDef, ComputeNode, ComputeNodeKind, GraphEdge};
-    use crate::genome::{HebbianRule, Learning, NodeGenome, VmBackendDef};
+    use crate::genome::{HebbianRule, Learning, NodeGenome, VmBackendDef, VmInstruction};
 
     fn vm_genome(program: Vec<VmInstruction>) -> CreatureGenome {
         CreatureGenome::new(

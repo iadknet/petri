@@ -37,6 +37,19 @@ pub(crate) fn three_factor(w: f32, eta: f32, signal: f32, trace: f32, clamp: f32
     (w + eta * signal * trace).clamp(-clamp, clamp)
 }
 
+/// The expectation step (T31.F02 invariant 5): `e` moved toward the read
+/// signal `s` at rate `alpha`, `(1 − α)·e + α·s` computed in f64 so that no
+/// intermediate overflows, rounded to f32 and clamped to the closed
+/// interval between `e` and `s`: rate 0 returns `e` exactly, rate 1 returns
+/// `s` exactly.
+#[inline]
+pub(crate) fn expectation_step(e: f32, s: f32, alpha: f32) -> f32 {
+    let alpha = f64::from(alpha);
+    // Rounding to the nearest f32 is the step's one lossy conversion.
+    let moved = ((1.0 - alpha) * f64::from(e) + alpha * f64::from(s)) as f32;
+    moved.clamp(e.min(s), e.max(s))
+}
+
 /// The learned-weight decay (T25.F09): `value` relaxed once toward its
 /// birth value, `birth + retention · (value − birth)`.
 #[inline]

@@ -8,21 +8,23 @@
 use slotmap::SlotMap;
 
 use super::{
-    apply_give_energy, apply_move, apply_noop, apply_reproduce, apply_steal_energy, apply_typed_eat,
+    apply_give_energy, apply_move, apply_noop, apply_pick_up, apply_place, apply_reproduce,
+    apply_steal_energy, apply_typed_eat,
 };
 use crate::config::SimulationConfig;
-use crate::contracts::{ActionResult, ActionType, CreatureId, Position, WorldAction};
+use crate::contracts::{ActionResult, ActionType, CreatureId, Material, Position, WorldAction};
 use crate::creature::state::CreatureState;
 use crate::kernel::WorldState;
-use crate::ledger::{applied_debit, ActionCharges, EnergyFlows, FailedActionEffort};
+use crate::ledger::{applied_debit, ActionCharges, EnergyFlows, FailedActionEffort, MaterialFlows};
 
 /// What one action reads and writes: the creatures, the world, the config,
-/// the energy ledger and the tick.
+/// the energy and material ledgers and the tick.
 pub(crate) struct ActionInputs<'a> {
     pub(crate) creatures: &'a mut SlotMap<CreatureId, CreatureState>,
     pub(crate) world: &'a mut WorldState,
     pub(crate) config: &'a SimulationConfig,
     pub(crate) flows: &'a mut EnergyFlows,
+    pub(crate) material: &'a mut MaterialFlows,
     pub(crate) tick: u64,
 }
 
@@ -47,6 +49,8 @@ pub(crate) struct Applied {
     pub(crate) counterpart: Option<CreatureId>,
     /// A span-0 conception the caller delivers.
     pub(crate) conceived: Option<Conception>,
+    /// The material a successful pick-up or place moved (T28.F01, T28.F02).
+    pub(crate) material: Option<Material>,
 }
 
 /// Resolve `action` for the living creature `id`, then settle it.
@@ -61,6 +65,7 @@ pub(crate) fn resolve(
     );
     let mut counterpart = None;
     let mut conceived = None;
+    let mut material = None;
     let result = match *action {
         WorldAction::NoOp => apply_noop(&mut inputs.creatures[id], inputs.config, inputs.flows),
         WorldAction::Eat { type_idx, leave } => apply_typed_eat(
@@ -98,6 +103,16 @@ pub(crate) fn resolve(
             counterpart = recipient;
             result
         }
+        WorldAction::PickUp { direction, slot } => {
+            let (result, moved) = apply_pick_up(inputs, id, direction, slot);
+            material = moved;
+            result
+        }
+        WorldAction::Place { direction, slot } => {
+            let (result, moved) = apply_place(inputs, id, direction, slot);
+            material = moved;
+            result
+        }
     };
     let (energy_after, actor_removed) =
         settle(inputs, id, action.action_type(), &result, charged_before);
@@ -107,6 +122,7 @@ pub(crate) fn resolve(
         actor_removed,
         counterpart,
         conceived,
+        material,
     }
 }
 

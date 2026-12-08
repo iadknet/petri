@@ -1,6 +1,7 @@
 # Local aqua registry for tools absent from the standard registry.
 # cargo-mutants publishes no arm64 macOS binary, so aqua builds it with
-# `cargo install --locked`. Update the version in aqua.yaml.
+# `cargo install --locked`. jscpd comes from its release archives, verified
+# against the release's checksums.txt. Update the versions in aqua.yaml.
 packages:
   - name: crates.io/cargo-mutants
     type: cargo
@@ -9,3 +10,23 @@ packages:
     crate: cargo-mutants
     cargo:
       locked: true
+  - name: kucherenko/jscpd
+    type: github_release
+    repo_owner: kucherenko
+    repo_name: jscpd
+    asset: jscpd-{{.OS}}-{{.Arch}}.tar.gz
+    format: tar.gz
+    files:
+      - name: jscpd
+    replacements:
+      amd64: x64
+    overrides:
+      - goos: linux
+        asset: jscpd-{{.OS}}-{{.Arch}}-gnu.tar.gz
+    supported_envs:
+      - darwin
+      - linux
+    checksum:
+      type: github_release
+      asset: checksums.txt
+      algorithm: sha256

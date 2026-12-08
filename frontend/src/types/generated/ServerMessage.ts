@@ -31,6 +31,24 @@ export type ServerMessage =
 			payload: WorldStaticPayload;
 	  }
 	| {
+			type: "world_barriers";
+			protocol_version: string;
+			projection_revision: number;
+			world_static_revision: number;
+			tick: number;
+			barrier_mask: Array<number>;
+	  }
+	| {
+			type: "world_barrier_diff";
+			protocol_version: string;
+			projection_revision: number;
+			from_world_static_revision: number;
+			world_static_revision: number;
+			tick: number;
+			added: Array<number>;
+			removed: Array<number>;
+	  }
+	| {
 			type: "view_overview";
 			protocol_version: string;
 			request_id: number;

@@ -60,7 +60,7 @@ fn add_sensor_on_bare_node(
         unreachable!()
     };
     let ((_, class), _) = add_sensor_by_law(
-        &mut node,
+        &mut crate::genome::NodeMut::detached(&mut node),
         reference,
         BirthLaw::Live,
         &crate::config::test_sensor_context(1),
@@ -120,7 +120,7 @@ fn a_dispatched_add_graph_edge_reports_its_vote_sink_class() {
     use crate::mutation::reachability::TargetSelector;
 
     let base = v3alpha1_founder_genome();
-    let all: Vec<usize> = (0..base.nodes.len()).collect();
+    let all: Vec<usize> = (0..base.nodes().len()).collect();
     let config = MutationConfig::default();
     let mut classified = 0;
     for seed in 0..256 {
@@ -140,8 +140,8 @@ fn a_dispatched_add_graph_edge_reports_its_vote_sink_class() {
             .first_pick()
             .expect("an applied event records its pick");
         let (BackendDef::Graph(before), BackendDef::Graph(after)) = (
-            base.nodes[pick].backend_def(),
-            genome.nodes[pick].backend_def(),
+            base.nodes()[pick].backend_def(),
+            genome.nodes()[pick].backend_def(),
         ) else {
             panic!("AddGraphEdge picks a Graph node");
         };

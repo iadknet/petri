@@ -110,6 +110,7 @@ fn plasticity(rng: &mut SmallRng) -> Option<Learning> {
         modulation: rng.gen_bool(0.5).then_some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.9,
+            expectation_rate: 0.0,
         }),
         retention: 1.0,
     })
@@ -391,7 +392,7 @@ proptest! {
         let config = MutationConfig::default();
         let base = genome(seed, &sizes);
         // Every other node index, ascending, as `TargetSelector` requires.
-        let reachable: Vec<usize> = (0..base.nodes.len()).step_by(2).collect();
+        let reachable: Vec<usize> = (0..base.nodes().len()).step_by(2).collect();
         for &op in &GraphOperator::ALL {
             let applicable = GraphMutator::applicable_indices(&base, op, &crate::config::test_sensor_context(1));
             if applicable.is_empty() {
@@ -467,8 +468,8 @@ proptest! {
         let base = genome(seed, &sizes);
         let mut padded = base.clone();
         for i in 0..padding {
-            let id = (base.nodes.len() + i) as u32;
-            padded.nodes.push(if i % 2 == 0 {
+            let id = (base.nodes().len() + i) as u32;
+            padded.append_node(if i % 2 == 0 {
                 blank_graph_node(id)
             } else {
                 blank_vm_node(id)

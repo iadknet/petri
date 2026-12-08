@@ -20,11 +20,20 @@ export interface ReadableInstruction {
 	badges: RuntimeIoBadge[];
 }
 
+/** The keys of every member of a union. */
+type KeysOfUnion<T> = T extends unknown ? keyof T : never;
+
+/** A unit opcode's string or a struct opcode's single key: every opcode tag. */
+type VmOpcode = Extract<VmInstruction, string> | KeysOfUnion<Exclude<VmInstruction, string>>;
+
 /**
- * Map raw opcode names to short, readable display labels.
+ * Each opcode's short, readable display label, keyed by the generated
+ * instruction union so an unlabelled opcode fails to compile.
  * These must fit in the ~13-character label column (w-[5.5rem] at 11px mono).
  */
-const OPCODE_LABELS: Record<string, string> = {
+const OPCODE_LABELS: Readonly<Record<VmOpcode, string>> = {
+	Noop: "nop",
+	Halt: "halt",
 	// Data movement
 	ReadInput: "read",
 	LoadConst: "const",
@@ -60,6 +69,7 @@ const OPCODE_LABELS: Record<string, string> = {
 	WriteInternalPayload: "bus",
 	WriteActionParam: "param",
 	AddVote: "vote",
+	WriteSignal: "signal",
 	SetPriorityBid: "priority",
 	ReadActionQueueLength: "queue",
 	ReadActionQueueType: "queue",
@@ -79,12 +89,15 @@ const OPCODE_LABELS: Record<string, string> = {
  * jump offsets to absolute line numbers, and parameter writes to param names.
  *
  * @param index - The instruction's position in the program (for computing jump targets).
+ * @param signalChannel - The held channel a `WriteSignal` writes, as the
+ *   server's `VmBrain.signal_channels` resolves it (T27.F02).
  */
 export function formatReadableInstruction(
 	instruction: VmInstruction,
 	inputRefs: InputRef[],
 	constants: number[],
 	index: number,
+	signalChannel?: number,
 ): ReadableInstruction {
 	const semantics = classifyVmInstruction(instruction);
 	const badges = semantics.badges;
@@ -97,25 +110,18 @@ export function formatReadableInstruction(
 	const payload =
 		rawPayload && typeof rawPayload === "object" ? (rawPayload as Record<string, number>) : {};
 
-	const label = OPCODE_LABELS[name] ?? name.toLowerCase();
-	const operands = formatOperands(name, payload, inputRefs, constants, index);
+	const label = OPCODE_LABELS[name as VmOpcode];
+	const operands = formatOperands(name, payload, inputRefs, constants, index, signalChannel);
 	const description = describeOperands(name, payload, inputRefs);
 	return { label, operands, badges, ...(description ? { description } : {}) };
 }
 
 /** Format string-type instructions (Noop, Halt). */
 function formatStringInstruction(
-	instruction: string,
+	instruction: Extract<VmInstruction, string>,
 	badges: RuntimeIoBadge[],
 ): ReadableInstruction {
-	switch (instruction) {
-		case "Noop":
-			return { label: "nop", operands: "", badges };
-		case "Halt":
-			return { label: "halt", operands: "", badges };
-		default:
-			return { label: instruction.toLowerCase(), operands: "", badges };
-	}
+	return { label: OPCODE_LABELS[instruction], operands: "", badges };
 }
 
 /** Safe field access — defaults to 0 for missing keys. */
@@ -152,6 +158,8 @@ function describeOperands(
 		}
 		case "WriteActionParam":
 			return actionParamDescription(f(p, "field_idx"));
+		case "WriteSignal":
+			return "Writes this held signal channel; neighbours read it from the next tick until it is rewritten.";
 		case "WriteRouteGate":
 			return "Score for this route slot. The next mesh node is the target with the highest bias + score.";
 		case "WriteInternalPayload":
@@ -178,6 +186,7 @@ function formatOperands(
 	inputRefs: InputRef[],
 	constants: number[],
 	index: number,
+	signalChannel: number | undefined,
 ): string {
 	switch (name) {
 		// ── Input ──
@@ -264,6 +273,8 @@ function formatOperands(
 			return `vote[${voteSinkLabel(f(p, "sink"))}] += ${reg(f(p, "src"))}`;
 		case "WriteActionParam":
 			return `${actionParamTargetLabel(f(p, "field_idx"))} ← ${reg(f(p, "src"))}`;
+		case "WriteSignal":
+			return `signal[${signalChannel ?? "?"}] ← ${reg(f(p, "src"))}`;
 		case "SetPriorityBid":
 			return `priority ← ${reg(f(p, "src"))}`;
 		case "ReadActionQueueLength":

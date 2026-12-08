@@ -171,11 +171,12 @@ Founder identity state semantics remain owned by
 
 The founder genome is a 2-node mesh of two Graph nodes (T19.F04; node 1 was a
 VM before), using the CGP-style layered model (see
-`v3-graph-backend-spec.md`). Its `genome_size()` is 85 units
-(`FOUNDER_GENOME_SIZE_UNITS`): 80 brain units and the five body genes of
+`v3-graph-backend-spec.md`). Its `genome_size()` is 87 units
+(`FOUNDER_GENOME_SIZE_UNITS`): 80 brain units and the seven body genes of
 founder `i`'s body, `creature::founder::founder_body(i, startup_seed,
-config)` (the founder colour, the founder kin tag, `energy.capacity.founder`
-and `exchange.founder_share` for both shares; T29.F02). Founder `i` is born
+config)` (the founder colour, the founder kin tag, `energy.capacity.founder`,
+`exchange.founder_share` for both shares, T29.F02, and both memory masks with
+every bit set, T29.F03). A founder starts with zeroed shared memory. Founder `i` is born
 with `lineage_id = i`. The founder reproduction gate is derived from
 runtime config `energy.lifecycle.min_reproduce_age` (default `20` ticks).
 

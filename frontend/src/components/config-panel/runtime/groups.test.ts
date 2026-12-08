@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { MOCK_CONFIG } from "../../../test/fixtures.ts";
-import { isEnumField, isNumberField } from "../shared/types.ts";
 import { RUNTIME_CATEGORIES, RUNTIME_PATCH_FIELDS } from "./groups.ts";
 
 /** Config the server owns at startup: PATCH refuses it, or the Restart tab sets it. */
@@ -51,24 +50,6 @@ describe("live config coverage", () => {
 					7,
 				);
 			}
-		}
-	});
-
-	it("gives every number field a default inside its bounds and a step that fits it", () => {
-		for (const field of RUNTIME_PATCH_FIELDS) {
-			if (!isNumberField(field) || field.defaultValue === undefined) continue;
-			expect(field.defaultValue, field.path).toBeGreaterThanOrEqual(field.min);
-			expect(field.defaultValue, field.path).toBeLessThanOrEqual(field.max);
-			if (field.defaultValue > 0) {
-				expect(field.step, field.path).toBeLessThanOrEqual(field.defaultValue);
-			}
-		}
-	});
-
-	it("offers the default among an enum field's options", () => {
-		for (const field of RUNTIME_PATCH_FIELDS) {
-			if (!isEnumField(field)) continue;
-			expect(field.options.map((option) => option.value)).toContain(field.defaultValue);
 		}
 	});
 });

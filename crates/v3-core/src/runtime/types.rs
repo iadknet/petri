@@ -1,7 +1,9 @@
 use crate::contracts::votes::{
     VoteVector, ACTION_PARAM_FIELD_COUNT, VOTE_KIND_COUNT, VOTE_SINK_COUNT,
 };
-use crate::contracts::{ActionQueue, WorldAction, OUTPUT_SLOT_COUNT};
+use crate::contracts::{
+    ActionQueue, SignalWrites, WorldAction, OUTPUT_SLOT_COUNT, SIGNAL_CHANNEL_COUNT,
+};
 use crate::runtime::action_decode::ActionParams;
 use crate::runtime::routing::RouteGateMap;
 use crate::runtime::trace::domain::TerminationReason;
@@ -57,6 +59,32 @@ pub struct ComputeCostReport {
     pub mesh_ramp_cost: f32,
 }
 
+/// The tick-scoped write surfaces a graph sink or a VM write opcode
+/// overwrites, last write wins: zeroed at tick start and kept across passes.
+/// None is read by the visit context (`ResolveCtx`), so a graph visit's
+/// effects pass writes them through one borrow.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WriteSurfaces {
+    /// Parameter surface, indexed by `ActionParamField::index` (T11.F27):
+    /// a wired `ActionParam(field)` sink or a `WriteActionParam` overwrites
+    /// its field. Read at every commit.
+    pub action_params: ActionParams,
+    /// The tick's committed signal writes (T27.F02): a wired
+    /// `WriteSignal(c)` sink in a visit that reaches its effects, or a
+    /// `WriteSignal` in a dispatch that commits, sets channel `c`; a channel
+    /// nothing wrote stays `None`.
+    pub signals: SignalWrites,
+}
+
+impl Default for WriteSurfaces {
+    fn default() -> Self {
+        Self {
+            action_params: [0.0; ACTION_PARAM_FIELD_COUNT],
+            signals: [None; SIGNAL_CHANNEL_COUNT],
+        }
+    }
+}
+
 /// Accumulated side outputs from VM/graph node execution within a single mesh evaluation.
 /// Passed as `&mut` through the mesh hop chain; consumed by the mesh executor on return.
 #[derive(Debug)]
@@ -80,11 +108,8 @@ pub struct MeshSideOutputs {
     /// Per-kind bars (T19.F04): commits of each kind this tick. Zeroed at
     /// tick start, raised by one per commit.
     pub commit_counts: [u32; VOTE_KIND_COUNT],
-    /// Parameter surface, indexed by `ActionParamField::index` (T11.F27): a
-    /// wired `ActionParam(field)` sink or a `WriteActionParam` overwrites its
-    /// field, last write wins. Zeroed at tick start, kept across passes, and
-    /// read at every commit.
-    pub action_params: ActionParams,
+    /// The tick-scoped write surfaces sinks and write opcodes overwrite.
+    pub surfaces: WriteSurfaces,
     /// Latest committed contribution per genome node index this pass, in
     /// first-commit order. A revisit replaces the node's entry.
     node_contributions: Vec<(usize, VoteVector)>,
@@ -104,7 +129,7 @@ impl MeshSideOutputs {
             votes: [0.0; VOTE_SINK_COUNT],
             previous_pass_votes: [0.0; VOTE_SINK_COUNT],
             commit_counts: [0; VOTE_KIND_COUNT],
-            action_params: [0.0; ACTION_PARAM_FIELD_COUNT],
+            surfaces: WriteSurfaces::default(),
             node_contributions: Vec::new(),
             staged_contribution: None,
         }
@@ -133,7 +158,7 @@ impl MeshSideOutputs {
     pub(crate) fn dispatch_effects(&self) -> (VoteVector, ActionParams) {
         (
             self.staged_contribution.unwrap_or([0.0; VOTE_SINK_COUNT]),
-            self.action_params,
+            self.surfaces.action_params,
         )
     }
 
@@ -219,6 +244,9 @@ pub struct MeshOutput {
     /// The heading after the tick (T11.F30): the direction of the tick's last
     /// committed `Move`, else the heading it started with.
     pub heading: crate::contracts::Direction,
+    /// The tick's committed signal writes per channel (T27.F02), `None`
+    /// where nothing wrote; the creature holds each written value.
+    pub signal_writes: SignalWrites,
 }
 
 /// Sanitize an f32 value per v3-vm-isa-spec.md Section 5:

@@ -16,7 +16,20 @@ pub struct WorldState {
     pub edge_mode: WorldEdgeMode,
     food: FoodResource,
     barriers: Grid<bool>,
+    /// Bumped on every barrier change, so a set derived from the barrier
+    /// grid knows when it is stale (T33.F01).
+    barrier_revision: u64,
     creature_at: Grid<Option<CreatureId>>,
+}
+
+/// What raising a barrier displaced (T28.F01).
+#[derive(Debug, Clone, PartialEq)]
+pub struct BarrierPlaced {
+    /// The food density cleared off the cell per type, nonzero types only
+    /// (T28.F02).
+    pub food_cleared: Vec<(OrdinaryFoodTypeId, f32)>,
+    /// The creature evicted from the cell, if any.
+    pub evicted: Option<CreatureId>,
 }
 
 /// Tick-zero passability under the world's actual eight-direction movement topology.
@@ -29,42 +42,39 @@ pub struct PassableConnectivity {
     pub largest_component_fraction_of_passable: f64,
 }
 
-impl WorldState {
-    /// Observe barriers only, ignoring temporary creature occupancy.
+/// The open cells' components under the world's eight-direction movement
+/// topology (T28.F02): a component label per open cell and each component's
+/// size, in row-major discovery order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassableComponents {
+    width: u16,
+    /// Row-major; [`Self::BARRIER`] on a barrier cell.
+    labels: Vec<u32>,
+    sizes: Vec<u64>,
+}
+
+impl PassableComponents {
+    const BARRIER: u32 = u32::MAX;
+
+    /// The component holding `pos`; `None` on a barrier cell.
     #[must_use]
-    pub fn passable_connectivity(&self) -> PassableConnectivity {
-        let total = usize::from(self.width) * usize::from(self.height);
-        let mut visited = vec![false; total];
-        let mut stack = Vec::new();
-        let mut passable = 0u64;
-        let mut largest = 0u64;
-        for y in 0..self.height {
-            for x in 0..self.width {
-                let index = usize::from(y) * usize::from(self.width) + usize::from(x);
-                let pos = Position::new(x, y);
-                if visited[index] || self.is_barrier(pos) {
-                    continue;
-                }
-                visited[index] = true;
-                stack.push(pos);
-                let mut size = 0u64;
-                while let Some(pos) = stack.pop() {
-                    size += 1;
-                    for dir in Direction::ALL {
-                        if let Some(next) = self.resolve_neighbor(pos, dir) {
-                            let index =
-                                usize::from(next.y) * usize::from(self.width) + usize::from(next.x);
-                            if !visited[index] && !self.is_barrier(next) {
-                                visited[index] = true;
-                                stack.push(next);
-                            }
-                        }
-                    }
-                }
-                passable += size;
-                largest = largest.max(size);
-            }
-        }
+    pub fn component_of(&self, pos: Position) -> Option<usize> {
+        let label = self.labels[usize::from(pos.y) * usize::from(self.width) + usize::from(pos.x)];
+        (label != Self::BARRIER).then_some(label as usize)
+    }
+
+    /// Each component's size in cells, indexed by component.
+    #[must_use]
+    pub fn sizes(&self) -> &[u64] {
+        &self.sizes
+    }
+
+    /// The world's passability reading these components derive.
+    #[must_use]
+    pub fn connectivity(&self) -> PassableConnectivity {
+        let total = self.labels.len();
+        let passable: u64 = self.sizes.iter().sum();
+        let largest = self.sizes.iter().copied().max().unwrap_or(0);
         PassableConnectivity {
             total_cells: total as u64,
             passable_cells: passable,
@@ -81,6 +91,61 @@ impl WorldState {
             },
         }
     }
+}
+
+impl WorldState {
+    /// Label the open cells' components, barriers only: temporary creature
+    /// occupancy is ignored.
+    #[must_use]
+    pub fn passable_components(&self) -> PassableComponents {
+        let total = usize::from(self.width) * usize::from(self.height);
+        let index =
+            |pos: Position| usize::from(pos.y) * usize::from(self.width) + usize::from(pos.x);
+        // An open cell still at `BARRIER` is unvisited: a cell is labelled
+        // when it is pushed.
+        let mut labels = vec![PassableComponents::BARRIER; total];
+        let unvisited_open = |labels: &[u32], pos: Position| {
+            labels[index(pos)] == PassableComponents::BARRIER && !self.is_barrier(pos)
+        };
+        let mut sizes = Vec::new();
+        let mut stack = Vec::new();
+        for y in 0..self.height {
+            for x in 0..self.width {
+                let pos = Position::new(x, y);
+                if !unvisited_open(&labels, pos) {
+                    continue;
+                }
+                let label = u32::try_from(sizes.len()).expect("fewer components than cells");
+                labels[index(pos)] = label;
+                stack.push(pos);
+                let mut size = 0u64;
+                while let Some(pos) = stack.pop() {
+                    size += 1;
+                    for dir in Direction::ALL {
+                        if let Some(next) = self.resolve_neighbor(pos, dir) {
+                            if unvisited_open(&labels, next) {
+                                labels[index(next)] = label;
+                                stack.push(next);
+                            }
+                        }
+                    }
+                }
+                sizes.push(size);
+            }
+        }
+        PassableComponents {
+            width: self.width,
+            labels,
+            sizes,
+        }
+    }
+
+    /// Observe barriers only, ignoring temporary creature occupancy: the
+    /// reading [`Self::passable_components`] derives.
+    #[must_use]
+    pub fn passable_connectivity(&self) -> PassableConnectivity {
+        self.passable_components().connectivity()
+    }
 
     /// Create an empty world with no food, no barriers, no creatures.
     pub fn new(width: u16, height: u16, edge_mode: WorldEdgeMode) -> Self {
@@ -96,6 +161,7 @@ impl WorldState {
                 edge_mode,
             ),
             barriers: Grid::new(width, height, false),
+            barrier_revision: 0,
             creature_at: Grid::new(width, height, None),
         }
     }
@@ -120,12 +186,31 @@ impl WorldState {
         self.food.seed_density(&self.barriers, rng);
     }
 
-    /// Grow food phase (transitional delegate).
+    /// The only public food growth pass. The world hands the food kernel the
+    /// barrier grid it owns together with that grid's revision, which every
+    /// barrier change moves, so the recovery pass never keeps a fertile set
+    /// built from an older grid (T33.F01). Every food draw comes from `key`'s
+    /// stream for `tick` (T24.F02).
     ///
-    /// Reads barriers internally so callers do not need to pass them. Every
-    /// food draw comes from `key`'s stream for `tick` (T24.F02).
+    /// [`FoodResource`]'s own growth pass is kernel-private, so no caller can
+    /// pair a grid with a revision that does not follow it:
+    ///
+    /// ```compile_fail,E0624
+    /// use v3_core::config::{FoodConfig, WorldEdgeMode};
+    /// use v3_core::kernel::{FoodResource, FoodStreamKey, Grid};
+    /// let mut food = FoodResource::new(4, 4, FoodConfig::default(), WorldEdgeMode::Wrap);
+    /// let barriers = Grid::new(4, 4, false);
+    /// let occupancy: Grid<Option<()>> = Grid::new(4, 4, None);
+    /// let _ = food.grow(&barriers, 0, &occupancy, 0, FoodStreamKey::from_run_seed(1));
+    /// ```
     pub fn grow_food(&mut self, tick: u64, key: FoodStreamKey) -> FoodGrowthSummary {
-        self.food.grow(&self.barriers, &self.creature_at, tick, key)
+        self.food.grow(
+            &self.barriers,
+            self.barrier_revision,
+            &self.creature_at,
+            tick,
+            key,
+        )
     }
 
     /// Consume all food on a cell. Returns the amount consumed (0 if empty).
@@ -167,6 +252,15 @@ impl WorldState {
         self.food.set_food_type(pos, type_idx, value);
     }
 
+    /// Add up to `amount` of `type_idx` at `pos` and return the applied
+    /// change (T28.F01, [`FoodResource::add_food`]); 0.0 on a barrier cell.
+    pub fn add_food(&mut self, pos: Position, type_idx: OrdinaryFoodTypeId, amount: f32) -> f32 {
+        if self.is_barrier(pos) {
+            return 0.0;
+        }
+        self.food.add_food(pos, type_idx, amount)
+    }
+
     /// Replace the active food config through the food-kernel transition boundary.
     pub fn reconfigure_food(&mut self, config: FoodConfig) {
         self.food.apply_config_transition(config);
@@ -178,8 +272,56 @@ impl WorldState {
         *self.barriers.get(pos.x, pos.y)
     }
 
+    /// The raw barrier write for terrain seeding, the lab and tests; world
+    /// edits go through [`Self::place_barrier`] and [`Self::remove_barrier`].
+    /// Every change moves the barrier revision.
     pub fn set_barrier(&mut self, pos: Position, value: bool) {
-        self.barriers.set(pos.x, pos.y, value);
+        if *self.barriers.get(pos.x, pos.y) != value {
+            self.barriers.set(pos.x, pos.y, value);
+            self.barrier_revision += 1;
+        }
+    }
+
+    /// The fertile set of `type_idx` at `tick` built from the public state:
+    /// the passable cells whose habitat fertility is above 0, ascending.
+    #[cfg(test)]
+    pub(crate) fn fertile_cells(&self, type_idx: OrdinaryFoodTypeId, tick: u64) -> Vec<u32> {
+        let habitat = self.food.effective_fertility_grid(type_idx, tick);
+        habitat
+            .as_slice()
+            .iter()
+            .zip(self.barriers.as_slice())
+            .enumerate()
+            .filter(|(_, (&fertility, &barrier))| !barrier && fertility > 0.0)
+            .map(|(idx, _)| u32::try_from(idx).unwrap())
+            .collect()
+    }
+
+    /// Raise a barrier on `pos` (T28.F01): clear every food type's density,
+    /// evict the occupant from the cell and set the barrier. The caller
+    /// removes the evicted creature from its records.
+    pub fn place_barrier(&mut self, pos: Position) -> BarrierPlaced {
+        let food_cleared = self.food.clear_cell(pos);
+        let evicted = self.creature_at(pos);
+        self.remove_creature(pos);
+        self.set_barrier(pos, true);
+        BarrierPlaced {
+            food_cleared,
+            evicted,
+        }
+    }
+
+    /// The number of barrier cells on the grid (T28.F02).
+    #[must_use]
+    pub fn barrier_count(&self) -> u64 {
+        self.barriers.as_slice().iter().filter(|&&b| b).count() as u64
+    }
+
+    /// Clear the barrier on `pos`; whether there was one.
+    pub fn remove_barrier(&mut self, pos: Position) -> bool {
+        let was_barrier = self.is_barrier(pos);
+        self.set_barrier(pos, false);
+        was_barrier
     }
 
     // ── Occupancy ────────────────────────────────────────────────────────────
@@ -249,6 +391,9 @@ impl WorldState {
 }
 
 #[cfg(test)]
+mod fertile_set_follow_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::config::{FoodResourceConfig, FoodTypeConfig, SimulationConfig};
@@ -274,6 +419,111 @@ mod tests {
         let mut w = WorldState::new(width, height, edge_mode);
         w.reconfigure_food(FoodConfig::single_type(food_cfg));
         w
+    }
+
+    fn two_type_world() -> WorldState {
+        let mut w = small_wrap_world();
+        let mut food = default_config().world.food;
+        food.types.push(FoodTypeConfig::default());
+        w.reconfigure_food(food);
+        w
+    }
+
+    #[test]
+    fn add_food_returns_the_applied_change_up_to_max_density() {
+        let mut w = two_type_world();
+        let max = w.food().full_config().shared.max_density;
+        let pos = Position::new(2, 3);
+        let second = OrdinaryFoodTypeId::new(1);
+        w.set_food_type(pos, second, max - 0.25);
+        let moved = w.add_food(pos, second, 1.0);
+        assert!((moved - 0.25).abs() < 1e-6, "{moved}");
+        assert!((w.food_at_type(pos, second) - max).abs() < 1e-6);
+        assert_eq!(w.add_food(pos, second, 1.0), 0.0, "a full cell takes none");
+        assert_eq!(w.food_at_type(pos, OrdinaryFoodTypeId::new(0)), 0.0);
+    }
+
+    #[test]
+    fn add_food_takes_nothing_on_a_barrier_an_unknown_type_or_a_nan_amount() {
+        let mut w = two_type_world();
+        let pos = Position::new(1, 1);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(9), 0.5), 0.0);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), f32::NAN), 0.0);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), -1.0), 0.0);
+        w.set_barrier(pos, true);
+        assert_eq!(w.add_food(pos, OrdinaryFoodTypeId::new(0), 0.5), 0.0);
+        assert_eq!(w.food_at(pos), 0.0);
+    }
+
+    /// A wall column splits a bounded world into two components: each open
+    /// cell is labelled with its side, a barrier with none, and the sizes
+    /// and the connectivity reading follow.
+    #[test]
+    fn passable_components_label_each_side_of_a_wall() {
+        let mut w = WorldState::new(5, 3, WorldEdgeMode::Bounded);
+        for y in 0..3 {
+            w.set_barrier(Position::new(2, y), true);
+        }
+        assert_eq!(w.barrier_count(), 3);
+        let components = w.passable_components();
+        assert_eq!(components.sizes(), [6, 6]);
+        assert_eq!(components.component_of(Position::new(0, 2)), Some(0));
+        assert_eq!(components.component_of(Position::new(4, 0)), Some(1));
+        assert_eq!(components.component_of(Position::new(2, 1)), None);
+        let reading = w.passable_connectivity();
+        assert_eq!(reading, components.connectivity());
+        assert_eq!(
+            (reading.passable_cells, reading.largest_component_cells),
+            (12, 6)
+        );
+    }
+
+    #[test]
+    fn place_barrier_clears_every_type_and_evicts_the_occupant() {
+        let mut w = two_type_world();
+        let mut ids: SlotMap<CreatureId, ()> = SlotMap::with_key();
+        let id = ids.insert(());
+        let pos = Position::new(4, 4);
+        w.set_food_type(pos, OrdinaryFoodTypeId::new(0), 0.5);
+        w.set_food_type(pos, OrdinaryFoodTypeId::new(1), 0.25);
+        w.place_creature(pos, id);
+        let placed = w.place_barrier(pos);
+        assert_eq!(
+            placed.food_cleared,
+            vec![
+                (OrdinaryFoodTypeId::new(0), 0.5),
+                (OrdinaryFoodTypeId::new(1), 0.25)
+            ]
+        );
+        assert_eq!(placed.evicted, Some(id));
+        assert!(w.is_barrier(pos));
+        assert_eq!(w.creature_at(pos), None);
+        assert_eq!(w.food_at(pos), 0.0);
+        assert!(w.remove_barrier(pos));
+        assert!(!w.is_barrier(pos));
+        assert!(!w.remove_barrier(pos));
+    }
+
+    proptest::proptest! {
+        /// `add_food` books exactly the stored change and never fills a cell
+        /// past `max_density`.
+        #[test]
+        fn add_food_returns_after_minus_before_and_never_exceeds_max(
+            start in 0.0_f32..2.0,
+            amount in -1.0_f32..3.0,
+        ) {
+            let mut w = two_type_world();
+            let max = w.food().full_config().shared.max_density;
+            let pos = Position::new(5, 5);
+            let food = OrdinaryFoodTypeId::new(1);
+            w.set_food_type(pos, food, start);
+            let before = w.food_at_type(pos, food);
+            let moved = w.add_food(pos, food, amount);
+            let after = w.food_at_type(pos, food);
+            proptest::prop_assert_eq!(moved, after - before);
+            proptest::prop_assert!(moved >= 0.0);
+            proptest::prop_assert!(after <= max);
+        }
     }
 
     #[test]

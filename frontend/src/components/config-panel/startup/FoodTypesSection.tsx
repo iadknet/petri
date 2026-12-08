@@ -7,6 +7,8 @@ interface FoodTypesSectionProps {
 	addFoodType: () => void;
 	removeFoodType: (index: number) => void;
 	updateFoodType: (index: number, patch: Partial<FoodTypeConfig>) => void;
+	sharedEatReward: number;
+	maxFoodDensity: number;
 }
 
 export function FoodTypesSection({
@@ -14,6 +16,8 @@ export function FoodTypesSection({
 	addFoodType,
 	removeFoodType,
 	updateFoodType,
+	sharedEatReward,
+	maxFoodDensity,
 }: FoodTypesSectionProps) {
 	const foodTypes = startupPreset.world.food.types;
 
@@ -40,6 +44,8 @@ export function FoodTypesSection({
 					foodType={foodType}
 					sharedGrowthRate={startupPreset.world.food.shared.growth_rate}
 					sharedRecoveryRate={startupPreset.world.food.shared.recovery_spawn_rate}
+					sharedReward={sharedEatReward}
+					maxDensity={maxFoodDensity}
 					canRemove={foodTypes.length > 1}
 					onRemove={() => removeFoodType(index)}
 					onChange={(patch) => updateFoodType(index, patch)}

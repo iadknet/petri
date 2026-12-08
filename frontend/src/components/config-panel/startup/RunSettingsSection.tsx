@@ -22,7 +22,7 @@ const SEED_FIELD: FieldDef = {
 };
 
 export function RunSettingsSection({ seed, updateSeed, randomizeSeed }: RunSettingsSectionProps) {
-	const { visible } = useRowFilter(SEED_FIELD, false);
+	const { visible, tooltip } = useRowFilter(SEED_FIELD, false);
 	return (
 		<FieldGroup title="Run">
 			{visible && (
@@ -30,7 +30,7 @@ export function RunSettingsSection({ seed, updateSeed, randomizeSeed }: RunSetti
 					<RowLabel
 						inputId="startup-seed-input"
 						label={SEED_FIELD.label}
-						tooltip={SEED_FIELD.tooltip}
+						tooltip={tooltip}
 						isDirty={false}
 					/>
 					<div className="flex items-center gap-1.5">

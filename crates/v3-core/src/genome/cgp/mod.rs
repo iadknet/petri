@@ -8,7 +8,7 @@ use crate::contracts::votes::{
     ActionParamField, DirectedVoteKind, VoteSink, ACTION_PARAM_FIELD_COUNT, VOTE_DIRECTION_COUNT,
     VOTE_SINK_COUNT,
 };
-use crate::contracts::MAX_GATE_SLOTS;
+use crate::contracts::{MAX_GATE_SLOTS, SIGNAL_CHANNEL_COUNT};
 
 mod bundle;
 mod container;
@@ -115,6 +115,10 @@ pub enum OutputSinkKind {
     /// Overwrite `action_params[field.index()]` (T11.F27), read when a pass
     /// commits `field.kind()` (T19.F04).
     ActionParam(ActionParamField),
+    /// Write held signal channel `channel` (T27.F02), `channel <
+    /// SIGNAL_CHANNEL_COUNT`: the sink's sanitized weighted sum, held by the
+    /// creature and read by its neighbours from the next tick.
+    WriteSignal(u8),
 }
 
 impl OutputSinkKind {
@@ -136,7 +140,8 @@ pub const SHARED_MEMORY_SLOTS: u8 = crate::contracts::SHARED_MEMORY_SLOTS as u8;
 
 // The catalog order, written once as each family's first catalog index:
 // CustomOutput, RouterGate, WriteSlot, ClearSlot, ActionVote (in `VoteSink`
-// index order), ActionParam (in `ActionParamField::ALL` order).
+// index order), ActionParam (in `ActionParamField::ALL` order), WriteSignal
+// (in channel order).
 // `OutputSinkKind::catalog_index` and `at_catalog_index` are its two
 // directions.
 const FIRST_ROUTER_GATE_SINK: usize = CUSTOM_OUTPUT_COUNT as usize;
@@ -148,16 +153,19 @@ const FIRST_CLEAR_SLOT_SINK: usize = FIRST_WRITE_SLOT_SINK + SHARED_MEMORY_SLOTS
 pub const FIRST_ACTION_VOTE_SINK: usize = FIRST_CLEAR_SLOT_SINK + SHARED_MEMORY_SLOTS as usize;
 const _: () = assert!(FIRST_ACTION_VOTE_SINK == 64);
 const FIRST_ACTION_PARAM_SINK: usize = FIRST_ACTION_VOTE_SINK + VOTE_SINK_COUNT;
-/// Total fixed sink count: the sinks before the vote catalog + 39 ActionVote +
-/// 5 ActionParam (T11.F27, T02.F08, T27.F03).
-pub const FIXED_SINK_COUNT: usize = FIRST_ACTION_PARAM_SINK + ACTION_PARAM_FIELD_COUNT;
-const _: () = assert!(FIXED_SINK_COUNT == 108);
-// The constants agree with the map at both ends of the vote and parameter
-// families.
+const FIRST_WRITE_SIGNAL_SINK: usize = FIRST_ACTION_PARAM_SINK + ACTION_PARAM_FIELD_COUNT;
+/// Total fixed sink count: the sinks before the vote catalog + 57 ActionVote +
+/// 7 ActionParam (T11.F27, T02.F08, T27.F03, T28.F01) + 8 WriteSignal (T27.F02).
+pub const FIXED_SINK_COUNT: usize = FIRST_WRITE_SIGNAL_SINK + SIGNAL_CHANNEL_COUNT;
+const _: () = assert!(FIXED_SINK_COUNT == 136);
+// The constants agree with the map at both ends of the vote, parameter and
+// signal families.
 const _: () = assert!(
     OutputSinkKind::ActionVote(VoteSink::Eat).catalog_index() == FIRST_ACTION_VOTE_SINK
         && OutputSinkKind::ActionParam(ActionParamField::ALL[ACTION_PARAM_FIELD_COUNT - 1])
             .catalog_index()
+            == FIRST_WRITE_SIGNAL_SINK - 1
+        && OutputSinkKind::WriteSignal(SIGNAL_CHANNEL_COUNT as u8 - 1).catalog_index()
             == FIXED_SINK_COUNT - 1
 );
 
@@ -211,6 +219,13 @@ impl OutputSinkKind {
                 FIRST_ACTION_VOTE_SINK + vote.index()
             }
             Self::ActionParam(field) => FIRST_ACTION_PARAM_SINK + field.index(),
+            Self::WriteSignal(channel) => {
+                assert!(
+                    (channel as usize) < SIGNAL_CHANNEL_COUNT,
+                    "WriteSignal channel outside the catalog"
+                );
+                FIRST_WRITE_SIGNAL_SINK + channel as usize
+            }
         }
     }
 
@@ -230,8 +245,12 @@ impl OutputSinkKind {
             Self::ClearSlot(slot(FIRST_CLEAR_SLOT_SINK))
         } else if index < FIRST_ACTION_PARAM_SINK {
             Self::ActionVote(VoteSink::from_index(index - FIRST_ACTION_VOTE_SINK)?)
+        } else if index < FIRST_WRITE_SIGNAL_SINK {
+            Self::ActionParam(ActionParamField::ALL[index - FIRST_ACTION_PARAM_SINK])
+        } else if index < FIXED_SINK_COUNT {
+            Self::WriteSignal(slot(FIRST_WRITE_SIGNAL_SINK))
         } else {
-            Self::ActionParam(*ActionParamField::ALL.get(index - FIRST_ACTION_PARAM_SINK)?)
+            return None;
         })
     }
 
@@ -286,6 +305,7 @@ mod tests {
                 DirectedVoteKind::Move,
                 VOTE_DIRECTION_COUNT,
             )),
+            OutputSinkKind::WriteSignal(SIGNAL_CHANNEL_COUNT as u8),
         ];
         for kind in outside {
             let panicked = std::panic::catch_unwind(|| kind.catalog_index()).is_err();
@@ -331,7 +351,7 @@ mod tests {
                 OutputSinkKind::ClearSlot(i)
             );
         }
-        // The vote sinks occupy 64..103 in `VoteSink` index order (T19.F03, T11.F30).
+        // The vote sinks occupy 64..121 in `VoteSink` index order (T19.F03, T11.F30).
         assert_eq!(FIRST_ACTION_VOTE_SINK, 64);
         for (offset, sink) in VoteSink::all().enumerate() {
             assert_eq!(
@@ -339,19 +359,37 @@ mod tests {
                 OutputSinkKind::ActionVote(sink)
             );
         }
-        // The five parameter sinks occupy 103..108 in `ActionParamField::ALL`
+        // The seven parameter sinks occupy 121..128 in `ActionParamField::ALL`
         // order (T11.F27).
         let first_param = FIRST_ACTION_VOTE_SINK + VOTE_SINK_COUNT;
-        assert_eq!(first_param, 103);
-        let params: Vec<OutputSinkKind> = def.output_sinks()[first_param..]
+        assert_eq!(first_param, 121);
+        let first_signal = first_param + ACTION_PARAM_FIELD_COUNT;
+        let params: Vec<OutputSinkKind> = def
+            .output_sinks()
             .iter()
+            .skip(first_param)
+            .take(first_signal - first_param)
             .map(|sink| sink.kind)
             .collect();
         assert_eq!(
             params,
             ActionParamField::ALL.map(OutputSinkKind::ActionParam)
         );
-        assert_eq!(def.output_sinks().len(), 108);
+        // The eight signal sinks occupy 128..136 in channel order (T27.F02).
+        assert_eq!(first_signal, 128);
+        let signals: Vec<OutputSinkKind> = def
+            .output_sinks()
+            .iter()
+            .skip(first_signal)
+            .map(|sink| sink.kind)
+            .collect();
+        assert_eq!(
+            signals,
+            (0..SIGNAL_CHANNEL_COUNT as u8)
+                .map(OutputSinkKind::WriteSignal)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(def.output_sinks().len(), 136);
 
         // All sinks start with empty edges
         for sink in def.output_sinks() {

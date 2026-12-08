@@ -69,9 +69,11 @@ pub struct GraphRuntimeState {
     /// [`Self::learned`].
     pub(crate) learned: LearnedState,
     /// The genomic weight of every sink edge, built once at construction by
-    /// [`Self::for_genome`] and read by the sink loop (T25.F03). Indexed as
-    /// `[mesh_node_idx][sink_idx][edge_idx]`; a VM node's row is empty.
-    pub(crate) sink_weights: Vec<Vec<Box<[f32]>>>,
+    /// [`Self::for_genome`] and read by the sink loop (T25.F03): one flat
+    /// table per mesh node in catalog-sink then edge order (T33.F02), each
+    /// sink's slice the next `inputs.len()` weights. Empty for a VM node or a
+    /// graph with no sink edge.
+    pub(crate) sink_weights: Vec<Box<[f32]>>,
     /// Scratch: prev_outputs buffer reused across graph evaluations.
     pub(crate) scratch_prev: Vec<f32>,
     /// Scratch: curr_outputs buffer reused across graph evaluations.
@@ -109,11 +111,11 @@ impl GraphRuntimeState {
     #[must_use]
     pub fn for_genome(genome: &CreatureGenome, seeds: &Seeds) -> Self {
         let sink_weights = genome
-            .nodes
+            .nodes()
             .iter()
             .map(|node| match node.backend_def() {
-                BackendDef::Graph(def) => def.sink_weight_rows(node.input_refs()),
-                BackendDef::Vm(_) => Vec::new(),
+                BackendDef::Graph(def) => def.sink_weight_table(node.input_refs()),
+                BackendDef::Vm(_) => Box::default(),
             })
             .collect();
         Self {
@@ -148,6 +150,49 @@ mod tests {
         assert_eq!(record.executed_indices(40, 30), vec![0]);
         assert_eq!(record.executed_indices(140, 100), Vec::<usize>::new());
         assert!(!record.is_empty());
+    }
+
+    /// A Graph node's weight table holds exactly its sink edges (no slot of
+    /// the catalog it left unwired) and a VM node's holds none (T33.F02).
+    #[test]
+    fn a_graph_nodes_weight_table_holds_its_sink_edges_and_a_vm_nodes_none() {
+        use crate::contracts::NodeId;
+        use crate::genome::{NodeGenome, VmBackendDef};
+        let mut genome = crate::creature::founder::v3alpha1_founder_genome();
+        let vm_id = NodeId::new(genome.nodes().len() as u32);
+        genome.append_node(NodeGenome::new(
+            vm_id,
+            Vec::new(),
+            BackendDef::Vm(VmBackendDef {
+                register_count: 1,
+                constants: Vec::new(),
+                program: Vec::new(),
+            }),
+            Vec::new(),
+        ));
+        let state = GraphRuntimeState::for_genome(&genome, &Seeds::default());
+        assert_eq!(state.sink_weights.len(), genome.nodes().len());
+        let mut graph_nodes = 0;
+        for (node, table) in genome.nodes().iter().zip(&state.sink_weights) {
+            match node.backend_def() {
+                BackendDef::Graph(def) => {
+                    graph_nodes += 1;
+                    let sink_edges: usize = def
+                        .output_sinks()
+                        .iter()
+                        .map(|sink| sink.inputs.len())
+                        .sum();
+                    assert!(sink_edges > 0, "a founder Graph node wires its sinks");
+                    assert!(
+                        sink_edges < def.output_sinks().len(),
+                        "most slots are unwired"
+                    );
+                    assert_eq!(table.len(), sink_edges);
+                }
+                BackendDef::Vm(_) => assert!(table.is_empty()),
+            }
+        }
+        assert_eq!(graph_nodes, genome.nodes().len() - 1);
     }
 
     proptest::proptest! {

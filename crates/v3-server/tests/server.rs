@@ -28,15 +28,31 @@ fn test_state() -> AppState {
 
 /// Rebuild `node` declaring `reference` after its declarations (a fixture,
 /// through `NodeGenome::new`).
-fn declare(node: &mut v3_core::genome::NodeGenome, reference: v3_core::contracts::InputReference) {
-    let mut input_refs = node.input_refs().to_vec();
+fn declare(
+    genome: &mut v3_core::genome::CreatureGenome,
+    node: usize,
+    reference: v3_core::contracts::InputReference,
+) {
+    let mut nodes = genome.nodes().to_vec();
+    let edited = &nodes[node];
+    let mut input_refs = edited.input_refs().to_vec();
     input_refs.push(reference);
-    *node = v3_core::genome::NodeGenome::new(
-        node.node_id,
+    nodes[node] = v3_core::genome::NodeGenome::new(
+        edited.node_id,
         input_refs,
-        node.backend_def().clone(),
-        node.targets.clone(),
+        edited.backend_def().clone(),
+        edited.targets.clone(),
     );
+    *genome = v3_core::genome::CreatureGenome::new(genome.entry_node_id(), nodes, *genome.body());
+}
+
+/// The index of `genome`'s first Graph node.
+fn graph_node_index(genome: &v3_core::genome::CreatureGenome) -> usize {
+    genome
+        .nodes()
+        .iter()
+        .position(|node| matches!(node.backend_def(), v3_core::genome::BackendDef::Graph(_)))
+        .expect("a Graph node")
 }
 
 /// Rebuild `creature` from its genome after `edit`, under the same id,
@@ -235,6 +251,43 @@ async fn configured_state_supplies_startup_defaults_and_request_overrides() {
     assert_eq!(handle.sim.config.world.width, 56);
     assert_eq!(handle.sim.config.world.height, 48);
     assert_eq!(handle.sim.config.population.initial_creatures, 3);
+}
+
+/// `GET /v3/simulation/defaults` serves the server's startup baseline
+/// normalized, the element defaults from their `Default` impls and the
+/// canonical founder's unit counts from its read APIs (T30.F19).
+#[tokio::test]
+async fn defaults_serve_the_normalized_baseline_element_defaults_and_founder_counts() {
+    use v3_core::config::{FertilityBlend, FertilityLayer, FoodTypeConfig};
+    use v3_core::creature::founder::v3alpha1_founder_genome;
+    use v3_core::genome::body::BodyGenome;
+
+    let mut baseline = test_config();
+    baseline.world.width = 72;
+    baseline.mutation.genome_size_cap = 777;
+    // Normalization refills an empty food catalog, so a raw copy would differ.
+    baseline.world.food.types.clear();
+    let mut expected_config = baseline.clone();
+    expected_config.normalize();
+    let state = AppState::from_config(baseline, 3);
+
+    let (status, body) = do_request(router(state), get_req("/v3/simulation/defaults")).await;
+
+    // The value as the wire carries it: f32 fields printed in their shortest
+    // form, as the response body is.
+    fn wire<T: serde::Serialize>(value: &T) -> serde_json::Value {
+        serde_json::from_str(&serde_json::to_string(value).unwrap()).unwrap()
+    }
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    assert_eq!(body["config"], wire(&expected_config));
+    assert_eq!(body["config"]["world"]["width"], 72);
+    assert_eq!(body["food_type"], wire(&FoodTypeConfig::default()));
+    assert_eq!(body["fertility_layer"], wire(&FertilityLayer::default()));
+    assert_eq!(body["fertility_blend"], wire(&FertilityBlend::default()));
+    let founder = v3alpha1_founder_genome();
+    assert_eq!(body["founder"]["brain_units"], founder.brain_units());
+    assert_eq!(body["founder"]["body_units"], BodyGenome::UNITS);
+    assert_eq!(body["founder"]["genome_size"], founder.genome_size());
 }
 
 // ── 2. startup_unknown_field_returns_422 ───────────────────────────────────
@@ -1501,6 +1554,7 @@ async fn health_payload_contains_mutation_skip_by_reason() {
     cfg.population.initial_creatures = 5;
     // About three requested events per founder birth (0.03 per unit).
     cfg.mutation.per_unit_rate = 0.03;
+    cfg.mutation.body_per_unit_rate = 0.03;
     cfg.world.food.types[0].initial_coverage = 0.8;
     cfg.world.food.types[0].initial_density = 1.0;
     cfg.world.food.growth_rate = 0.5;
@@ -2219,6 +2273,13 @@ async fn get_creature_returns_full_detail() {
         16,
         "shared_memory must have 16 slots"
     );
+
+    // Held signals (T27.F02): eight values, zero at birth.
+    assert_eq!(
+        body["signals"],
+        serde_json::json!([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]),
+        "signals must hold eight zero values"
+    );
 }
 
 // ── 27. get_creature_invalid_id_returns_404 ──────────────────────────────────
@@ -2575,6 +2636,20 @@ async fn get_creature_exclude_omits_fields() {
         "shared_memory should be omitted"
     );
     assert!(
+        body.get("signals").is_some(),
+        "signals should still be present unless explicitly excluded"
+    );
+
+    // exclude=signals (T27.F02) omits the held signals only.
+    let uri_excl_signals = format!("/v3/simulation/creature/{creature_id}?exclude=signals");
+    let (status, signal_body) = do_request(a.clone(), get_req(&uri_excl_signals)).await;
+    assert_eq!(status, StatusCode::OK, "body: {signal_body}");
+    assert!(
+        signal_body.get("signals").is_none(),
+        "signals should be omitted"
+    );
+    assert!(signal_body.get("shared_memory").is_some());
+    assert!(
         body.get("diagnostics").is_some(),
         "diagnostics should still be present unless explicitly excluded"
     );
@@ -2611,7 +2686,7 @@ async fn get_creature_brain_annotates_every_node_unreachable_when_none_is_reacha
             .get_mut(creature_id)
             .expect("creature should exist");
         rebuild_with(creature, |genome| {
-            genome.entry_node_id = v3_core::contracts::NodeId::new(u32::MAX)
+            genome.set_entry_node(v3_core::contracts::NodeId::new(u32::MAX));
         });
         assert!(handle.sim.creatures[creature_id]
             .reachable_nodes()
@@ -2719,17 +2794,15 @@ async fn get_creature_brain_resolves_ring_members_and_their_bundle() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_with(creature, |genome| {
-            let node = genome
-                .nodes
-                .iter_mut()
-                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let ring_ref = u16::try_from(node.input_refs().len()).unwrap();
+            let node_idx = graph_node_index(genome);
+            let ring_ref = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
             declare(
-                node,
+                genome,
+                node_idx,
                 InputReference::World(WorldInputKey::NeighborBarrierRing),
             );
-            let bundle = add_geometric(node, ring_ref, 0, DirectedVoteKind::Move, 0);
+            let mut node = genome.node_mut(node_idx).unwrap();
+            let bundle = add_geometric(&mut node, ring_ref, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -2826,19 +2899,16 @@ async fn get_creature_learning_and_learners_follow_the_runtime() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_seeded(creature, |genome| {
-            let node_idx = genome
-                .nodes
-                .iter()
-                .position(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let node = &mut genome.nodes[node_idx];
-            let ring_ref = u16::try_from(node.input_refs().len()).unwrap();
+            let node_idx = graph_node_index(genome);
+            let ring_ref = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
             declare(
-                node,
+                genome,
+                node_idx,
                 InputReference::World(WorldInputKey::NeighborBarrierRing),
             );
+            let mut node = genome.node_mut(node_idx).unwrap();
             let node_id = node.node_id.0;
-            let bundle = add_geometric(node, ring_ref, 0, DirectedVoteKind::Move, 0);
+            let bundle = add_geometric(&mut node, ring_ref, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -2976,6 +3046,7 @@ async fn get_creature_learning_lists_learned_scales_and_passive_members() {
         modulation: Some(RewardModulationConfig {
             reward_source: OutcomeChannel::DamageDelta,
             trace_decay: 0.5,
+            expectation_rate: 0.25,
         }),
         retention: 1.0,
     };
@@ -2983,19 +3054,16 @@ async fn get_creature_learning_lists_learned_scales_and_passive_members() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_seeded(creature, |genome| {
-            let node_idx = genome
-                .nodes
-                .iter()
-                .position(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let node = &mut genome.nodes[node_idx];
-            let ring_ref = u16::try_from(node.input_refs().len()).unwrap();
+            let node_idx = graph_node_index(genome);
+            let ring_ref = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
             declare(
-                node,
+                genome,
+                node_idx,
                 InputReference::World(WorldInputKey::NeighborBarrierRing),
             );
+            let mut node = genome.node_mut(node_idx).unwrap();
             let node_id = node.node_id.0;
-            let id = add_geometric(node, ring_ref, 0, DirectedVoteKind::Move, 0);
+            let id = add_geometric(&mut node, ring_ref, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -3088,7 +3156,9 @@ async fn get_creature_learning_lists_learned_scales_and_passive_members() {
         brain_sink_edge(graph, members[1])["learner"],
         serde_json::json!({
             "rule": "Oja", "learning_rate": 0.25, "weight_clamp": 3.0, "lamarckian": false,
-            "modulation": {"reward_source": "DamageDelta", "trace_decay": 0.5},
+            "modulation": {
+                "reward_source": "DamageDelta", "trace_decay": 0.5, "expectation_rate": 0.25,
+            },
             "retention": 1.0, "source": "member_default", "initialized": false,
         })
     );
@@ -3119,7 +3189,6 @@ async fn get_creature_brain_lists_an_action_queue_bundle_at_the_configured_width
     use v3_core::contracts::votes::{DirectedVoteKind, VoteSink};
     use v3_core::contracts::InputReference;
     use v3_core::genome::cgp::{BundleBirth, BundleSource, Wiring};
-    use v3_core::genome::BackendDef;
 
     let state = test_state();
     let creature_id = {
@@ -3136,13 +3205,10 @@ async fn get_creature_brain_lists_an_action_queue_bundle_at_the_configured_width
         assert_eq!(context.action_queue_width(), 30, "the default queue");
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_with(creature, |genome| {
-            let node = genome
-                .nodes
-                .iter_mut()
-                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let ref_idx = u16::try_from(node.input_refs().len()).unwrap();
-            declare(node, InputReference::ActionQueue);
+            let node_idx = graph_node_index(genome);
+            let ref_idx = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
+            declare(genome, node_idx, InputReference::ActionQueue);
+            let mut node = genome.node_mut(node_idx).unwrap();
             let birth = BundleBirth {
                 field_set: 0,
                 wiring: Wiring::Plain {
@@ -3353,15 +3419,12 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
         let mut handle = state.sim.lock().await;
         let creature = handle.sim.creatures.get_mut(creature_id).unwrap();
         rebuild_with(creature, |genome| {
-            let node = genome
-                .nodes
-                .iter_mut()
-                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
-                .expect("a Graph node");
-            let ref_idx = u16::try_from(node.input_refs().len()).unwrap();
-            declare(node, area);
+            let node_idx = graph_node_index(genome);
+            let ref_idx = u16::try_from(genome.nodes()[node_idx].input_refs().len()).unwrap();
+            declare(genome, node_idx, area);
+            let mut node = genome.node_mut(node_idx).unwrap();
             let node_id = node.node_id.0;
-            let bundle = add_geometric(node, ref_idx, 0, DirectedVoteKind::Move, 0);
+            let bundle = add_geometric(&mut node, ref_idx, 0, DirectedVoteKind::Move, 0);
             let BackendDef::Graph(def) = node.backend_edit().1 else {
                 unreachable!()
             };
@@ -3378,7 +3441,7 @@ async fn get_creature_brain_resolves_pair_coordinates_and_fact_members() {
     };
     let (status, body) = do_request(router(state), get_req(&uri)).await;
     assert_eq!(status, StatusCode::OK, "body: {body}");
-    assert_eq!(body["protocol_version"], "v3alpha19");
+    assert_eq!(body["protocol_version"], "v3alpha25");
     let graph = brain_graph(&body, node_id);
 
     let gene = &graph["bundles"][bundle];
@@ -3737,6 +3800,186 @@ async fn ws_updates_require_active_subscription() {
             ServerMessage::ViewOverview { request_id, .. } if *request_id == 1
         )),
         "subscribe should deliver an overview view event for request_id=1: {messages:?}"
+    );
+
+    server_task.abort();
+}
+
+/// The bit of `pos` in a `world_static` barrier mask of a `width`-wide world.
+fn mask_bit(mask: &[u8], width: u16, pos: v3_core::contracts::Position) -> bool {
+    let index = usize::from(pos.y) * usize::from(width) + usize::from(pos.x);
+    mask[index / 8] & (1 << (index % 8)) != 0
+}
+
+/// The barrier-mask cell index of `pos` in a `width`-wide world.
+fn cell_index(width: u16, pos: v3_core::contracts::Position) -> u32 {
+    u32::from(pos.y) * u32::from(width) + u32::from(pos.x)
+}
+
+/// T28.F02 (design review F1), T28.F03: a creature's dig and build
+/// committed in a tick reach the subscribed client as one
+/// `world_barrier_diff` from the primed revision to the next: the dug cell
+/// removed, the built cell added, and nothing else.
+#[tokio::test]
+async fn ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_diff() {
+    use futures_util::SinkExt;
+    use tokio_tungstenite::connect_async;
+    use tokio_tungstenite::tungstenite::Message;
+    use v3_core::contracts::votes::{ActionParamField, DirectedVoteKind, VoteSink};
+    use v3_core::contracts::{Direction, NodeId};
+    use v3_core::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+    use v3_server::transport::protocol::ServerMessage;
+
+    // Arrange: one creature whose brain commits a pick-up north into slot 0
+    // and a place east from slot 0 every tick, a wall on its north cell.
+    let state = test_state();
+    let (ws_url, server_task) = spawn_ws_app(state.clone()).await;
+    let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
+    let (width, dug, built) = {
+        let mut handle = state.sim.lock().await;
+        let sim = &mut handle.sim;
+        let ids: Vec<_> = sim.creatures.keys().collect();
+        let (&id, others) = ids.split_first().expect("a creature");
+        for &other in others {
+            sim.remove_creature(other);
+        }
+        let at = sim.creatures[id].position;
+        let dug = sim.world.resolve_neighbor(at, Direction::N).unwrap();
+        let built = sim.world.resolve_neighbor(at, Direction::E).unwrap();
+        sim.world.set_barrier(dug, true);
+        sim.world.set_barrier(built, false);
+        let vote = |sink: VoteSink| VmInstruction::AddVote {
+            sink: u8::try_from(sink.index()).unwrap(),
+            src: 0,
+        };
+        let slot_zero = |field: ActionParamField| VmInstruction::WriteActionParam {
+            field_idx: u8::try_from(field.index()).unwrap(),
+            src: 1,
+        };
+        let program = vec![
+            VmInstruction::LoadConst {
+                dst: 0,
+                const_idx: 0,
+            },
+            VmInstruction::LoadConst {
+                dst: 1,
+                const_idx: 1,
+            },
+            slot_zero(ActionParamField::PickUpSlot),
+            slot_zero(ActionParamField::PlaceSlot),
+            vote(VoteSink::Directed(
+                DirectedVoteKind::PickUp,
+                Direction::N.to_index() as u8,
+            )),
+            vote(VoteSink::Directed(
+                DirectedVoteKind::Place,
+                Direction::E.to_index() as u8,
+            )),
+            VmInstruction::Halt,
+        ];
+        rebuild_with(sim.creatures.get_mut(id).unwrap(), |genome| {
+            *genome = CreatureGenome::new(
+                NodeId::new(0),
+                vec![NodeGenome::new(
+                    NodeId::new(0),
+                    vec![],
+                    BackendDef::Vm(VmBackendDef {
+                        register_count: 2,
+                        constants: vec![1.0, 0.0],
+                        program,
+                    }),
+                    Vec::new(),
+                )],
+                *genome.body(),
+            );
+        });
+        (sim.world.width, dug, built)
+    };
+    {
+        let handle = state.sim.lock().await;
+        state.publish_ws_frame(build_ws_frame(&handle));
+    }
+    socket
+        .send(Message::Text(
+            serde_json::json!({
+                "type": "subscribe_view",
+                "request_id": 1u64,
+                "x": 0u16,
+                "y": 0u16,
+                "width": 8u16,
+                "height": 8u16,
+                "canvas_width": 320u16,
+                "canvas_height": 240u16,
+                "zoom_tier": "overview"
+            })
+            .to_string(),
+        ))
+        .await
+        .expect("send subscribe message");
+    let primed = recv_server_messages(&mut socket).await;
+    let primed_revision = primed
+        .iter()
+        .find_map(|message| match message {
+            ServerMessage::WorldStatic {
+                world_static_revision,
+                payload,
+                ..
+            } => {
+                assert!(mask_bit(&payload.barrier_mask, width, dug));
+                Some(*world_static_revision)
+            }
+            _ => None,
+        })
+        .expect("subscribe primes a world_static");
+
+    // Act: one tick commits the dig and the build; its frame is published.
+    {
+        let mut handle = state.sim.lock().await;
+        v3_core::simulation::run_tick(&mut handle.sim, &mut None);
+        state.publish_ws_frame(build_ws_frame(&handle));
+    }
+
+    // Assert
+    let messages = recv_server_messages(&mut socket).await;
+    assert!(
+        !messages
+            .iter()
+            .any(|message| matches!(message, ServerMessage::WorldStatic { .. })),
+        "a barrier-only change sends no full world_static: {messages:?}"
+    );
+    let diffs: Vec<_> = messages
+        .iter()
+        .filter_map(|message| match message {
+            ServerMessage::WorldBarrierDiff {
+                from_world_static_revision,
+                world_static_revision,
+                added,
+                removed,
+                ..
+            } => Some((
+                *from_world_static_revision,
+                *world_static_revision,
+                added.clone(),
+                removed.clone(),
+            )),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        diffs,
+        [(
+            primed_revision,
+            primed_revision + 1,
+            vec![cell_index(width, built)],
+            vec![cell_index(width, dug)],
+        )],
+        "one diff: {messages:?}"
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|message| matches!(message, ServerMessage::WorldBarriers { .. })),
+        "a one-cell change sends no full mask: {messages:?}"
     );
 
     server_task.abort();
@@ -4117,10 +4360,10 @@ async fn ws_non_overlapping_paint_does_not_refresh_view() {
     server_task.abort();
 }
 
-// ── 39. ws_non_overlapping_barrier_paint_rebroadcasts_world_static_only ────
+// ── 39. ws_non_overlapping_barrier_paint_rebroadcasts_the_barrier_mask_only ─
 
 #[tokio::test]
-async fn ws_non_overlapping_barrier_paint_rebroadcasts_world_static_only() {
+async fn ws_non_overlapping_barrier_paint_rebroadcasts_the_barrier_mask_only() {
     use futures_util::SinkExt;
     use tokio_tungstenite::connect_async;
     use tokio_tungstenite::tungstenite::Message;
@@ -4169,10 +4412,18 @@ async fn ws_non_overlapping_barrier_paint_rebroadcasts_world_static_only() {
 
     let messages = recv_server_messages(&mut socket).await;
     assert!(
-        messages
+        messages.iter().any(|message| matches!(
+            message,
+            ServerMessage::WorldBarrierDiff { added, removed, .. }
+                if added == &[65] && removed.is_empty()
+        )),
+        "barrier paint must reach every subscriber as the painted cell (T28.F03): {messages:?}"
+    );
+    assert!(
+        !messages
             .iter()
             .any(|message| matches!(message, ServerMessage::WorldStatic { .. })),
-        "barrier paint must rebroadcast world_static globally: {messages:?}"
+        "a barrier-only change sends no full world_static (T28.F02): {messages:?}"
     );
     assert!(
         !messages.iter().any(|message| matches!(
@@ -4672,7 +4923,7 @@ async fn patch_config_applies_the_per_unit_rate() {
         .unwrap();
 
     let (_, before) = do_request(a.clone(), get_req("/v3/simulation/config")).await;
-    assert_json_f64_close(&before["config"]["mutation"]["per_unit_rate"], 0.485 / 85.0);
+    assert_json_f64_close(&before["config"]["mutation"]["per_unit_rate"], 0.485 / 87.0);
 
     let patch = r#"{"mutation":{"per_unit_rate":0.02}}"#;
     let (status, body) = do_request(a.clone(), patch_req("/v3/simulation/config", patch)).await;
@@ -4844,7 +5095,7 @@ async fn recipe_export_preserves_complete_config_and_large_seeds() {
 /// `ref_idx`, wired into `kind` at `offset`: a ring set as `Ring`, a pair set
 /// as `DirectionPair` (a fixture through the node's `add_bundle`).
 fn add_geometric(
-    node: &mut v3_core::genome::NodeGenome,
+    node: &mut v3_core::genome::NodeMut<'_>,
     ref_idx: u16,
     field_set: u8,
     kind: v3_core::contracts::votes::DirectedVoteKind,

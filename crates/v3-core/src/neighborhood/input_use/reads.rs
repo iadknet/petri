@@ -6,18 +6,17 @@
 
 use std::collections::BTreeSet;
 
-use crate::config::RuntimeConfig;
 use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::SHARED_MEMORY_SLOTS;
 use crate::genome::cgp::ComputeNodeKind;
+use crate::genome::vm_isa::{OperandRole, OperandValue, VmEffect};
 use crate::genome::{BackendDef, NodeGenome, VmBackendDef, VmInstruction};
 use crate::runtime::cgp::execute::execute_graph_impl;
 use crate::runtime::cgp::tracer::GraphTracer;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::mesh::MeshExecutionMode;
 use crate::runtime::state::GraphRuntimeState;
-use crate::runtime::types::{MeshOutput, MeshSideOutputs, NodeResult};
-use crate::runtime::vm::{execute_vm_node_impl, nr, VmTraceSink};
-use crate::sensors::perception::SensorSnapshot;
+use crate::runtime::types::{MeshOutput, NodeResult};
+use crate::runtime::vm::{execute_vm_node_impl, slot_register_address, VmTraceSink};
 
 /// One recorded read site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -53,16 +52,19 @@ impl VmTraceSink for VmReads<'_> {
     fn finish_empty(self, _: &VmBackendDef, _: &[f32; OUTPUT_SLOT_COUNT]) {}
 
     fn before_instruction(&mut self, pc: usize, instruction: &VmInstruction, registers: &[f32]) {
-        let slot = match *instruction {
-            VmInstruction::LoadSlot { slot_reg, .. } => {
-                let value = registers[nr(slot_reg, registers.len())];
-                Some((value as i64).rem_euclid(16) as u8)
-            }
-            VmInstruction::ReadInput { .. }
-            | VmInstruction::LoadSlotImm { .. }
-            | VmInstruction::LoadSlotPrev { .. } => None,
-            _ => return,
-        };
+        if !matches!(
+            instruction.effect(),
+            VmEffect::InputRead | VmEffect::SharedMemoryRead(_)
+        ) {
+            return;
+        }
+        let slot = instruction
+            .operand(OperandRole::SlotRegister)
+            .and_then(OperandValue::as_u8)
+            .map(|slot_reg| {
+                u8::try_from(slot_register_address(registers, slot_reg))
+                    .expect("a shared-memory slot address is below 16")
+            });
         self.pending = Some(ReadEvent::Vm {
             node: self.node,
             pc,
@@ -135,36 +137,17 @@ impl MeshExecutionMode for ReadRecording {
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (NodeResult, ()) {
         let result = match node.backend_def() {
             BackendDef::Vm(def) => {
-                execute_vm_node_impl(
-                    def,
-                    node.input_refs(),
-                    upstream_slots,
-                    energy,
-                    energy_consumed,
-                    shared_memory,
-                    prev_shared_memory,
-                    sensors,
-                    config,
-                    side_outputs,
-                    VmReads {
-                        node: node_idx,
-                        reads: &mut self.reads,
-                        pending: None,
-                    },
-                )
-                .0
+                let sink = VmReads {
+                    node: node_idx,
+                    reads: &mut self.reads,
+                    pending: None,
+                };
+                execute_vm_node_impl(def, node.input_refs(), dispatch, sink).0
             }
             BackendDef::Graph(def) => execute_graph_impl(
                 &mut GraphReads {
@@ -173,16 +156,9 @@ impl MeshExecutionMode for ReadRecording {
                 },
                 def,
                 node.input_refs(),
-                upstream_slots,
-                energy,
-                energy_consumed,
                 node_idx,
                 graph_runtime,
-                sensors,
-                config,
-                side_outputs,
-                shared_memory,
-                prev_shared_memory,
+                dispatch,
             ),
         };
         (result, ())

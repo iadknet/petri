@@ -208,6 +208,23 @@ fn reduce_barrier(
     result
 }
 
+/// Each visible cell another creature occupies, with its occupant, in
+/// `visible` order: the observer's own cell and the observer are skipped.
+/// The occupancy summary and the nearby-creature ranking both read it.
+fn visible_others<'a>(
+    visible: &'a [VisibleCell],
+    world: &'a WorldState,
+    observer_id: CreatureId,
+) -> impl Iterator<Item = (&'a VisibleCell, CreatureId)> + 'a {
+    visible
+        .iter()
+        .filter(|cell| cell.dx != 0 || cell.dy != 0)
+        .filter_map(move |cell| {
+            let creature_id = world.creature_at(cell.pos)?;
+            (creature_id != observer_id).then_some((cell, creature_id))
+        })
+}
+
 /// Reduce occupancy area summary per v3-sensor-spec.md Section 6.3.
 fn reduce_occupancy(
     visible: &[VisibleCell],
@@ -230,21 +247,7 @@ fn reduce_occupancy(
     let mut nearest_dx = 0.0f32;
     let mut nearest_dy = 0.0f32;
 
-    for cell in visible {
-        // Skip self cell
-        if cell.dx == 0 && cell.dy == 0 {
-            continue;
-        }
-
-        let Some(creature_id) = world.creature_at(cell.pos) else {
-            continue;
-        };
-
-        // Skip self
-        if creature_id == observer_id {
-            continue;
-        }
-
+    for (cell, _) in visible_others(visible, world, observer_id) {
         count += 1.0;
 
         let dx_norm = if r > 0.0 { cell.dx as f32 / r } else { 0.0 };
@@ -310,16 +313,7 @@ fn rank_nearby_creatures(
     max_dist: f32,
 ) -> [f32; nearby_idx::WIDTH] {
     let mut candidates: Vec<NearbyCandidate> = Vec::new();
-    for cell in visible {
-        if cell.dx == 0 && cell.dy == 0 {
-            continue;
-        }
-        let Some(cid) = world.creature_at(cell.pos) else {
-            continue;
-        };
-        if cid == observer_id {
-            continue;
-        }
+    for (cell, cid) in visible_others(visible, world, observer_id) {
         let euclidean = ((cell.dx * cell.dx + cell.dy * cell.dy) as f32).sqrt();
         let chebyshev = cell.dx.abs().max(cell.dy.abs());
         candidates.push(NearbyCandidate {
@@ -398,6 +392,9 @@ fn fill_nearby_banks(
         // Identity and colour
         fields[nearby_idx::KIN_AFFINITY] = compute_kin_affinity(observer.kin_tag, target.kin_tag);
         fields[nearby_idx::RED..=nearby_idx::BLUE].copy_from_slice(&target.colour);
+
+        // Held signals, verbatim (T27.F02).
+        fields[nearby_idx::SIGNAL_0..=nearby_idx::SIGNAL_7].copy_from_slice(&target.signals);
     }
 
     nearby
@@ -416,7 +413,7 @@ mod tests {
     use crate::config::WorldEdgeMode;
     use crate::creature::founder::v3alpha1_founder_genome;
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{MemoryMasks, Phenotype};
     use crate::sensors::visibility::{compute_visible_cells, get_visibility_table};
     use slotmap::SlotMap;
 
@@ -432,7 +429,7 @@ mod tests {
         phenotype: [u8; 6],
     ) -> BodyView {
         let colour = Phenotype::new(phenotype, 0, [true; 6]).expect("channel 0 is in range");
-        let body = BodyGenome::new(colour, kin_tag, 200.0, 0.2, 0.2);
+        let body = BodyGenome::new(colour, kin_tag, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER);
         crate::creature::birth::Zygote::founder(v3alpha1_founder_genome().with_body(body), 0)
             .born_at(id, pos, energy)
             .sensed_body(&EnergyCapacityConfig::default())
@@ -851,11 +848,12 @@ mod tests {
         snap.nearby[k * width..(k + 1) * width].to_vec()
     }
 
-    /// The layout pin (T27.F01 invariants 1 and 2): slot `k` at channels
-    /// `10k..10k+10`, fields 0–6 at their T25.F05 values (the identity
-    /// comparisons retired), fields 7–9 the seen creature's RGB over 255.
-    /// The two creatures' colours differ in every channel, so a swapped
-    /// colour field cannot pass.
+    /// The layout pin (T27.F01 invariants 1 and 2, T27.F02 invariant 8):
+    /// slot `k` at channels `18k..18k+18`, fields 0–6 at their T25.F05
+    /// values (the identity comparisons retired), fields 7–9 the seen
+    /// creature's RGB over 255, fields 10–17 its held signals verbatim. The
+    /// two creatures' colours differ in every channel, so a swapped colour
+    /// field cannot pass.
     #[test]
     fn merged_nearby_creature_equals_core_vitals_identity_per_slot() {
         let mut world = make_world(20, 20);
@@ -873,6 +871,7 @@ mod tests {
             make_creature(id, near, 30.0, near_kin_tag, [0, 0, 92, 92, 138, 138])
         });
         creatures[near_id].age = 25;
+        creatures[near_id].signals = [0.5, -2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1500.0];
         world.place_creature(near, near_id);
         // Slot 1: two west and one south, every kin bit apart, under age;
         // RGB (13, 89, 174).
@@ -906,6 +905,14 @@ mod tests {
                 204.0 / 255.0,
                 61.0 / 255.0,
                 61.0 / 255.0,
+                0.5,
+                -2.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1500.0,
             ],
             vec![
                 1.0,
@@ -918,13 +925,21 @@ mod tests {
                 13.0 / 255.0,
                 89.0 / 255.0,
                 174.0 / 255.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
             ],
-            vec![0.0; 10],
-            vec![0.0; 10],
+            vec![0.0; 18],
+            vec![0.0; 18],
         ];
         for (k, want) in want.iter().enumerate() {
             let got = merged_slot(&snap, k);
-            assert_eq!(got.len(), 10);
+            assert_eq!(got.len(), 18);
             for (field, (got, want)) in got.iter().zip(want).enumerate() {
                 assert!(
                     (got - want).abs() < 1e-6,

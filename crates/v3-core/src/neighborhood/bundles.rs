@@ -1,10 +1,11 @@
-//! The bundle census (T25.F11, T25.F12, `bundles-v2`): the edge bundles a
-//! population carries, by wiring (`Plain`, `Ring`, `DirectionPair`), with
-//! their genomic and learned scales off zero, their members and members with
-//! a nonzero own modifier, their learning (the bundles with each slot, the
-//! members by policy and the crediting members), the bundles on unreachable
-//! nodes, and rows by wiring and target (a geometric wiring's kind, a
-//! `Plain` wiring's sink).
+//! The bundle census (T25.F11, T25.F12, T27.F02, `bundles-v3`): the edge
+//! bundles a population carries, by wiring (`Plain`, `Ring`,
+//! `DirectionPair`), with their genomic and learned scales off zero, their
+//! members and members with a nonzero own modifier, their learning (the
+//! bundles with each slot, the members by policy and the crediting members),
+//! the bundles on unreachable nodes, each wiring's bundles by source family,
+//! and rows by wiring and target (a geometric wiring's kind, a `Plain`
+//! wiring's sink).
 //!
 //! One creature's reading ([`CreatureBundles`]) is shared by the population
 //! census ([`BundleCensus`]) and the ring-rule census, which takes its `Ring`
@@ -14,21 +15,22 @@
 use std::collections::BTreeMap;
 
 use crate::contracts::votes::{DirectedVoteKind, VoteSink};
-use crate::genome::cgp::{BundleId, Wiring};
-use crate::genome::{BackendDef, CreatureGenome, MemberPolicy};
-use crate::mutation::types::{wiring_index, WIRING_KEYS};
+use crate::genome::cgp::{BundleId, BundleSource, Wiring};
+use crate::genome::{BackendDef, CreatureGenome, MemberPolicy, NodeGenome};
+use crate::neighborhood::input_use::catalog::Family;
 use crate::neighborhood::PATH_WEIGHT_FLOOR;
 use crate::runtime::plasticity::LearnedState;
 
-/// The wirings, indexed by [`wiring_index`]: `Plain`, `Ring`,
+/// The wirings, indexed by [`Wiring::index`]: `Plain`, `Ring`,
 /// `DirectionPair`.
-pub const WIRING_COUNT: usize = WIRING_KEYS.len();
+pub const WIRING_COUNT: usize = Wiring::KEYS.len();
 
-/// [`wiring_index`] of a `Ring` wiring.
-pub const RING: usize = wiring_index(&Wiring::Ring {
+/// [`Wiring::index`] of a `Ring` wiring.
+pub const RING: usize = Wiring::Ring {
     kind: DirectedVoteKind::Move,
     offset: 0,
-});
+}
+.index();
 
 /// One wiring's totals.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -115,12 +117,63 @@ impl BundleTarget {
 /// One `(wiring, target)` row over reachable bundles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BundleRow {
-    /// [`wiring_index`] of the row's wiring.
+    /// [`Wiring::index`] of the row's wiring.
     pub wiring: usize,
     pub target: BundleTarget,
     pub count: u64,
     pub genomic_nonzero: u64,
     pub members: u64,
+}
+
+/// One wiring's reachable bundles from one source family (T27.F02).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SourceCounts {
+    pub bundles: u64,
+    /// Bundles with `|scale| > PATH_WEIGHT_FLOOR`.
+    pub genomic_nonzero: u64,
+    /// Members present.
+    pub members: u64,
+}
+
+impl SourceCounts {
+    fn merge(&mut self, other: Self) {
+        self.bundles += other.bundles;
+        self.genomic_nonzero += other.genomic_nonzero;
+        self.members += other.members;
+    }
+}
+
+/// Each wiring's [`SourceCounts`] by source family key.
+pub type SourceFamilies = [BTreeMap<String, SourceCounts>; WIRING_COUNT];
+
+/// The source family key of a bundle on `node`: `memory` for a memory bank,
+/// else the label of the input family its sensor source reads
+/// ([`Family::label`]: `NearbyCreature`, `AreaFoodSummary:0`,
+/// `NeighborBarrierRing`, ...).
+///
+/// # Panics
+///
+/// For a sensor source naming no declaration, which a valid graph never
+/// holds.
+#[must_use]
+pub fn source_family(node: &NodeGenome, source: BundleSource) -> String {
+    match source {
+        BundleSource::Memory { .. } => "memory".to_owned(),
+        BundleSource::Sensor { ref_idx, .. } => Family::of(
+            node.input_refs()
+                .get(usize::from(ref_idx))
+                .expect("a bundle's sensor source names a declaration"),
+        )
+        .label(),
+    }
+}
+
+fn merge_sources(total: &mut SourceFamilies, other: SourceFamilies) {
+    for (total, other) in total.iter_mut().zip(other) {
+        for (family, counts) in other {
+            total.entry(family).or_default().merge(counts);
+        }
+    }
 }
 
 /// Rows in first-seen order; a key appears once.
@@ -145,8 +198,10 @@ fn off_zero(weight: f32) -> bool {
 /// One creature's bundles.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CreatureBundles {
-    /// Totals by [`wiring_index`].
+    /// Totals by [`Wiring::index`].
     pub wirings: [WiringCounts; WIRING_COUNT],
+    /// Reachable bundles by [`Wiring::index`] and source family.
+    pub sources: SourceFamilies,
     /// Rows by `(wiring, target)`, in first-seen order.
     pub rows: Vec<BundleRow>,
 }
@@ -161,13 +216,13 @@ impl CreatureBundles {
         learned: Option<&LearnedState>,
     ) -> Self {
         let mut reading = Self::default();
-        for (index, node) in genome.nodes.iter().enumerate() {
+        for (index, node) in genome.nodes().iter().enumerate() {
             let BackendDef::Graph(def) = node.backend_def() else {
                 continue;
             };
             if !reachable.contains(&index) {
                 for bundle in def.bundles() {
-                    reading.wirings[wiring_index(&bundle.wiring())].unreachable += 1;
+                    reading.wirings[bundle.wiring().index()].unreachable += 1;
                 }
                 continue;
             }
@@ -181,7 +236,7 @@ impl CreatureBundles {
                 .unwrap_or_default();
             for (id, bundle) in def.indexed_bundles() {
                 let wiring = bundle.wiring();
-                let row = wiring_index(&wiring);
+                let row = wiring.index();
                 let members = def.members(id).count() as u64;
                 let own_nonzero = def
                     .members(id)
@@ -202,6 +257,14 @@ impl CreatureBundles {
                 total.learned_nonzero += u64::from(learned_nonzero);
                 total.members += members;
                 total.own_nonzero += own_nonzero;
+                reading.sources[row]
+                    .entry(source_family(node, bundle.source()))
+                    .or_default()
+                    .merge(SourceCounts {
+                        bundles: 1,
+                        genomic_nonzero: u64::from(genomic),
+                        members,
+                    });
                 add_row(
                     &mut reading.rows,
                     BundleRow {
@@ -233,8 +296,10 @@ pub struct BundleCensus {
     /// Whether any creature's runtime was sampled: the learned counts are
     /// readings only then.
     pub learned_sampled: bool,
-    /// Totals by [`wiring_index`].
+    /// Totals by [`Wiring::index`].
     pub wirings: [WiringCounts; WIRING_COUNT],
+    /// Reachable bundles by [`Wiring::index`] and source family.
+    pub sources: SourceFamilies,
     /// Rows by `(wiring, target)`, in first-seen order.
     pub rows: Vec<BundleRow>,
 }
@@ -254,6 +319,7 @@ impl BundleCensus {
             for (total, wiring) in census.wirings.iter_mut().zip(&reading.wirings) {
                 total.merge(wiring);
             }
+            merge_sources(&mut census.sources, reading.sources);
             for row in reading.rows {
                 add_row(&mut census.rows, row);
             }
@@ -286,9 +352,8 @@ mod tests {
         }
         let context = SensorContext::WIDEST;
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         for kind in DirectedVoteKind::ALL {
@@ -310,5 +375,56 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// T27.F02 (`bundles-v3`): a wiring's reachable bundles are counted by
+    /// source family, a memory bank under `memory`; the census merges each
+    /// creature's families.
+    #[test]
+    fn bundles_are_counted_by_source_family() {
+        let context = SensorContext::WIDEST;
+        let mut genome = v3alpha1_founder_genome();
+        let reachable = crate::genome::analysis::mesh_reachable_nodes(&genome);
+        let before = BundleCensus::observe([(&genome, &reachable[..], None)]);
+        let plain = Wiring::Plain {
+            sink: VoteSink::Eat,
+        }
+        .index();
+        let memory = |census: &BundleCensus| {
+            census.sources[plain]
+                .get("memory")
+                .copied()
+                .unwrap_or_default()
+        };
+        {
+            let mut node = genome
+                .nodes_mut()
+                .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
+                .expect("the founder carries a Graph node");
+            node.add_bundle(
+                BundleSource::Memory { previous: false },
+                BundleBirth {
+                    field_set: 0,
+                    wiring: Wiring::Plain {
+                        sink: VoteSink::Eat,
+                    },
+                    scale: 1.0,
+                },
+                &context,
+            )
+            .expect("a memory bank fits a plain wiring");
+        }
+        let after = BundleCensus::observe([
+            (&genome, &reachable[..], None),
+            (&genome, &reachable[..], None),
+        ]);
+        let added = memory(&after);
+        assert_eq!(added.bundles, 2 * (memory(&before).bundles + 1));
+        assert_eq!(
+            added.genomic_nonzero,
+            2 * (memory(&before).genomic_nonzero + 1)
+        );
+        let total: u64 = after.sources[plain].values().map(|c| c.bundles).sum();
+        assert_eq!(total, after.wirings[plain].bundles);
     }
 }

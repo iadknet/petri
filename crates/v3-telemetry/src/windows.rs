@@ -27,7 +27,7 @@ use opentelemetry_proto::tonic::trace::v1::Span;
 use prost::Message as _;
 use sha2::{Digest as _, Sha256};
 use slotmap::Key as _;
-use v3_core::contracts::{splitmix64, CreatureId, WorldAction};
+use v3_core::contracts::{splitmix64, CreatureId, Material, WorldAction};
 use v3_core::creature::action_log::NO_DIRECTION;
 use v3_core::genome::CreatureGenome;
 use v3_core::ledger::DeathCause;
@@ -40,7 +40,7 @@ use v3_core::simulation::Simulation;
 
 use crate::queue::Signal;
 use crate::trace::{self, Attributes};
-use crate::{saturating_nanos, Active, RunHandle, Switch, RUN_ID_KEY};
+use crate::{saturating_nanos, Active, RunHandle, Switch};
 
 /// Turns creature windows (and manual-sample export) off while telemetry is on.
 pub const CREATURE_WINDOWS_ENV: &str = "PETRI_TELEMETRY_CREATURE_WINDOWS";
@@ -315,7 +315,8 @@ pub(crate) fn genome_body(genome: &CreatureGenome) -> (String, String) {
 }
 
 /// An applied or selected action as a short string: `noop`, `eat:<type>`,
-/// `move:<dir>`, `reproduce:<dir>`, `steal:<dir>`, `give:<dir>`.
+/// `move:<dir>`, `reproduce:<dir>`, `steal:<dir>`, `give:<dir>`, `pick_up:<dir>`,
+/// `place:<dir>`.
 pub(crate) fn action_label(action: &WorldAction) -> String {
     match action {
         WorldAction::NoOp => "noop".to_owned(),
@@ -324,6 +325,8 @@ pub(crate) fn action_label(action: &WorldAction) -> String {
         WorldAction::Reproduce { direction, .. } => format!("reproduce:{}", direction.to_index()),
         WorldAction::StealEnergy { direction, .. } => format!("steal:{}", direction.to_index()),
         WorldAction::GiveEnergy { direction, .. } => format!("give:{}", direction.to_index()),
+        WorldAction::PickUp { direction, .. } => format!("pick_up:{}", direction.to_index()),
+        WorldAction::Place { direction, .. } => format!("place:{}", direction.to_index()),
     }
 }
 
@@ -350,13 +353,7 @@ fn identity(
     phase: &str,
 ) -> Attributes {
     let mut a = Attributes::default();
-    a.text(RUN_ID_KEY, run.id.clone());
-    a.int("petri.seed", run.seed);
-    a.text("petri.world", run.world.clone());
-    if let Some(recipe) = &run.recipe {
-        a.text("petri.recipe", recipe.clone());
-    }
-    a.text("petri.config_digest", digest.to_owned());
+    a.run_identity(run, digest);
     a.int("petri.tick", tick);
     a.text("petri.phase", phase.to_owned());
     a.text("petri.sample_policy", meta.policy.as_str());
@@ -428,7 +425,16 @@ fn action_event(index: usize, applied: &AppliedAction, time: u64) -> Event {
         a.int("petri.direction", entry.direction);
     }
     a.double("petri.amount", entry.amount);
-    if let Some(food_type) = entry.food_type {
+    // The record names an eat's selected type whatever its outcome; the
+    // event's material is what moved, so a zero amount carries none.
+    if let Some(material) = entry.material.filter(|_| entry.amount > 0.0) {
+        let label = match material {
+            Material::Food(_) => "food",
+            Material::Barrier => "barrier",
+        };
+        a.text("petri.material", label);
+    }
+    if let Some(Material::Food(food_type)) = entry.material {
         a.int("petri.food_type", food_type.get());
     }
     a.double("petri.energy_before", entry.energy_before);
@@ -456,6 +462,7 @@ fn tick_attributes(a: &mut Attributes, recorded: &RecordedTick) {
     a.doubles("petri.neighbor_barrier", &sensed.neighbor_barrier);
     a.doubles("petri.neighbor_occupied", &sensed.neighbor_occupied);
     a.double("petri.age_ticks", sensed.age_ticks);
+    a.doubles("petri.carried", &sensed.carried);
     a.doubles("petri.previous_outcome", &sensed.previous_outcome);
     let outcome = recorded.outcome.as_ref();
     let perceived = outcome.is_some_and(|outcome| outcome.uses_extended_perception);

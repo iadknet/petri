@@ -13,7 +13,6 @@ export const POPULATION_STARTUP_FIELDS: FieldDef[] = [
 		step: 1,
 		sliderMax: 20000,
 		testId: "startup-field-population-initial-creatures",
-		defaultValue: 10000,
 		tooltip:
 			"Number of founders spawned at world initialization; must not exceed the live Max Creatures",
 	},
@@ -23,7 +22,6 @@ export const FOUNDER_PROFILE_FIELD: EnumFieldDef = {
 	path: "population.founder_profile",
 	label: "Founder Profile",
 	testId: "startup-field-population-founder-profile",
-	defaultValue: "v3_alpha1",
 	options: [
 		{ value: "v3_alpha1", label: "Canonical (v3 alpha1)" },
 		{ value: "forage_first_sparse", label: "Forage first" },

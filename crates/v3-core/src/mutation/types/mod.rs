@@ -1,17 +1,19 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 
 use crate::config::{MutationConfig, ReachableBiasConfig};
 use crate::contracts::{InputReference, NodeId, WorldInputKey};
+use crate::genome::mesh_annotations::{classify_input_ref, MeshReadClass};
 use crate::mutation::body::BodyOperator;
+use crate::mutation::event::BundleCreations;
 use crate::mutation::graph::GraphOperator;
 use crate::mutation::input_ref::InputRefOperator;
 use crate::mutation::topology::TopologyOperator;
 use crate::mutation::vm::VmOperator;
 
 pub use crate::mutation::event::{
-    wiring_index, BirthEdgeClass, Broadcast, BundleEdits, ComplexityEffect, EventReport,
-    MutationSkipReason, TargetReachability, FORM_KEYS, WIRING_KEYS,
+    BirthEdgeClass, Broadcast, BundleEdits, ComplexityEffect, EventReport, MutationSkipReason,
+    TargetReachability,
 };
 
 /// Domain of a mutation event: the four brain domains and the body
@@ -231,30 +233,26 @@ impl MutationAddedNodeInputClass {
     }
 }
 
+impl From<MeshReadClass> for MutationAddedNodeInputClass {
+    fn from(class: MeshReadClass) -> Self {
+        match class {
+            MeshReadClass::Food => Self::Food,
+            MeshReadClass::Neighbor => Self::Neighbor,
+            MeshReadClass::Barrier => Self::Barrier,
+            MeshReadClass::Occupancy => Self::Occupancy,
+            MeshReadClass::Introspection => Self::Introspection,
+            MeshReadClass::Upstream => Self::Upstream,
+            MeshReadClass::ActionQueue => Self::ActionQueue,
+            MeshReadClass::Decision => Self::Decision,
+        }
+    }
+}
+
+/// A reference's class is its read class (`classify_input_ref`), the one
+/// classification of input references.
 impl From<&InputReference> for MutationAddedNodeInputClass {
     fn from(input_ref: &InputReference) -> Self {
-        match input_ref {
-            InputReference::World(key) => match key {
-                WorldInputKey::FoodHere { .. }
-                | WorldInputKey::NeighborFoodRing { .. }
-                | WorldInputKey::AreaFoodSummary { .. } => Self::Food,
-                WorldInputKey::NeighborBarrierRing | WorldInputKey::AreaBarrierSummary => {
-                    Self::Barrier
-                }
-                WorldInputKey::NeighborOccupiedRing | WorldInputKey::AreaOccupancySummary => {
-                    Self::Occupancy
-                }
-                WorldInputKey::NearbyCreature => Self::Neighbor,
-            },
-            InputReference::StaticIntrospection(_)
-            | InputReference::DynamicIntrospection(_)
-            | InputReference::PreviousOutcome => Self::Introspection,
-            InputReference::ActionVotes
-            | InputReference::PreviousPassVotes
-            | InputReference::CommitCounts => Self::Decision,
-            InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => Self::Upstream,
-            InputReference::ActionQueue => Self::ActionQueue,
-        }
+        classify_input_ref(input_ref).into()
     }
 }
 
@@ -539,10 +537,9 @@ pub struct MutationSummary {
     /// last member's removal or detach.
     pub bundles_removed: u32,
     /// Bundles committed creation events made (T25.F11), by operator, then
-    /// wiring (`plain`, `ring`, `pair`) and creation form (`uniform`,
-    /// `randomized`), so a wiring is attributed to the operator that built
-    /// it when one event builds several.
-    pub bundles_created_by_operator: HashMap<MutationOperator, [[u32; 2]; 3]>,
+    /// wiring and creation form, so a wiring is attributed to the operator
+    /// that built it when one event builds several.
+    pub bundles_created_by_operator: HashMap<MutationOperator, BundleCreations>,
     /// Committed learning edits (the fourteen learning operators) by how
     /// far they reached, indexed by [`Broadcast::index`] (T25.F12).
     pub attribute_changes_by_broadcast: [u32; 2],
@@ -581,16 +578,11 @@ impl MutationSummary {
     /// Record the creations, detaches and bundle removals of a committed
     /// event of `operator`.
     pub fn record_bundle_edits(&mut self, operator: MutationOperator, edits: BundleEdits) {
-        if edits.created != [[0; 2]; 3] {
-            let created = self
-                .bundles_created_by_operator
+        if !edits.created.is_empty() {
+            self.bundles_created_by_operator
                 .entry(operator)
-                .or_default();
-            for (row, add) in created.iter_mut().zip(edits.created) {
-                for (count, add) in row.iter_mut().zip(add) {
-                    *count += u32::from(add);
-                }
-            }
+                .or_default()
+                .merge(&edits.created);
         }
         self.graph_edges_detached += u32::from(edits.detached);
         self.bundles_removed += u32::from(edits.removed);
@@ -677,31 +669,39 @@ impl MutationSummary {
         funnel.skipped += 1;
     }
 
-    pub fn record_added_node_input_classes(
-        &mut self,
-        operator: MutationOperator,
-        classes: &[MutationAddedNodeInputClass],
-    ) {
-        let entry = self
+    /// Record the node a committed event of `operator` added (its report's
+    /// `added_node`) from the node's declarations `input_refs`: each distinct
+    /// input class once ([`MutationAddedNodeInputClass::None`] when it
+    /// declares nothing) and each distinct world input once, the operator's
+    /// world-input entry created even when it declares none.
+    pub fn record_added_node(&mut self, operator: MutationOperator, input_refs: &[InputReference]) {
+        let mut classes: BTreeSet<_> = input_refs
+            .iter()
+            .map(MutationAddedNodeInputClass::from)
+            .collect();
+        if classes.is_empty() {
+            classes.insert(MutationAddedNodeInputClass::None);
+        }
+        let by_class = self
             .added_node_input_classes_by_operator
             .entry(operator)
             .or_default();
         for class in classes {
-            *entry.entry(*class).or_insert(0) += 1;
+            *by_class.entry(class).or_insert(0) += 1;
         }
-    }
-
-    pub fn record_added_node_world_inputs(
-        &mut self,
-        operator: MutationOperator,
-        keys: &[WorldInputKey],
-    ) {
-        let entry = self
+        let world_inputs: BTreeSet<WorldInputKey> = input_refs
+            .iter()
+            .filter_map(|input_ref| match input_ref {
+                InputReference::World(key) => Some(*key),
+                _ => None,
+            })
+            .collect();
+        let by_key = self
             .added_node_world_inputs_by_operator
             .entry(operator)
             .or_default();
-        for key in keys {
-            *entry.entry(*key).or_insert(0) += 1;
+        for key in world_inputs {
+            *by_key.entry(key).or_insert(0) += 1;
         }
     }
 

@@ -11,32 +11,15 @@ use crate::genome::cgp::{
     CgpGraphBackendDef, ComputeNode, ComputeNodeKind, GraphEdge, GraphSource, OutputSinkKind,
 };
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::mesh::{execute_creature_mesh_impl, ObservedMeshExecution};
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::traced_mesh::execute_creature_mesh_traced;
 use crate::runtime::types::MeshOutput;
-use crate::sensors::{
-    perception::{PerceptionSnapshot, SensorSnapshot},
-    static_inputs::StaticInputs,
-    typed_food::TypedFoodLocalSnapshot,
-};
+use crate::sensors::perception::SensorSnapshot;
 
 fn sensors() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 fn targets(ids: &[u32]) -> Vec<RouteTarget> {
@@ -197,7 +180,7 @@ fn a_vm_dispatch_sums_its_own_votes_and_commits_them() {
     );
     assert_eq!(output.votes.iter().filter(|v| **v != 0.0).count(), 1);
     // A vote of 3.0 commits three moves.
-    assert_eq!(output.commit_counts, [0, 3, 0, 0, 0]);
+    assert_eq!(output.commit_counts, [0, 3, 0, 0, 0, 0, 0]);
 }
 
 #[test]
@@ -393,14 +376,14 @@ fn a_graph_visit_commits_its_wired_sinks_and_writes_the_parameter_surface() {
     );
     // A vote of 2.0 commits two steals; the parameter surface is read at
     // each commit (asserted in `pass_loop_tests`).
-    assert_eq!(output.commit_counts, [0, 0, 0, 2, 0]);
+    assert_eq!(output.commit_counts, [0, 0, 0, 2, 0, 0, 0]);
 }
 
 #[test]
 fn the_parameter_surface_takes_the_last_visit_s_value_and_an_unwired_sink_leaves_it() {
     let mut side_outputs = crate::runtime::types::MeshSideOutputs::new(4);
     assert_eq!(
-        side_outputs.action_params,
+        side_outputs.surfaces.action_params,
         [0.0; crate::contracts::votes::ACTION_PARAM_FIELD_COUNT]
     );
 
@@ -417,16 +400,18 @@ fn the_parameter_surface_takes_the_last_visit_s_value_and_an_unwired_sink_leaves
         let _ = crate::runtime::cgp::execute_graph_node(
             def,
             &[],
-            &[0.0; crate::contracts::OUTPUT_SLOT_COUNT],
-            &mut energy,
-            0.0,
             node_idx,
             &mut state,
-            &sensors(),
-            &RuntimeConfig::default(),
-            &mut side_outputs,
-            &mut memory,
-            &[0.0; 16],
+            DispatchCtx {
+                sensors: &sensors(),
+                config: &RuntimeConfig::default(),
+                upstream_slots: &[0.0; crate::contracts::OUTPUT_SLOT_COUNT],
+                prev_shared_memory: &[0.0; 16],
+                energy_consumed: 0.0,
+                energy: &mut energy,
+                shared_memory: &mut memory,
+                side_outputs: &mut side_outputs,
+            },
         );
     };
     visit(3.0, &[param_sink], 0);
@@ -436,7 +421,7 @@ fn the_parameter_surface_takes_the_last_visit_s_value_and_an_unwired_sink_leaves
 
     let mut expected = [0.0; crate::contracts::votes::ACTION_PARAM_FIELD_COUNT];
     expected[ActionParamField::ReproduceTransferFraction.index()] = -1.0;
-    assert_eq!(side_outputs.action_params, expected);
+    assert_eq!(side_outputs.surfaces.action_params, expected);
 }
 
 #[test]
@@ -584,14 +569,14 @@ mod sum_rule_property {
 
     #[derive(Debug, Clone)]
     enum Step {
-        Stage(VoteVector),
+        Stage(Box<VoteVector>),
         Commit(usize),
         BeginPass,
     }
 
     fn step_strategy() -> impl Strategy<Value = Step> {
         prop_oneof![
-            4 => prop::array::uniform(any::<f32>()).prop_map(Step::Stage),
+            4 => prop::array::uniform(any::<f32>()).prop_map(|votes| Step::Stage(Box::new(votes))),
             4 => (0usize..6).prop_map(Step::Commit),
             1 => Just(Step::BeginPass),
         ]

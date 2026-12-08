@@ -12,6 +12,10 @@ New tracks, rows and specs follow `docs/architecture.md`, the desired
 architecture, and update it when they change a boundary; its known debts
 name the rows that pay them.
 
+Before committing a new, re-scoped or reordered row, a dependency change or a
+priority-order change, run the roadmap review in `docs/workflow.md` ("Change the
+roadmap"); passing checks do not replace it.
+
 Run `make roadmap-check` while editing roadmap documents and record focused
 verification in the owning feature spec. Keep dependencies, checkboxes, links,
 statuses, and completion rollups truthful. Run `make check` before declaring a

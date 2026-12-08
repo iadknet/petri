@@ -64,13 +64,14 @@ fn render_roots(render: &mut Render<'_>) {
     render.visit::<crate::http::status::StatusResponse>();
     render.visit::<crate::http::status::ConfigQuery>();
     render.visit::<crate::http::status::ConfigResponse>();
+    render.visit::<crate::http::defaults::DefaultsResponse>();
+    render.visit::<crate::http::defaults::FounderUnits>();
     render.visit::<crate::http::snapshot::SnapshotQuery>();
     render.visit::<crate::http::snapshot::SnapshotResponse>();
     render.visit::<crate::http::paint::PaintRequest>();
     render.visit::<crate::http::paint::PaintResponse>();
     render.visit::<crate::http::pattern::PatternRequest>();
     render.visit::<crate::http::pattern::PreviewResponse>();
-    render.visit::<crate::http::pattern::ApplyResponse>();
     render.visit::<crate::error::ErrorEnvelope>();
 }
 

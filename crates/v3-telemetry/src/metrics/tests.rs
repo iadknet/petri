@@ -4,7 +4,7 @@ use v3_core::creature::action_log::ActionType;
 use proptest::prelude::*;
 use prost::Message as _;
 use v3_core::config::OrdinaryFoodTypeId;
-use v3_core::contracts::WorldInputKey;
+use v3_core::contracts::{ActionOutcome, WorldInputKey};
 use v3_core::mutation::{
     BirthEdgeClass, MutationAddedNodeInputClass, MutationDomain, MutationOperator,
     MutationOperatorFunnel, MutationSkipReason,
@@ -26,14 +26,7 @@ fn with_capacity(
     creature: &v3_core::creature::state::CreatureState,
     capacity: f32,
 ) -> v3_core::creature::state::CreatureState {
-    let body = creature.genome().body();
-    let body = v3_core::genome::body::BodyGenome::new(
-        *body.colour(),
-        body.kin_tag(),
-        capacity,
-        body.steal_share(),
-        body.give_share(),
-    );
+    let body = creature.genome().body().with_capacity(capacity);
     let place = v3_core::creature::birth::BirthPlace {
         position: creature.position,
         heading: creature.heading,
@@ -311,11 +304,35 @@ fn populated() -> SimStats {
     for result in v3_core::simulation::actions::GiveActionResult::ALL {
         s.give_actions_by_result.insert(result, 1);
     }
+    for (slot, outcome) in PICK_UP_RESULTS.into_iter().enumerate() {
+        s.carrying.pick_up.record(outcome, slot as u8);
+    }
+    for (slot, outcome) in PLACE_RESULTS.into_iter().enumerate() {
+        s.carrying.place.record(outcome, slot as u8);
+    }
+    s.material_flows.grow_to(2);
+    s.material_flows.book_barrier(BarrierFlow::Dug);
+    s.material_flows.book_barrier(BarrierFlow::Dug);
+    s.material_flows.book_barrier(BarrierFlow::Built);
     s.last_tick_food_total_density_by_type = vec![0.5, 0.25];
     s.last_tick_food_grazing_modifier_mean_by_type = vec![1.0, 1.0];
     s.last_tick_food_grazed_cell_share_by_type = vec![0.0, 0.0];
     s
 }
+
+/// The outcomes a pick-up and a place can end in (T28.F01).
+const PICK_UP_RESULTS: [ActionOutcome; 4] = [
+    ActionOutcome::Success,
+    ActionOutcome::SlotOccupied,
+    ActionOutcome::Blocked,
+    ActionOutcome::NoFood,
+];
+const PLACE_RESULTS: [ActionOutcome; 4] = [
+    ActionOutcome::Success,
+    ActionOutcome::SlotEmpty,
+    ActionOutcome::Blocked,
+    ActionOutcome::NoRoom,
+];
 
 fn strings<T>(keys: impl IntoIterator<Item = T>, key: impl Fn(T) -> String) -> Vec<String> {
     keys.into_iter().map(key).collect()
@@ -423,11 +440,27 @@ fn run_families(families: &mut Vec<Family>) {
         "give_actions_attempted",
         "give_actions_transferred",
         "give_actions_rejected",
+        "pick_up_actions_attempted",
+        "pick_up_actions_applied",
+        "pick_up_actions_rejected",
+        "place_actions_attempted",
+        "place_actions_applied",
+        "place_actions_rejected",
         "deaths",
         "genome_size_creature_ticks",
     ] {
         families.push((format!("petri.run.{field}"), MonotonicSum, vec![]));
     }
+    families.push((
+        "petri.run.signal_writes".to_owned(),
+        MonotonicSum,
+        vec![(
+            "petri.signal_channel",
+            (0..v3_core::contracts::SIGNAL_CHANNEL_COUNT)
+                .map(|c| c.to_string())
+                .collect(),
+        )],
+    ));
     families.push((
         "petri.run.deaths_by_cause".to_owned(),
         MonotonicSum,
@@ -473,11 +506,15 @@ fn run_families(families: &mut Vec<Family>) {
             "action_charge.reproduce",
             "action_charge.steal_energy",
             "action_charge.give_energy",
+            "action_charge.pick_up",
+            "action_charge.place",
             "failed_action_effort.noop",
             "failed_action_effort.move",
             "failed_action_effort.eat",
             "failed_action_effort.reproduce",
             "failed_action_effort.steal_energy",
+            "failed_action_effort.pick_up",
+            "failed_action_effort.place",
             "failed_action_effort.give_energy",
             "food_intake.0",
             "food_intake.1",
@@ -623,11 +660,13 @@ fn mutation_families(families: &mut Vec<Family>) {
         vec![
             (
                 "petri.wiring",
-                strings(v3_core::mutation::WIRING_KEYS, str::to_owned),
+                strings(v3_core::genome::cgp::Wiring::KEYS, str::to_owned),
             ),
             (
                 "petri.form",
-                strings(v3_core::mutation::FORM_KEYS, str::to_owned),
+                strings(v3_core::mutation::event::CreationForm::ALL, |form| {
+                    form.as_key().to_owned()
+                }),
             ),
         ],
     ));
@@ -756,13 +795,53 @@ fn outcome_families(families: &mut Vec<Family>) {
             ),
         )],
     ));
+    for (kind, results) in [("pick_up", PICK_UP_RESULTS), ("place", PLACE_RESULTS)] {
+        families.push((
+            format!("petri.run.{kind}_actions_by_result"),
+            MonotonicSum,
+            vec![("petri.result", strings(results, |r| r.as_key().to_owned()))],
+        ));
+        families.push((
+            format!("petri.run.{kind}_by_slot"),
+            MonotonicSum,
+            vec![("petri.slot", strings(0..4, |slot| slot.to_string()))],
+        ));
+    }
+    families.push((
+        "petri.run.material_flows".to_owned(),
+        MetricKind::Sum,
+        vec![
+            (
+                "petri.flow",
+                strings(MaterialFlow::ALL, |row| row.as_key().to_owned()),
+            ),
+            food(),
+        ],
+    ));
+    families.push((
+        "petri.run.barrier_flows".to_owned(),
+        MonotonicSum,
+        vec![(
+            "petri.flow",
+            strings(BarrierFlow::ALL, |flow| flow.as_key().to_owned()),
+        )],
+    ));
     families.push((
         "petri.tick.actions".to_owned(),
         Gauge,
         vec![(
             "petri.action",
             strings(
-                ["move", "eat", "noop", "reproduce", "steal", "give"],
+                [
+                    "move",
+                    "eat",
+                    "noop",
+                    "reproduce",
+                    "steal",
+                    "give",
+                    "pick_up",
+                    "place",
+                ],
                 str::to_owned,
             ),
         )],
@@ -792,6 +871,8 @@ fn tick_families(families: &mut Vec<Family>) {
         "mean_mesh_nodes",
         "mean_generation",
         "plasticity_carriers",
+        "barriers_carried",
+        "barrier_cells",
     ] {
         families.push((format!("petri.tick.{field}"), Gauge, vec![]));
     }
@@ -799,6 +880,7 @@ fn tick_families(families: &mut Vec<Family>) {
         "food_total_density",
         "food_grazing_modifier_mean",
         "food_grazed_cell_share",
+        "food_carried_by_type",
     ] {
         families.push((format!("petri.tick.{field}"), Gauge, vec![food()]));
     }
@@ -809,7 +891,14 @@ fn tick_families(families: &mut Vec<Family>) {
             vec![(
                 "petri.drive_kind",
                 strings(
-                    ["move", "reproduce", "steal_energy", "give_energy"],
+                    [
+                        "move",
+                        "reproduce",
+                        "steal_energy",
+                        "give_energy",
+                        "pick_up",
+                        "place",
+                    ],
                     str::to_owned,
                 ),
             )],
@@ -878,6 +967,32 @@ fn tick_families(families: &mut Vec<Family>) {
             )],
         ));
     }
+    // T31.F01: reward-modulated learners by the outcome channel they
+    // listen to, edges also by surface.
+    let reward_source = || {
+        (
+            "petri.plasticity_reward_source",
+            strings(
+                [
+                    "energy_delta",
+                    "action_success",
+                    "damage_delta",
+                    "offspring_success",
+                ],
+                str::to_owned,
+            ),
+        )
+    };
+    families.push((
+        "petri.tick.plastic_edges_by_reward_source".to_owned(),
+        Gauge,
+        vec![reward_source(), surface()],
+    ));
+    families.push((
+        "petri.tick.learned_scales_by_reward_source".to_owned(),
+        Gauge,
+        vec![reward_source()],
+    ));
     for field in [
         "learned_scales",
         "learned_scale_drift",
@@ -935,6 +1050,9 @@ fn encoded(stats: &SimStats) -> ReceivedSnapshot {
         stats,
         &Census {
             sensors: sensor_rows(),
+            food_carried_by_type: vec![0.0, 0.5],
+            barriers_carried: 1,
+            barrier_cells: 7,
             ..Census::default()
         },
         Moment {
@@ -1013,6 +1131,23 @@ fn encoded_values_units_and_descriptions_follow_the_contract() {
     let snapshot = encoded(&populated());
     let value = |name: &str, labels: &[(&str, &str)]| snapshot.value(name, labels).unwrap();
     assert_eq!(value("petri.run.tick", &[]), PointValue::Int(42));
+    assert_eq!(
+        value("petri.run.barrier_flows", &[("petri.flow", "barrier_dug")]),
+        PointValue::Int(2)
+    );
+    assert_eq!(
+        value(
+            "petri.run.barrier_flows",
+            &[("petri.flow", "barrier_death_dropped")]
+        ),
+        PointValue::Int(0),
+        "every flow key is a series, zero included"
+    );
+    assert_eq!(
+        value("petri.tick.barriers_carried", &[]),
+        PointValue::Int(1)
+    );
+    assert_eq!(value("petri.tick.barrier_cells", &[]), PointValue::Int(7));
     assert_eq!(
         value("petri.run.elapsed_seconds", &[]),
         PointValue::Double(2.5)
@@ -1197,6 +1332,15 @@ fn the_tick_census_keeps_its_pre_move_values() {
 /// draws move the living population. `mean_energy` is `f64` since T30.F15,
 /// core's mean uncast (it was the `f32` sum before). T29.F02 re-pinned every
 /// field: the 85-unit founder and the body's own supply move the living
-/// population.
-const LIVING_CENSUS_PIN: &str = "population=92 mean_energy=0x403f50feb0de9bd3 mean_capacity=0x4069000000000000 mean_genome_size=0x4055537a6f4de9bd mean_mesh_nodes=0x40006f4de9bd37a7 mean_generation=0x3fe48590b21642c8";
+/// population. T29.F03 re-pinned every field but `mean_capacity`: the
+/// 87-unit founder and the two memory-mask genes' draws move it again.
+/// T29.F04 re-pinned every field: the body default 0.1 moves the capacity
+/// gene and the living population.
+/// T28.F01 commit 2 re-pinned every field: kind draws `0..6`, sink draws
+/// 57 / 128 and field draws `0..7` move the living population; commit 3
+/// (bucket draws `0..34`) re-pinned every field again. T31.F02 re-pinned
+/// every field: the 34-operator Graph catalog at weight 77, the
+/// expectation-rate birth draw and the reward law against the expectation
+/// move the living population.
+const LIVING_CENSUS_PIN: &str = "population=92 mean_energy=0x403e8573851bd37a mean_capacity=0x40690d3248000000 mean_genome_size=0x4055c7a6f4de9bd3 mean_mesh_nodes=0x4000000000000000 mean_generation=0x3fe48590b21642c8";
 const EMPTY_CENSUS_PIN: &str = "population=0 mean_energy=0x0 mean_capacity=0x0 mean_genome_size=0x0 mean_mesh_nodes=0x0 mean_generation=0x0";

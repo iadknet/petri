@@ -5,6 +5,7 @@ import { Icon } from "./Icon.tsx";
 import { NumberInput } from "./NumberInput.tsx";
 import { Tooltip } from "./Tooltip.tsx";
 import { useAppliedValue } from "./baseline.ts";
+import { useDefaultValue } from "./defaults.ts";
 import { useRowFilter } from "./filter.ts";
 import { formatConfigNumber, sameConfigNumber } from "./numberFormat.ts";
 import type { FieldDef } from "./types.ts";
@@ -18,6 +19,8 @@ interface FieldRowProps {
 	value: number;
 	/** The applied value; when given, a differing draft is marked and can be undone. */
 	serverValue?: number;
+	/** The reset value when the row has no config path in the projection (a food-type card row). */
+	resetValue?: number;
 	disabled: boolean;
 	disabledReason?: string;
 	onChange: (path: string, value: number) => void;
@@ -123,16 +126,21 @@ export function FieldRow({
 	bounds,
 	error,
 	serverValue: explicitServerValue,
+	resetValue: explicitResetValue,
 }: FieldRowProps) {
 	const serverValue = useAppliedValue(field.path, explicitServerValue);
+	const resetValue = useDefaultValue<number>(field.path, explicitResetValue);
 	const isDirty = serverValue !== undefined && !sameConfigNumber(value, serverValue);
-	const { visible, showHelp } = useRowFilter(field, isDirty);
+	const { visible, showHelp, tooltip } = useRowFilter(field, isDirty);
 	if (!visible) return null;
 
 	const inputId = `${id}-input`;
 	const runtime = id.startsWith("runtime-");
 	const hard = bounds ?? { min: field.min, max: field.max };
-	const isDefault = field.defaultValue === undefined || sameConfigNumber(value, field.defaultValue);
+	const resetText =
+		resetValue === undefined || sameConfigNumber(value, resetValue)
+			? undefined
+			: formatConfigNumber(resetValue);
 	const integer = Number.isInteger(field.step) && Number.isInteger(hard.min);
 	// The slider covers a comfortable span, widened to include any real value
 	// outside it so the thumb never lies about where the value sits.
@@ -148,20 +156,14 @@ export function FieldRow({
 			className={`-mx-2 flex flex-col gap-1 rounded px-2 py-1.5 ${isDirty ? dirtyTint(runtime) : ""}`}
 		>
 			<div className="flex min-h-5 items-center justify-between gap-2">
-				<RowLabel inputId={inputId} label={field.label} tooltip={field.tooltip} isDirty={isDirty} />
+				<RowLabel inputId={inputId} label={field.label} tooltip={tooltip} isDirty={isDirty} />
 				<RowActions
 					path={field.path}
 					isDirty={isDirty}
 					appliedText={serverValue === undefined ? undefined : formatConfigNumber(serverValue)}
 					onUndo={() => serverValue !== undefined && onChange(field.path, serverValue)}
-					defaultText={
-						isDefault || field.defaultValue === undefined
-							? undefined
-							: formatConfigNumber(field.defaultValue)
-					}
-					onReset={() =>
-						field.defaultValue !== undefined && onChange(field.path, field.defaultValue)
-					}
+					defaultText={resetText}
+					onReset={() => resetValue !== undefined && onChange(field.path, resetValue)}
 					disabled={disabled}
 				/>
 			</div>
@@ -194,9 +196,7 @@ export function FieldRow({
 					/>
 				)}
 			</div>
-			{showHelp && field.tooltip && (
-				<p className="text-[11px] leading-snug text-slate-400">{field.tooltip}</p>
-			)}
+			{showHelp && tooltip && <p className="text-[11px] leading-snug text-slate-400">{tooltip}</p>}
 			{error && (
 				<p
 					data-testid={`field-error-${field.path.replaceAll(".", "-")}`}

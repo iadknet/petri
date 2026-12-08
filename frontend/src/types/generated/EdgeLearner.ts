@@ -18,6 +18,11 @@ export type EdgeLearner = {
 	 * The eligibility trace, when initialized and modulated.
 	 */
 	trace?: number;
+	/**
+	 * The running expectation of the read signal, exactly when `trace` is
+	 * present (T31.F02).
+	 */
+	expectation?: number;
 	rule: HebbianRule;
 	learning_rate: number;
 	weight_clamp: number;

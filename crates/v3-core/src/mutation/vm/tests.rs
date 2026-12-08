@@ -1,15 +1,15 @@
-use super::operators::{
-    apply_register_count_mutation, mutate_one_instruction_field,
-    splice_program_with_reference_repair, SpliceInstruction,
-};
+use super::operators::{apply_register_count_mutation, mutate_one_instruction_field};
+use super::test_support::single_vm_node_genome;
 use super::*;
 use crate::contracts::votes::{ActionParamField, VOTE_SINK_COUNT};
 use crate::contracts::NodeId;
 use crate::creature::founder::vm_decision_founder_genome as v3alpha1_founder_genome;
-use crate::creature::parseability::ParseabilityGate;
-use crate::genome::analysis::vm_forward_slice;
-use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
+use crate::genome::{
+    BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction, VM_OPCODE_COUNT,
+};
+use crate::mutation::engine::select_weighted_index;
 use crate::mutation::event::MutationSkipReason;
+use crate::mutation::types::{BrainDomain, BrainOperator};
 use proptest::prelude::*;
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
@@ -22,7 +22,7 @@ fn rng(seed: u64) -> SmallRng {
 fn vm_constant_mutation_changes_constant_value() {
     let genome = v3alpha1_founder_genome();
     // Node 1 (VM) has constants [0.5, 1.0, 2.0, 3.0, 20.0].
-    let before: Vec<f32> = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let before: Vec<f32> = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.constants.clone()
     } else {
         panic!("expected VM backend on node 1");
@@ -39,7 +39,7 @@ fn vm_constant_mutation_changes_constant_value() {
             &MutationConfig::default(),
         )
         .unwrap();
-        let after: Vec<f32> = if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        let after: Vec<f32> = if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             vm.constants.clone()
         } else {
             panic!()
@@ -56,7 +56,7 @@ fn vm_constant_mutation_changes_constant_value() {
 fn vm_constant_mutation_on_node_with_empty_constants_adds_constant() {
     let mut genome = v3alpha1_founder_genome();
     // Clear constants from node 1 VM.
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.constants.clear();
     }
     let mut r = rng(0);
@@ -68,7 +68,7 @@ fn vm_constant_mutation_on_node_with_empty_constants_adds_constant() {
         &MutationConfig::default(),
     )
     .unwrap();
-    if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         assert_eq!(vm.constants.len(), 1, "one constant added");
     }
 }
@@ -112,7 +112,7 @@ fn vm_constant_mutation_on_empty_pool_draws_the_constant_from_the_signed_unit_ra
 
 /// The constant pool of the founder's VM node (node 1).
 fn founder_vm_constants(genome: &mut CreatureGenome) -> &mut Vec<f32> {
-    let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 else {
+    let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 else {
         panic!("expected VM backend on node 1")
     };
     &mut vm.constants
@@ -265,7 +265,7 @@ proptest! {
 #[test]
 fn vm_instruction_mutation_changes_program() {
     let mut genome = v3alpha1_founder_genome();
-    let before_len = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let before_len = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -282,7 +282,7 @@ fn vm_instruction_mutation_changes_program() {
             &MutationConfig::default(),
         )
         .unwrap();
-        let after_len = if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        let after_len = if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             vm.program.len()
         } else {
             panic!()
@@ -308,12 +308,15 @@ fn vm_instruction_mutation_changes_program() {
 
 #[test]
 fn vm_instruction_mutation_reaches_insert_replace_and_delete() {
-    let genome = slot_program_genome(vec![
-        VmInstruction::Noop,
-        VmInstruction::AddVote { sink: 0, src: 0 },
-        VmInstruction::Halt,
-    ]);
-    let original = match genome.nodes[0].backend_def() {
+    let genome = single_vm_node_genome(
+        2,
+        vec![
+            VmInstruction::Noop,
+            VmInstruction::AddVote { sink: 0, src: 0 },
+            VmInstruction::Halt,
+        ],
+    );
+    let original = match genome.nodes()[0].backend_def() {
         BackendDef::Vm(vm) => vm.program.clone(),
         _ => unreachable!("fixture must be a VM"),
     };
@@ -330,7 +333,7 @@ fn vm_instruction_mutation_reaches_insert_replace_and_delete() {
             &MutationConfig::default(),
         )
         .expect("the nonempty VM fixture is applicable");
-        let BackendDef::Vm(vm) = mutated.nodes[0].backend_edit().1 else {
+        let BackendDef::Vm(vm) = mutated.node_mut(0).unwrap().into_backend_edit().1 else {
             unreachable!("fixture must remain a VM");
         };
         match vm.program.len().cmp(&original.len()) {
@@ -348,7 +351,7 @@ fn vm_instruction_mutation_reaches_insert_replace_and_delete() {
 #[test]
 fn vm_delete_instruction_removes_one_instruction() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::Noop,
             VmInstruction::Halt,
@@ -356,7 +359,7 @@ fn vm_delete_instruction_removes_one_instruction() {
         ];
     }
 
-    let before_len = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let before_len = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -371,7 +374,7 @@ fn vm_delete_instruction_removes_one_instruction() {
     );
     assert!(result.is_ok());
 
-    let after_len = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after_len = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -382,7 +385,7 @@ fn vm_delete_instruction_removes_one_instruction() {
 #[test]
 fn vm_delete_instruction_skips_single_instruction_program() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::Noop];
     }
 
@@ -401,12 +404,16 @@ fn vm_delete_instruction_skips_single_instruction_program() {
 fn vm_mutator_on_graph_only_genome_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
     // Replace all nodes with Graph-backend nodes.
-    genome.nodes = vec![NodeGenome::new(
-        NodeId::new(0),
-        vec![],
-        BackendDef::Graph(crate::genome::cgp::CgpGraphBackendDef::new_with_fixed_outputs()),
-        vec![],
-    )];
+    genome = CreatureGenome::new(
+        genome.entry_node_id(),
+        vec![NodeGenome::new(
+            NodeId::new(0),
+            vec![],
+            BackendDef::Graph(crate::genome::cgp::CgpGraphBackendDef::new_with_fixed_outputs()),
+            vec![],
+        )],
+        *genome.body(),
+    );
     let mut r = rng(0);
     let result = VmMutator::apply(
         &mut genome,
@@ -443,7 +450,7 @@ fn vm_after_mutation_passes_parseability_gate() {
             &MutationConfig::default(),
         );
         assert!(
-            ParseabilityGate::validate(&genome).is_ok(),
+            genome.validate().is_ok(),
             "parseability failed after {:?}",
             op
         );
@@ -467,7 +474,7 @@ fn vm_insert_produces_non_noop() {
             &MutationConfig::default(),
         )
         .unwrap();
-        if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
             if vm.program.iter().any(|i| !matches!(i, VmInstruction::Noop)) {
                 found_non_noop = true;
                 break;
@@ -487,7 +494,7 @@ fn vm_replace_produces_non_noop() {
     for seed in 0u64..100 {
         let mut genome = v3alpha1_founder_genome();
         // Set program to all Halt instructions.
-        if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+        if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
             vm.program = vec![VmInstruction::Halt; 10];
         }
         let mut r = rng(seed);
@@ -499,7 +506,7 @@ fn vm_replace_produces_non_noop() {
             &MutationConfig::default(),
         )
         .unwrap();
-        if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
             // Check if any instruction changed to something other than Halt or Noop.
             if vm
                 .program
@@ -528,18 +535,19 @@ fn random_vm_instruction_covers_all_families() {
     }
     assert_eq!(
         discriminants.len(),
-        39,
-        "all 39 VmInstruction variants must be reachable; got {}",
+        VM_OPCODE_COUNT,
+        "every VmInstruction variant must be reachable; got {}",
         discriminants.len()
     );
 }
 
 /// T19.F04: `AddVote` is drawable, and its sink is drawn over the catalog, so
-/// every vote sink is reachable.
+/// every vote sink is reachable. The seed span covers the 57-sink catalog
+/// under the 40-opcode draw (T28.F01, T27.F02).
 #[test]
 fn random_vm_instruction_reaches_every_vote_sink() {
     let mut reached = [false; VOTE_SINK_COUNT];
-    for seed in 0u64..16_384 {
+    for seed in 0u64..65_536 {
         if let VmInstruction::AddVote { sink, .. } = random_vm_instruction(&mut rng(seed), 4, 4, 4)
         {
             reached[usize::from(sink)] = true;
@@ -601,14 +609,15 @@ proptest! {
     /// `gen_range(0..3)` picks from `ActionParamField::ALL` (T11.F25's single
     /// `usize` draw), then draws `src`, leaving the RNG where that sequence
     /// leaves it. Opcode 29 draws `param_slot` from `0..2` between its two
-    /// register operands.
+    /// register operands. Opcode 39 (`WriteSignal`, T27.F02) draws its
+    /// channel, then its register.
     #[test]
-    fn opcode_25_and_29_draws_match_their_pinned_rng_use(seed in any::<u64>()) {
+    fn opcode_25_29_and_39_draws_match_their_pinned_rng_use(seed in any::<u64>()) {
         let mut r = rng(seed);
         for _ in 0..64 {
             let mut replay = r.clone();
             let instruction = random_vm_instruction(&mut r, 4, 4, 4);
-            match replay.gen_range(0u8..39) {
+            match replay.gen_range(0..VM_OPCODE_COUNT as u8) {
                 25 => {
                     let field = ActionParamField::ALL[replay.gen_range(0..ActionParamField::ALL.len())];
                     let src = replay.gen_range(0..4u8);
@@ -626,6 +635,14 @@ proptest! {
                         &instruction,
                         &VmInstruction::ReadActionQueueParam { index_src, param_slot, dst }
                     );
+                    prop_assert_eq!(r.clone().gen::<u64>(), replay.gen::<u64>());
+                }
+                // T27.F02: opcode 39 draws its channel over the eight
+                // channels, then `src`.
+                39 => {
+                    let channel = replay.gen_range(0..8u8);
+                    let src = replay.gen_range(0..4u8);
+                    prop_assert_eq!(&instruction, &VmInstruction::WriteSignal { channel, src });
                     prop_assert_eq!(r.clone().gen::<u64>(), replay.gen::<u64>());
                 }
                 _ => {}
@@ -661,7 +678,7 @@ fn random_vm_instruction_generates_slot_opcodes() {
 #[test]
 fn raw_field_mutation_nudges_a_single_u8_field_at_zero_up_by_one() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::ClearSlot { slot_idx: 0 }];
     }
 
@@ -676,7 +693,7 @@ fn raw_field_mutation_nudges_a_single_u8_field_at_zero_up_by_one() {
             &MutationConfig::default(),
         )
         .unwrap();
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             assert!(matches!(
                 vm.program[0],
                 VmInstruction::ClearSlot { slot_idx: 1 }
@@ -688,7 +705,7 @@ fn raw_field_mutation_nudges_a_single_u8_field_at_zero_up_by_one() {
 #[test]
 fn raw_field_mutation_can_change_slot_idx() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::LoadSlotImm {
             dst: 0,
             slot_idx: 0,
@@ -707,7 +724,7 @@ fn raw_field_mutation_can_change_slot_idx() {
             &MutationConfig::default(),
         )
         .unwrap();
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             if let VmInstruction::LoadSlotImm { slot_idx, .. } = vm.program[0] {
                 if slot_idx != 0 {
                     saw_changed = true;
@@ -726,7 +743,7 @@ fn raw_field_mutation_can_change_slot_idx() {
 fn vm_instruction_mutation_program_never_empty() {
     // Genome with a single-instruction program — delete path must not empty it.
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::Halt];
     }
     // Run many times to trigger the delete path.
@@ -741,7 +758,7 @@ fn vm_instruction_mutation_program_never_empty() {
             &MutationConfig::default(),
         )
         .unwrap();
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             assert!(!vm.program.is_empty(), "program must not be emptied");
         }
     }
@@ -749,7 +766,7 @@ fn vm_instruction_mutation_program_never_empty() {
 
 #[test]
 fn vm_register_count_increments_and_decrements() {
-    let genome = slot_program_genome(vec![VmInstruction::Move { dst: 0, src: 0 }]);
+    let genome = single_vm_node_genome(2, vec![VmInstruction::Move { dst: 0, src: 0 }]);
     let original_rc = 2;
     let mut saw_increment = false;
     let mut saw_decrement = false;
@@ -765,7 +782,7 @@ fn vm_register_count_increments_and_decrements() {
         )
         .is_ok()
         {
-            let new_rc = if let BackendDef::Vm(ref vm) = g.nodes[0].backend_def() {
+            let new_rc = if let BackendDef::Vm(ref vm) = g.nodes()[0].backend_def() {
                 vm.register_count
             } else {
                 original_rc
@@ -789,7 +806,7 @@ fn vm_register_count_increments_and_decrements() {
 fn vm_register_count_clamps_to_bounds() {
     // Test lower bound: register_count=1 should not go below 1.
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.register_count = 1;
     }
     for seed in 0u64..100 {
@@ -802,12 +819,12 @@ fn vm_register_count_clamps_to_bounds() {
             &mut r,
             &MutationConfig::default(),
         );
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             assert!(vm.register_count >= 1, "register_count must be >= 1");
         }
     }
     // Test upper bound: register_count=32 should not go above 32.
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.register_count = 32;
     }
     for seed in 0u64..100 {
@@ -820,7 +837,7 @@ fn vm_register_count_clamps_to_bounds() {
             &mut r,
             &MutationConfig::default(),
         );
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             assert!(vm.register_count <= 32, "register_count must be <= 32");
         }
     }
@@ -831,7 +848,7 @@ fn vm_register_count_clamps_to_bounds() {
 #[test]
 fn copy_instruction_block_increases_program_length() {
     let mut genome = v3alpha1_founder_genome();
-    let before = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let before = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -845,7 +862,7 @@ fn copy_instruction_block_increases_program_length() {
         &MutationConfig::default(),
     );
     assert!(result.is_ok());
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -856,7 +873,7 @@ fn copy_instruction_block_increases_program_length() {
 #[test]
 fn copy_instruction_block_on_empty_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program.clear();
     }
     let mut r = rng(0);
@@ -874,7 +891,7 @@ fn copy_instruction_block_on_empty_returns_no_applicable_target() {
 fn copy_instruction_block_preserves_content() {
     // All original instruction identities must remain in order after copy.
     let mut genome = v3alpha1_founder_genome();
-    let original = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let original = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.clone()
     } else {
         panic!()
@@ -888,7 +905,7 @@ fn copy_instruction_block_preserves_content() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.clone()
     } else {
         panic!()
@@ -917,7 +934,7 @@ fn copy_instruction_block_preserves_content() {
 fn copy_instruction_block_respects_max_32() {
     // With a small program, block size is clamped.
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::Noop; 3];
     }
     let mut r = rng(0);
@@ -929,7 +946,7 @@ fn copy_instruction_block_respects_max_32() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after_len = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after_len = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -944,14 +961,14 @@ fn copy_instruction_block_respects_max_32() {
 #[test]
 fn copy_instruction_block_remapped_shifts_registers() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::Add { dst: 0, a: 1, b: 2 },
             VmInstruction::Sub { dst: 1, a: 2, b: 3 },
         ];
         vm.register_count = 8;
     }
-    let before = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let before = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -965,7 +982,7 @@ fn copy_instruction_block_remapped_shifts_registers() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after_len = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after_len = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -977,7 +994,7 @@ fn copy_instruction_block_remapped_shifts_registers() {
 fn copy_instruction_block_remapped_wraps_registers() {
     // Register remapping must wrap within register_count.
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::Move { dst: 3, src: 3 }];
         vm.register_count = 4;
     }
@@ -991,7 +1008,7 @@ fn copy_instruction_block_remapped_wraps_registers() {
             &mut r,
             &MutationConfig::default(),
         );
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             for instr in &vm.program {
                 if let VmInstruction::Move { dst, src } = instr {
                     assert!(*dst < 4, "dst must be < register_count");
@@ -1007,8 +1024,8 @@ fn copy_instruction_block_remapped_cyclically_shifts_every_register_field() {
     for raw in [0, 4, u8::MAX] {
         for instruction in register_bearing_instructions(raw) {
             let field_count = register_fields(&instruction).len();
-            let mut genome = slot_program_genome(vec![instruction]);
-            let BackendDef::Vm(vm) = genome.nodes[0].backend_edit().1 else {
+            let mut genome = single_vm_node_genome(2, vec![instruction]);
+            let BackendDef::Vm(vm) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
                 unreachable!("fixture must be a VM");
             };
             vm.register_count = 4;
@@ -1022,7 +1039,7 @@ fn copy_instruction_block_remapped_cyclically_shifts_every_register_field() {
                     &MutationConfig::default(),
                 )
                 .expect("the one-instruction VM fixture is applicable");
-                let BackendDef::Vm(vm) = mutated.nodes[0].backend_edit().1 else {
+                let BackendDef::Vm(vm) = mutated.node_mut(0).unwrap().into_backend_edit().1 else {
                     unreachable!("fixture must remain a VM");
                 };
                 assert_eq!(vm.program.len(), 2);
@@ -1055,7 +1072,7 @@ fn copy_instruction_block_remapped_cyclically_shifts_every_register_field() {
 fn copy_instruction_block_remapped_preserves_non_register_fields() {
     // Non-register fields (const_idx, sink, etc.) must not change.
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::AddVote { sink: 42, src: 0 }];
         vm.register_count = 4;
     }
@@ -1067,7 +1084,7 @@ fn copy_instruction_block_remapped_preserves_non_register_fields() {
         &mut r,
         &MutationConfig::default(),
     );
-    if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         // The original instruction must still exist unchanged.
         assert!(
             vm.program
@@ -1081,7 +1098,7 @@ fn copy_instruction_block_remapped_preserves_non_register_fields() {
 #[test]
 fn copy_instruction_block_remapped_adjusts_jump_offsets() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::Jump { offset: 5 }, VmInstruction::Noop];
         vm.register_count = 4;
     }
@@ -1096,7 +1113,7 @@ fn copy_instruction_block_remapped_adjusts_jump_offsets() {
             &mut r,
             &MutationConfig::default(),
         );
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             for instr in &vm.program {
                 if let VmInstruction::Jump { offset } = instr {
                     if *offset != 5 {
@@ -1119,7 +1136,7 @@ fn copy_instruction_block_remapped_adjusts_jump_offsets() {
 #[test]
 fn copy_instruction_block_remapped_on_empty_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program.clear();
     }
     let mut r = rng(0);
@@ -1138,7 +1155,7 @@ fn copy_instruction_block_remapped_on_empty_returns_no_applicable_target() {
 #[test]
 fn copy_constant_block_increases_length() {
     let mut genome = v3alpha1_founder_genome();
-    let before = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let before = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.constants.len()
     } else {
         panic!()
@@ -1152,7 +1169,7 @@ fn copy_constant_block_increases_length() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.constants.len()
     } else {
         panic!()
@@ -1163,7 +1180,7 @@ fn copy_constant_block_increases_length() {
 #[test]
 fn copy_constant_block_on_empty_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.constants.clear();
     }
     let mut r = rng(0);
@@ -1180,7 +1197,7 @@ fn copy_constant_block_on_empty_returns_no_applicable_target() {
 #[test]
 fn copy_constant_block_preserves_original() {
     let mut genome = v3alpha1_founder_genome();
-    let original = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let original = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.constants.clone()
     } else {
         panic!()
@@ -1194,7 +1211,7 @@ fn copy_constant_block_preserves_original() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.constants.clone()
     } else {
         panic!()
@@ -1206,7 +1223,7 @@ fn copy_constant_block_preserves_original() {
 #[test]
 fn copy_constant_block_copies_correct_values() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.constants = vec![10.0, 20.0, 30.0];
     }
     let mut r = rng(0);
@@ -1218,7 +1235,7 @@ fn copy_constant_block_copies_correct_values() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.constants.clone()
     } else {
         panic!()
@@ -1239,7 +1256,7 @@ fn copy_constant_block_copies_correct_values() {
 fn copy_gene_backward_slice_increases_program_length() {
     let mut genome = v3alpha1_founder_genome();
     // Ensure program has an output instruction.
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::ReadInput {
                 dst: 0,
@@ -1264,7 +1281,7 @@ fn copy_gene_backward_slice_increases_program_length() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -1279,7 +1296,7 @@ fn copy_gene_backward_slice_increases_program_length() {
 fn copy_gene_backward_slice_no_output_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
     // Program with no output instructions.
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::Noop,
             VmInstruction::Add { dst: 0, a: 1, b: 2 },
@@ -1296,10 +1313,85 @@ fn copy_gene_backward_slice_no_output_returns_no_applicable_target() {
     assert_eq!(result, Err(MutationSkipReason::NoApplicableTarget));
 }
 
+/// G15: with no anchor candidate the anchor draw skips before drawing.
+#[test]
+fn backward_slice_anchor_draw_skips_without_a_draw_for_no_outputs() {
+    let program = vec![
+        VmInstruction::LoadConst {
+            dst: 0,
+            const_idx: 0,
+        },
+        VmInstruction::Halt,
+    ];
+    let mut r = rng(42);
+    let untouched = r.clone();
+    assert_eq!(
+        draw_anchor(&program, vm_is_output_instruction, &mut r),
+        Err(MutationSkipReason::NoApplicableTarget)
+    );
+    assert_eq!(r.gen::<u64>(), untouched.clone().gen::<u64>());
+}
+
+#[test]
+fn forward_slice_anchor_draw_skips_without_a_draw_for_no_writers() {
+    let program = vec![VmInstruction::Halt, VmInstruction::Noop];
+    let mut r = rng(42);
+    let untouched = r.clone();
+    assert_eq!(
+        draw_anchor(&program, |instr| vm_register_write(instr).is_some(), &mut r),
+        Err(MutationSkipReason::NoApplicableTarget)
+    );
+    assert_eq!(r.gen::<u64>(), untouched.clone().gen::<u64>());
+}
+
+/// A valid program copies its backward slice to the dormant tail.
+#[test]
+fn copy_gene_backward_slice_copies_the_slice_of_a_valid_program() {
+    let program = vec![
+        VmInstruction::LoadConst {
+            dst: 0,
+            const_idx: 0,
+        },
+        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
+    ];
+    let mut genome = single_vm_node_genome(2, program.clone());
+    let result = apply_copy_gene_backward_slice(&mut genome, 0, &mut rng(42));
+    assert_eq!(result, Ok(()));
+    let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
+        panic!("expected VM backend");
+    };
+    let mut expected = program.clone();
+    expected.push(VmInstruction::Halt);
+    expected.extend(program);
+    assert_eq!(vm.program, expected);
+}
+
+/// A valid program copies its forward slice to the dormant tail.
+#[test]
+fn copy_gene_forward_slice_copies_the_slice_of_a_valid_program() {
+    let program = vec![
+        VmInstruction::LoadConst {
+            dst: 0,
+            const_idx: 0,
+        },
+        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
+    ];
+    let mut genome = single_vm_node_genome(2, program.clone());
+    let result = apply_copy_gene_forward_slice(&mut genome, 0, &mut rng(42));
+    assert_eq!(result, Ok(()));
+    let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
+        panic!("expected VM backend");
+    };
+    let mut expected = program.clone();
+    expected.push(VmInstruction::Halt);
+    expected.extend(program);
+    assert_eq!(vm.program, expected);
+}
+
 #[test]
 fn copy_gene_backward_slice_captures_dependency_chain() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::ReadInput {
                 dst: 0,
@@ -1323,7 +1415,7 @@ fn copy_gene_backward_slice_captures_dependency_chain() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.clone()
     } else {
         panic!()
@@ -1342,7 +1434,7 @@ fn copy_gene_backward_slice_captures_dependency_chain() {
 #[test]
 fn copy_gene_forward_slice_increases_program_length() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::ReadInput {
                 dst: 0,
@@ -1367,7 +1459,7 @@ fn copy_gene_forward_slice_increases_program_length() {
         &MutationConfig::default(),
     )
     .unwrap();
-    let after = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+    let after = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
         vm.program.len()
     } else {
         panic!()
@@ -1379,7 +1471,7 @@ fn copy_gene_forward_slice_increases_program_length() {
 fn copy_gene_forward_slice_no_dst_returns_no_applicable_target() {
     let mut genome = v3alpha1_founder_genome();
     // Program with no register-writing instructions.
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![
             VmInstruction::Noop,
             VmInstruction::Noop,
@@ -1403,7 +1495,7 @@ fn copy_gene_forward_slice_captures_dependency_chain() {
     let mut max_growth = 0usize;
     for seed in 0u64..100 {
         let mut genome = v3alpha1_founder_genome();
-        if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+        if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
             vm.program = vec![
                 VmInstruction::ReadInput {
                     dst: 0,
@@ -1424,7 +1516,7 @@ fn copy_gene_forward_slice_captures_dependency_chain() {
             &MutationConfig::default(),
         )
         .unwrap();
-        let after_len = if let BackendDef::Vm(ref vm) = genome.nodes[1].backend_def() {
+        let after_len = if let BackendDef::Vm(ref vm) = genome.nodes()[1].backend_def() {
             vm.program.len()
         } else {
             panic!()
@@ -1442,20 +1534,28 @@ fn copy_gene_forward_slice_captures_dependency_chain() {
     );
 }
 
+/// One operator drawn through the engine's sampler over `domain`'s catalog
+/// under the default weights.
+fn catalog_draw(domain: BrainDomain, rng: &mut SmallRng) -> BrainOperator {
+    let catalog = domain.catalog();
+    let config = MutationConfig::default();
+    catalog[select_weighted_index(catalog, |op| op.weight(&config), rng)]
+}
+
 #[test]
 fn vm_weighted_random_favors_refinement() {
     let mut counts = std::collections::HashMap::new();
     let mut r = rng(42);
     for _ in 0..10_000 {
-        let op = VmOperator::random(&mut r);
+        let op = catalog_draw(BrainDomain::Vm, &mut r);
         *counts.entry(op).or_insert(0u32) += 1;
     }
     let constant = counts
-        .get(&VmOperator::VmConstantMutation)
+        .get(&BrainOperator::Vm(VmOperator::VmConstantMutation))
         .copied()
         .unwrap_or(0);
     let copy_block = counts
-        .get(&VmOperator::VmCopyInstructionBlock)
+        .get(&BrainOperator::Vm(VmOperator::VmCopyInstructionBlock))
         .copied()
         .unwrap_or(0);
     assert!(
@@ -1520,7 +1620,7 @@ fn vm_insert_read_store_motif_inserts_read_input_and_store_slot_pair() {
         )
         .is_ok()
         {
-            if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+            if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
                 // Look for consecutive ReadInput + StoreSlotImm.
                 for w in vm.program.windows(2) {
                     if matches!(w[0], VmInstruction::ReadInput { .. })
@@ -1554,8 +1654,8 @@ fn vm_insert_read_store_motif_inserts_read_input_and_store_slot_pair() {
 #[test]
 fn vm_insert_read_store_motif_keeps_the_generated_pair_adjacent_for_each_seed() {
     use crate::contracts::InputReference;
-    let mut genome = slot_program_genome(vec![VmInstruction::Noop]);
-    *genome.nodes[0].input_refs_mut() = vec![InputReference::UpstreamSlot(0)];
+    let mut genome = single_vm_node_genome(2, vec![VmInstruction::Noop]);
+    *genome.node_mut(0).unwrap().input_refs_mut() = vec![InputReference::UpstreamSlot(0)];
     for seed in 0..128 {
         let mut mutated = genome.clone();
         VmMutator::apply(
@@ -1566,7 +1666,7 @@ fn vm_insert_read_store_motif_keeps_the_generated_pair_adjacent_for_each_seed() 
             &MutationConfig::default(),
         )
         .expect("the fixture has an input reference");
-        let BackendDef::Vm(vm) = mutated.nodes[0].backend_edit().1 else {
+        let BackendDef::Vm(vm) = mutated.node_mut(0).unwrap().into_backend_edit().1 else {
             unreachable!("fixture must remain a VM");
         };
         assert_eq!(vm.program.len(), 3);
@@ -1597,7 +1697,7 @@ fn vm_insert_read_bid_motif_inserts_read_input_and_priority_bid_pair() {
         )
         .is_ok()
         {
-            if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+            if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
                 for w in vm.program.windows(3) {
                     if let [VmInstruction::ReadInput { dst, .. }, VmInstruction::SetPriorityBid { src }, VmInstruction::Halt] =
                         w
@@ -1668,7 +1768,7 @@ fn vm_insert_load_compare_motif_inserts_load_slot_and_cmp_gt_pair() {
         )
         .is_ok()
         {
-            if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+            if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
                 for w in vm.program.windows(2) {
                     if matches!(w[0], VmInstruction::LoadSlotImm { .. })
                         && matches!(w[1], VmInstruction::CmpGt { .. })
@@ -1699,7 +1799,7 @@ fn vm_insert_load_compare_motif_inserts_load_slot_and_cmp_gt_pair() {
 
 #[test]
 fn vm_insert_load_compare_motif_keeps_the_generated_pair_adjacent_for_each_seed() {
-    let genome = slot_program_genome(vec![VmInstruction::Noop]);
+    let genome = single_vm_node_genome(2, vec![VmInstruction::Noop]);
     for seed in 0..128 {
         let mut mutated = genome.clone();
         VmMutator::apply(
@@ -1710,7 +1810,7 @@ fn vm_insert_load_compare_motif_keeps_the_generated_pair_adjacent_for_each_seed(
             &MutationConfig::default(),
         )
         .expect("the nonempty VM fixture is applicable");
-        let BackendDef::Vm(vm) = mutated.nodes[0].backend_edit().1 else {
+        let BackendDef::Vm(vm) = mutated.node_mut(0).unwrap().into_backend_edit().1 else {
             unreachable!("fixture must remain a VM");
         };
         assert_eq!(vm.program.len(), 3);
@@ -1729,7 +1829,7 @@ fn vm_insert_load_compare_motif_keeps_the_generated_pair_adjacent_for_each_seed(
 fn vm_mutate_slot_address_changes_slot_idx() {
     // Build a genome with slot opcodes.
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program.push(VmInstruction::LoadSlotImm {
             dst: 0,
             slot_idx: 5,
@@ -1752,7 +1852,7 @@ fn vm_mutate_slot_address_changes_slot_idx() {
         )
         .is_ok()
         {
-            if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+            if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
                 for instr in &vm.program {
                     match instr {
                         VmInstruction::LoadSlotImm { slot_idx, .. }
@@ -1778,10 +1878,13 @@ fn vm_mutate_slot_address_changes_slot_idx() {
 
 #[test]
 fn vm_mutate_slot_address_nudges_register_indirect_slot_fields() {
-    let genome = slot_program_genome(vec![VmInstruction::LoadSlot {
-        dst: 0,
-        slot_reg: 127,
-    }]);
+    let genome = single_vm_node_genome(
+        2,
+        vec![VmInstruction::LoadSlot {
+            dst: 0,
+            slot_reg: 127,
+        }],
+    );
     let mut observed = Vec::new();
     for seed in 0..128 {
         let mut mutated = genome.clone();
@@ -1793,7 +1896,7 @@ fn vm_mutate_slot_address_nudges_register_indirect_slot_fields() {
             &MutationConfig::default(),
         )
         .expect("the register-indirect slot instruction is applicable");
-        let BackendDef::Vm(vm) = mutated.nodes[0].backend_edit().1 else {
+        let BackendDef::Vm(vm) = mutated.node_mut(0).unwrap().into_backend_edit().1 else {
             unreachable!("fixture must remain a VM");
         };
         let [VmInstruction::LoadSlot { dst, slot_reg }] = &vm.program[..] else {
@@ -1809,7 +1912,7 @@ fn vm_mutate_slot_address_nudges_register_indirect_slot_fields() {
 #[test]
 fn vm_mutate_paired_slot_address_co_mutates_load_and_store() {
     let mut genome = v3alpha1_founder_genome();
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program.push(VmInstruction::LoadSlotImm {
             dst: 0,
             slot_idx: 7,
@@ -1832,7 +1935,7 @@ fn vm_mutate_paired_slot_address_co_mutates_load_and_store() {
         )
         .is_ok()
         {
-            if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+            if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
                 // Find the load and store that were originally slot 7.
                 let mut new_load_slot = None;
                 let mut new_store_slot = None;
@@ -1864,16 +1967,19 @@ fn vm_mutate_paired_slot_address_co_mutates_load_and_store() {
 
 #[test]
 fn paired_slot_address_handles_maximum_encoded_slot_after_single_field_nudge() {
-    let mut genome = slot_program_genome(vec![
-        VmInstruction::LoadSlotImm {
-            dst: 0,
-            slot_idx: u8::MAX,
-        },
-        VmInstruction::StoreSlotImm {
-            slot_idx: u8::MAX,
-            src: 0,
-        },
-    ]);
+    let mut genome = single_vm_node_genome(
+        2,
+        vec![
+            VmInstruction::LoadSlotImm {
+                dst: 0,
+                slot_idx: u8::MAX,
+            },
+            VmInstruction::StoreSlotImm {
+                slot_idx: u8::MAX,
+                src: 0,
+            },
+        ],
+    );
     let mut r = rng(0);
 
     VmMutator::apply(
@@ -1885,7 +1991,7 @@ fn paired_slot_address_handles_maximum_encoded_slot_after_single_field_nudge() {
     )
     .expect("paired macro must handle a slot value produced by a standalone nudge");
 
-    let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+    let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
         panic!("expected VM backend");
     };
     let [VmInstruction::LoadSlotImm { slot_idx: load, .. }, VmInstruction::StoreSlotImm {
@@ -1931,7 +2037,7 @@ fn vm_raw_field_mutation_ref_idx_bounded() {
     use crate::contracts::{InputReference, WorldInputKey};
     let mut genome = v3alpha1_founder_genome();
     // Node 1 (VM) has input_refs — ensure ReadInput instructions exist.
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::ReadInput {
             dst: 0,
             ref_idx: 0,
@@ -1939,14 +2045,14 @@ fn vm_raw_field_mutation_ref_idx_bounded() {
         }];
     }
     // Also add a few more input_refs to make the range non-trivial.
-    *genome.nodes[1].input_refs_mut() = vec![
+    *genome.node_mut(1).unwrap().input_refs_mut() = vec![
         InputReference::UpstreamSlot(0),
         InputReference::World(WorldInputKey::FoodHere {
             type_idx: crate::config::OrdinaryFoodTypeId::default(),
         }),
         InputReference::UpstreamSlot(1),
     ];
-    let num_refs = genome.nodes[1].input_refs().len();
+    let num_refs = genome.nodes()[1].input_refs().len();
     let config = MutationConfig::default();
     for seed in 0u64..512 {
         let mut g = genome.clone();
@@ -1958,7 +2064,7 @@ fn vm_raw_field_mutation_ref_idx_bounded() {
             &mut r,
             &config,
         );
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             for instr in &vm.program {
                 if let VmInstruction::ReadInput { ref_idx, .. } = instr {
                     assert!(
@@ -1979,7 +2085,7 @@ fn vm_raw_field_mutation_sub_idx_bounded() {
     use crate::contracts::{InputReference, WorldInputKey};
     let mut genome = v3alpha1_founder_genome();
     // Set up a compound ring sensor so sub_idx has a meaningful bound (8).
-    *genome.nodes[1].input_refs_mut() = vec![
+    *genome.node_mut(1).unwrap().input_refs_mut() = vec![
         InputReference::World(WorldInputKey::NeighborFoodRing {
             type_idx: crate::config::OrdinaryFoodTypeId::default(),
         }),
@@ -1987,7 +2093,7 @@ fn vm_raw_field_mutation_sub_idx_bounded() {
             type_idx: crate::config::OrdinaryFoodTypeId::default(),
         }),
     ];
-    if let BackendDef::Vm(vm) = genome.nodes[1].backend_edit().1 {
+    if let BackendDef::Vm(vm) = genome.node_mut(1).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::ReadInput {
             dst: 0,
             ref_idx: 0,
@@ -2005,13 +2111,13 @@ fn vm_raw_field_mutation_sub_idx_bounded() {
             &mut r,
             &config,
         );
-        if let BackendDef::Vm(ref vm) = g.nodes[1].backend_def() {
+        if let BackendDef::Vm(ref vm) = g.nodes()[1].backend_def() {
             for instr in &vm.program {
                 if let VmInstruction::ReadInput {
                     ref_idx, sub_idx, ..
                 } = instr
                 {
-                    let width = g.nodes[1]
+                    let width = g.nodes()[1]
                         .input_refs()
                         .get(*ref_idx as usize)
                         .map(|reference| {
@@ -2040,24 +2146,6 @@ fn vm_raw_field_mutation_sub_idx_bounded() {
 }
 
 // --- Cross-process reproducibility of the paired-slot operator (T10.F11) ---
-
-/// A single-VM-node genome running `program`.
-fn slot_program_genome(program: Vec<VmInstruction>) -> CreatureGenome {
-    CreatureGenome::new(
-        NodeId::new(0),
-        vec![NodeGenome::new(
-            NodeId::new(0),
-            vec![],
-            BackendDef::Vm(VmBackendDef {
-                register_count: 2,
-                constants: vec![],
-                program,
-            }),
-            vec![],
-        )],
-        crate::creature::founder::default_founder_body(),
-    )
-}
 
 /// One paired slot bundle per entry of `slots`: each slot gets both a load and
 /// a store, which is what makes it an eligible `VmMutatePairedSlotAddress`
@@ -2092,7 +2180,7 @@ fn apply_paired_slot_address(genome: &CreatureGenome, seed: u64) -> CreatureGeno
 
 #[test]
 fn vm_mutate_paired_slot_address_is_reproducible_for_a_seed() {
-    let genome = slot_program_genome(paired_slot_program(&[2, 5, 9, 13]));
+    let genome = single_vm_node_genome(2, paired_slot_program(&[2, 5, 9, 13]));
     let results: Vec<CreatureGenome> = (0..16)
         .map(|_| apply_paired_slot_address(&genome, 90_210))
         .collect();
@@ -2112,7 +2200,7 @@ fn vm_mutate_paired_slot_address_is_reproducible_for_a_seed() {
 #[test]
 fn raw_field_mutation_keeps_terminal_instruction_unchanged() {
     // Arrange
-    let mut genome = slot_program_genome(vec![VmInstruction::Halt]);
+    let mut genome = single_vm_node_genome(2, vec![VmInstruction::Halt]);
     let before = genome.clone();
     let mut r = rng(7);
 
@@ -2133,10 +2221,13 @@ fn raw_field_mutation_keeps_terminal_instruction_unchanged() {
 #[test]
 fn raw_field_mutation_changes_exactly_one_encoded_field() {
     // Arrange
-    let mut genome = slot_program_genome(vec![VmInstruction::LoadConst {
-        dst: 4,
-        const_idx: 8,
-    }]);
+    let mut genome = single_vm_node_genome(
+        2,
+        vec![VmInstruction::LoadConst {
+            dst: 4,
+            const_idx: 8,
+        }],
+    );
     let mut r = rng(7);
 
     // Act
@@ -2150,7 +2241,7 @@ fn raw_field_mutation_changes_exactly_one_encoded_field() {
     .unwrap();
 
     // Assert
-    let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+    let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
         panic!("expected VM backend");
     };
     let VmInstruction::LoadConst { dst, const_idx } = vm.program[0] else {
@@ -2280,6 +2371,7 @@ fn operand_bearing_instructions() -> Vec<VmInstruction> {
             slot_idx: 4,
             src: 8,
         },
+        VmInstruction::WriteSignal { channel: 4, src: 8 },
         VmInstruction::LoadSlotPrev {
             dst: 4,
             slot_idx: 8,
@@ -2369,7 +2461,11 @@ fn encoded_fields(instruction: &VmInstruction) -> Vec<i64> {
         | VmInstruction::LoadSlotPrev { dst, slot_idx } => {
             vec![i64::from(*dst), i64::from(*slot_idx)]
         }
-        VmInstruction::StoreSlotImm { slot_idx, src } => {
+        VmInstruction::StoreSlotImm { slot_idx, src }
+        | VmInstruction::WriteSignal {
+            channel: slot_idx,
+            src,
+        } => {
             vec![i64::from(*slot_idx), i64::from(*src)]
         }
     }
@@ -2381,7 +2477,7 @@ fn raw_field_mutation_visits_each_operand_field_without_changing_its_opcode() {
         let before_fields = encoded_fields(&instruction);
         let mut changed_fields = vec![false; before_fields.len()];
         for seed in 0..128 {
-            let mut mutated = instruction.clone();
+            let mut mutated = instruction;
             let mut r = rng(seed + (instruction_index as u64 * 1_000));
             assert!(mutate_one_instruction_field(&mut mutated, &mut r));
             assert_eq!(
@@ -2444,7 +2540,7 @@ fn raw_field_mutation_nudges_numeric_boundaries_inward() {
         },
     ] {
         let before = encoded_fields(&instruction);
-        let mut mutated = instruction.clone();
+        let mut mutated = instruction;
         assert!(mutate_one_instruction_field(&mut mutated, &mut rng(37)));
         let after = encoded_fields(&mutated);
         let changed: Vec<_> = before
@@ -2573,7 +2669,7 @@ proptest! {
     fn raw_field_mutation_is_a_one_step_opcode_preserving_property(seed in any::<u64>()) {
         for (instruction_index, instruction) in operand_bearing_instructions().into_iter().enumerate() {
             let before_fields = encoded_fields(&instruction);
-            let mut mutated = instruction.clone();
+            let mut mutated = instruction;
             let mut r = rng(seed.wrapping_add(instruction_index as u64));
             prop_assert!(mutate_one_instruction_field(&mut mutated, &mut r));
             prop_assert_eq!(
@@ -2599,12 +2695,15 @@ proptest! {
 #[test]
 fn raw_field_mutation_skips_programs_without_operands() {
     // Arrange
-    let mut genome = slot_program_genome(vec![
-        VmInstruction::Noop,
-        VmInstruction::Halt,
-        VmInstruction::Halt,
-        VmInstruction::Noop,
-    ]);
+    let mut genome = single_vm_node_genome(
+        2,
+        vec![
+            VmInstruction::Noop,
+            VmInstruction::Halt,
+            VmInstruction::Halt,
+            VmInstruction::Noop,
+        ],
+    );
     let before = genome.clone();
     let mut r = rng(9);
 
@@ -2626,8 +2725,8 @@ fn raw_field_mutation_skips_programs_without_operands() {
 fn register_count_mutation_skips_runtime_out_of_range_widths() {
     for register_count in [0, 33] {
         // Arrange
-        let mut genome = slot_program_genome(vec![VmInstruction::Move { dst: 0, src: 0 }]);
-        let BackendDef::Vm(vm) = genome.nodes[0].backend_edit().1 else {
+        let mut genome = single_vm_node_genome(2, vec![VmInstruction::Move { dst: 0, src: 0 }]);
+        let BackendDef::Vm(vm) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
             panic!("expected VM backend");
         };
         vm.register_count = register_count;
@@ -2768,6 +2867,10 @@ fn register_bearing_instructions(raw: u8) -> Vec<VmInstruction> {
             slot_idx: 0,
             src: raw,
         },
+        VmInstruction::WriteSignal {
+            channel: 0,
+            src: raw,
+        },
         VmInstruction::LoadSlotPrev {
             dst: raw,
             slot_idx: 0,
@@ -2817,7 +2920,8 @@ fn register_fields(instruction: &VmInstruction) -> Vec<u8> {
         | VmInstruction::WriteActionParam { src, .. }
         | VmInstruction::AddVote { src, .. }
         | VmInstruction::WriteRouteGate { src, .. }
-        | VmInstruction::StoreSlotImm { src, .. } => vec![*src],
+        | VmInstruction::StoreSlotImm { src, .. }
+        | VmInstruction::WriteSignal { src, .. } => vec![*src],
         VmInstruction::ReadActionQueueParam { index_src, dst, .. } => vec![*index_src, *dst],
         VmInstruction::StoreSlot { slot_reg, src } => vec![*slot_reg, *src],
     }
@@ -2833,8 +2937,8 @@ proptest! {
         let expected = raw % 4;
         for instruction in register_bearing_instructions(raw) {
             let register_field_count = register_fields(&instruction).len();
-            let mut original = slot_program_genome(vec![instruction]);
-            let BackendDef::Vm(vm) = original.nodes[0].backend_edit().1 else {
+            let mut original = single_vm_node_genome(2, vec![instruction]);
+            let BackendDef::Vm(vm) = original.node_mut(0).unwrap().into_backend_edit().1 else {
                 unreachable!("fixture must contain a VM");
             };
             vm.register_count = 4;
@@ -2844,7 +2948,7 @@ proptest! {
                 let mut r = rng(seed);
                 let result = apply_register_count_mutation(&mut genome, 0, &mut r);
                 prop_assert_eq!(result, Ok(()));
-                let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+                let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
                     unreachable!("fixture must remain a VM");
                 };
                 if expected == 3 {
@@ -2869,8 +2973,8 @@ fn register_count_result_for_seed(
     program: Vec<VmInstruction>,
     seed: u64,
 ) -> (CreatureGenome, Result<(), MutationSkipReason>) {
-    let mut genome = slot_program_genome(program);
-    let BackendDef::Vm(vm) = genome.nodes[0].backend_edit().1 else {
+    let mut genome = single_vm_node_genome(2, program);
+    let BackendDef::Vm(vm) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!("fixture must contain a VM");
     };
     vm.register_count = 4;
@@ -2889,14 +2993,14 @@ fn register_count_grows_when_shrink_is_blocked_and_shrinks_otherwise() {
         .find(|&seed| {
             let (genome, result) = register_count_result_for_seed(neutral.clone(), seed);
             matches!(result, Ok(()))
-                && matches!(genome.nodes[0].backend_def(), BackendDef::Vm(ref vm) if vm.register_count == 3)
+                && matches!(genome.nodes()[0].backend_def(), BackendDef::Vm(ref vm) if vm.register_count == 3)
         })
         .expect("bounded calibration must find a decrement seed");
     let grow_seed = (0..128)
         .find(|&seed| {
             let (genome, result) = register_count_result_for_seed(neutral.clone(), seed);
             matches!(result, Ok(()))
-                && matches!(genome.nodes[0].backend_def(), BackendDef::Vm(ref vm) if vm.register_count == 5)
+                && matches!(genome.nodes()[0].backend_def(), BackendDef::Vm(ref vm) if vm.register_count == 5)
         })
         .expect("bounded calibration must find an increment seed");
 
@@ -2905,7 +3009,7 @@ fn register_count_grows_when_shrink_is_blocked_and_shrinks_otherwise() {
     let raw7 = vec![VmInstruction::Move { dst: 7, src: 7 }];
     let (blocked, blocked_result) = register_count_result_for_seed(raw7.clone(), shrink_seed);
     assert_eq!(blocked_result, Ok(()));
-    let BackendDef::Vm(blocked_vm) = blocked.nodes[0].backend_def() else {
+    let BackendDef::Vm(blocked_vm) = blocked.nodes()[0].backend_def() else {
         unreachable!();
     };
     assert_eq!(blocked_vm.register_count, 5);
@@ -2916,7 +3020,7 @@ fn register_count_grows_when_shrink_is_blocked_and_shrinks_otherwise() {
 
     let (grown, grown_result) = register_count_result_for_seed(raw7, grow_seed);
     assert_eq!(grown_result, Ok(()));
-    let BackendDef::Vm(grown_vm) = grown.nodes[0].backend_def() else {
+    let BackendDef::Vm(grown_vm) = grown.nodes()[0].backend_def() else {
         unreachable!();
     };
     assert_eq!(grown_vm.register_count, 5);
@@ -2928,7 +3032,7 @@ fn register_count_grows_when_shrink_is_blocked_and_shrinks_otherwise() {
     let (shrunk, shrunk_result) =
         register_count_result_for_seed(vec![VmInstruction::Move { dst: 6, src: 6 }], shrink_seed);
     assert_eq!(shrunk_result, Ok(()));
-    let BackendDef::Vm(shrunk_vm) = shrunk.nodes[0].backend_def() else {
+    let BackendDef::Vm(shrunk_vm) = shrunk.nodes()[0].backend_def() else {
         unreachable!();
     };
     assert_eq!(shrunk_vm.register_count, 3);
@@ -2943,8 +3047,8 @@ fn register_count_grows_when_shrink_is_blocked_and_shrinks_otherwise() {
 /// the effective register identity of the permitted shrink is unchanged.
 #[test]
 fn register_count_grows_when_shrink_is_blocked_and_preserves_register_identity() {
-    let mut blocked = slot_program_genome(vec![VmInstruction::Move { dst: 7, src: 6 }]);
-    let BackendDef::Vm(vm) = blocked.nodes[0].backend_edit().1 else {
+    let mut blocked = single_vm_node_genome(2, vec![VmInstruction::Move { dst: 7, src: 6 }]);
+    let BackendDef::Vm(vm) = blocked.node_mut(0).unwrap().into_backend_edit().1 else {
         panic!("expected VM backend");
     };
     vm.register_count = 4;
@@ -2962,14 +3066,14 @@ fn register_count_grows_when_shrink_is_blocked_and_preserves_register_identity()
             result.is_ok(),
             "seed {seed}: blocked shrink must grow, not skip"
         );
-        let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+        let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
             panic!("expected VM backend");
         };
         assert_eq!(vm.register_count, 5, "seed {seed}: only growth is feasible");
     }
 
-    let mut permitted = slot_program_genome(vec![VmInstruction::Move { dst: 6, src: 6 }]);
-    let BackendDef::Vm(vm) = permitted.nodes[0].backend_edit().1 else {
+    let mut permitted = single_vm_node_genome(2, vec![VmInstruction::Move { dst: 6, src: 6 }]);
+    let BackendDef::Vm(vm) = permitted.node_mut(0).unwrap().into_backend_edit().1 else {
         panic!("expected VM backend");
     };
     vm.register_count = 4;
@@ -2985,7 +3089,7 @@ fn register_count_grows_when_shrink_is_blocked_and_preserves_register_identity()
             &MutationConfig::default(),
         )
         .ok();
-        let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+        let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
             panic!("expected VM backend");
         };
         if vm.register_count == 3 {
@@ -3008,12 +3112,15 @@ fn register_count_grows_when_shrink_is_blocked_and_preserves_register_identity()
 fn motif_insertion_keeps_old_jump_target_identity() {
     for seed in 0..128 {
         // Arrange
-        let mut genome = slot_program_genome(vec![
-            VmInstruction::Jump { offset: 1 },
-            VmInstruction::Noop,
-            VmInstruction::AddVote { sink: 37, src: 0 },
-            VmInstruction::Halt,
-        ]);
+        let mut genome = single_vm_node_genome(
+            2,
+            vec![
+                VmInstruction::Jump { offset: 1 },
+                VmInstruction::Noop,
+                VmInstruction::AddVote { sink: 37, src: 0 },
+                VmInstruction::Halt,
+            ],
+        );
         let mut r = rng(seed);
 
         // Act
@@ -3027,7 +3134,7 @@ fn motif_insertion_keeps_old_jump_target_identity() {
         .unwrap();
 
         // Assert
-        let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+        let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
             panic!("expected VM backend");
         };
         let (jump_pc, offset) = vm
@@ -3039,7 +3146,7 @@ fn motif_insertion_keeps_old_jump_target_identity() {
                 _ => None,
             })
             .expect("the old jump must survive insertion");
-        let target = crate::runtime::vm::jump_target(jump_pc, offset, vm.program.len());
+        let target = crate::genome::analysis::vm_jump_target(jump_pc, offset, vm.program.len());
         assert!(matches!(
             vm.program[target],
             VmInstruction::AddVote { sink: 37, src: 0 }
@@ -3049,357 +3156,11 @@ fn motif_insertion_keeps_old_jump_target_identity() {
 
 proptest! {
     #[test]
-    fn insertion_preserves_old_jump_target_for_every_offset_and_boundary(
-        offset in any::<i32>(),
-        insert_at in 0usize..=4,
-    ) {
-        let mut program = vec![
-            VmInstruction::Jump { offset },
-            VmInstruction::AddVote { sink: 0, src: 0 },
-            VmInstruction::AddVote { sink: 1, src: 0 },
-            VmInstruction::Halt,
-        ];
-        let old_target = crate::runtime::vm::jump_target(0, offset, program.len());
-
-        insert_new_instruction_with_reference_repair(
-            &mut program,
-            insert_at,
-            VmInstruction::Noop,
-        )
-        .unwrap();
-
-        let new_pc = usize::from(insert_at == 0);
-        let VmInstruction::Jump { offset } = program[new_pc] else {
-            panic!("the old jump must survive insertion");
-        };
-        let expected_target = old_target + usize::from(old_target >= insert_at);
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(new_pc, offset, program.len()),
-            expected_target,
-        );
-    }
-
-    #[test]
-    fn deletion_preserves_or_redirects_old_jump_targets(
-        offset in any::<i32>(),
-        delete_at in 1usize..5,
-    ) {
-        let mut program = vec![
-            VmInstruction::Jump { offset },
-            VmInstruction::AddVote { sink: 0, src: 0 },
-            VmInstruction::AddVote { sink: 1, src: 0 },
-            VmInstruction::AddVote { sink: 9, src: 0 },
-            VmInstruction::Halt,
-        ];
-        let old_target = crate::runtime::vm::jump_target(0, offset, program.len());
-
-        splice_program_with_reference_repair(&mut program, delete_at..delete_at + 1, vec![])
-            .unwrap();
-
-        let VmInstruction::Jump { offset } = program[0] else {
-            panic!("the old jump must survive deletion");
-        };
-        let redirected_old_target = if old_target == delete_at {
-            (old_target + 1) % 5
-        } else {
-            old_target
-        };
-        let expected_target = redirected_old_target
-            - usize::from(redirected_old_target > delete_at);
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(0, offset, program.len()),
-            expected_target,
-        );
-    }
-
-    #[test]
-    fn copied_jumps_follow_copied_internal_targets_and_old_jumps_keep_originals(
-        old_offset in any::<i32>(),
-        insert_at in 0usize..=5,
-    ) {
-        let mut program = vec![
-            VmInstruction::Jump { offset: old_offset },
-            VmInstruction::Jump { offset: 0 },
-            VmInstruction::AddVote { sink: 0, src: 0 },
-            VmInstruction::AddVote { sink: 1, src: 0 },
-            VmInstruction::Halt,
-        ];
-        let old_target = crate::runtime::vm::jump_target(0, old_offset, program.len());
-        let copied = [1, 2]
-            .into_iter()
-            .map(|source_index| SpliceInstruction {
-                instruction: program[source_index].clone(),
-                source_index: Some(source_index),
-            })
-            .collect();
-
-        splice_program_with_reference_repair(&mut program, insert_at..insert_at, copied).unwrap();
-
-        let old_jump_pc = 2 * usize::from(insert_at == 0);
-        let VmInstruction::Jump { offset } = program[old_jump_pc] else {
-            panic!("the old jump must survive copy insertion");
-        };
-        let expected_old_target = old_target + 2 * usize::from(old_target >= insert_at);
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(old_jump_pc, offset, program.len()),
-            expected_old_target,
-        );
-        let VmInstruction::Jump { offset } = program[insert_at] else {
-            panic!("the copied jump must be at the copied source position");
-        };
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(insert_at, offset, program.len()),
-            insert_at + 1,
-        );
-    }
-
-    #[test]
-    fn insertion_remaps_targets_when_the_old_jump_moves(
-        offset in any::<i32>(),
-        jump_pc in 0usize..6,
-        insert_at in 0usize..=6,
-    ) {
-        let mut program = vec![VmInstruction::Noop; 6];
-        program[jump_pc] = VmInstruction::Jump { offset };
-        let old_target = crate::runtime::vm::jump_target(jump_pc, offset, program.len());
-
-        insert_new_instruction_with_reference_repair(
-            &mut program,
-            insert_at,
-            VmInstruction::Noop,
-        )
-        .unwrap();
-
-        let new_jump_pc = jump_pc + usize::from(jump_pc >= insert_at);
-        let VmInstruction::Jump { offset } = program[new_jump_pc] else {
-            panic!("the old jump must move with its instruction identity");
-        };
-        let expected_target = old_target + usize::from(old_target >= insert_at);
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(new_jump_pc, offset, program.len()),
-            expected_target,
-        );
-    }
-
-    #[test]
-    fn deletion_remaps_targets_when_the_old_jump_moves(
-        offset in any::<i32>(),
-        jump_pc in 0usize..6,
-        delete_at in 0usize..6,
-    ) {
-        prop_assume!(jump_pc != delete_at);
-        let mut program = vec![VmInstruction::Noop; 6];
-        program[jump_pc] = VmInstruction::Jump { offset };
-        let old_target = crate::runtime::vm::jump_target(jump_pc, offset, program.len());
-
-        splice_program_with_reference_repair(&mut program, delete_at..delete_at + 1, vec![])
-            .unwrap();
-
-        let new_jump_pc = jump_pc - usize::from(jump_pc > delete_at);
-        let VmInstruction::Jump { offset } = program[new_jump_pc] else {
-            panic!("the old jump must survive deletion");
-        };
-        let redirected = if old_target == delete_at {
-            (old_target + 1) % 6
-        } else {
-            old_target
-        };
-        let expected_target = redirected - usize::from(redirected > delete_at);
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(new_jump_pc, offset, program.len()),
-            expected_target,
-        );
-    }
-
-    #[test]
-    fn replacement_keeps_incoming_targets_and_new_offsets_for_every_old_offset(
-        offset in any::<i32>(),
-        jump_pc in 0usize..5,
-        replace_at in 0usize..5,
-    ) {
-        prop_assume!(jump_pc != replace_at);
-        let mut program = vec![VmInstruction::Noop; 5];
-        program[jump_pc] = VmInstruction::Jump { offset };
-        let old_target = crate::runtime::vm::jump_target(jump_pc, offset, program.len());
-
-        splice_program_with_reference_repair(
-            &mut program,
-            replace_at..replace_at + 1,
-            vec![SpliceInstruction {
-                instruction: VmInstruction::Jump { offset: i32::MAX },
-                source_index: None,
-            }],
-        )
-        .unwrap();
-
-        let VmInstruction::Jump { offset } = program[jump_pc] else {
-            panic!("the surviving old jump must retain its opcode");
-        };
-        prop_assert_eq!(
-            crate::runtime::vm::jump_target(jump_pc, offset, program.len()),
-            old_target,
-        );
-        let VmInstruction::Jump { offset } = program[replace_at] else {
-            panic!("replacement jump must retain its authored opcode");
-        };
-        prop_assert_eq!(offset, i32::MAX);
-    }
-}
-
-#[test]
-fn splice_repair_handles_deleted_and_replaced_targets() {
-    let mut middle_delete = vec![
-        VmInstruction::Jump { offset: 0 },
-        VmInstruction::AddVote { sink: 0, src: 0 },
-        VmInstruction::AddVote { sink: 1, src: 0 },
-    ];
-    splice_program_with_reference_repair(&mut middle_delete, 1..2, vec![]).unwrap();
-    let VmInstruction::Jump { offset } = middle_delete[0] else {
-        panic!("jump must survive deletion");
-    };
-    assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, middle_delete.len()),
-        1,
-        "a deleted middle target follows the first survivor"
-    );
-    assert!(matches!(
-        middle_delete[1],
-        VmInstruction::AddVote { sink: 1, src: 0 }
-    ));
-
-    let mut tail_delete = vec![
-        VmInstruction::Jump { offset: 1 },
-        VmInstruction::Noop,
-        VmInstruction::AddVote { sink: 9, src: 0 },
-    ];
-    splice_program_with_reference_repair(&mut tail_delete, 2..3, vec![]).unwrap();
-    let VmInstruction::Jump { offset } = tail_delete[0] else {
-        panic!("jump must survive deletion");
-    };
-    assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, tail_delete.len()),
-        0
-    );
-    assert_eq!(
-        offset, -1,
-        "the wrapped target must use canonical offset encoding"
-    );
-
-    let mut replacement = vec![VmInstruction::Jump { offset: 0 }, VmInstruction::Noop];
-    splice_program_with_reference_repair(
-        &mut replacement,
-        1..2,
-        vec![SpliceInstruction {
-            instruction: VmInstruction::Jump { offset: i32::MAX },
-            source_index: None,
-        }],
-    )
-    .unwrap();
-    let VmInstruction::Jump { offset } = replacement[0] else {
-        panic!("incoming jump must survive replacement");
-    };
-    assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, replacement.len()),
-        1
-    );
-    assert!(matches!(
-        replacement[1],
-        VmInstruction::Jump { offset: i32::MAX }
-    ));
-}
-
-#[test]
-fn copy_repair_uses_selected_copies_only_for_copied_jumps() {
-    let mut program = vec![
-        VmInstruction::Jump { offset: 1 },
-        VmInstruction::Jump { offset: 0 },
-        VmInstruction::AddVote { sink: 0, src: 0 },
-        VmInstruction::Jump { offset: 0 },
-        VmInstruction::AddVote { sink: 1, src: 0 },
-        VmInstruction::Halt,
-    ];
-    let copies = [1, 2, 3]
-        .into_iter()
-        .map(|source_index| SpliceInstruction {
-            instruction: program[source_index].clone(),
-            source_index: Some(source_index),
-        })
-        .collect();
-
-    splice_program_with_reference_repair(&mut program, 1..1, copies).unwrap();
-
-    let jump_target = |pc| match program[pc] {
-        VmInstruction::Jump { offset } => {
-            crate::runtime::vm::jump_target(pc, offset, program.len())
-        }
-        _ => panic!("expected jump"),
-    };
-    assert_eq!(jump_target(0), 5, "old jump must keep the original target");
-    assert_eq!(jump_target(1), 2, "copied internal target follows its copy");
-    assert_eq!(
-        jump_target(3),
-        7,
-        "copied external target follows the original"
-    );
-}
-
-#[test]
-fn noncontiguous_conditional_slice_copy_preserves_selected_target_identity() {
-    let mut program = vec![
-        VmInstruction::LoadConst {
-            dst: 0,
-            const_idx: 0,
-        },
-        VmInstruction::JumpIfZero { cond: 0, offset: 1 },
-        VmInstruction::Noop,
-        VmInstruction::WriteInternalPayload {
-            slot_idx: 0,
-            src: 0,
-        },
-        VmInstruction::Halt,
-    ];
-    let gene = vm_forward_slice(&program, 0).expect("LoadConst must seed a forward slice");
-    assert_eq!(gene.indices, vec![0, 1, 3]);
-    let copied = gene
-        .indices
-        .into_iter()
-        .map(|source_index| SpliceInstruction {
-            instruction: program[source_index].clone(),
-            source_index: Some(source_index),
-        })
-        .collect();
-
-    splice_program_with_reference_repair(&mut program, 2..2, copied).unwrap();
-
-    let VmInstruction::JumpIfZero { offset, .. } = program[3] else {
-        panic!("conditional source must be copied into the noncontiguous slice");
-    };
-    assert_eq!(crate::runtime::vm::jump_target(3, offset, program.len()), 4);
-    assert!(matches!(
-        program[4],
-        VmInstruction::WriteInternalPayload {
-            slot_idx: 0,
-            src: 0
-        }
-    ));
-}
-
-proptest! {
-    #[test]
-    fn splice_rejects_invalid_ranges_atomically(len in 1usize..16, start in 0usize..20, end in 0usize..20) {
-        prop_assume!(start > end || end > len);
-        let mut program = vec![VmInstruction::Noop; len];
-        let before = program.clone();
-        prop_assert_eq!(splice_program_with_reference_repair(&mut program, start..end, vec![]), Err(MutationSkipReason::NoApplicableTarget));
-        prop_assert_eq!(program, before);
-    }
-
-    #[test]
     fn paired_slot_address_is_bounded_and_changes_effective_address(
         raw_slot in any::<u8>(),
         seed in any::<u64>(),
     ) {
-        let mut genome = slot_program_genome(vec![
+        let mut genome = single_vm_node_genome(2, vec![
             VmInstruction::LoadSlotImm { dst: 0, slot_idx: raw_slot },
             VmInstruction::StoreSlotImm { slot_idx: raw_slot, src: 0 },
         ]);
@@ -3412,7 +3173,7 @@ proptest! {
             &MutationConfig::default(),
         )
         .expect("the paired immediate-slot fixture is always eligible");
-        let BackendDef::Vm(vm) = genome.nodes[0].backend_def() else {
+        let BackendDef::Vm(vm) = genome.nodes()[0].backend_def() else {
             panic!("fixture must remain a VM backend");
         };
         let [VmInstruction::LoadSlotImm { slot_idx: load, .. }, VmInstruction::StoreSlotImm { slot_idx: store, .. }] = &vm.program[..] else {
@@ -3439,10 +3200,35 @@ proptest! {
             2 => VmInstruction::LoadSlotPrev { dst: 0, slot_idx },
             _ => VmInstruction::ClearSlot { slot_idx },
         }));
-        let genome = slot_program_genome(program);
+        let genome = single_vm_node_genome(2, program);
         prop_assert_eq!(
             apply_paired_slot_address(&genome, seed),
             apply_paired_slot_address(&genome, seed)
         );
     }
+}
+
+/// The VM node accessor lends a VM node's def beside its declarations and
+/// finds no applicable target on a graph node or past the genome's nodes.
+#[test]
+fn vm_node_accessor_rejects_graph_and_missing_nodes() {
+    use super::operators::vm_node_mut;
+
+    let mut genome = v3alpha1_founder_genome();
+    let node_count = genome.nodes().len();
+    let declared = genome.nodes()[1].input_refs().len();
+    let (vm, input_refs) = vm_node_mut(&mut genome, 1).unwrap();
+    assert_eq!(input_refs.len(), declared);
+    assert!(!vm.program.is_empty());
+
+    *genome.node_mut(1).unwrap().into_backend_edit().1 =
+        BackendDef::Graph(crate::genome::cgp::CgpGraphBackendDef::new_with_fixed_outputs());
+    assert_eq!(
+        vm_node_mut(&mut genome, 1).err(),
+        Some(MutationSkipReason::NoApplicableTarget)
+    );
+    assert_eq!(
+        vm_node_mut(&mut genome, node_count).err(),
+        Some(MutationSkipReason::NoApplicableTarget)
+    );
 }

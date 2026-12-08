@@ -1,23 +1,40 @@
 version: 2
 updates:
+  # Always manual: workflow changes never merge automatically.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 3
+    assignees: [iadknet]
+  # The *-compatible groups are the only pull requests ci.yml may merge by
+  # itself, and only when they change nothing but the lockfile (SECURITY.md).
+  # Cargo already leaves Cargo.toml alone when the requirement allows the release.
   - package-ecosystem: cargo
     directory: /
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 3
+    assignees: [iadknet]
+    groups:
+      cargo-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /frontend
     schedule:
       interval: weekly
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 0
+    open-pull-requests-limit: 3
+    assignees: [iadknet]
+    # Keep package.json unchanged when its range already allows the release.
+    versioning-strategy: increase-if-necessary
+    groups:
+      npm-compatible:
+        applies-to: version-updates
+        update-types: [minor, patch]

@@ -77,13 +77,13 @@ This document does not define:
 ---
 
 Mutation supply is owned by `v3-mutation-spec.md` and configured by
-`v3-runtime-config-spec.md`. The engine has one supply rule and requests
-`Binomial(genome_size(), per_unit_rate)` events per birth (T11.F19,
-T11.F20), drawn per chromosome, brain then body (T29.F02): every unit the
-parent carries, brain unit or body gene, is an independent `0.485 / 85`
-chance of one event, so the 85-unit V3Alpha1 founder expects 0.485
-requested events per birth and a larger genome pays its size in exposure. The
-drift walk draws the same rule on the founder's 80 brain and 5 body units
+`v3-runtime-config-spec.md`. The engine has one supply rule (T11.F19,
+T11.F20), drawn per chromosome, brain then body (T29.F02, T29.F04): every
+unit the parent carries is an independent chance of one event at its
+chromosome's rate, `per_unit_rate` for a brain unit and `body_per_unit_rate`
+for a body gene ([`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical), which holds the values), so a larger genome pays its
+size in exposure. The
+drift walk draws the same rule on the founder's 80 brain and 7 body units
 whatever the walked genome's size, so its exposure is an instrument constant. Requested events become attempts;
 skipped events are not extra requests, and applied count governs downstream
 mutation effects. Compare both conditional mutated-birth outcomes and absolute
@@ -99,8 +99,10 @@ outcomes per all births when interpreting this supply.
 - `generation` (`parent.generation + 1`)
 - `lineage_id` (the parent's, the child's provenance)
 - `genome` (parent genome copy after mutation application, the body
-  chromosome included: colour, kin tag, capacity and both shares)
-- `memory` (byte-for-byte copy from parent)
+  chromosome included: colour, kin tag, capacity, both shares and both
+  memory masks)
+- `memory` (the parent's shared memory filtered by the parent's provisioning
+  mask and the child's uptake mask, T29.F03)
 - `graph_state` (empty map at spawn)
 
 Constraints:
@@ -114,7 +116,14 @@ Constraints:
 
 ### Memory
 
-- Child memory is copied byte-for-byte from parent at draft creation.
+- A child's shared-memory slot `i` holds the parent's value exactly when bit
+  `i` of the parent's provisioning mask and bit `i` of the child's uptake
+  mask are both set, and `0.0` otherwise (T29.F03): conception captures the
+  parent's memory filtered by the parent's own provisioning mask (its genome
+  before this birth's mutation), and finalization filters that payload by the
+  child's uptake mask (its mutated genome). A provisioning mutation shows in
+  the mutant's children, an uptake mutation in the mutant itself. The
+  founder's all-on masks pass every slot. `prev_shared_memory` starts zeroed.
 - Parent and child memory diverge after spawn.
 
 ### Genome
@@ -133,7 +142,8 @@ Constraints:
   learner and each initialized scale learner, keyed by its learnable
   identity (mesh node index and `Edge(occurrence)` or `Scale(bundle)`);
   nothing for a backend with no initialized learner. Parent flags do not
-  restrict the capture. The payload also carries the parent's shared memory;
+  restrict the capture. The payload also carries the parent's shared memory
+  filtered by its provisioning mask (T29.F03);
   no genome type holds a seed.
 - Every structural edit returns its inheritance mapping (T29.F01): for each
   learnable of the edited genome, `Keep`, `Copy` (a duplicated edge, node or
@@ -174,8 +184,8 @@ Constraints:
 ### Body
 
 - The body is the genome's body chromosome (T29.F02): the child's is the
-  parent's after the body's own supply, `Binomial(5, per_unit_rate)` events
-  after the brain's, each on a uniformly drawn gene (`v3-mutation-spec.md`,
+  parent's after the body's own supply, one trial per body gene at
+  `body_per_unit_rate` after the brain's events, each on a uniformly drawn gene (`v3-mutation-spec.md`,
   body chromosome); no body draw depends on the brain's events.
 - Conception then clamps the three scalars to the ranges in force (the
   capacity to `[energy.capacity.min, energy.lifecycle.max_energy]`, each share
@@ -241,7 +251,7 @@ runtime config contract: `v3-runtime-config-spec.md`.
   5. compute cost = energy.costs.reproduce_cost scaled by the complexity and
      age multipliers and by the genome replication cost factor
      (1 + energy.lifecycle.genome_replication_cost_per_unit
-        * max(genome_size() - 85, 0)), and after_cost = post-effort parent
+        * max(genome_size() - 87, 0)), and after_cost = post-effort parent
      energy - cost; nothing more is deducted yet
   6. enforce energy.lifecycle.min_reproduce_energy gate on after_cost
      -> below threshold : [reject RejectedEnergyConstraints; return]
@@ -256,7 +266,7 @@ runtime config contract: `v3-runtime-config-spec.md`.
      subtractions; the extra cost energy is burned, not transferred
      -> result Conceived; the parent stores one pending birth
         (direction, litter energy = transfer, deliver_tick = T + h,
-         h = ceil(genome_size() * gestation_ticks_per_founder_genome / 85))
+         h = ceil(genome_size() * gestation_ticks_per_founder_genome / 87))
      -> h >= 1 : the rest of the parent's action queue for tick T is
         discarded (no penalty, no log entry); steps 9-12 run at delivery
      -> h == 0 : delivery runs now at the validated target and the queue

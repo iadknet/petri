@@ -572,9 +572,10 @@ const KEPT_PERSISTENCE_FIELDS: [&str; 5] = [
 ];
 /// Case blocks the page reads, each kept whole, and `input_use` (T20.F01),
 /// `action_attempts` (T16.F02), `ring_rules` (T11.F31), and `drives` and
-/// `mutation_value_totals_by_birth_edge_class` (T11.F30) and `giving`
-/// (T27.F03), which the page does not read but the readings do.
-const KEPT_CASE_BLOCKS: [&str; 26] = [
+/// `mutation_value_totals_by_birth_edge_class` (T11.F30), `giving`
+/// (T27.F03), `carrying` (T28.F01) and `construction` (T28.F02), which the
+/// page does not read but the readings do.
+const KEPT_CASE_BLOCKS: [&str; 28] = [
     "case",
     "cognition",
     "energy_flows",
@@ -582,6 +583,8 @@ const KEPT_CASE_BLOCKS: [&str; 26] = [
     "mortality",
     "predation",
     "giving",
+    "carrying",
+    "construction",
     "reproductive_success_by_cognitive_class",
     "surviving_clade_profiles",
     "mutation_supply",
@@ -1352,6 +1355,23 @@ mod tests {
         let samples = &kept["per_seed"][0]["samples"];
         assert_eq!(samples[0]["capacity"], block);
         assert_eq!(samples[1]["capacity"], Value::Null);
+    }
+
+    /// T27.F02: every checkpoint keeps the whole `signals` block, `null` at
+    /// extinction.
+    #[test]
+    fn signals_survive_the_kept_persistence_projection() {
+        let block = json!({"version": "signals-v1", "creatures": 2, "channels": [
+            {"channel": 0, "writers": 1, "nonzero": 1, "mean": "0.250000",
+             "variance": "0.062500", "writes": 7}]});
+        let persistence = json!({"per_seed": [{"seed": 1, "samples": [
+            {"tick": 100, "signals": block},
+            {"tick": 200, "signals": null}
+        ]}]});
+        let kept = keep_persistence(&persistence);
+        let samples = &kept["per_seed"][0]["samples"];
+        assert_eq!(samples[0]["signals"], block);
+        assert_eq!(samples[1]["signals"], Value::Null);
     }
 
     /// T25.F04: `mutation_supply` rides whole through the case projection,

@@ -7,7 +7,7 @@ use std::fmt;
 use rand::Rng;
 
 use crate::config::MutationConfig;
-use crate::genome::body::{BodyEdit, BodyGene};
+use crate::genome::body::{BodyEdit, BodyGene, MemoryMask};
 use crate::mutation::event::ComplexityEffect;
 use crate::mutation::phenotype::sample_phenotype_draw;
 
@@ -42,6 +42,8 @@ impl BodyOperator {
             BodyGene::Capacity => "Body.Capacity",
             BodyGene::StealShare => "Body.StealShare",
             BodyGene::GiveShare => "Body.GiveShare",
+            BodyGene::MemoryProvisioning => "Body.MemoryProvisioning",
+            BodyGene::MemoryUptake => "Body.MemoryUptake",
         }
     }
 
@@ -67,7 +69,8 @@ impl fmt::Debug for BodyOperator {
 
 /// Sample one body event under `config`: its gene uniformly over
 /// [`BodyGene::ALL`], then that gene's draws: the colour step's (switch,
-/// index, polarity), the kin-tag bit in `0..32`, or a scalar's log-space step
+/// index, polarity), the kin-tag bit in `0..32`, a memory mask's bit in
+/// `0..16` (T29.F03), or a scalar's log-space step
 /// uniform in `[-log_step, log_step]` (`capacity.log_step` for the capacity,
 /// `share.log_step` for each share).
 pub fn sample_body_edit(config: &MutationConfig, rng: &mut impl Rng) -> BodyEdit {
@@ -77,6 +80,10 @@ pub fn sample_body_edit(config: &MutationConfig, rng: &mut impl Rng) -> BodyEdit
         BodyGene::Capacity => BodyEdit::Capacity(log_step(config.capacity.log_step, rng)),
         BodyGene::StealShare => BodyEdit::StealShare(log_step(config.share.log_step, rng)),
         BodyGene::GiveShare => BodyEdit::GiveShare(log_step(config.share.log_step, rng)),
+        BodyGene::MemoryProvisioning => {
+            BodyEdit::MemoryProvisioning(rng.gen_range(0..MemoryMask::WIDTH))
+        }
+        BodyGene::MemoryUptake => BodyEdit::MemoryUptake(rng.gen_range(0..MemoryMask::WIDTH)),
     }
 }
 

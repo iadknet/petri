@@ -1,4 +1,4 @@
-//! The `neighborhood-coverage-v4` contexts (T11.F26): recorded terminal-world
+//! The `neighborhood-coverage-v6` contexts (T11.F26): recorded terminal-world
 //! snapshots, authored contexts that set one channel group `neighborhood-v2`
 //! leaves at zero, and long sequences over them. Any change to these rules
 //! bumps [`super::COVERAGE_VERSION`].
@@ -55,6 +55,12 @@ const NEARBY_SLOT: [Range; nearby_idx::FIELDS_PER_SLOT] = {
     ranges[nearby_idx::REPRODUCE_READY] = Binary;
     ranges[nearby_idx::REL_X] = Signed;
     ranges[nearby_idx::REL_Y] = Signed;
+    // A held signal is any value a neighbour wrote (T27.F02).
+    let mut field = nearby_idx::SIGNAL_0;
+    while field <= nearby_idx::SIGNAL_7 {
+        ranges[field] = Signed;
+        field += 1;
+    }
     ranges
 };
 /// `PreviousOutcome` read ranges by `OutcomeChannel`: EnergyDelta [-1, 1],

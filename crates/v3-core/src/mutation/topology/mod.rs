@@ -115,23 +115,6 @@ impl TopologyOperator {
         u16::from(self.weight()) * factor
     }
 
-    const TOTAL_WEIGHT: u16 = {
-        // Compile-time guard: if a variant is added to the enum but not to ALL,
-        // weight() will still compile (exhaustive match), but ALL will be incomplete.
-        // This assertion catches that at compile time.
-        assert!(
-            Self::ALL.len() == 14,
-            "ALL must cover every TopologyOperator variant"
-        );
-        let mut sum = 0u16;
-        let mut i = 0;
-        while i < Self::ALL.len() {
-            sum += Self::ALL[i].weight() as u16;
-            i += 1;
-        }
-        sum
-    };
-
     /// Whether this operator increases, decreases, or preserves genome complexity.
     #[must_use]
     pub const fn complexity_effect(self) -> crate::mutation::event::ComplexityEffect {
@@ -151,20 +134,6 @@ impl TopologyOperator {
             | Self::SwapRouteTargets
             | Self::MutateGateBias => ComplexityEffect::Neutral,
         }
-    }
-
-    /// Pick a random topology operator weighted by impact tier.
-    // WORKAROUND(T25.F08): a test-only sampler beside the engine's select_weighted_index over the enabled catalog; the Graph and InputRef samplers went with T25.F11, and this one goes when the VM/Topology catalog's tests draw through the engine's sampler. Unpaid accept recorded in T25.F11's spec; payer proposed to the user at closure.
-    pub fn random(rng: &mut impl Rng) -> Self {
-        let mut r = rng.gen_range(0..Self::TOTAL_WEIGHT);
-        for &op in &Self::ALL {
-            let w = op.weight() as u16;
-            if r < w {
-                return op;
-            }
-            r -= w;
-        }
-        unreachable!()
     }
 }
 
@@ -196,7 +165,9 @@ impl TopologyMutator {
         .map(|(reachability, _)| reachability)
     }
 
-    /// [`Self::apply`] under the run's sensor context.
+    /// Apply a topology operator to the genome with reachability-biased target
+    /// selection, under the run's sensor context. The test-only `apply` wraps
+    /// it with the default context.
     pub fn apply_in(
         genome: &mut CreatureGenome,
         op: TopologyOperator,
@@ -205,11 +176,27 @@ impl TopologyMutator {
         _config: &MutationConfig,
         context: &SensorContext,
     ) -> Result<(TargetReachability, EventReport), MutationSkipReason> {
+        // An edit reporting only its mapping, and one keeping every learnable;
+        // AddNode, SpliceNode and RemoveNode report their node as well.
+        let mapped =
+            |result: Result<(TargetReachability, InheritanceMapping), MutationSkipReason>| {
+                result.map(|(reachability, inheritance)| {
+                    (
+                        reachability,
+                        EventReport {
+                            inheritance,
+                            ..EventReport::default()
+                        },
+                    )
+                })
+            };
         let kept = |result: Result<TargetReachability, MutationSkipReason>| {
-            result.map(|reachability| (reachability, InheritanceMapping::Identity))
+            mapped(result.map(|reachability| (reachability, InheritanceMapping::Identity)))
         };
-        let (reachability, inheritance) = match op {
-            TopologyOperator::AddNode => structural::apply_splice_node(genome, targets, rng),
+        match op {
+            TopologyOperator::AddNode | TopologyOperator::SpliceNode => {
+                structural::apply_splice_node(genome, targets, rng)
+            }
             TopologyOperator::ChangeEntryNode => kept(
                 structural::apply_change_entry_node(genome, rng)
                     .map(|()| TargetReachability::NotApplicable),
@@ -217,26 +204,25 @@ impl TopologyMutator {
             // Biased structural operators:
             TopologyOperator::RemoveNode => structural::apply_remove_node(genome, targets, rng),
             TopologyOperator::SwapNodeBackend => {
-                structural::apply_swap_node_backend(genome, targets, rng)
+                mapped(structural::apply_swap_node_backend(genome, targets, rng))
             }
-            TopologyOperator::CopyNode => structural::apply_copy_node(genome, targets, rng),
-            TopologyOperator::CopyMeshBackwardSlice => {
-                structural::apply_copy_mesh_backward_slice(genome, targets, rng)
-            }
-            TopologyOperator::CopyMeshForwardSlice => {
-                structural::apply_copy_mesh_forward_slice(genome, targets, rng)
-            }
-            TopologyOperator::SpliceNode => structural::apply_splice_node(genome, targets, rng),
+            TopologyOperator::CopyNode => mapped(structural::apply_copy_node(genome, targets, rng)),
+            TopologyOperator::CopyMeshBackwardSlice => mapped(
+                structural::apply_copy_mesh_backward_slice(genome, targets, rng),
+            ),
+            TopologyOperator::CopyMeshForwardSlice => mapped(
+                structural::apply_copy_mesh_forward_slice(genome, targets, rng),
+            ),
             // Biased routing operators:
             TopologyOperator::RetargetNodeTarget => {
                 kept(routing::apply_retarget_node_target(genome, targets, rng))
             }
-            TopologyOperator::AddRouteTarget => {
-                routing::apply_add_route_target(genome, targets, rng, context)
-            }
-            TopologyOperator::AddFeedbackRoute => {
-                routing::apply_add_feedback_route(genome, targets, rng, context)
-            }
+            TopologyOperator::AddRouteTarget => mapped(routing::apply_add_route_target(
+                genome, targets, rng, context,
+            )),
+            TopologyOperator::AddFeedbackRoute => mapped(routing::apply_add_feedback_route(
+                genome, targets, rng, context,
+            )),
             TopologyOperator::RemoveRouteTarget => {
                 kept(routing::apply_remove_route_target(genome, targets, rng))
             }
@@ -246,14 +232,7 @@ impl TopologyMutator {
             TopologyOperator::MutateGateBias => {
                 kept(routing::apply_mutate_gate_bias(genome, targets, rng))
             }
-        }?;
-        Ok((
-            reachability,
-            EventReport {
-                inheritance,
-                ..EventReport::default()
-            },
-        ))
+        }
     }
 }
 

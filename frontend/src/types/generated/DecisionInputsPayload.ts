@@ -6,6 +6,6 @@
 export type DecisionInputsPayload = {
 	action_votes: Array<number>;
 	previous_pass_votes: Array<number>;
-	commit_counts: [number, number, number, number, number];
+	commit_counts: [number, number, number, number, number, number, number];
 	hops_this_tick: number;
 };

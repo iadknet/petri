@@ -183,6 +183,8 @@ fn expected_keys(food_types: usize) -> [BTreeSet<String>; 7] {
         "petri.actions.reproduce",
         "petri.actions.steal",
         "petri.actions.give",
+        "petri.actions.pick_up",
+        "petri.actions.place",
         "petri.predation_kills",
         "petri.compute_total_mean",
         "petri.compute_total_min",
@@ -242,6 +244,8 @@ fn expected_keys(food_types: usize) -> [BTreeSet<String>; 7] {
         "energy.costs.noop_cost",
         "energy.costs.reproduce_cost",
         "energy.costs.reproduce_attempt_cost",
+        "energy.costs.handling_cost",
+        "energy.costs.load_per_slot",
         "energy.complexity_cost.enabled",
         "energy.complexity_cost.threshold",
         "energy.complexity_cost.scaling_factor",
@@ -255,6 +259,7 @@ fn expected_keys(food_types: usize) -> [BTreeSet<String>; 7] {
         "energy.lifecycle.gestation_ticks_per_founder_genome",
         "population.max_creatures",
         "mutation.per_unit_rate",
+        "mutation.body_per_unit_rate",
         "mutation.genome_size_cap",
         "mutation.genome_size_pressure_enabled",
         "mutation.mesh_layer_probability",
@@ -270,7 +275,8 @@ fn expected_keys(food_types: usize) -> [BTreeSet<String>; 7] {
         "mutation.share.log_step",
         "predation.kill_complexity_bonus_multiplier",
     ]);
-    let reward_learning = config_keys(&[]);
+    let reward_learning =
+        config_keys(&["energy.capacity.reference", "energy.capacity.sensor_scale"]);
     [
         tick,
         food_growth,

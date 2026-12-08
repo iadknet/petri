@@ -117,13 +117,9 @@ mod tests {
         let first = sim.creatures.keys().next().unwrap();
         let founder = &sim.creatures[first];
         let body = founder.genome().body();
-        let body = v3_core::genome::body::BodyGenome::new(
-            *body.colour(),
-            body.kin_tag(),
-            body.capacity(),
-            sim.config.exchange.share_min,
-            1.0,
-        );
+        let body = body
+            .with_steal_share(sim.config.exchange.share_min)
+            .with_give_share(1.0);
         let place = v3_core::creature::birth::BirthPlace {
             position: founder.position,
             heading: founder.heading,

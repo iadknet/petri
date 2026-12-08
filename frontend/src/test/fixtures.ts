@@ -1,8 +1,12 @@
+import type { CarriedSlots } from "../stores/creatureInspector.ts";
+import type { DefaultsResponse } from "../types/generated/DefaultsResponse.ts";
 import type { HealthPayload } from "../types/generated/HealthPayload.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
+import type { StaticInputsSnapshotPayload } from "../types/generated/StaticInputsSnapshotPayload.ts";
 import type { StatusEventPayload } from "../types/generated/StatusEventPayload.ts";
+import { zeroRing } from "./traceFixtures.ts";
 
-/** Shared mock config matching production defaults for most fields. */
+/** Test data: a live config for panel and store tests. It is not the production default config. */
 export const MOCK_CONFIG: SimulationConfig = {
 	population: { initial_creatures: 50, max_creatures: 1000, founder_profile: "v3_alpha1" },
 	world: {
@@ -77,6 +81,8 @@ export const MOCK_CONFIG: SimulationConfig = {
 			noop_cost: 0.05,
 			reproduce_cost: 0.12,
 			reproduce_attempt_cost: 0.05,
+			handling_cost: 0.05,
+			load_per_slot: 0.05,
 		},
 		complexity_cost: {
 			enabled: true,
@@ -109,7 +115,8 @@ export const MOCK_CONFIG: SimulationConfig = {
 		perception: { vision_radius: 5 },
 	},
 	mutation: {
-		per_unit_rate: 0.485 / 85,
+		per_unit_rate: 0.485 / 87,
+		body_per_unit_rate: 0.1,
 		mesh_layer_probability: 0.2,
 		large_copy_weight_percent: 25,
 		genome_size_cap: 1200,
@@ -144,6 +151,58 @@ export const MOCK_CONFIG: SimulationConfig = {
 	shared_memory: {
 		decay_rate: 0.0,
 	},
+};
+
+/**
+ * A defaults projection for panel tests. Every value a test resets to or
+ * renders differs from `MOCK_CONFIG` and from the copies the panel once kept,
+ * so a reset or a tooltip shows which source it read.
+ */
+export const MOCK_DEFAULTS: DefaultsResponse = {
+	config: {
+		...MOCK_CONFIG,
+		population: { ...MOCK_CONFIG.population, initial_creatures: 777 },
+		world: {
+			...MOCK_CONFIG.world,
+			edge_mode: "Bounded",
+			food: {
+				...MOCK_CONFIG.world.food,
+				shared: { ...MOCK_CONFIG.world.food.shared, growth_rate: 0.11 },
+				fertility: { ...MOCK_CONFIG.world.food.fertility, enabled: true, max_fertility: 3.5 },
+				annealing: { ...MOCK_CONFIG.world.food.annealing, ramp_ticks: 4200 },
+			},
+		},
+		energy: {
+			...MOCK_CONFIG.energy,
+			lifecycle: { ...MOCK_CONFIG.energy.lifecycle, initial_energy: 33, max_energy: 444 },
+			costs: { ...MOCK_CONFIG.energy.costs, move_cost: 0.07 },
+		},
+		mutation: {
+			...MOCK_CONFIG.mutation,
+			per_unit_rate: 0.0042,
+			genome_size_pressure_enabled: false,
+		},
+	},
+	food_type: {
+		name: "Default Food",
+		color: "#123456",
+		initial_density: 0.66,
+		initial_coverage: 0.37,
+		growth_inhibitor: 0.13,
+		energy_per_unit: null,
+		growth_rate: null,
+		recovery_spawn_rate: null,
+		initial_fertility_only: false,
+	},
+	fertility_layer: {
+		algorithm: {
+			PoissonBlobs: { blob_count: 321, min_radius: 3, max_radius: 9, falloff: 0.25, seed: null },
+		},
+		weight: 0.75,
+		target: "AllFoods",
+	},
+	fertility_blend: "WeightedAverage",
+	founder: { brain_units: 61, body_units: 9, genome_size: 70 },
 };
 
 /** A health payload at a fresh world's values; spread into health fixtures. */
@@ -236,6 +295,23 @@ export const MOCK_HEALTH_CENSUS: HealthPayload = {
 	creature_ticks_total: 0,
 };
 
+/** Four empty carry slots (T28.F01). */
+export const EMPTY_CARRIED: CarriedSlots = [null, null, null, null];
+
+/** A static-input snapshot with every channel at zero; spread it and set only the fields a test reads. */
+export function staticInputsPayload(): StaticInputsSnapshotPayload {
+	return {
+		food_here: 0,
+		neighbor_food: zeroRing(),
+		neighbor_barrier: zeroRing(),
+		neighbor_occupied: zeroRing(),
+		age_ticks: 0,
+		carried: [0, 0, 0, 0],
+		previous_outcome: [0, 0, 0, 0],
+		signals: [0, 0, 0, 0, 0, 0, 0, 0],
+	};
+}
+
 /** A status payload at a fresh world's values; spread into status fixtures. */
 export const MOCK_STATUS: StatusEventPayload = {
 	state: "idle",
@@ -248,6 +324,8 @@ export const MOCK_STATUS: StatusEventPayload = {
 		noop: 0,
 		steal: 0,
 		give: 0,
+		pick_up: 0,
+		place: 0,
 		predation_kills: 0,
 	},
 	reproduction_actions_attempted_total: 0,

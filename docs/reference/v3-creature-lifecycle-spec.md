@@ -64,6 +64,15 @@ application within a tick are not removed until the following tick's Phase 0.
 Canonical Phase 0 sub-step ordering (including death removal) is specified in
 `v3-tick-orchestration-spec.md` Section 3.
 
+Every removal goes through `Simulation::remove_creature`, which settles the
+creature's carried items exactly once (T28.F01, T28.F02): an administrative
+removal discards them; a death drops each slot's food on the creature's cell,
+the share that does not fit booked as a failed drop, and raises slot `i`'s
+barrier on the cell's `[N, E, S, W][i]` neighbour, destroying it when that
+cell is off-world, a barrier or occupied. A wall a creature built stays after
+its maker leaves or dies. The handling efforts add the death causes
+`action_pick_up` and `action_place`.
+
 ---
 
 ## 4. Mutation Policy Summary
@@ -124,8 +133,9 @@ matrix).
 
 ### Inventory
 
-- Offspring inventory is empty at spawn unless future features define
-  inheritance.
+- The four carry slots (`CarriedSlots`, T28.F01) are empty at every birth,
+  founders included; a slot holds one bite of food or one barrier (T28.F02),
+  never inherited and never in the genome.
 
 ### Phenotype
 

@@ -28,8 +28,17 @@ function run(repository, { debts = '', doc = DOC } = {}) {
   return spawnSync(process.execPath, [checker, '--root', repository], { encoding: 'utf8' });
 }
 
+// The owner types section 5 keeps closed, each with private fields only.
+const OWNERS = {
+  'genome/mod.rs': 'pub struct CreatureGenome {\n    entry_node_id: NodeId,\n    nodes: Vec<NodeGenome>,\n}\n',
+  'genome/body.rs': 'pub struct BodyGenome {\n    kin_tag: u32,\n}\n',
+  'genome/cgp/container.rs':
+    '#[derive(Debug)]\npub struct CgpGraphBackendDef {\n    #[serde(default)]\n    bundles: Vec<Bundle>,\n}\n\npub struct EdgeMut<\'a> {\n    pub def: &\'a mut CgpGraphBackendDef,\n}\n',
+};
+
 function withRoot(body) {
   const repository = root();
+  for (const [path, content] of Object.entries(OWNERS)) source(repository, path, content);
   try {
     body(repository);
   } finally {
@@ -40,7 +49,7 @@ function withRoot(body) {
 test('downward imports pass', () => withRoot((repository) => {
   source(repository, 'simulation/tick.rs', 'use crate::runtime::mesh::run;\nuse crate::genome::CreatureGenome;\n');
   source(repository, 'runtime/mesh.rs', 'use crate::sensors::perception::Snapshot;\nuse crate::contracts::Position;\n');
-  source(repository, 'genome/mod.rs', 'use crate::contracts::InputReference;\n');
+  source(repository, 'genome/mod.rs', `use crate::contracts::InputReference;\n${OWNERS['genome/mod.rs']}`);
   const result = run(repository);
   assert.equal(result.status, 0, result.stderr);
 }));
@@ -224,4 +233,39 @@ test("the checker's dependency order matches the document's section 3", () => wi
   const result = run(repository, { doc: order(swapped) });
   assert.equal(result.status, 1);
   assert.match(result.stderr, /section 3 places sensors at level 4; the checker has level 6/);
+}));
+
+test('owner types with private fields pass', () => withRoot((repository) => {
+  const result = run(repository);
+  assert.equal(result.status, 0, result.stderr);
+}));
+
+test('a public field of an owner type fails, bare or restricted', () => withRoot((repository) => {
+  source(repository, 'genome/mod.rs', 'pub struct CreatureGenome {\n    entry_node_id: NodeId,\n    // a comment\n    pub nodes: Vec<NodeGenome>,\n}\n');
+  source(repository, 'genome/body.rs', 'pub struct BodyGenome {\n    pub(crate) kin_tag: u32,\n}\n');
+  const result = run(repository);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /genome\/mod\.rs:4: CreatureGenome has a public field/);
+  assert.match(result.stderr, /genome\/body\.rs:2: BodyGenome has a public field/);
+  assert.doesNotMatch(result.stderr, /container\.rs/);
+}));
+
+test('a test-gated public field of an owner type fails', () => withRoot((repository) => {
+  source(
+    repository,
+    'genome/mod.rs',
+    'pub struct CreatureGenome {\n    entry_node_id: NodeId,\n    #[cfg(test)]\n    pub nodes: Vec<NodeGenome>,\n    #[cfg(not(test))]\n    nodes: Vec<NodeGenome>,\n}\n',
+  );
+  source(repository, 'genome/body.rs', 'pub struct BodyGenome {\n    #[cfg(test)] pub kin_tag: u32,\n}\n');
+  const result = run(repository);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /genome\/mod\.rs:4: CreatureGenome has a public field/);
+  assert.match(result.stderr, /genome\/body\.rs:2: BodyGenome has a public field/);
+}));
+
+test('an owner type missing from its file fails', () => withRoot((repository) => {
+  source(repository, 'genome/body.rs', 'pub struct Phenotype {\n    colour: u8,\n}\n');
+  const result = run(repository);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /genome\/body\.rs: owner type BodyGenome not found/);
 }));

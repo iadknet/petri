@@ -166,6 +166,9 @@ const ACTION_PARAM_DESCRIPTIONS: Readonly<Record<ActionParamField, string>> = {
 		"Steal effort: scales the steal share by 2^x (x clamped to ±2); unwired steals at the share itself.",
 	GiveEffort:
 		"Give effort: scales the give share by 2^x (x clamped to ±2); unwired gives at the share itself.",
+	PickUpSlot:
+		"Carry slot PickUp fills (rounded, clamped to 0..3). An occupied slot picks up nothing.",
+	PlaceSlot: "Carry slot Place empties (rounded, clamped to 0..3). An empty slot places nothing.",
 };
 
 /** Describe an output sink: its label, subtitle and tooltip. */
@@ -212,7 +215,16 @@ export function describeOutputSink(kind: OutputSinkKind): Described & { subtitle
 			description: ACTION_PARAM_DESCRIPTIONS[kind.ActionParam],
 		};
 	}
-	return { label: "?", description: "" };
+	if ("WriteSignal" in kind) {
+		return {
+			label: `Signal[${kind.WriteSignal}]`,
+			subtitle: "held signal",
+			description: `Writes held signal channel ${kind.WriteSignal}. The creature holds the value until it rewrites it; neighbours read it as NearestK.signal${kind.WriteSignal} from the next tick.`,
+		};
+	}
+	// Every sink kind is described above: an undescribed one fails to compile.
+	const undescribed: never = kind;
+	return undescribed;
 }
 
 /** Short label of each action-parameter field. */
@@ -222,6 +234,8 @@ const ACTION_PARAM_FIELD_LABELS: Readonly<Record<ActionParamField, string>> = {
 	ReproduceTransferFraction: "Reproduce.frac",
 	StealEffort: "StealEnergy.effort",
 	GiveEffort: "GiveEnergy.effort",
+	PickUpSlot: "PickUp.slot",
+	PlaceSlot: "Place.slot",
 };
 
 /** Target of a VM `WriteActionParam` at `field_idx`: `param <field>`, or

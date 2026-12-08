@@ -50,10 +50,10 @@ pub struct GraphEdge {
     pub(super) role: EdgeRole,
 }
 
-// A 6-byte source, a 4-byte weight and the role: a 24-byte learning beside
-// a 2-byte bundle and a 1-byte `credits`, 40 bytes at 4-byte alignment
-// (T25.F03, T25.F06, T25.F12).
-const _: () = assert!(std::mem::size_of::<GraphEdge>() == 40);
+// A 6-byte source, a 4-byte weight and the role: a 28-byte learning beside
+// a 2-byte bundle and a 1-byte `credits`, 44 bytes at 4-byte alignment
+// (T25.F03, T25.F06, T25.F12, T31.F02).
+const _: () = assert!(std::mem::size_of::<GraphEdge>() == 44);
 
 /// The edge's JSON shape: `learning` on a lone edge, `membership` on a
 /// member, never both.

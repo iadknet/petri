@@ -287,12 +287,16 @@ mod tests {
     fn mutation_overlays_are_policy_deviations_and_others_native() {
         let reference = resolve_arm(None, 48, 100.0).unwrap();
         let off = resolve_arm(
-            Some(&json!({"mutation": {"per_unit_rate": 0.0}})),
+            Some(&json!({"mutation": {"per_unit_rate": 0.0, "body_per_unit_rate": 0.0}})),
             48,
             100.0,
         )
         .unwrap();
-        assert_eq!(off.mutation.per_unit_rate, 0.0, "normalize keeps rate 0");
+        assert_eq!(
+            (off.mutation.per_unit_rate, off.mutation.body_per_unit_rate),
+            (0.0, 0.0),
+            "normalize keeps the rates 0"
+        );
         assert_eq!(classify(&off, &reference), Policy::PolicyDeviation);
         let costs = resolve_arm(
             Some(&json!({"energy": {"costs": {"move_cost": 0.3}}})),

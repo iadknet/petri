@@ -86,12 +86,10 @@ fn draw_scenario(rng: &mut SmallRng, food_type_count: usize) -> Scenario {
         local: StaticInputs {
             food_here,
             neighbor_food,
-            neighbor_barrier: [0.0; 8],
             neighbor_occupied,
             age_ticks: age_fraction(age, lifecycle.age_reference_ticks),
             own_colour: unit_rgb(Phenotype::FOUNDER.channels()),
-            energy_scale: crate::config::EnergyCapacityConfig::default().reference,
-            previous_outcome: [0.0; 4],
+            ..StaticInputs::zeroed(crate::config::EnergyCapacityConfig::default().reference)
         },
         typed_local_food: TypedFoodLocalSnapshot {
             food_here_by_type,
@@ -688,7 +686,7 @@ mod drift_characterization {
                         cap |= output.work_counters.pass_cap_hits > 0;
                     }
                     let row = &mut totals[index];
-                    row[0] += genome.nodes.len();
+                    row[0] += genome.nodes().len();
                     row[1] += mesh_reachable_nodes(&genome).len();
                     row[2] += executed.len();
                     row[3] += usize::from(routes.values().any(|positions| positions.len() > 1));

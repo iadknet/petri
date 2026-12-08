@@ -3,8 +3,10 @@
 use serde::Serialize;
 use v3_core::contracts::votes::{VOTE_KIND_COUNT, VOTE_SINK_COUNT};
 use v3_core::contracts::Direction;
+use v3_core::contracts::CARRY_SLOT_COUNT;
 use v3_core::contracts::OUTCOME_CHANNEL_COUNT;
 use v3_core::contracts::OUTPUT_SLOT_COUNT;
+use v3_core::contracts::SIGNAL_CHANNEL_COUNT;
 
 use crate::transport::genome_wire::{InputRef, VmInstruction, VoteSink, WorldAction};
 
@@ -33,6 +35,9 @@ pub struct TickTracePayload {
     pub priority_bid: f32,
     /// Final per-kind bars: commits of each kind this tick (T19.F04).
     pub commit_counts: [u32; VOTE_KIND_COUNT],
+    /// The tick's committed signal writes per channel (T27.F02), `null`
+    /// where nothing wrote.
+    pub signal_writes: [Option<f32>; SIGNAL_CHANNEL_COUNT],
 }
 
 /// Why the tick's pass loop ended (T19.F04).
@@ -85,8 +90,12 @@ pub struct StaticInputsSnapshotPayload {
     pub neighbor_barrier: [f32; 8],
     pub neighbor_occupied: [f32; 8],
     pub age_ticks: f32,
+    /// The carry slots' codes, 0 empty and 1 food (T28.F01).
+    pub carried: [f32; CARRY_SLOT_COUNT],
     /// The scaled previous-outcome channels the genome reads (T19.F06).
     pub previous_outcome: [f32; OUTCOME_CHANNEL_COUNT],
+    /// The held signals the `OwnSignals` input reads, by channel (T27.F04).
+    pub signals: [f32; SIGNAL_CHANNEL_COUNT],
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,7 +104,7 @@ pub struct PerceptionDebugSnapshotPayload {
     pub area_food: [f32; 7],
     pub area_barrier: [f32; 7],
     pub area_occupancy: [f32; 7],
-    /// The `NearbyCreature` family, 4 slots × 10 fields (T27.F01).
+    /// The `NearbyCreature` family, 4 slots × 18 fields (T27.F01, T27.F02).
     #[serde(serialize_with = "v3_core::runtime::trace::domain::serialize_array")]
     #[cfg_attr(test, ts(as = "Vec<f32>"))]
     pub nearby: [f32; v3_core::contracts::nearby_idx::WIDTH],

@@ -392,6 +392,83 @@ that exemption, inherited from 6a1987d0, because it let the author set the
 severity before the review. The reviewer reports such coupling as P1, and the
 exception is judged at triage.
 
+On 2026-11-04 the user added a process retro, after Matt Pocock's `retro`
+skill, which proposes changes to an agent's environment rather than its
+code. Nothing in the workflow had read how its own agents worked: the Cost
+record counts spend, and reviewers read diffs, not transcripts. The user
+asked that the retro read every subagent transcript and look for workflow,
+skill, agent and script changes, above all tool calls that agents keep
+repeating and a deterministic script could absorb. A first pass over the
+T33.F01 and T33.F02 runs (26 sessions, about 100M context tokens once split
+assistant entries are counted once) found 405 commands carrying `cd` or
+`PATH` boilerplate, 64 hand-written polling loops, 42 worktree-isolation
+refusals spread over every role, and a benchmark specialist reaching for a
+Monitor tool it lacked. Transcripts are megabytes each, so a script reduces
+them first (`scripts/retro-digest.mjs`) and the retro opens records only at
+the locators it names. A retro per feature would read noise and cost a session
+each time, and tracks run concurrently and stall, so a track end is no clock.
+The user chose a count instead: a retro is due once six features have closed
+since the last one. The count is derived from closure commits and the
+records' `Covers:` lines rather than stored, as the next-feature rule is, so
+concurrent Claude and Codex closures cannot race on it. The retro proposes and
+applies nothing; the user decides, and adopted changes land by their usual
+routes. A Codex Sol design review before adoption found seven defects in the
+draft, all fixed: the digest now enforces the telemetry rule's byte cap, counts
+recurrence on one path, gives every signal a locator, keeps sessions whose
+transcripts have gone, reports signals Codex does not record as unavailable
+rather than zero, and admits a Codex session by its goal prompt or review
+heading, its checkout and its parent thread instead of by a mention of the
+feature or a seven-day window.
+
+The same day the user found the adopted retro too focused on token
+efficiency: it kept Pocock's tool-economy and no-ops passes, ranked proposals
+by expected saving, and read metrics rather than the sessions themselves. It
+now follows the rest of his skill. Proposals rank by severity (an escaped
+defect, then a user intervention, blocker or wasted agent, then friction, then
+cost). Every recorded defect is traced to the earliest stage that could have
+caught it. Existing checks are read before a new one is proposed. The lens
+templates are this repository's coding standards, and a rule moves there from
+the text read by agents under the most context pressure. Navigation and
+information access are passes of their own. The digest gained the
+orchestrator's timeline of spawns, messages, questions to the user,
+hand-backs and the user's own words, plus calls before the first edit and
+the tool calls that name a steering file. The aggregate adds later commits
+that name a feature, the specs' Cost notes and the size of every steering file
+with when the harness loads it. On T33.F01 and T33.F02 the new signals showed
+`docs/workflow.md`, then over 900 lines, named in 63 tool calls by 13 of 26
+sessions, four spec-owner escalations, two questions to the user, and a
+benchmark specialist stood down after its replacement started. Because every
+orchestrator reads the workflow, the retro method moved to
+[`docs/retro.md`](retro.md), which only the retro session reads; the
+workflow keeps the trigger and a pointer. A Codex Sol design review of the
+redesign found that `show` clipped the briefs the retro must read whole, that
+a refresh dropped a lost orchestrator's timeline, that the timeline cap and
+the missing Codex timeline were silent, that a path reference was counted as
+a load, and that shell edits did not end the navigation count; all six were
+fixed, and the digest cap rose to 128 KB once locators made an ordinary run
+outgrow 64 KB.
+
+The same day the user asked for a DRY review. The code-health lens reported
+duplication inside a diff, but nothing caught a feature rewriting what an
+earlier feature had written elsewhere. A trial over the 180,000 lines under
+`crates/*/src` compared four tools. similarity-rs 0.5.0 compares functions only
+within one file, and its cross-file overlap mode ran past ten minutes. jscpd
+5.4.2's token scan took 0.17 s and found 149 clones, 54 across files and 20 of
+those in production code, most of them real: two hand-kept matches over every
+VM instruction, a stats struct mirrored in the server, the traced and untraced
+runtimes, two assays' shared setup. Its syntax-tree mode mostly matched idiom
+(enum key matches, `Default` impls). Its semantic mode, a local embedding
+model, took five minutes and found 404 cross-file pairs, a few real ones the
+token scan missed among much idiom. So `make check` and the implementer's
+completion gate now run the token scan as a ratchet over a baseline of the
+existing clones (`scripts/clone-check`, jscpd pinned through aqua): only a new
+clone fails, and one kept on purpose needs a spec `Decision:` and a baseline
+commit of its own. Reinvention without copied text is the code-health lens's:
+its template now searches the workspace for an existing equivalent of each
+function or type a diff adds. The semantic and overlap modes stay ad hoc
+tools, and the duplicates the trial found went to triage as refactor
+candidates rather than into this change.
+
 Superseded material is historical and non-executable: the
 [2026-09 orchestration design record](archive/agent-orchestration-2026-09.md),
 the [archived PRDs](prds/archive/README.md), the

@@ -20,4 +20,14 @@ export type EnergyCostsConfig = {
 	 * Effort of a reproduce attempt, paid before any gate (T16.F02).
 	 */
 	reproduce_attempt_cost: number;
+	/**
+	 * Effort base of a pick-up or a place (T28.F01), paid whatever the
+	 * outcome.
+	 */
+	handling_cost: number;
+	/**
+	 * The move surcharge per occupied carry slot (T28.F01): a move's base
+	 * scales by `1 + load_per_slot × occupied`.
+	 */
+	load_per_slot: number;
 };

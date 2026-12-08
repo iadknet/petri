@@ -217,12 +217,14 @@ fn drift_is_goal_only_once_and_historical_fields_are_unavailable() {
     );
     assert_eq!(
         drift.supply_rule,
-        // T29.F02: per-chromosome draws on the founder's 80 brain and 5 body
-        // units at the rate 0.485 / 85 (T25.F02: one draw on 80 units at
-        // 0.0060625).
-        "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 and body 5, at \
-         per_unit_rate 0.005705882352941176: Binomial(80, 0.005705882352941176) brain and \
-         Binomial(5, 0.005705882352941176) body events per walk and checkpoint birth"
+        // T29.F04: per-chromosome draws on the founder's 80 brain and 7 body
+        // units, each at its own rate, brain 0.485 / 87 and body 0.1 (task 1:
+        // both 0.485 / 87; T29.F03: one rate 0.485 / 87; T29.F02: 5 body
+        // units at 0.485 / 85; T25.F02: one draw on 80 units at 0.0060625).
+        "per-unit draws on the canonical V3Alpha1 founder's units, brain 80 at per_unit_rate \
+         0.005574712643678161 and body 7 at body_per_unit_rate 0.1: \
+         Binomial(80, 0.005574712643678161) brain and Binomial(7, 0.1) body \
+         events per walk and checkpoint birth"
     );
     assert_eq!(
         (
@@ -559,8 +561,24 @@ fn persistence_samples_carry_world_tracking_on_the_births_cadence() {
     // tick 79; seed 1 is the lowest of 0..=200 that survives. T29.F02 (the
     // body genes' carrying units and the body's own supply): seed 1 goes
     // extinct at tick 87; seed 102 is the lowest of 0..=400 that survives
-    // (102, 112, 149, 182, 193 and 227 are the first six).
-    params.seeds = vec![102];
+    // (102, 112, 149, 182, 193 and 227 are the first six). T29.F03 (the two
+    // memory-mask genes' carrying units and draws): seed 102 goes extinct at
+    // tick 82; seed 1 is the lowest of 0..=400 that survives (1, 4, 9, 17, 25
+    // and 37 are the first six). T29.F04 (the body default 0.1 draws more
+    // body events per birth): seed 1 goes extinct at tick 102; seed 19 is the
+    // lowest of 0..=400 that survives (19, 28, 37, 59, 94 and 118 are the
+    // first six). T28.F01 commit 2 (kind draws `0..6`, sink draws 57 / 128,
+    // field draws `0..7`): seed 19 goes extinct at tick 101; seed 28 is the
+    // lowest of 0..=400 that survives (28, 59, 94, 116, 118 and 122 are the
+    // first six). T28.F01 commit 3 (bucket draws `0..34`): seed 28 goes
+    // extinct; seed 1 is the lowest of 0..=400 that survives (1, 25, 59, 79,
+    // 93 and 94 are the first six). T27.F04 (bucket draws `0..35`) keeps
+    // seed 1. T31.F02 on the T27.F04 base (the 34-operator Graph catalog, the
+    // expectation-rate birth draw and the reward law against the
+    // expectation): seed 1 goes extinct at tick 95; seed 19 is the lowest of
+    // 0..=400 that survives (19, 41, 51, 67, 69 and 79 are the first six;
+    // seed 17 goes extinct at tick 105, the run's last).
+    params.seeds = vec![19];
     params.ticks = SAMPLE_EVERY_TICKS + 5;
     let (report, _) = run_deterministic(&params).expect("a valid profile");
     let seed = &report.goal_indicators.population_persistence.per_seed[0];

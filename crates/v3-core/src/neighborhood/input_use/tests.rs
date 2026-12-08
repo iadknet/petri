@@ -4,7 +4,7 @@ use super::*;
 use crate::config::{FounderProfile, OrdinaryFoodTypeId, RuntimeConfig, SimulationConfig};
 use crate::contracts::votes::VoteSink;
 use crate::contracts::{
-    DynamicIntrospectionKey, InputReference, NodeId, RouteTarget, WorldInputKey,
+    DynamicIntrospectionKey, InputKey, InputReference, NodeId, RouteTarget, WorldInputKey,
 };
 use crate::creature::founder::founder_genome;
 use crate::genome::cgp::{
@@ -286,12 +286,15 @@ fn action_queue_channels_follow_the_configured_width() {
         cohort
             .rows
             .iter()
-            .filter(|row| row.channel.family == Family::ActionQueue)
+            .filter(|row| row.channel.family == Family::key(InputKey::ActionQueue))
             .count(),
         usize::from(width)
     );
     let past = Fixture::new().read(&eat_from(InputReference::ActionQueue, width));
-    assert_eq!(past.out_of_width.get(&Family::ActionQueue), Some(&1));
+    assert_eq!(
+        past.out_of_width.get(&Family::key(InputKey::ActionQueue)),
+        Some(&1)
+    );
     assert!(past.connected.is_empty());
 }
 
@@ -306,13 +309,18 @@ fn decision_reads_past_their_width_count_as_out_of_width_consumers() {
     )
     .unwrap();
     let parent = Fixture::new().read(&eat_from(InputReference::CommitCounts, width + 1));
-    assert_eq!(parent.out_of_width.get(&Family::CommitCounts), Some(&1));
+    assert_eq!(
+        parent
+            .out_of_width
+            .get(&Family::key(InputKey::CommitCounts)),
+        Some(&1)
+    );
     assert!(parent.connected.is_empty() && parent.executed.is_empty());
     let cohort = fold_cohort(Cohort::Drift, 1, &[parent], RETENTION_CHILDREN);
     let family = cohort
         .families
         .iter()
-        .find(|row| row.family == Family::CommitCounts)
+        .find(|row| row.family == Family::key(InputKey::CommitCounts))
         .expect("a declared decision compound keeps its family row");
     assert_eq!(family.out_of_width_consumers, 1);
     assert_eq!(family.declared, Some(1));
@@ -337,7 +345,9 @@ fn a_family_union_counts_each_parent_once() {
     let rows: Vec<&Row> = cohort
         .rows
         .iter()
-        .filter(|row| row.channel.family == Family::NeighborBarrierRing && row.connected > 0)
+        .filter(|row| {
+            row.channel.family == Family::key(InputKey::NeighborBarrierRing) && row.connected > 0
+        })
         .collect();
     assert_eq!(rows.len(), 3);
     assert!(rows
@@ -346,7 +356,7 @@ fn a_family_union_counts_each_parent_once() {
     let family = cohort
         .families
         .iter()
-        .find(|row| row.family == Family::NeighborBarrierRing)
+        .find(|row| row.family == Family::key(InputKey::NeighborBarrierRing))
         .expect("a family row");
     assert_eq!(family.declared, Some(2));
     assert_eq!(family.connected, 2);
@@ -657,10 +667,10 @@ proptest! {
     #[test]
     fn ablation_preserves_structure(channels in proptest::collection::btree_set(0u16..8, 0..8)) {
         let founder = founder_genome(FounderProfile::V3Alpha1, crate::creature::founder::default_founder_body());
-        let pick = |c: Channel| c.family == Family::UpstreamSlot && channels.contains(&c.channel);
+        let pick = |c: Channel| c.family == Family::key(InputKey::UpstreamSlot) && channels.contains(&c.channel);
         let once = ablated(&founder, pick, &crate::config::test_sensor_context(1));
         prop_assert_eq!(once.genome_size(), founder.genome_size());
-        prop_assert_eq!(once.nodes.len(), founder.nodes.len());
+        prop_assert_eq!(once.nodes().len(), founder.nodes().len());
         prop_assert_eq!(ablated(&once, pick, &crate::config::test_sensor_context(1)), once.clone());
         let reachable = mesh_reachable_nodes(&founder);
         let before = Inventory::new(&founder, &reachable, &crate::config::test_sensor_context(1)).input_channels();
@@ -718,15 +728,15 @@ fn ablating_a_ring_channel_redirects_only_its_members_and_keeps_their_weights() 
     );
     assert_eq!(ablated.genome_size(), genome.genome_size());
     let (BackendDef::Graph(before), BackendDef::Graph(after)) = (
-        genome.nodes[0].backend_def(),
-        ablated.nodes[0].backend_def(),
+        genome.nodes()[0].backend_def(),
+        ablated.nodes()[0].backend_def(),
     ) else {
         unreachable!()
     };
     assert_eq!(after.bundles(), before.bundles());
     assert_eq!(
-        after.sink_weight_rows(&refs),
-        before.sink_weight_rows(&refs)
+        after.sink_weight_table(&refs),
+        before.sink_weight_table(&refs)
     );
     let mut redirected = 0;
     for (old, new) in before.edges().zip(after.edges()) {
@@ -786,20 +796,16 @@ fn masking_a_pair_reference_zeroes_every_member_read() {
     assert_eq!(ablated.genome_size(), genome.genome_size());
     assert_eq!(ablated.complexity(), genome.complexity());
     let (BackendDef::Graph(before), BackendDef::Graph(after)) = (
-        genome.nodes[0].backend_def(),
-        ablated.nodes[0].backend_def(),
+        genome.nodes()[0].backend_def(),
+        ablated.nodes()[0].backend_def(),
     ) else {
         unreachable!()
     };
     assert_eq!(after.bundles(), before.bundles());
-    let bits = |rows: Vec<Box<[f32]>>| -> Vec<Vec<u32>> {
-        rows.iter()
-            .map(|row| row.iter().map(|w| w.to_bits()).collect())
-            .collect()
-    };
+    let bits = |table: Box<[f32]>| -> Vec<u32> { table.iter().map(|w| w.to_bits()).collect() };
     assert_eq!(
-        bits(after.sink_weight_rows(&refs)),
-        bits(before.sink_weight_rows(&refs))
+        bits(after.sink_weight_table(&refs)),
+        bits(before.sink_weight_table(&refs))
     );
     let mut redirected = 0;
     for (old, new) in before.edges().zip(after.edges()) {

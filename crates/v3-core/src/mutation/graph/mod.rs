@@ -8,7 +8,7 @@ use rand::Rng;
 use crate::config::MutationConfig;
 use crate::contracts::SensorContext;
 use crate::genome::cgp::CgpGraphBackendDef;
-use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
+use crate::genome::{BackendDef, CreatureGenome, NodeMut};
 use crate::mutation::event::{
     BirthEdgeClass, Broadcast, BundleEdits, EventReport, MutationSkipReason, TargetReachability,
 };
@@ -50,10 +50,11 @@ pub enum GraphOperator {
     EnableRetention,
     DisableRetention,
     MutateRetention,
+    MutateExpectationRate,
 }
 
 impl GraphOperator {
-    pub const ALL: [Self; 33] = [
+    pub const ALL: [Self; 34] = [
         Self::AlterGraphEdgeWeight,
         Self::SwapGraphOperator,
         Self::MutateGraphOperatorParam,
@@ -87,6 +88,7 @@ impl GraphOperator {
         Self::EnableRetention,
         Self::DisableRetention,
         Self::MutateRetention,
+        Self::MutateExpectationRate,
     ];
 
     /// Per-operator weight reflecting impact tier.
@@ -134,6 +136,9 @@ impl GraphOperator {
             // their trace-decay analogs.
             Self::EnableRetention | Self::DisableRetention => 1,
             Self::MutateRetention => 4,
+            // T31.F02: after `MutateRetention`, at the refinement tier of
+            // its trace-decay analog.
+            Self::MutateExpectationRate => 4,
         }
     }
 
@@ -175,6 +180,7 @@ impl GraphOperator {
             Self::EnableRetention => "Graph.EnableRetention",
             Self::DisableRetention => "Graph.DisableRetention",
             Self::MutateRetention => "Graph.MutateRetention",
+            Self::MutateExpectationRate => "Graph.MutateExpectationRate",
         }
     }
 
@@ -215,7 +221,8 @@ impl GraphOperator {
             | Self::DetachGraphEdge
             | Self::EnableRetention
             | Self::DisableRetention
-            | Self::MutateRetention => ComplexityEffect::Neutral,
+            | Self::MutateRetention
+            | Self::MutateExpectationRate => ComplexityEffect::Neutral,
         }
     }
 
@@ -247,9 +254,10 @@ impl GraphOperator {
             Self::EnableRewardModulation => {
                 hebbian::any_target(def, hebbian::can_enable_reward_modulation)
             }
-            Self::DisableRewardModulation | Self::MutateRewardSource | Self::MutateTraceDecay => {
-                hebbian::any_target(def, hebbian::is_reward_modulated)
-            }
+            Self::DisableRewardModulation
+            | Self::MutateRewardSource
+            | Self::MutateTraceDecay
+            | Self::MutateExpectationRate => hebbian::any_target(def, hebbian::is_reward_modulated),
             Self::AddBundleLive | Self::AddBundleSilent => {
                 bundle::bundle_sources(inputs.refs, inputs.context)
                     .next()
@@ -285,7 +293,7 @@ impl GraphMutator {
         context: &SensorContext,
     ) -> Vec<usize> {
         genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .filter(|(_, n)| match n.backend_def() {
@@ -346,7 +354,8 @@ impl GraphMutator {
 
     /// Dispatch `op` onto one already-selected node, with what the event
     /// reports: the class of the vote-sink edge an `AddGraphEdge` pushed
-    /// (T11.F30) and how far a learning edit reached (T25.F12 invariant 9).
+    /// (T11.F30), how far a learning edit reached (T25.F12 invariant 9) and,
+    /// for `AddInternalGraphNode`, the node that grew (T30.F11).
     pub(crate) fn apply_to_node(
         genome: &mut CreatureGenome,
         op: GraphOperator,
@@ -365,9 +374,19 @@ impl GraphMutator {
             GraphOperator::MutateGraphOperatorParam => {
                 unmapped(operators::mutate_operator_param(genome, node_idx, rng))
             }
-            GraphOperator::AddInternalGraphNode => {
-                edited(operators::add_internal_node(genome, node_idx, context, rng))
-            }
+            // The Graph node that gained the compute node is the node added.
+            GraphOperator::AddInternalGraphNode => edited(operators::add_internal_node(
+                genome, node_idx, context, rng,
+            ))
+            .map(|(report, graph)| {
+                (
+                    EventReport {
+                        added_node: Some(node_idx),
+                        ..report
+                    },
+                    graph,
+                )
+            }),
             GraphOperator::RemoveInternalGraphNode => {
                 unreported(operators::remove_internal_node(genome, node_idx, rng))
             }
@@ -469,19 +488,19 @@ impl GraphMutator {
                 rng,
             )),
             GraphOperator::AddBundleLive => created(bundle::add_bundle_by_law(
-                node_mut(genome, node_idx)?,
+                &mut node_mut(genome, node_idx)?,
                 bundle::BirthLaw::Live,
                 context,
                 rng,
             )),
             GraphOperator::AddBundleSilent => created(bundle::add_bundle_by_law(
-                node_mut(genome, node_idx)?,
+                &mut node_mut(genome, node_idx)?,
                 bundle::BirthLaw::Silent,
                 context,
                 rng,
             )),
             GraphOperator::DetachGraphEdge => {
-                edited(bundle::detach_member(node_mut(genome, node_idx)?, rng))
+                edited(bundle::detach_member(&mut node_mut(genome, node_idx)?, rng))
             }
             GraphOperator::EnableRetention => broadcast(hebbian::enable_retention_in_def(
                 operators::graph_def_mut(genome, node_idx)?,
@@ -495,8 +514,14 @@ impl GraphMutator {
                 operators::graph_def_mut(genome, node_idx)?,
                 rng,
             )),
+            GraphOperator::MutateExpectationRate => {
+                broadcast(hebbian::mutate_expectation_rate_in_def(
+                    operators::graph_def_mut(genome, node_idx)?,
+                    rng,
+                ))
+            }
         }?;
-        report.inheritance = InheritanceMapping::within(node_idx, genome.nodes.len(), graph);
+        report.inheritance = InheritanceMapping::within(node_idx, genome.nodes().len(), graph);
         Ok(report)
     }
 }
@@ -562,10 +587,9 @@ fn created(
 fn node_mut(
     genome: &mut CreatureGenome,
     node_idx: usize,
-) -> Result<&mut NodeGenome, MutationSkipReason> {
+) -> Result<NodeMut<'_>, MutationSkipReason> {
     genome
-        .nodes
-        .get_mut(node_idx)
+        .node_mut(node_idx)
         .ok_or(MutationSkipReason::NoApplicableTarget)
 }
 

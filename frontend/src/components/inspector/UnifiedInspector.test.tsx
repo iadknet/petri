@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useInspectorWorkspaceStore } from "../../stores/inspectorWorkspace.ts";
 import { annotation } from "../../test/brainFixtures.ts";
+import { EMPTY_CARRIED } from "../../test/fixtures.ts";
 import { targetSize } from "../../test/targetSize.ts";
 import type { BrainView } from "../../types/generated/BrainView.ts";
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
@@ -128,10 +129,12 @@ const defaultProps: ComponentProps<typeof UnifiedInspector> = {
 		age: 47,
 		generation: 3,
 		heading: "N",
+		carried: EMPTY_CARRIED,
 		complexity: 5,
 		genomeSize: 12,
 		position: { x: 128, y: 64 },
 		phenotype: makePhenotype(),
+		signals: [0.5, 0, 0, 0, 0, 0, 0, -1.25],
 	},
 	onClose: vi.fn(),
 };
@@ -139,6 +142,16 @@ const defaultProps: ComponentProps<typeof UnifiedInspector> = {
 describe("UnifiedInspector", () => {
 	beforeEach(() => {
 		useInspectorWorkspaceStore.getState().reset();
+	});
+
+	// T27.F02 invariant 13: the creature's eight held signal values.
+	it("shows the eight held signal values", () => {
+		render(<UnifiedInspector {...defaultProps} />);
+		const channels = screen.getByLabelText("Held signal channels");
+		expect(channels.children).toHaveLength(8);
+		expect(channels.children[0]?.textContent).toBe("00.50");
+		expect(channels.children[7]?.textContent).toBe("7-1.25");
+		expect(screen.getByText("2/8 nonzero")).toBeTruthy();
 	});
 
 	it("labels the inspector region with a level-2 heading", () => {

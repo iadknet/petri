@@ -28,7 +28,7 @@ fi
 
 find scripts -type f | while IFS= read -r script; do
   case "$script" in
-    *.mjs) continue ;;
+    *.mjs | *.json) continue ;;
   esac
   case "$(head -n 1 "$script")" in
     '#!'*node*|'#!'*python*) continue ;;

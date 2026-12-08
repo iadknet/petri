@@ -4,12 +4,12 @@ use super::{Battery, Signature};
 use crate::config::RuntimeConfig;
 use crate::contracts::NodeId;
 use crate::contracts::WorldAction;
+use crate::genome::routes::static_incumbent;
 use crate::genome::{
     analysis::{mesh_cycle_nodes, mesh_reachable_nodes},
     BackendDef, CreatureGenome,
 };
 use crate::runtime::mesh::{MeshObservation, ObservedMeshExecution};
-use crate::runtime::routing::{resolve_gated_route, RouteGateMap};
 use crate::runtime::trace::domain::TerminationReason;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -162,25 +162,28 @@ pub fn route_varies_within_snapshot<T: Ord>(snapshots: &[Routes<T>]) -> bool {
         .any(|routes| routes.values().any(|set| set.len() > 1))
 }
 
-/// Remove only the chosen node and redirect references through its static winner.
+/// Remove only the chosen node and redirect references through its static
+/// winner: the successor is the first node named `removed`'s static
+/// incumbent (or `removed` itself), and every node of that id is removed
+/// through [`CreatureGenome::remove_node`], since construction and lab
+/// loading admit duplicate ids.
 pub(crate) fn static_successor_bypass(genome: &CreatureGenome, removed: NodeId) -> CreatureGenome {
     let successor = genome
-        .nodes
+        .nodes()
         .iter()
         .find(|node| node.node_id == removed)
-        .and_then(|node| resolve_gated_route(&node.targets, &RouteGateMap::default()))
-        .map_or(removed, |(_, id)| id);
+        .and_then(|node| static_incumbent(&node.targets).map(|index| node.targets[index].target_id))
+        .unwrap_or(removed);
     let mut bypass = genome.clone();
-    bypass.nodes.retain(|node| node.node_id != removed);
-    if bypass.entry_node_id == removed {
-        bypass.entry_node_id = successor;
+    while let Some(idx) = bypass
+        .nodes()
+        .iter()
+        .position(|node| node.node_id == removed)
+    {
+        bypass.remove_node(idx, Some(successor));
     }
-    for node in &mut bypass.nodes {
-        for target in &mut node.targets {
-            if target.target_id == removed {
-                target.target_id = successor;
-            }
-        }
+    if bypass.entry_node_id() == removed {
+        bypass.set_entry_node(successor);
     }
     bypass
 }
@@ -204,7 +207,7 @@ struct BatteryObservation {
 #[must_use]
 pub fn indices_for_node_ids(genome: &CreatureGenome, ids: &BTreeSet<NodeId>) -> Vec<usize> {
     genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter(|(_, node)| ids.contains(&node.node_id))
@@ -349,7 +352,7 @@ impl Battery {
         let mut backends = MeshBackendCounts::default();
         let mut knockout_count = 0;
         let mut contributing = BTreeSet::new();
-        for node in &genome.nodes {
+        for node in genome.nodes() {
             let counts = match node.backend_def() {
                 BackendDef::Graph(_) => &mut backends.graph,
                 BackendDef::Vm(_) => &mut backends.vm,
@@ -373,7 +376,7 @@ impl Battery {
         MeshExecutionSets {
             reading: MeshExecutionReading {
                 backends,
-                total_node_count: genome.nodes.len(),
+                total_node_count: genome.nodes().len(),
                 reachable_node_count: mesh_reachable_nodes(genome).len(),
                 executed_node_count: executed.len(),
                 knockout_count,
@@ -614,12 +617,13 @@ mod tests {
             node(1, &[2, 3, 4], false),
             node(2, &[], true),
         ]);
-        g.nodes[1].targets[1].gate_bias = 2.0;
-        g.nodes[1].targets[2].gate_bias = 2.0;
+        let mut voter = g.node_mut(1).unwrap();
+        voter.targets_mut()[1].gate_bias = 2.0;
+        voter.targets_mut()[2].gate_bias = 2.0;
         let before = g.clone();
         let removed = static_successor_bypass(&g, NodeId::new(1));
-        assert_eq!(removed.nodes.len(), 2);
-        for (actual, old) in removed.nodes[0].targets.iter().zip(&g.nodes[0].targets) {
+        assert_eq!(removed.nodes().len(), 2);
+        for (actual, old) in removed.nodes()[0].targets.iter().zip(&g.nodes()[0].targets) {
             assert_eq!(
                 *actual,
                 RouteTarget {
@@ -630,7 +634,7 @@ mod tests {
         }
         assert_eq!(g, before);
         let entry = static_successor_bypass(&g, NodeId::new(0));
-        assert_eq!(entry.entry_node_id, NodeId::new(1));
+        assert_eq!(entry.entry_node_id(), NodeId::new(1));
     }
 
     #[test]
@@ -639,7 +643,7 @@ mod tests {
             let g = genome(vec![node(0, &[1], false), node(1, &targets, false)]);
             let removed = static_successor_bypass(&g, NodeId::new(1));
             assert_eq!(
-                removed.nodes[0].targets[0].target_id,
+                removed.nodes()[0].targets[0].target_id,
                 NodeId::new(if targets == vec![99] { 99 } else { 1 })
             );
             assert_eq!(reading(&removed).executed_node_count, 1);
@@ -689,7 +693,7 @@ mod tests {
         // A self-looping voter without `Decide` revisits and is productive:
         // both of its passes cap, and the capped pass keeps its votes.
         let mut looping_voter = genome(vec![node(0, &[0], true)]);
-        if let BackendDef::Vm(def) = looping_voter.nodes[0].backend_edit().1 {
+        if let BackendDef::Vm(def) = looping_voter.node_mut(0).unwrap().into_backend_edit().1 {
             def.program[2] = VmInstruction::Halt;
         }
         let r = battery.mesh_execution(&looping_voter, &config, 0.0);
@@ -772,7 +776,7 @@ mod tests {
         let same = reading(&g);
         assert!(same.route_varies_with_input);
         assert!(!same.route_destination_varies);
-        g.nodes[0].targets[1].target_id = NodeId::new(2);
+        g.node_mut(0).unwrap().targets_mut()[1].target_id = NodeId::new(2);
         let r = reading(&g);
         assert!(r.route_varies_with_input);
         assert!(r.route_destination_varies);
@@ -1185,17 +1189,17 @@ mod tests {
             prop_assert!(r.knockout_count <= r.executed_node_count);
             prop_assert!(r.executed_node_count <= r.reachable_node_count);
             prop_assert!(r.reachable_node_count <= r.total_node_count);
-            let reachable: BTreeSet<_> = mesh_reachable_nodes(&g).iter().map(|&index| g.nodes[index].node_id).collect();
+            let reachable: BTreeSet<_> = mesh_reachable_nodes(&g).iter().map(|&index| g.nodes()[index].node_id).collect();
             let (snapshots, sequences) = Battery::generate(2).execute_with_mode(&g, &RuntimeConfig::default(), 0.0, ObservedMeshExecution::default);
             let executed: BTreeSet<_> = snapshots.iter().chain(sequences.iter().flatten()).flat_map(|(_, observation)| observation.hops.iter().map(|(id, _)| *id)).collect();
             prop_assert!(executed.is_subset(&reachable));
             prop_assert_eq!(executed.len(), r.executed_node_count);
 
             let bypass = static_successor_bypass(&g, NodeId::new(removed));
-            prop_assert!(!bypass.nodes.iter().any(|n| n.node_id == NodeId::new(removed)));
-            for original in &g.nodes {
+            prop_assert!(!bypass.nodes().iter().any(|n| n.node_id == NodeId::new(removed)));
+            for original in g.nodes() {
                 if original.node_id != NodeId::new(removed) {
-                    let retained = bypass.nodes.iter().find(|n| n.node_id == original.node_id).unwrap();
+                    let retained = bypass.nodes().iter().find(|n| n.node_id == original.node_id).unwrap();
                     prop_assert_eq!(retained.backend_def(), original.backend_def());
                     prop_assert_eq!(retained.input_refs(), original.input_refs());
                     prop_assert_eq!(retained.targets.len(), original.targets.len());
@@ -1230,7 +1234,7 @@ mod tests {
         );
         assert!(sets.contributing.is_subset(&sets.executed));
         assert!(!sets.executed.is_empty(), "the founder dispatches nodes");
-        let ids: BTreeSet<_> = genome.nodes.iter().map(|node| node.node_id).collect();
+        let ids: BTreeSet<_> = genome.nodes().iter().map(|node| node.node_id).collect();
         assert!(sets.executed.is_subset(&ids));
     }
 
@@ -1260,5 +1264,75 @@ mod tests {
             }
         );
         assert_eq!(total.total(), 110);
+    }
+
+    /// The bypass by direct list surgery: every node of `removed` dropped,
+    /// every target naming it and the entry redirected to the first such
+    /// node's static incumbent.
+    fn bypass_by_retain(genome: &CreatureGenome, removed: NodeId) -> CreatureGenome {
+        let successor = genome
+            .nodes()
+            .iter()
+            .find(|node| node.node_id == removed)
+            .and_then(|node| {
+                static_incumbent(&node.targets).map(|index| node.targets[index].target_id)
+            })
+            .unwrap_or(removed);
+        let mut nodes: Vec<NodeGenome> = genome
+            .nodes()
+            .iter()
+            .filter(|node| node.node_id != removed)
+            .cloned()
+            .collect();
+        for node in &mut nodes {
+            for target in &mut node.targets {
+                if target.target_id == removed {
+                    target.target_id = successor;
+                }
+            }
+        }
+        let entry = if genome.entry_node_id() == removed {
+            successor
+        } else {
+            genome.entry_node_id()
+        };
+        CreatureGenome::new(entry, nodes, *genome.body())
+    }
+
+    proptest! {
+        /// The bypass through `remove_node` and `set_entry_node` equals the
+        /// list surgery on every genome, duplicate ids, dangling targets and
+        /// a removed entry included.
+        #[test]
+        fn the_bypass_matches_dropping_every_node_of_the_removed_id(
+            nodes in prop::collection::vec(
+                (0u32..4, prop::collection::vec((0u32..5, -2i8..3), 0..4)),
+                1..6,
+            ),
+            entry in 0u32..5,
+            removed in 0u32..5,
+        ) {
+            let nodes = nodes
+                .iter()
+                .map(|(id, targets)| {
+                    let ids: Vec<u32> = targets.iter().map(|&(target, _)| target).collect();
+                    let mut built = node(*id, &ids, false);
+                    for (target, &(_, bias)) in built.targets.iter_mut().zip(targets) {
+                        target.gate_bias = f32::from(bias);
+                    }
+                    built
+                })
+                .collect();
+            let genome = CreatureGenome::new(
+                NodeId::new(entry),
+                nodes,
+                crate::creature::founder::default_founder_body(),
+            );
+            let removed = NodeId::new(removed);
+            prop_assert_eq!(
+                static_successor_bypass(&genome, removed),
+                bypass_by_retain(&genome, removed)
+            );
+        }
     }
 }

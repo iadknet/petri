@@ -8,19 +8,28 @@ pub mod learning;
 pub mod mesh_annotations;
 pub mod mesh_edit;
 mod node_edit;
+pub mod routes;
 pub mod sensor_analysis;
+pub mod validity;
+pub mod vm_edit;
+pub mod vm_isa;
 
 pub use companions::{structural_companions, StructuralCompanions};
 pub(crate) use learning::retention_decays;
 pub use learning::{HebbianRule, Learning, MemberPolicy, RewardModulationConfig};
 pub use node_edit::{input_ref_kind, InputRefKind, NodeEditError};
 
-use crate::contracts::{InputReference, NodeId, RouteTarget};
+use crate::contracts::{InputReference, NodeId, RouteTarget, SensorContext};
 
 use body::BodyGenome;
 
-/// A single VM instruction. 39 opcodes per v3-vm-isa-spec.md.
-#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+/// The number of [`VmInstruction`] opcodes, the catalog the mutation sampler
+/// draws uniformly over; a test pins it against the variants the serde
+/// round-trip strategy enumerates.
+pub const VM_OPCODE_COUNT: usize = 40;
+
+/// A single VM instruction: [`VM_OPCODE_COUNT`] opcodes per v3-vm-isa-spec.md.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum VmInstruction {
     // ── Arithmetic and Data Movement ─────────────────────────────────────────
     /// No operation.
@@ -92,6 +101,11 @@ pub enum VmInstruction {
     /// costs. The dispatch commits its vote at every exit but energy
     /// exhaustion; the pass end reads the summed votes (T19.F04).
     AddVote { sink: u8, src: u8 },
+    /// Write `sanitize_f32(regs[src])` to held signal channel
+    /// `channel % SIGNAL_CHANNEL_COUNT` (T27.F02), staged in the dispatch's
+    /// own copy and committed with its memory copy: at every exit but energy
+    /// exhaustion.
+    WriteSignal { channel: u8, src: u8 },
     /// Write a route gate score for a specific target slot.
     WriteRouteGate { slot: u8, src: u8 },
 
@@ -129,6 +143,19 @@ pub enum VmInstruction {
     ClearSlot { slot_idx: u8 },
 }
 
+impl VmInstruction {
+    /// The held signal channel this instruction writes (T27.F02): its
+    /// declared `SignalChannel` operand wrapped to
+    /// [`SIGNAL_CHANNEL_COUNT`](crate::contracts::SIGNAL_CHANNEL_COUNT), the
+    /// channel the VM stages; `None` for an instruction without one.
+    #[must_use]
+    pub fn signal_channel(&self) -> Option<usize> {
+        self.operand(vm_isa::OperandRole::SignalChannel)
+            .and_then(vm_isa::OperandValue::as_u8)
+            .map(|channel| usize::from(channel) % crate::contracts::SIGNAL_CHANNEL_COUNT)
+    }
+}
+
 /// VM backend definition for a mesh node.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct VmBackendDef {
@@ -152,7 +179,7 @@ pub enum BackendDef {
 impl BackendDef {
     /// After an input_ref is removed at `removed_ref_idx`, update all internal
     /// references. Graph: walks all edge containers (InputLeaf ref_idx).
-    /// VM: walks ReadInput instructions.
+    /// VM: walks the instructions' `InputReference` operands.
     /// Matching ref_idx edges removed (Graph) or converted to Noop (VM).
     /// Above → decremented.
     pub fn reindex_input_refs_after_removal(&mut self, removed_ref_idx: u16) {
@@ -162,15 +189,19 @@ impl BackendDef {
             }
             BackendDef::Vm(vm) => {
                 for instr in &mut vm.program {
-                    if let VmInstruction::ReadInput { ref_idx, .. } = instr {
-                        if *ref_idx == removed_ref_idx {
-                            // Convert orphaned read to Noop instead of leaving a
-                            // permanent u16::MAX zombie that silently reads 0.0.
-                            // This parallels the Graph backend which removes the edge.
-                            *instr = VmInstruction::Noop;
-                        } else if *ref_idx > removed_ref_idx {
-                            *ref_idx -= 1;
-                        }
+                    let Some(ref_idx) = instr
+                        .operand_mut(vm_isa::OperandRole::InputReference)
+                        .and_then(vm_isa::OperandField::into_u16)
+                    else {
+                        continue;
+                    };
+                    if *ref_idx == removed_ref_idx {
+                        // Convert orphaned read to Noop instead of leaving a
+                        // permanent u16::MAX zombie that silently reads 0.0.
+                        // This parallels the Graph backend which removes the edge.
+                        *instr = VmInstruction::Noop;
+                    } else if *ref_idx > removed_ref_idx {
+                        *ref_idx -= 1;
                     }
                 }
             }
@@ -243,9 +274,11 @@ impl NodeGenome {
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct CreatureGenome {
     /// Node to begin mesh execution from each tick.
-    pub entry_node_id: NodeId,
-    // WORKAROUND(T29.F01): CreatureGenome.nodes private behind owner operations
-    pub nodes: Vec<NodeGenome>,
+    entry_node_id: NodeId,
+    /// The brain's nodes in index order: the inheritance mapping's positional
+    /// node indices, so only the genome's list operations
+    /// (`genome::mesh_edit`, `genome::routes`) add, remove or reorder them.
+    nodes: Vec<NodeGenome>,
     body: BodyGenome,
 }
 
@@ -258,6 +291,41 @@ impl CreatureGenome {
             nodes,
             body,
         }
+    }
+
+    /// The brain's nodes, in index order.
+    #[inline]
+    #[must_use]
+    pub fn nodes(&self) -> &[NodeGenome] {
+        &self.nodes
+    }
+
+    /// The node mesh execution begins from each tick.
+    #[inline]
+    #[must_use]
+    pub const fn entry_node_id(&self) -> NodeId {
+        self.entry_node_id
+    }
+
+    /// Begin mesh execution from `entry`, the one writer of the entry
+    /// (MutateEntry and the bypass probe); a dangling entry is admitted as
+    /// it is at construction.
+    #[inline]
+    pub fn set_entry_node(&mut self, entry: NodeId) {
+        self.entry_node_id = entry;
+    }
+
+    /// A handle editing node `idx`'s contents in place, or `None` past the
+    /// end.
+    #[inline]
+    pub fn node_mut(&mut self, idx: usize) -> Option<NodeMut<'_>> {
+        self.nodes.get_mut(idx).map(|node| NodeMut { node })
+    }
+
+    /// A handle on every node, in index order, editing its contents in
+    /// place.
+    pub fn nodes_mut(&mut self) -> impl Iterator<Item = NodeMut<'_>> {
+        self.nodes.iter_mut().map(|node| NodeMut { node })
     }
 
     /// The body chromosome.
@@ -360,6 +428,109 @@ impl CreatureGenome {
     }
 }
 
+/// A handle on one of a genome's nodes: its contents change in place
+/// through the backend's split borrow, its route targets and its
+/// declaration operations, but the handle never yields `&mut NodeGenome`,
+/// so it cannot replace the node, rename it or touch the genome's node
+/// list. Reads go through `Deref`.
+pub struct NodeMut<'a> {
+    node: &'a mut NodeGenome,
+}
+
+impl<'a> NodeMut<'a> {
+    /// A handle on `node` outside any genome (tests only), for the node
+    /// operations that take a handle.
+    #[cfg(test)]
+    pub(crate) fn detached(node: &'a mut NodeGenome) -> Self {
+        Self { node }
+    }
+
+    /// [`NodeGenome::backend_edit`] on the node.
+    #[inline]
+    pub fn backend_edit(&mut self) -> (&[InputReference], &mut BackendDef) {
+        self.node.backend_edit()
+    }
+
+    /// [`NodeGenome::backend_edit`] for the handle's whole borrow, where a
+    /// caller returns it.
+    #[inline]
+    pub fn into_backend_edit(self) -> (&'a [InputReference], &'a mut BackendDef) {
+        self.node.backend_edit()
+    }
+
+    /// The node's candidate routing targets, as a list.
+    #[inline]
+    pub fn targets_mut(&mut self) -> &mut Vec<RouteTarget> {
+        &mut self.node.targets
+    }
+
+    /// [`NodeGenome::add_sensor`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::add_sensor`]; nothing is written.
+    pub fn add_sensor(
+        &mut self,
+        reference: InputReference,
+        births: &[cgp::BundleBirth],
+        context: &SensorContext,
+    ) -> Result<(u16, learning::GraphMapping), NodeEditError> {
+        self.node.add_sensor(reference, births, context)
+    }
+
+    /// [`NodeGenome::add_bundle`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::add_bundle`]; nothing is written.
+    pub fn add_bundle(
+        &mut self,
+        source: cgp::BundleSource,
+        birth: cgp::BundleBirth,
+        context: &SensorContext,
+    ) -> Result<(cgp::BundleId, learning::GraphMapping), NodeEditError> {
+        self.node.add_bundle(source, birth, context)
+    }
+
+    /// [`NodeGenome::prune`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::prune`]; nothing is written.
+    pub fn prune(&mut self, ref_idx: u16) -> Result<(), NodeEditError> {
+        self.node.prune(ref_idx)
+    }
+
+    /// [`NodeGenome::swap`] on the node.
+    ///
+    /// # Errors
+    ///
+    /// As [`NodeGenome::swap`]; nothing is written.
+    pub fn swap(
+        &mut self,
+        ref_idx: u16,
+        reference: InputReference,
+        context: &SensorContext,
+    ) -> Result<(), NodeEditError> {
+        self.node.swap(ref_idx, reference, context)
+    }
+
+    /// [`NodeGenome::input_refs_mut`] on the node (tests only).
+    #[cfg(test)]
+    pub(crate) fn input_refs_mut(&mut self) -> &mut Vec<InputReference> {
+        self.node.input_refs_mut()
+    }
+}
+
+impl std::ops::Deref for NodeMut<'_> {
+    type Target = NodeGenome;
+
+    #[inline]
+    fn deref(&self) -> &NodeGenome {
+        self.node
+    }
+}
+
 #[cfg(test)]
 #[path = "tests/bundle_tests.rs"]
 mod bundle_tests;
@@ -373,16 +544,28 @@ mod size_tests;
 mod node_edit_tests;
 
 #[cfg(test)]
+#[path = "tests/routes_tests.rs"]
+mod routes_tests;
+
+#[cfg(test)]
+#[path = "tests/validity_tests.rs"]
+mod validity_tests;
+
+#[cfg(test)]
+#[path = "tests/vm_edit_tests.rs"]
+mod vm_edit_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::contracts::{
         DynamicIntrospectionKey, OutcomeChannel, StaticIntrospectionKey, WorldInputKey,
     };
+    use crate::genome::vm_isa::strategies::{any_vm_instruction, vm_opcode_strategies};
     use proptest::prelude::*;
-    use proptest::strategy::Union;
 
     #[test]
-    fn vm_instruction_all_39_variants_constructible() {
+    fn vm_instruction_every_variant_constructible() {
         let instructions: Vec<VmInstruction> = vec![
             VmInstruction::Noop,
             VmInstruction::LoadConst {
@@ -463,8 +646,13 @@ mod tests {
             },
             VmInstruction::ClearSlot { slot_idx: 2 },
             VmInstruction::AddVote { sink: 0, src: 1 },
+            VmInstruction::WriteSignal { channel: 3, src: 1 },
         ];
-        assert_eq!(instructions.len(), 39, "must have exactly 39 opcodes");
+        assert_eq!(
+            instructions.len(),
+            VM_OPCODE_COUNT,
+            "one instruction per opcode"
+        );
     }
 
     #[test]
@@ -480,84 +668,22 @@ mod tests {
         assert_eq!(instr, instr2);
     }
 
-    fn nullary(instr: VmInstruction) -> BoxedStrategy<VmInstruction> {
-        Just(instr).boxed()
-    }
-
-    fn unary(make: fn(u8) -> VmInstruction) -> BoxedStrategy<VmInstruction> {
-        any::<u8>().prop_map(make).boxed()
-    }
-
-    fn binary(make: fn(u8, u8) -> VmInstruction) -> BoxedStrategy<VmInstruction> {
-        (any::<u8>(), any::<u8>())
-            .prop_map(move |(x, y)| make(x, y))
-            .boxed()
-    }
-
-    fn ternary(make: fn(u8, u8, u8) -> VmInstruction) -> BoxedStrategy<VmInstruction> {
-        (any::<u8>(), any::<u8>(), any::<u8>())
-            .prop_map(move |(x, y, z)| make(x, y, z))
-            .boxed()
-    }
-
-    /// Every one of the 39 opcodes with arbitrary operands.
-    fn any_vm_instruction() -> impl Strategy<Value = VmInstruction> {
-        use VmInstruction::*;
-        Union::new(vec![
-            nullary(Noop),
-            binary(|dst, const_idx| LoadConst { dst, const_idx }),
-            binary(|dst, src| Move { dst, src }),
-            ternary(|dst, a, b| Add { dst, a, b }),
-            ternary(|dst, a, b| Sub { dst, a, b }),
-            ternary(|dst, a, b| Mul { dst, a, b }),
-            ternary(|dst, a, b| Div { dst, a, b }),
-            ternary(|dst, a, b| Min { dst, a, b }),
-            ternary(|dst, a, b| Max { dst, a, b }),
-            binary(|dst, src| Abs { dst, src }),
-            binary(|dst, src| Neg { dst, src }),
-            binary(|dst, src| Clamp01 { dst, src }),
-            ternary(|dst, a, b| CmpGt { dst, a, b }),
-            ternary(|dst, a, b| CmpLt { dst, a, b }),
-            (any::<u8>(), any::<u8>(), any::<u8>(), any::<u8>())
-                .prop_map(|(dst, a, b, eps)| CmpEq { dst, a, b, eps })
-                .boxed(),
-            ternary(|dst, a, b| And { dst, a, b }),
-            ternary(|dst, a, b| Or { dst, a, b }),
-            binary(|dst, src| Not { dst, src }),
-            binary(|dst, src| ToI32 { dst, src }),
-            binary(|dst, src| ToU8 { dst, src }),
-            binary(|dst, src| ToBool { dst, src }),
-            (any::<u8>(), any::<i32>())
-                .prop_map(|(cond, offset)| JumpIfZero { cond, offset })
-                .boxed(),
-            any::<i32>().prop_map(|offset| Jump { offset }).boxed(),
-            (any::<u8>(), any::<u16>(), any::<u16>())
-                .prop_map(|(dst, ref_idx, sub_idx)| ReadInput {
-                    dst,
-                    ref_idx,
-                    sub_idx,
-                })
-                .boxed(),
-            binary(|slot_idx, src| WriteInternalPayload { slot_idx, src }),
-            binary(|field_idx, src| WriteActionParam { field_idx, src }),
-            binary(|sink, src| AddVote { sink, src }),
-            binary(|slot, src| WriteRouteGate { slot, src }),
-            unary(|dst| ReadActionQueueLength { dst }),
-            binary(|index_src, dst| ReadActionQueueType { index_src, dst }),
-            ternary(|index_src, param_slot, dst| ReadActionQueueParam {
-                index_src,
-                param_slot,
-                dst,
-            }),
-            unary(|src| SetPriorityBid { src }),
-            nullary(Halt),
-            binary(|dst, slot_reg| LoadSlot { dst, slot_reg }),
-            binary(|slot_reg, src| StoreSlot { slot_reg, src }),
-            binary(|dst, slot_idx| LoadSlotImm { dst, slot_idx }),
-            binary(|slot_idx, src| StoreSlotImm { slot_idx, src }),
-            binary(|dst, slot_idx| LoadSlotPrev { dst, slot_idx }),
-            unary(|slot_idx| ClearSlot { slot_idx }),
-        ])
+    /// The declared opcode count is the strategies' variant count: one
+    /// strategy per opcode, each drawing its own variant.
+    #[test]
+    fn vm_opcode_count_matches_the_enumerated_variants() {
+        use proptest::strategy::ValueTree;
+        use proptest::test_runner::TestRunner;
+        let mut runner = TestRunner::deterministic();
+        let strategies = vm_opcode_strategies();
+        let variants: std::collections::HashSet<_> = strategies
+            .iter()
+            .map(|strategy| {
+                std::mem::discriminant(&strategy.new_tree(&mut runner).unwrap().current())
+            })
+            .collect();
+        assert_eq!(strategies.len(), VM_OPCODE_COUNT);
+        assert_eq!(variants.len(), VM_OPCODE_COUNT);
     }
 
     proptest! {
@@ -615,7 +741,7 @@ mod tests {
         );
         assert_eq!(genome.brain_units(), 0);
         assert_eq!(genome.genome_size(), BodyGenome::UNITS);
-        assert_eq!(BodyGenome::UNITS, 5);
+        assert_eq!(BodyGenome::UNITS, 7);
     }
 
     #[test]
@@ -1009,6 +1135,7 @@ mod tests {
             modulation: Some(RewardModulationConfig {
                 reward_source: OutcomeChannel::EnergyDelta,
                 trace_decay: 0.9,
+                expectation_rate: 0.0,
             }),
             retention: 1.0,
         };
@@ -1136,5 +1263,61 @@ mod tests {
         } else {
             panic!("expected VM");
         }
+    }
+
+    fn halting_node(id: u32, targets: &[u32]) -> NodeGenome {
+        NodeGenome::new(
+            NodeId::new(id),
+            vec![InputReference::UpstreamSlot(0)],
+            BackendDef::Vm(VmBackendDef {
+                register_count: 1,
+                constants: vec![],
+                program: vec![VmInstruction::Halt],
+            }),
+            targets
+                .iter()
+                .enumerate()
+                .map(|(slot, &target)| RouteTarget {
+                    target_id: NodeId::new(target),
+                    slot: slot as u8,
+                    gate_bias: 0.0,
+                })
+                .collect(),
+        )
+    }
+
+    /// `NodeMut` edits a node's contents in place: the node keeps its id
+    /// and index and the list its length and order; `nodes_mut` visits the
+    /// nodes in index order and `set_entry_node` alone moves the entry.
+    #[test]
+    fn a_node_handle_edits_contents_in_place_and_keeps_the_node_list() {
+        let mut genome = CreatureGenome::new(
+            NodeId::new(4),
+            vec![halting_node(4, &[7]), halting_node(7, &[])],
+            crate::creature::founder::default_founder_body(),
+        );
+        assert!(genome.node_mut(2).is_none());
+        let mut node = genome.node_mut(1).expect("node 1");
+        node.targets_mut().push(RouteTarget {
+            target_id: NodeId::new(4),
+            slot: 0,
+            gate_bias: 0.5,
+        });
+        if let (refs, BackendDef::Vm(vm)) = node.backend_edit() {
+            assert_eq!(refs, [InputReference::UpstreamSlot(0)]);
+            vm.constants.push(2.0);
+        }
+        node.prune(0).expect("an unaddressed declaration");
+        assert_eq!(node.node_id, NodeId::new(7));
+
+        let ids: Vec<NodeId> = genome.nodes_mut().map(|node| node.node_id).collect();
+        assert_eq!(ids, [NodeId::new(4), NodeId::new(7)]);
+        let edited = &genome.nodes()[1];
+        assert_eq!(edited.targets[0].target_id, NodeId::new(4));
+        assert!(edited.input_refs().is_empty());
+        assert!(matches!(edited.backend_def(), BackendDef::Vm(vm) if vm.constants == [2.0]));
+        assert_eq!(genome.entry_node_id(), NodeId::new(4));
+        genome.set_entry_node(NodeId::new(7));
+        assert_eq!(genome.entry_node_id(), NodeId::new(7));
     }
 }

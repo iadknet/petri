@@ -6,13 +6,11 @@ use rand::seq::SliceRandom;
 use rand::{RngCore, SeedableRng};
 use rayon::prelude::*;
 
-use crate::contracts::OUTCOME_CHANNEL_COUNT;
 use crate::contracts::{CreatureId, PerceptionRequirements, WorldAction, SHARED_MEMORY_SLOTS};
+use crate::contracts::{OUTCOME_CHANNEL_COUNT, SIGNAL_CHANNEL_COUNT};
 use crate::creature::state::CreatureState;
 use crate::runtime::mesh::execute_creature_mesh;
-use crate::runtime::trace::domain::{
-    PerceptionDebugSnapshot, StaticInputsSnapshot, TerminationReason, TickTrace,
-};
+use crate::runtime::trace::domain::{PerceptionDebugSnapshot, TerminationReason, TickTrace};
 use crate::runtime::types::MeshOutput;
 use crate::sensors::perception::{PerceptionConfig, PerceptionSnapshot, SensorSnapshot};
 use crate::sensors::reducers::assemble_perception;
@@ -498,13 +496,7 @@ fn run_cognition(
     // Run all non-traced creatures in parallel.
     let mut parallel_decisions: Vec<_> = work
         .par_iter_mut()
-        .map(|(id, ss, creature)| {
-            let output = creature.think(ss, &runtime_config);
-            creature.pending_death_cause = output.energy_observation.pending_cause;
-            creature.heading = output.heading;
-            creature.last_mesh_world_reads = ss.world_reads.set();
-            (*id, output)
-        })
+        .map(|(id, ss, creature)| (*id, creature.think(ss, &runtime_config)))
         .collect();
 
     // Run traced creature sequentially with trace recording.
@@ -512,7 +504,7 @@ fn run_cognition(
         if let Some((_, ss)) = inputs.iter().find(|(id, _)| *id == tid) {
             let energy_before = creature.energy;
             let heading_before = creature.heading;
-            let si_snapshot = StaticInputsSnapshot::from(&ss.local);
+            let si_snapshot = ss.local.clone();
 
             #[cfg(feature = "telemetry-seams")]
             let (position, age) = (creature.position, creature.age);
@@ -525,9 +517,6 @@ fn run_cognition(
             } = creature.think_budgeted(ss, &runtime_config, limit);
             #[cfg(not(feature = "telemetry-seams"))]
             let (output, hops, passes) = creature.think_traced(ss, &runtime_config);
-            creature.pending_death_cause = output.energy_observation.pending_cause;
-            creature.heading = output.heading;
-            creature.last_mesh_world_reads = ss.world_reads.set();
 
             // Record tick trace.
             if let Some(ref mut active) = trace {
@@ -550,6 +539,7 @@ fn run_cognition(
                         termination_reason: output.termination_reason,
                         priority_bid: output.priority_bid,
                         commit_counts: output.commit_counts,
+                        signal_writes: output.signal_writes,
                     },
                     #[cfg(feature = "telemetry-seams")]
                     outcome: Some(TickOutcome {
@@ -627,6 +617,7 @@ struct TickComputeStats {
     pass_cap_hits: u64,
     passes: u64,
     decided_passes: u64,
+    signal_writes: [u64; SIGNAL_CHANNEL_COUNT],
 }
 
 impl Default for TickComputeStats {
@@ -652,6 +643,7 @@ impl Default for TickComputeStats {
             pass_cap_hits: 0,
             passes: 0,
             decided_passes: 0,
+            signal_writes: [0; SIGNAL_CHANNEL_COUNT],
         }
     }
 }
@@ -694,6 +686,10 @@ impl TickComputeStats {
         self.decided_passes += u64::from(work.decided_passes);
         if output.termination_reason == TerminationReason::EnergyExhausted {
             self.energy_exhausted_dispatches += 1;
+        }
+        // Each written channel is one applied write: the creature took it.
+        for (count, written) in self.signal_writes.iter_mut().zip(output.signal_writes) {
+            *count += u64::from(written.is_some());
         }
 
         self.priority_bid_sum += output.priority_bid;
@@ -739,14 +735,14 @@ impl TickComputeStats {
         stats.pass_cap_hits_total += self.pass_cap_hits;
         stats.passes_total += self.passes;
         stats.decided_passes_total += self.decided_passes;
-        stats.actions_applied_total += u64::from(
-            stats.last_tick_move
-                + stats.last_tick_eat
-                + stats.last_tick_noop
-                + stats.last_tick_reproduce
-                + stats.last_tick_steal
-                + stats.last_tick_give,
-        );
+        for (total, count) in stats
+            .signal_writes_by_channel
+            .iter_mut()
+            .zip(self.signal_writes)
+        {
+            *total += count;
+        }
+        stats.actions_applied_total += u64::from(stats.last_tick_actions.total());
     }
 }
 
@@ -755,11 +751,15 @@ impl TickComputeStats {
 /// Every living creature stores this tick's outcome signal bank as its
 /// `previous_outcome` (T19.F05): energy now minus the post-Phase-0 snapshot,
 /// before the zero floor; a creature born this tick has no
-/// record and stores zeros. For each creature with a reward-modulated edge,
-/// the same bank then drives the three-factor update of every initialized
-/// reward-modulated edge from its eligibility trace (T25.F06).
+/// record and stores zeros. For each creature with a reward-modulated
+/// learner, the same bank through the one outcome read on the creature's
+/// energy scale (T31.F02 invariant 2) then drives every initialized
+/// reward-modulated learner's reward step (T25.F06).
 fn run_reward_learning(sim: &mut Simulation, outcome_acc: &OutcomeAccumulator) {
+    use crate::creature::body::energy_scale;
     use crate::ledger::applied_debit;
+    use crate::runtime::plasticity::OutcomeSignalBank;
+    use crate::sensors::static_inputs::outcome_read;
 
     for (id, creature) in sim.creatures.iter_mut() {
         // Newborns spawned this tick have no outcome record.
@@ -773,7 +773,11 @@ fn run_reward_learning(sim: &mut Simulation, outcome_acc: &OutcomeAccumulator) {
         else {
             continue;
         };
-        let counts = creature.apply_reward(&signals);
+        let scale = energy_scale(creature.genome().body(), &sim.config.energy.capacity);
+        let read = OutcomeSignalBank {
+            signals: outcome_read(&signals.signals, scale),
+        };
+        let counts = creature.apply_reward(&read);
         sim.stats.plasticity_updates_total += u64::from(counts.updates);
         sim.stats.reward_modulated_updates_total += u64::from(counts.updates);
         sim.stats.plasticity_changes_total += u64::from(counts.changes);
@@ -1180,7 +1184,7 @@ mod final_action_observation_tests {
                 ComputeNodeKind::Add
             };
             let mut genome = runtime_state_action_genome();
-            let BackendDef::Graph(def) = genome.nodes[0].backend_edit().1 else {
+            let BackendDef::Graph(def) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
                 unreachable!()
             };
             *def = def.clone().with_compute_nodes(vec![
@@ -1198,6 +1202,7 @@ mod final_action_observation_tests {
                     modulation: Some(crate::genome::RewardModulationConfig {
                         reward_source: crate::contracts::OutcomeChannel::EnergyDelta,
                         trace_decay: 0.5,
+                        expectation_rate: 0.0,
                     }),
                     retention: 1.0,
                 }),

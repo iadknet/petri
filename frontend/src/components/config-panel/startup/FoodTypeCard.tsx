@@ -1,15 +1,19 @@
-import { useConfigStore } from "../../../stores/config.ts";
 import type { FoodTypeConfig } from "../../../types/generated/FoodTypeConfig.ts";
 import { FieldRow, NUMBER_INPUT_CLASS } from "../shared/FieldRow.tsx";
 import { NumberInput } from "../shared/NumberInput.tsx";
+import { useConfigDefaults } from "../shared/defaults.ts";
 import { formatConfigNumber } from "../shared/numberFormat.ts";
 import type { FieldDef } from "../shared/types.ts";
 
 interface FoodTypeCardProps {
 	index: number;
 	foodType: FoodTypeConfig;
-	sharedGrowthRate?: number;
-	sharedRecoveryRate?: number;
+	sharedGrowthRate: number;
+	sharedRecoveryRate: number;
+	/** The applied shared Eat reward the energy override inherits. */
+	sharedReward: number;
+	/** The live shared maximum density; the server refuses an initial density above it. */
+	maxDensity: number;
 	canRemove: boolean;
 	onRemove: () => void;
 	onChange: (patch: Partial<FoodTypeConfig>) => void;
@@ -50,19 +54,16 @@ function TextControl({
 export function FoodTypeCard({
 	index,
 	foodType,
-	sharedGrowthRate = 0.09,
-	sharedRecoveryRate = 0.01,
+	sharedGrowthRate,
+	sharedRecoveryRate,
+	sharedReward,
+	maxDensity,
 	canRemove,
 	onRemove,
 	onChange,
 }: FoodTypeCardProps) {
-	const sharedReward = useConfigStore(
-		(state) => state.serverConfig?.energy.costs.eat_reward_per_food ?? 5,
-	);
-	// The server refuses an initial density above the live shared maximum.
-	const maxDensity = useConfigStore(
-		(state) => state.localDraft?.world.food.shared.max_density ?? 1,
-	);
+	// A card row has no config path of its own: it resets to the default food type.
+	const { food_type } = useConfigDefaults();
 	const overrides = [
 		["energy_per_unit", "Energy per density unit", sharedReward, undefined],
 		["growth_rate", "Growth per tick", sharedGrowthRate, 1],
@@ -74,7 +75,6 @@ export function FoodTypeCard({
 		min: 0,
 		max: maxDensity,
 		step: 0.01,
-		defaultValue: 1.0,
 		tooltip: "Starting density for this food type during world generation",
 	};
 	const coverageField: FieldDef = {
@@ -83,9 +83,6 @@ export function FoodTypeCard({
 		min: 0,
 		max: 1,
 		step: 0.01,
-		// Keep the card reset value aligned with the production fallback in
-		// `createFoodType`: each configured type starts with 54% coverage.
-		defaultValue: 0.54,
 		tooltip:
 			"Fraction of eligible passable cells seeded with this food type; fertile-only placement restricts eligibility",
 	};
@@ -95,7 +92,6 @@ export function FoodTypeCard({
 		min: 0,
 		max: 1,
 		step: 0.01,
-		defaultValue: 0.2,
 		tooltip: "How strongly this type suppresses other food growth in occupied cells",
 	};
 
@@ -139,6 +135,7 @@ export function FoodTypeCard({
 				field={densityField}
 				id={`startup-food-type-${index}-initial-density`}
 				value={foodType.initial_density}
+				resetValue={food_type.initial_density}
 				disabled={false}
 				onChange={(_, value) => onChange({ initial_density: value })}
 				testId={`startup-field-food-type-${index}-initial-density`}
@@ -148,6 +145,7 @@ export function FoodTypeCard({
 				field={coverageField}
 				id={`startup-food-type-${index}-initial-coverage`}
 				value={foodType.initial_coverage}
+				resetValue={food_type.initial_coverage}
 				disabled={false}
 				onChange={(_, value) => onChange({ initial_coverage: value })}
 				testId={`startup-field-food-type-${index}-initial-coverage`}
@@ -157,9 +155,9 @@ export function FoodTypeCard({
 				<input
 					type="checkbox"
 					role="switch"
-					aria-checked={foodType.initial_fertility_only ?? false}
+					aria-checked={foodType.initial_fertility_only}
 					className="config-switch config-switch-startup config-switch-sm"
-					checked={foodType.initial_fertility_only ?? false}
+					checked={foodType.initial_fertility_only}
 					onChange={(event) => onChange({ initial_fertility_only: event.target.checked })}
 					data-testid={`startup-food-type-${index}-fertile-only`}
 				/>
@@ -210,6 +208,7 @@ export function FoodTypeCard({
 				field={inhibitorField}
 				id={`startup-food-type-${index}-growth-inhibitor`}
 				value={foodType.growth_inhibitor}
+				resetValue={food_type.growth_inhibitor}
 				disabled={false}
 				onChange={(_, value) => onChange({ growth_inhibitor: value })}
 				testId={`startup-field-food-type-${index}-growth-inhibitor`}

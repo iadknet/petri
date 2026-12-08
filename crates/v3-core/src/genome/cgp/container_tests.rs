@@ -50,8 +50,8 @@ fn def_fields_are_exhaustively_accounted_for() {
 }
 
 #[test]
-fn a_graph_edge_is_forty_bytes() {
-    assert_eq!(std::mem::size_of::<GraphEdge>(), 40);
+fn a_graph_edge_is_forty_four_bytes() {
+    assert_eq!(std::mem::size_of::<GraphEdge>(), 44);
 }
 
 /// `Bundle::new` builds the silent record: scale 0, both learning slots
@@ -157,12 +157,45 @@ fn edge_learning_round_trips_and_is_omitted_when_none() {
     assert!(edge.stored_learning().is_none());
     assert_eq!(serde_json::to_string(&edge).unwrap(), static_json);
 
-    let plastic_json = r#"{"source":{"ComputeNode":0},"own_weight":0.5,"learning":{"rule":"Oja","learning_rate":0.1,"weight_clamp":2.0,"lamarckian":true,"modulation":{"reward_source":"DamageDelta","trace_decay":0.75},"retention":1.0}}"#;
+    let plastic_json = r#"{"source":{"ComputeNode":0},"own_weight":0.5,"learning":{"rule":"Oja","learning_rate":0.1,"weight_clamp":2.0,"lamarckian":true,"modulation":{"reward_source":"DamageDelta","trace_decay":0.75,"expectation_rate":0.25},"retention":1.0}}"#;
     let edge: GraphEdge = serde_json::from_str(plastic_json).unwrap();
     let plasticity = edge.stored_learning().expect("the key is read");
     assert_eq!(plasticity.rule, HebbianRule::Oja);
     assert!(plasticity.lamarckian);
+    assert_eq!(
+        plasticity.modulation.map(|m| m.expectation_rate),
+        Some(0.25)
+    );
     assert_eq!(serde_json::to_string(&edge).unwrap(), plastic_json);
+    let without_rate = plastic_json.replace(r#","expectation_rate":0.25"#, "");
+    assert!(
+        serde_json::from_str::<GraphEdge>(&without_rate).is_err(),
+        "the expectation rate is required"
+    );
+}
+
+/// I1 (T31.F02 invariant 1): an expectation rate outside `[0, 1]` or
+/// non-finite is out of range; both ends are in range.
+#[test]
+fn plasticity_in_range_bounds_the_expectation_rate() {
+    let with_rate = |expectation_rate| Learning {
+        rule: HebbianRule::Classic,
+        learning_rate: 0.1,
+        weight_clamp: 2.0,
+        lamarckian: false,
+        modulation: Some(crate::genome::RewardModulationConfig {
+            reward_source: crate::contracts::OutcomeChannel::EnergyDelta,
+            trace_decay: 0.5,
+            expectation_rate,
+        }),
+        retention: 1.0,
+    };
+    for rate in [0.0, 1e-4, 0.5, 1.0] {
+        assert!(with_rate(rate).in_range(), "{rate}");
+    }
+    for rate in [-0.0001, 1.0001, f32::NAN, f32::INFINITY] {
+        assert!(!with_rate(rate).in_range(), "{rate}");
+    }
 }
 
 /// A member's `policy` and `credits` are always written and required; a
@@ -463,7 +496,7 @@ fn the_json_and_debug_text_of_a_def_name_own_weight_and_print_bundles() {
     assert!(json.starts_with(
         r#"{"compute_nodes":[{"kind":"Add","inputs":[{"source":{"ComputeNode":0},"own_weight":0.5}]}],"output_sinks":[{"kind":{"CustomOutput":0},"inputs":[{"source":{"InputLeaf":{"ref_idx":1,"sub_idx":0}},"own_weight":1.0}]},{"kind":{"CustomOutput":1},"inputs":[]},"#
     ));
-    assert!(json.ends_with(r#"{"kind":{"ActionParam":"GiveEffort"},"inputs":[]}]}"#));
+    assert!(json.ends_with(r#"{"kind":{"WriteSignal":7},"inputs":[]}]}"#));
     let debug = format!("{def:?}");
     assert!(debug.starts_with(
         "CgpGraphBackendDef { compute_nodes: [ComputeNode { kind: Add, inputs: \
@@ -472,9 +505,7 @@ fn the_json_and_debug_text_of_a_def_name_own_weight_and_print_bundles() {
          [GraphEdge { source: InputLeaf { ref_idx: 1, sub_idx: 0 }, own_weight: 1.0, \
          role: Lone(None) }] }, OutputSink { kind: CustomOutput(1), inputs: [] }, "
     ));
-    assert!(
-        debug.ends_with("OutputSink { kind: ActionParam(GiveEffort), inputs: [] }], bundles: [] }")
-    );
+    assert!(debug.ends_with("OutputSink { kind: WriteSignal(7), inputs: [] }], bundles: [] }"));
 }
 
 #[test]
@@ -737,6 +768,51 @@ fn weigh(def: &mut CgpGraphBackendDef, id: BundleId, scale: f32, corrections: &[
     }
 }
 
+/// The sink half of the canonical edge sites: every sink edge in catalog
+/// then edge order.
+fn sink_edge_sites(def: &CgpGraphBackendDef) -> Vec<EdgeOccurrence> {
+    def.edge_sites()
+        .filter(|site| matches!(site.surface, EdgeSurface::SinkInput(_)))
+        .collect()
+}
+
+proptest! {
+    /// The flat runtime weight table (T33.F02) is, bit for bit, the
+    /// concatenation in catalog order of `edge_weight` over each sink's
+    /// edges, and entry `i` is the genomic weight of the `i`-th sink edge
+    /// site, over random independent wirings with up to two ring bundles.
+    #[test]
+    fn the_flat_weight_table_concatenates_each_sinks_edge_weights_in_catalog_order(
+        base in def_strategy(),
+        bundles in prop::collection::vec(bundle_strategy(), 0..3),
+    ) {
+        let mut def = base;
+        for (kind, offset, scale, corrections) in bundles {
+            let id = def.add_ring_bundle(RING, DirectedVoteKind::ALL[kind], offset);
+            weigh(&mut def, id, scale, &corrections);
+        }
+        let refs = ring_refs();
+        let bits = |weights: &[f32]| -> Vec<u32> { weights.iter().map(|w| w.to_bits()).collect() };
+        let concatenated: Vec<f32> = def
+            .output_sinks()
+            .iter()
+            .flat_map(|sink| {
+                sink.inputs
+                    .iter()
+                    .map(|edge| def.edge_weight(edge, sink.kind, &refs))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        let table = def.sink_weight_table(&refs);
+        prop_assert_eq!(bits(&table), bits(&concatenated));
+        let by_site: Vec<f32> = sink_edge_sites(&def)
+            .into_iter()
+            .map(|site| def.genomic_weight(site, &refs))
+            .collect();
+        prop_assert_eq!(bits(&table), bits(&by_site));
+    }
+}
+
 #[test]
 fn a_new_ring_bundle_is_eight_silent_members_on_its_rotated_sinks() {
     let (def, id) = grouped(DirectedVoteKind::Reproduce, 3);
@@ -889,7 +965,7 @@ fn retargeting_a_member_detaches_it_inside_the_container_and_a_same_source_one_i
     assert_eq!(def, unchanged);
     let mut want = def.clone();
     let (moved, removed, _) = detach(&mut want, later, &ring_refs());
-    want.edge_slot(moved).source = leaf(9);
+    want.edit_edge(moved, |edge| edge.source = leaf(9));
     let (edit, _) = def.retarget_edge(later, leaf(9), &ring_refs());
     assert_eq!(
         edit,
@@ -940,8 +1016,8 @@ fn plans_follow_the_set_geometry() {
     let plain = FieldSet::Plain { width: 3 };
     let pair = FieldSet::Pair(pair_layout());
     assert_eq!(plans(&plain).len(), VoteSink::all().count());
-    assert_eq!(plans(&FieldSet::Ring).len(), 4 * 8);
-    assert_eq!(plans(&pair).len(), 4 * 8);
+    assert_eq!(plans(&FieldSet::Ring).len(), 6 * 8);
+    assert_eq!(plans(&pair).len(), 6 * 8);
     // Kinds in `ALL` order, offsets ascending.
     assert_eq!(
         plans(&FieldSet::Ring)[..9],
@@ -1046,9 +1122,11 @@ fn validate_graph_rejects_each_broken_invariant() {
         }
         let mut out = def.clone();
         let member = out.members(BundleId::new(0)).next().unwrap();
-        if let EdgeRole::Member(membership) = &mut out.edge_slot(member).role {
-            membership.policy = MemberPolicy::Own(bad);
-        }
+        out.edit_edge(member, |edge| {
+            if let EdgeRole::Member(membership) = &mut edge.role {
+                membership.policy = MemberPolicy::Own(bad);
+            }
+        });
         assert_eq!(
             out.check_local_invariants(),
             Err(GraphInvariantViolation::PlasticityOutOfRange)
@@ -1074,10 +1152,9 @@ fn validate_graph_rejects_each_broken_invariant() {
     // I10: an independent edge after a member.
     let mut order = def.clone();
     let sink = vote_sink(DirectedVoteKind::Move, 1);
-    order.output_sinks.0[sink]
-        .inputs
-        .0
-        .push(GraphEdge::new(leaf(3), 1.0));
+    order
+        .output_sinks
+        .edit(sink, |inputs| inputs.push(GraphEdge::new(leaf(3), 1.0)));
     assert_eq!(
         order.check_local_invariants(),
         Err(GraphInvariantViolation::SinkOrder)
@@ -1093,7 +1170,7 @@ fn validate_graph_rejects_each_broken_invariant() {
     );
     // I3: a membership naming no bundle.
     let mut dangling = def;
-    for sink in &mut dangling.output_sinks.0 {
+    for sink in dangling.output_sinks.records_mut() {
         for edge in &mut sink.inputs.0 {
             if edge.membership().is_some() {
                 edge.role = EdgeRole::Member(Membership {
@@ -1135,8 +1212,7 @@ fn a_member_reading_channel_eight_is_out_of_shape() {
     let (mut def, _) = grouped(DirectedVoteKind::Move, 3);
     let edge = def
         .output_sinks
-        .0
-        .iter_mut()
+        .records_mut()
         .flat_map(|sink| sink.inputs.0.iter_mut())
         .find(|edge| {
             edge.membership().is_some()
@@ -1328,10 +1404,9 @@ fn pair_node(def: CgpGraphBackendDef, input_refs: Vec<InputReference>) -> NodeGe
 
 /// Re-sort a hand-edited sink into the I10 order.
 fn resort(def: &mut CgpGraphBackendDef, sink: usize) {
-    def.output_sinks.0[sink]
-        .inputs
-        .0
-        .sort_by_key(CgpGraphBackendDef::member_key);
+    def.output_sinks.edit(sink, |inputs| {
+        inputs.sort_by_key(CgpGraphBackendDef::member_key)
+    });
 }
 
 /// A pair bundle is born with its twelve non-zero compass members and one
@@ -1466,14 +1541,14 @@ fn identical_source_members_on_different_sinks_resolve_different_weights() {
         .collect();
     // +1, +FRAC_1_SQRT_2, −FRAC_1_SQRT_2, −1.
     assert_eq!(weights.len(), 4);
-    // The runtime weight table is the same resolver.
-    let rows = def.sink_weight_rows(&pair_refs());
+    // The runtime weight table is the same resolver, in the order of the
+    // sink half of the canonical edge sites.
+    let table = def.sink_weight_table(&pair_refs());
+    let sink_sites = sink_edge_sites(&def);
     for o in x_members {
-        let EdgeSurface::SinkInput(sink) = o.surface else {
-            unreachable!()
-        };
+        let at = sink_sites.iter().position(|&site| site == o).unwrap();
         assert_eq!(
-            rows[sink][o.index].to_bits(),
+            table[at].to_bits(),
             def.genomic_weight(o, &pair_refs()).to_bits()
         );
     }
@@ -1533,17 +1608,19 @@ fn a_pair_bundle_with_holes_relocates_by_relative_coordinate() {
 
     // x at relative N (direction 2) has compass 0: off the wiring.
     let sink = vote_sink(DirectedVoteKind::Move, 2);
-    def.output_sinks.0[sink].inputs.0.push(GraphEdge {
-        source: GraphSource::InputLeaf {
-            ref_idx: PAIR_REF,
-            sub_idx: PX,
-        },
-        own_weight: 0.25,
-        role: EdgeRole::Member(Membership {
-            bundle: id,
-            policy: MemberPolicy::Static,
-            credits: false,
-        }),
+    def.output_sinks.edit(sink, |inputs| {
+        inputs.push(GraphEdge {
+            source: GraphSource::InputLeaf {
+                ref_idx: PAIR_REF,
+                sub_idx: PX,
+            },
+            own_weight: 0.25,
+            role: EdgeRole::Member(Membership {
+                bundle: id,
+                policy: MemberPolicy::Static,
+                credits: false,
+            }),
+        });
     });
     resort(&mut def, sink);
     assert_eq!(def.check_local_invariants(), Ok(()));
@@ -1580,10 +1657,12 @@ fn validate_graph_rejects_a_bad_pair_role_range_or_duplicate() {
         unreachable!()
     };
     let mut role = def.clone();
-    role.output_sinks.0[sink].inputs.0[first.index].source = GraphSource::InputLeaf {
-        ref_idx: PAIR_REF,
-        sub_idx: 0,
-    };
+    role.output_sinks.edit(sink, |inputs| {
+        inputs[first.index].source = GraphSource::InputLeaf {
+            ref_idx: PAIR_REF,
+            sub_idx: 0,
+        };
+    });
     resort(&mut role, sink);
     assert_eq!(role.check_local_invariants(), Ok(()));
     assert_eq!(
@@ -1593,10 +1672,9 @@ fn validate_graph_rejects_a_bad_pair_role_range_or_duplicate() {
     // A duplicate (field, site).
     let mut duplicate = def.clone();
     let copied = *duplicate.edge_at(first);
-    duplicate.output_sinks.0[sink]
-        .inputs
-        .0
-        .insert(first.index, copied);
+    duplicate
+        .output_sinks
+        .edit(sink, |inputs| inputs.insert(first.index, copied));
     assert_eq!(
         duplicate.check_local_invariants(),
         Err(GraphInvariantViolation::DuplicateMember)
@@ -1612,21 +1690,21 @@ fn validate_graph_rejects_a_bad_pair_role_range_or_duplicate() {
         ref_idx: RING,
         sub_idx,
     };
-    repeated.output_sinks.0[sink]
-        .inputs
-        .0
-        .insert(first.index + 1, stray);
+    repeated
+        .output_sinks
+        .edit(sink, |inputs| inputs.insert(first.index + 1, stray));
     assert_eq!(
         repeated.check_local_invariants(),
         Err(GraphInvariantViolation::DuplicateMember)
     );
     // I10: two members of one sink out of key order.
     let mut swapped = def.clone();
-    let (two, members) = (0..swapped.output_sinks.0.len())
-        .map(|s| {
-            let n = swapped.output_sinks.0[s]
+    let (two, members) = swapped
+        .output_sinks
+        .wired()
+        .map(|(s, sink)| {
+            let n = sink
                 .inputs
-                .0
                 .iter()
                 .filter(|e| e.membership().is_some())
                 .count();
@@ -1635,21 +1713,24 @@ fn validate_graph_rejects_a_bad_pair_role_range_or_duplicate() {
         .find(|&(_, n)| n >= 2)
         .expect("a sink holding both pair fields");
     assert!(members >= 2);
-    let inputs = &mut swapped.output_sinks.0[two].inputs.0;
-    let at: Vec<usize> = (0..inputs.len())
-        .filter(|&i| inputs[i].membership().is_some())
-        .collect();
-    inputs.swap(at[0], at[1]);
+    swapped.output_sinks.edit(two, |inputs| {
+        let at: Vec<usize> = (0..inputs.len())
+            .filter(|&i| inputs[i].membership().is_some())
+            .collect();
+        inputs.swap(at[0], at[1]);
+    });
     assert_eq!(
         swapped.check_local_invariants(),
         Err(GraphInvariantViolation::SinkOrder)
     );
     // A member reading another reference.
     let mut other = def;
-    other.output_sinks.0[sink].inputs.0[first.index].source = GraphSource::InputLeaf {
-        ref_idx: RING,
-        sub_idx: PX,
-    };
+    other.output_sinks.edit(sink, |inputs| {
+        inputs[first.index].source = GraphSource::InputLeaf {
+            ref_idx: RING,
+            sub_idx: PX,
+        };
+    });
     assert_eq!(
         other.check_local_invariants(),
         Err(GraphInvariantViolation::MemberShape)
@@ -1786,7 +1867,9 @@ fn clear_slot_edges_are_never_eligible() {
     let EdgeSurface::SinkInput(clear_index) = clear else {
         unreachable!()
     };
-    def.output_sinks.0[clear_index].inputs.0[0].role = EdgeRole::Lone(plastic());
+    def.output_sinks.edit(clear_index, |inputs| {
+        inputs[0].role = EdgeRole::Lone(plastic())
+    });
     assert_eq!(
         validate_graph(&learning_node(def, Vec::new())),
         Err(GraphInvariantViolation::IneligiblePlasticEdge)
@@ -1830,7 +1913,8 @@ fn validate_graph_admits_a_learning_member_and_rejects_a_learning_clear_slot_edg
         unreachable!()
     };
     assert!(!def.can_learn(EdgeOccurrence::new(clear, 0)));
-    def.output_sinks.0[sink].inputs.0[0].role = EdgeRole::Lone(plastic());
+    def.output_sinks
+        .edit(sink, |inputs| inputs[0].role = EdgeRole::Lone(plastic()));
     assert_eq!(
         validate_graph(&learning_node(def, ring_refs())),
         Err(GraphInvariantViolation::IneligiblePlasticEdge)
@@ -2498,10 +2582,12 @@ fn validate_graph_checks_each_member_role_by_its_site() {
         let EdgeSurface::SinkInput(sink) = at.surface else {
             unreachable!()
         };
-        def.output_sinks.0[sink].inputs.0[at.index].source = GraphSource::InputLeaf {
-            ref_idx: PAIR_REF,
-            sub_idx,
-        };
+        def.output_sinks.edit(sink, |inputs| {
+            inputs[at.index].source = GraphSource::InputLeaf {
+                ref_idx: PAIR_REF,
+                sub_idx,
+            };
+        });
         resort(def, sink);
     };
     // A fact member reading the pair's x field.
@@ -2522,14 +2608,15 @@ fn validate_graph_checks_each_member_role_by_its_site() {
     );
     // A fact member on another kind's drive.
     let mut other_drive = def.clone();
-    let edge = other_drive.output_sinks.0[drive]
-        .inputs
-        .0
-        .remove(fact.index);
+    let edge = other_drive
+        .output_sinks
+        .edit(drive, |inputs| inputs.remove(fact.index));
     let EdgeSurface::SinkInput(steal) = drive_sink(&def, DirectedVoteKind::StealEnergy) else {
         unreachable!()
     };
-    other_drive.output_sinks.0[steal].inputs.0.push(edge);
+    other_drive
+        .output_sinks
+        .edit(steal, |inputs| inputs.push(edge));
     assert_eq!(
         other_drive.check_local_invariants(),
         Err(GraphInvariantViolation::MemberShape)
@@ -2537,10 +2624,9 @@ fn validate_graph_checks_each_member_role_by_its_site() {
     // A repeated fact member.
     let mut duplicate = def.clone();
     let copied = *duplicate.edge_at(fact);
-    duplicate.output_sinks.0[drive]
-        .inputs
-        .0
-        .insert(fact.index, copied);
+    duplicate
+        .output_sinks
+        .edit(drive, |inputs| inputs.insert(fact.index, copied));
     assert_eq!(
         duplicate.check_local_invariants(),
         Err(GraphInvariantViolation::DuplicateMember)
@@ -2551,11 +2637,15 @@ fn validate_graph_checks_each_member_role_by_its_site() {
     let EdgeSurface::SinkInput(sink) = member.surface else {
         unreachable!()
     };
-    let edge = ringed.output_sinks.0[sink].inputs.0.remove(member.index);
+    let edge = ringed
+        .output_sinks
+        .edit(sink, |inputs| inputs.remove(member.index));
     let EdgeSurface::SinkInput(move_drive) = drive_sink(&ringed, DirectedVoteKind::Move) else {
         unreachable!()
     };
-    ringed.output_sinks.0[move_drive].inputs.0.push(edge);
+    ringed
+        .output_sinks
+        .edit(move_drive, |inputs| inputs.push(edge));
     assert_eq!(
         ringed.check_local_invariants(),
         Err(GraphInvariantViolation::MemberShape)
@@ -2740,11 +2830,8 @@ fn an_unresolvable_pair_has_no_coordinates() {
 /// per coordinate (quadratic at this width, about 2.15 billion comparisons).
 #[test]
 fn the_widest_queue_bundle_lists_every_coordinate_present() {
-    // WORKAROUND(T30.F11): ordered bulk construction through the owner
-    // operation (`add_bundle`), not a hand-written copy of its writes.
     // Arrange: one bundle over every queue field under the widest context,
-    // its members appended in I10 order (the record and edges `add_bundle`
-    // writes, without its per-member insertion search).
+    // built by `add_bundle`'s one ordered merge per sink.
     let refs = [InputReference::ActionQueue];
     let context = crate::contracts::SensorContext::WIDEST;
     let source = BundleSource::Sensor {
@@ -2756,15 +2843,15 @@ fn the_widest_queue_bundle_lists_every_coordinate_present() {
         .expect("the queue resolves");
     let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
     let wiring = *plans(&set).first().expect("an admissible plan");
-    let coordinates = wiring.coordinates(&set);
-    assert_eq!(coordinates.len(), 65_536);
-    let id = BundleId::new(0);
-    def.bundles.push(Bundle::new(source, wiring));
-    for &(field, site) in &coordinates {
-        let sink = CgpGraphBackendDef::site_sink(&wiring, site).expect("a sink of the wiring");
-        let member = CgpGraphBackendDef::new_member(id, source, field);
-        def.output_sinks.0[sink].inputs.0.push(member);
-    }
+    assert_eq!(wiring.coordinates(&set).len(), 65_536);
+    let birth = BundleBirth {
+        field_set: 0,
+        wiring,
+        scale: 0.0,
+    };
+    let (id, _) = def
+        .add_bundle(source, set, birth)
+        .expect("an admissible plan");
 
     // Act
     let births = def.birth_coordinates(id, &refs, &context);
@@ -2789,7 +2876,7 @@ fn a_doubly_held_coordinate_carries_its_first_member() {
         unreachable!("members sit on sinks")
     };
     let duplicate = CgpGraphBackendDef::new_member(id, RING_SOURCE, first.field);
-    def.output_sinks.0[sink].inputs.0.push(duplicate);
+    def.output_sinks.edit(sink, |inputs| inputs.push(duplicate));
     let appended = EdgeOccurrence::new(original.surface, def.output_sinks[sink].inputs.len() - 1);
     assert_eq!(member_site(&def, appended), (first.field, first.site));
 
@@ -2820,6 +2907,7 @@ fn learning_strategy() -> impl Strategy<Value = Learning> {
                 modulation: decay.map(|trace_decay| crate::genome::RewardModulationConfig {
                     reward_source: crate::contracts::OutcomeChannel::DamageDelta,
                     trace_decay,
+                    expectation_rate: 0.0,
                 }),
                 retention,
             },
@@ -2980,4 +3068,402 @@ fn any_other_sink_list_is_rejected_at_deserialization() {
             "{name}: {error}"
         );
     }
+}
+
+/// One generated sink edge: a lone edge, or a member of `bundle` reading
+/// memory slot `field` (a compute-node source, keyed `u16::MAX`, when
+/// `field` is 16). Its weight tags it.
+fn generated_edge(bundle: Option<u16>, field: u8, tag: usize) -> GraphEdge {
+    let source = if field >= 16 {
+        GraphSource::ComputeNode(0)
+    } else {
+        GraphSource::SharedMemory {
+            slot: field,
+            previous: false,
+        }
+    };
+    GraphEdge {
+        source,
+        own_weight: tag as f32,
+        role: bundle.map_or(EdgeRole::Lone(None), |bundle| {
+            EdgeRole::Member(Membership {
+                bundle: BundleId::new(bundle),
+                policy: MemberPolicy::Static,
+                credits: false,
+            })
+        }),
+    }
+}
+
+/// A tagged origin, so the merge is seen to keep each origin beside its edge.
+fn generated_origin(sink: usize, tag: usize) -> Origin {
+    Origin::Copy(LearnableKey::Edge(EdgeOccurrence::new(
+        EdgeSurface::SinkInput(sink),
+        tag,
+    )))
+}
+
+/// The reference insertion: one member at the first member of greater key,
+/// shifting the edges and the origin row.
+fn insert_one(
+    def: &mut CgpGraphBackendDef,
+    map: &mut OriginRows,
+    sink: usize,
+    (edge, origin): (GraphEdge, Origin),
+) {
+    let key = CgpGraphBackendDef::member_key(&edge);
+    let at = def.output_sinks.edit(sink, |inputs| {
+        let at = inputs
+            .iter()
+            .position(|other| {
+                other.membership().is_some() && CgpGraphBackendDef::member_key(other) > key
+            })
+            .unwrap_or(inputs.len());
+        inputs.insert(at, edge);
+        at
+    });
+    map.sinks[sink].insert(at, origin);
+}
+
+proptest! {
+    /// The ordered merge equals inserting the batch one member at a time,
+    /// equal keys and compute-node sources included, and the one-pass
+    /// partition equals removing a bundle's members one at a time: the
+    /// edges, the origin rows and the taken list.
+    #[test]
+    fn the_merge_and_partition_equal_one_member_at_a_time(
+        lone in 0usize..4,
+        existing in prop::collection::vec((0u16..3, 0u8..17), 0..12),
+        batch in prop::collection::vec((0u16..3, 0u8..17), 0..12),
+        taken_bundle in 0u16..3,
+    ) {
+        // Arrange: lone edges, then an I10 run built one member at a time.
+        let wiring = Wiring::Plain { sink: VoteSink::Eat };
+        let sink = CgpGraphBackendDef::site_sink(&wiring, Site::Sink).expect("the Eat sink");
+        let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
+        for _ in 0..3 {
+            def.bundles.push(Bundle::new(BundleSource::Memory { previous: false }, wiring));
+        }
+        let mut map = OriginRows::identity(&def);
+        for tag in 0..lone {
+            def.output_sinks.edit(sink, |inputs| inputs.push(generated_edge(None, 0, tag)));
+            map.sinks[sink].push(generated_origin(sink, tag));
+        }
+        for (i, &(bundle, field)) in existing.iter().enumerate() {
+            let tag = lone + i;
+            let member = (generated_edge(Some(bundle), field, tag), generated_origin(sink, tag));
+            insert_one(&mut def, &mut map, sink, member);
+        }
+        let first = lone + existing.len();
+        let members: Vec<_> = batch
+            .iter()
+            .enumerate()
+            .map(|(i, &(bundle, field))| {
+                (generated_edge(Some(bundle), field, first + i), generated_origin(sink, first + i))
+            })
+            .collect();
+        let (mut merged, mut merged_map) = (def.clone(), map.clone());
+
+        // Act
+        merged.insert_members(
+            members
+                .iter()
+                .cloned()
+                .map(|(edge, origin)| (edge, Site::Sink, origin))
+                .collect(),
+            &mut merged_map,
+        );
+        for member in members {
+            insert_one(&mut def, &mut map, sink, member);
+        }
+
+        // Assert
+        prop_assert_eq!(&merged.output_sinks[sink].inputs, &def.output_sinks[sink].inputs);
+        prop_assert_eq!(&merged_map.sinks, &map.sinks);
+
+        // Act: take one bundle's members both ways.
+        let bundle = BundleId::new(taken_bundle);
+        let taken = merged.take_members(bundle, &mut merged_map);
+        let mut expected = Vec::new();
+        let mut index = 0;
+        while index < def.output_sinks[sink].inputs.len() {
+            if def.output_sinks[sink].inputs[index].is_member_of(bundle) {
+                let edge = def.output_sinks.edit(sink, |inputs| inputs.remove(index));
+                expected.push((edge, Site::Sink, map.sinks[sink].remove(index)));
+            } else {
+                index += 1;
+            }
+        }
+
+        // Assert
+        prop_assert_eq!(taken, expected);
+        prop_assert_eq!(&merged.output_sinks[sink].inputs, &def.output_sinks[sink].inputs);
+        prop_assert_eq!(&merged_map.sinks, &map.sinks);
+    }
+}
+
+// ── Sparse sink storage (T33.F03) ────────────────────────────────────────────
+
+/// The 136-record catalog list the logical reads yield.
+fn dense_sinks(def: &CgpGraphBackendDef) -> Vec<OutputSink> {
+    def.output_sinks().iter().cloned().collect()
+}
+
+/// Invariant 3: every logical read agrees with the 136-record list `iter()`
+/// yields, and the JSON deserializes back to an equal graph.
+fn assert_logical_reads(def: &CgpGraphBackendDef) -> Result<(), TestCaseError> {
+    let sinks = def.output_sinks();
+    prop_assert!(sinks.storage_holds(), "invariant 1: {:?}", sinks.index);
+    let dense = dense_sinks(def);
+    prop_assert_eq!(dense.len(), FIXED_SINK_COUNT);
+    prop_assert_eq!(sinks.len(), FIXED_SINK_COUNT);
+    for (i, (sink, kind)) in dense.iter().zip(OutputSinkKind::catalog()).enumerate() {
+        prop_assert_eq!(sink.kind, kind);
+        prop_assert_eq!(&sinks[i], sink);
+        prop_assert_eq!(sinks.get(i), Some(sink));
+        prop_assert_eq!(def.sink(kind), sink);
+    }
+    prop_assert_eq!(sinks.get(FIXED_SINK_COUNT), None);
+    let wired: Vec<(usize, OutputSink)> =
+        sinks.wired().map(|(i, sink)| (i, sink.clone())).collect();
+    let expected: Vec<(usize, OutputSink)> = dense
+        .iter()
+        .cloned()
+        .enumerate()
+        .filter(|(_, sink)| !sink.inputs.is_empty())
+        .collect();
+    prop_assert_eq!(&wired, &expected);
+    prop_assert_eq!(sinks.records.len(), expected.len());
+    let compute = def
+        .compute_nodes()
+        .iter()
+        .enumerate()
+        .flat_map(|(i, node)| (0..node.inputs.len()).map(move |index| compute(i, index)));
+    let dense_sites: Vec<EdgeOccurrence> = compute
+        .chain(dense.iter().enumerate().flat_map(|(i, sink)| {
+            (0..sink.inputs.len()).map(move |index| sink_occurrence(i, index))
+        }))
+        .collect();
+    prop_assert_eq!(def.edge_sites().collect::<Vec<_>>(), dense_sites);
+    prop_assert_eq!(
+        def.enters_visit(),
+        !def.compute_nodes().is_empty() || !expected.is_empty()
+    );
+    prop_assert_eq!(format!("{sinks:?}"), format!("{dense:?}"));
+    let json = serde_json::to_value(def).unwrap();
+    prop_assert_eq!(
+        &json["output_sinks"],
+        &serde_json::to_value(&dense).unwrap()
+    );
+    let decoded: CgpGraphBackendDef = serde_json::from_value(json).unwrap();
+    prop_assert_eq!(&decoded, def);
+    Ok(())
+}
+
+/// One of the container's public sink and bundle edits; each `pick` selects
+/// modulo what the graph holds and skips when it holds nothing.
+#[derive(Debug, Clone)]
+enum SparseEdit {
+    Push { sink: usize, weight: f32 },
+    Remove { pick: usize },
+    Retarget { pick: usize },
+    Split { pick: usize },
+    SetWeight { pick: usize, weight: f32 },
+    Replace { sink: usize, inputs: Vec<GraphEdge> },
+    AddRing { kind: usize, offset: u8 },
+    RemoveBundle { pick: usize },
+    Relocate { pick: usize, offset: u8 },
+    Detach { pick: usize },
+}
+
+fn sparse_edit_strategy() -> impl Strategy<Value = SparseEdit> {
+    let sink = 0..FIXED_SINK_COUNT;
+    prop_oneof![
+        (sink.clone(), -4.0f32..4.0).prop_map(|(sink, weight)| SparseEdit::Push { sink, weight }),
+        any::<usize>().prop_map(|pick| SparseEdit::Remove { pick }),
+        any::<usize>().prop_map(|pick| SparseEdit::Retarget { pick }),
+        any::<usize>().prop_map(|pick| SparseEdit::Split { pick }),
+        (any::<usize>(), -4.0f32..4.0)
+            .prop_map(|(pick, weight)| SparseEdit::SetWeight { pick, weight }),
+        (sink, edges_strategy()).prop_map(|(sink, inputs)| SparseEdit::Replace { sink, inputs }),
+        (0usize..3, 0u8..8).prop_map(|(kind, offset)| SparseEdit::AddRing { kind, offset }),
+        any::<usize>().prop_map(|pick| SparseEdit::RemoveBundle { pick }),
+        (any::<usize>(), 0u8..8).prop_map(|(pick, offset)| SparseEdit::Relocate { pick, offset }),
+        any::<usize>().prop_map(|pick| SparseEdit::Detach { pick }),
+    ]
+}
+
+fn picked<T: Copy>(items: &[T], pick: usize) -> Option<T> {
+    (!items.is_empty()).then(|| items[pick % items.len()])
+}
+
+fn apply_sparse_edit(def: &mut CgpGraphBackendDef, edit: SparseEdit) {
+    let refs = ring_refs();
+    let sites = sink_edge_sites(def);
+    let bundles: Vec<BundleId> = def.indexed_bundles().map(|(id, _)| id).collect();
+    match edit {
+        SparseEdit::Push { sink, weight } => {
+            def.push_edge(
+                EdgeSurface::SinkInput(sink),
+                GraphEdge::new(leaf(0), weight),
+            );
+        }
+        SparseEdit::Remove { pick } => {
+            if let Some(site) = picked(&sites, pick) {
+                def.remove_edge(site);
+            }
+        }
+        SparseEdit::Retarget { pick } => {
+            if let Some(site) = picked(&sites, pick) {
+                def.retarget_edge(site, leaf(0), &refs);
+            }
+        }
+        SparseEdit::Split { pick } => {
+            if let Some(site) = picked(&sites, pick) {
+                let identity = ComputeNode::new(ComputeNodeKind::Add, Vec::new());
+                def.split_edge(site, identity, &refs);
+            }
+        }
+        SparseEdit::SetWeight { pick, weight } => {
+            if let Some(site) = picked(&sites, pick) {
+                def.edge_mut(site).set_weight(weight);
+            }
+        }
+        SparseEdit::Replace { sink, inputs } => {
+            // A sink holding members keeps them: the bundle invariants.
+            if def.output_sinks()[sink]
+                .inputs
+                .iter()
+                .all(|edge| edge.membership().is_none())
+            {
+                let kind = OutputSinkKind::at_catalog_index(sink).expect("a catalog sink");
+                *def = def.clone().with_sink_inputs(kind, inputs);
+            }
+        }
+        SparseEdit::AddRing { kind, offset } => {
+            def.add_ring_bundle(RING, DirectedVoteKind::ALL[kind], offset);
+        }
+        SparseEdit::RemoveBundle { pick } => {
+            if let Some(bundle) = picked(&bundles, pick) {
+                def.remove_bundle(bundle);
+            }
+        }
+        SparseEdit::Relocate { pick, offset } => {
+            if let Some(bundle) = picked(&bundles, pick) {
+                let Wiring::Ring { kind, .. } = def.bundles()[bundle.index()].wiring else {
+                    panic!("every generated bundle is a ring");
+                };
+                def.relocate_bundle(bundle, ring_wiring(kind, offset));
+            }
+        }
+        SparseEdit::Detach { pick } => {
+            let members: Vec<EdgeOccurrence> = sites
+                .into_iter()
+                .filter(|&site| def.edge_at(site).membership().is_some())
+                .collect();
+            if let Some(member) = picked(&members, pick) {
+                let pattern = def.pattern(member, &refs);
+                def.detach_at(member, pattern);
+            }
+        }
+    }
+}
+
+proptest! {
+    /// Random sequences of sink and bundle edits keep the sparse storage's
+    /// invariant 1 after each edit, and every logical read agrees with the
+    /// 136-record catalog list (invariant 3).
+    #[test]
+    fn sparse_sink_edits_keep_the_storage_and_the_logical_reads(
+        base in def_strategy(),
+        edits in prop::collection::vec(sparse_edit_strategy(), 0..24),
+    ) {
+        let mut def = base;
+        assert_logical_reads(&def)?;
+        for edit in edits {
+            apply_sparse_edit(&mut def, edit);
+            assert_logical_reads(&def)?;
+        }
+    }
+}
+
+#[test]
+fn an_unwired_kind_reads_as_its_empty_record_of_that_kind() {
+    let def = CgpGraphBackendDef::new_with_fixed_outputs();
+    assert!(def.output_sinks().records.is_empty());
+    assert_eq!(def.output_sinks().wired().count(), 0);
+    for (i, kind) in OutputSinkKind::catalog().enumerate() {
+        let sink = &def.output_sinks()[i];
+        assert_eq!(sink.kind, kind);
+        assert!(sink.inputs.is_empty());
+        assert_eq!(def.sink(kind), sink);
+    }
+    assert!(def.output_sinks().get(FIXED_SINK_COUNT).is_none());
+}
+
+#[test]
+fn pushing_into_an_unwired_kind_materializes_it_and_removing_its_last_edge_drops_it() {
+    let mut def = CgpGraphBackendDef::new_with_fixed_outputs();
+    let eat = OutputSinkKind::ActionVote(VoteSink::Eat);
+    let surface = def.sink_surface(eat);
+    def.push_edge(surface, GraphEdge::new(leaf(0), 0.5));
+    let wired: Vec<usize> = def.output_sinks().wired().map(|(i, _)| i).collect();
+    assert_eq!(wired, vec![eat.catalog_index()]);
+    assert_eq!(def.output_sinks().records.len(), 1);
+    assert_eq!(def.sink(eat).inputs.len(), 1);
+
+    def.remove_edge(EdgeOccurrence::new(surface, 0));
+
+    assert!(def.output_sinks().records.is_empty());
+    assert!(def.output_sinks().index.iter().all(|&at| at == u8::MAX));
+    assert_eq!(def, CgpGraphBackendDef::new_with_fixed_outputs());
+}
+
+#[test]
+fn replacing_a_sinks_inputs_with_none_drops_its_record() {
+    let eat = OutputSinkKind::ActionVote(VoteSink::Eat);
+    let def = CgpGraphBackendDef::new_with_fixed_outputs()
+        .with_sink_inputs(eat, vec![GraphEdge::new(leaf(0), 0.5)]);
+    assert_eq!(def.output_sinks().records.len(), 1);
+
+    let def = def.with_sink_inputs(eat, Vec::new());
+
+    assert!(def.output_sinks().records.is_empty());
+}
+
+#[test]
+fn a_json_round_trip_of_a_sparse_graph_emits_every_sink_and_rebuilds_the_records() {
+    let def = CgpGraphBackendDef::new_with_fixed_outputs()
+        .with_sink_inputs(
+            OutputSinkKind::CustomOutput(3),
+            vec![GraphEdge::new(leaf(0), 0.5)],
+        )
+        .with_sink_inputs(
+            OutputSinkKind::ActionVote(VoteSink::Eat),
+            vec![GraphEdge::new(leaf(1), -1.0)],
+        );
+
+    let json = serde_json::to_value(&def).unwrap();
+    let decoded: CgpGraphBackendDef = serde_json::from_value(json.clone()).unwrap();
+
+    assert_eq!(
+        json["output_sinks"].as_array().unwrap().len(),
+        FIXED_SINK_COUNT
+    );
+    assert_eq!(decoded.output_sinks().records, def.output_sinks().records);
+    assert_eq!(decoded.output_sinks().records.len(), 2);
+    assert_eq!(decoded, def);
+}
+
+#[test]
+fn a_node_with_w_wired_sinks_stores_w_records_behind_24_inline_bytes() {
+    let def = founder_def();
+    let w = def
+        .output_sinks()
+        .iter()
+        .filter(|sink| !sink.inputs.is_empty())
+        .count();
+    assert!(w > 0 && w < FIXED_SINK_COUNT);
+    assert_eq!(def.output_sinks().records.len(), w);
+    assert_eq!(std::mem::size_of::<OutputSinks>(), 24);
 }

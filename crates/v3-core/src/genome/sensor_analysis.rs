@@ -14,16 +14,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::contracts::{
-    DynamicIntrospectionKey, InputReference, PerceptionRequirements, WorldInputKey,
-};
+use crate::contracts::{InputKey, InputReference, PerceptionRequirements, WorldInputKey};
 use crate::genome::cgp::{CgpGraphBackendDef, GraphSource, NodeClass};
 use crate::genome::cgp_analysis::{cgp_live_compute_indices, wired_surface_edges};
 use crate::genome::mesh_annotations::{
     collect_live_vm_instruction_indices, derive_mesh_annotations_with_reachable_indices,
     MeshReadClass,
 };
-use crate::genome::{BackendDef, CreatureGenome, VmInstruction};
+use crate::genome::vm_isa::{OperandRole, OperandValue, VmEffect};
+use crate::genome::{BackendDef, CreatureGenome};
 
 /// One decision-state input (T19.F05), in catalog order: the census key of
 /// the four decision references and `DynamicIntrospection(HopsThisTick)`.
@@ -46,31 +45,36 @@ impl DecisionInputKey {
         Self::PreviousOutcome,
     ];
 
-    /// The key of a decision-state reference; `None` for every other one.
+    /// The input vocabulary key this decision input is.
     #[must_use]
-    pub fn from_input_reference(reference: &InputReference) -> Option<Self> {
-        match reference {
-            InputReference::ActionVotes => Some(Self::ActionVotes),
-            InputReference::PreviousPassVotes => Some(Self::PreviousPassVotes),
-            InputReference::CommitCounts => Some(Self::CommitCounts),
-            InputReference::DynamicIntrospection(DynamicIntrospectionKey::HopsThisTick) => {
-                Some(Self::HopsThisTick)
-            }
-            InputReference::PreviousOutcome => Some(Self::PreviousOutcome),
-            _ => None,
+    pub const fn input_key(self) -> InputKey {
+        match self {
+            Self::ActionVotes => InputKey::ActionVotes,
+            Self::PreviousPassVotes => InputKey::PreviousPassVotes,
+            Self::CommitCounts => InputKey::CommitCounts,
+            Self::HopsThisTick => InputKey::HopsThisTick,
+            Self::PreviousOutcome => InputKey::PreviousOutcome,
         }
     }
 
-    /// Report label: the variant name.
+    /// The decision input a vocabulary key is; `None` for every other key.
+    #[must_use]
+    pub fn from_input_key(key: InputKey) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|decision| decision.input_key() == key)
+    }
+
+    /// The key of a decision-state reference; `None` for every other one.
+    #[must_use]
+    pub fn from_input_reference(reference: &InputReference) -> Option<Self> {
+        Self::from_input_key(InputKey::of(reference))
+    }
+
+    /// Report label: the vocabulary key's name.
     #[must_use]
     pub const fn as_key(self) -> &'static str {
-        match self {
-            Self::ActionVotes => "ActionVotes",
-            Self::PreviousPassVotes => "PreviousPassVotes",
-            Self::CommitCounts => "CommitCounts",
-            Self::HopsThisTick => "HopsThisTick",
-            Self::PreviousOutcome => "PreviousOutcome",
-        }
+        self.input_key().name()
     }
 }
 
@@ -116,16 +120,17 @@ pub fn sensor_census(genome: &CreatureGenome, reachable_indices: &[usize]) -> Se
         match &node.backend_def {
             BackendDef::Vm(vm) => {
                 for instruction_idx in collect_live_vm_instruction_indices(vm) {
-                    match vm.program.get(instruction_idx) {
-                        Some(VmInstruction::ReadInput { ref_idx, .. }) => {
-                            census.insert_input(node.input_refs.get(*ref_idx as usize));
-                        }
-                        Some(
-                            VmInstruction::LoadSlot { .. }
-                            | VmInstruction::LoadSlotImm { .. }
-                            | VmInstruction::LoadSlotPrev { .. },
-                        ) => census.reads_shared_memory = true,
-                        _ => {}
+                    let Some(instruction) = vm.program.get(instruction_idx) else {
+                        continue;
+                    };
+                    if let Some(ref_idx) = instruction
+                        .operand(OperandRole::InputReference)
+                        .and_then(OperandValue::as_u16)
+                    {
+                        census.insert_input(node.input_refs.get(usize::from(ref_idx)));
+                    }
+                    if matches!(instruction.effect(), VmEffect::SharedMemoryRead(_)) {
+                        census.reads_shared_memory = true;
                     }
                 }
             }
@@ -201,11 +206,15 @@ pub fn live_vm_world_reads(
             continue;
         };
         for instruction_idx in collect_live_vm_instruction_indices(vm) {
-            let Some(VmInstruction::ReadInput { ref_idx, .. }) = vm.program.get(instruction_idx)
+            let Some(ref_idx) = vm
+                .program
+                .get(instruction_idx)
+                .and_then(|instruction| instruction.operand(OperandRole::InputReference))
+                .and_then(OperandValue::as_u16)
             else {
                 continue;
             };
-            let Some(InputReference::World(key)) = node.input_refs.get(*ref_idx as usize) else {
+            let Some(InputReference::World(key)) = node.input_refs.get(usize::from(ref_idx)) else {
                 continue;
             };
             *counts.entry(*key).or_insert(0) += 1;
@@ -474,7 +483,7 @@ mod tests {
         for load in loads {
             let census = census_of(&vm_node(
                 vec![
-                    load.clone(),
+                    load,
                     VmInstruction::WriteInternalPayload {
                         slot_idx: 0,
                         src: 1,
@@ -499,7 +508,7 @@ mod tests {
             VmInstruction::ClearSlot { slot_idx: 0 },
         ];
         for write in writes {
-            let census = census_of(&vm_node(vec![write.clone(), VmInstruction::Halt], vec![]));
+            let census = census_of(&vm_node(vec![write, VmInstruction::Halt], vec![]));
             assert!(
                 !census.reads_any_stateful(),
                 "{write:?} is a write, not a read"

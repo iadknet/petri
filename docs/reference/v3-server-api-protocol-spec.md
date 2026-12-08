@@ -1,6 +1,6 @@
 # V3 Server API and Protocol Spec
 
-Reference specification for canonical v3alpha19 server HTTP/WebSocket contracts,
+Reference specification for canonical v3alpha25 server HTTP/WebSocket contracts,
 lifecycle transitions, and error semantics.
 
 Status: Active
@@ -21,7 +21,7 @@ Related references:
 ## 1. Purpose and Scope
 
 This document defines:
-- v3alpha19 protocol-version posture;
+- v3alpha25 protocol-version posture;
 - canonical HTTP endpoint contracts for simulation lifecycle, status/frame, and
   config read/patch surfaces;
 - canonical WebSocket event envelope and payload mapping;
@@ -50,9 +50,33 @@ Current viewport-transport addenda:
 Version contract:
 - `protocol_version` is required in all top-level HTTP responses and WebSocket
   event envelopes.
-- Canonical value: `"v3alpha19"`.
-- Breaking payload changes require protocol-version bump. `v3alpha19`
-  (T29.F02) deleted the `chance` of the config's `mutation.capacity` and
+- Canonical value: `"v3alpha25"`.
+- Breaking payload changes require protocol-version bump. `v3alpha25`
+  (T31.F02) adds a modulation's `expectation_rate` and a learner's
+  `expectation` beside its `trace` (the creature brain's `learner` and the
+  `learning` poll's edges). `v3alpha24`
+  (T27.F04) adds the input key `OwnSignals` (family `static`) and the
+  sampled tick's `static_inputs.signals`. `v3alpha23`
+  (T28.F03) adds the `world_barrier_diff` WebSocket event. `v3alpha22`
+  (T27.F02) adds the `WriteSignal` sink and opcode, the `signal` write
+  class, the creature detail's `signals`, a VM brain's `signal_channels`,
+  each tick's `signal_writes`, and widens the `debug_perception` `nearby`
+  array to 72. `v3alpha21`
+  (T28.F02) replaced the action log's `food_type` with `material`
+  (`{kind: "food", food_type}`, `{kind: "barrier"}` or `null`), added the
+  `{kind: "barrier"}` carry slot and added the `world_barriers` WebSocket
+  event for a barrier-only static change. `v3alpha20`
+  (T28.F01) added the `PickUp` and `Place` kinds (`{"Directed":["PickUp",d]}`
+  and `{"Directed":["Place",d]}` sinks, the `PickUpSlot` and `PlaceSlot`
+  parameter fields, `WorldAction::PickUp { direction, slot }` and
+  `WorldAction::Place { direction, slot }`, action types `PickUp` and
+  `Place`, action-log results `SlotOccupied`, `SlotEmpty` and `NoRoom` and a
+  pick-up's or place's `food_type`), the creature detail's `carried` slots,
+  the status payload's `pick_up` and `place` last-tick counts, and the
+  config's `energy.costs.handling_cost` and `energy.costs.load_per_slot`;
+  the input keys `CarriedSlot0` to `CarriedSlot3` and the sampled tick's
+  `static_inputs.carried`.
+  `v3alpha19` (T29.F02) deleted the `chance` of the config's `mutation.capacity` and
   `mutation.share` blocks. `v3alpha18`
   (T25.F12) replaced the brain's member `scope` with `policy` and `credits`,
   made an edge learner carry one wire `Learning` and its `source`, and gave
@@ -147,7 +171,7 @@ Base path: `/v3`.
 
 ### 4.1 `POST /v3/simulation/startup`
 
-Request (conceptual v3alpha19 shape):
+Request (conceptual v3alpha25 shape):
 
 ```json
 {
@@ -226,7 +250,9 @@ Request (conceptual v3alpha19 shape):
       "eat_reward_per_food": 5.0,
       "noop_cost": 0.4,
       "reproduce_cost": 0.1,
-      "reproduce_attempt_cost": 1.0
+      "reproduce_attempt_cost": 1.0,
+      "handling_cost": 0.05,
+      "load_per_slot": 0.05
     }
   },
   "runtime": {
@@ -238,7 +264,8 @@ Request (conceptual v3alpha19 shape):
     }
   },
   "mutation": {
-    "per_unit_rate": 0.005705882352941176,
+    "per_unit_rate": 0.005574712643678161,
+    "body_per_unit_rate": 0.1,
     "phenotype": {
       "channel_step": 1,
       "channel_change_chance": 0.001,
@@ -261,11 +288,12 @@ Request rules:
 - Startup/config keyspace is canonical from `v3-world-grid-spec.md` and
   `v3-runtime-config-spec.md`.
 - Mutation tuning lives at top-level `mutation.*` in the startup/config keyspace
-  (not under `runtime.*`). `mutation.per_unit_rate` is the only mutation-count
-  field: each birth requests `Binomial(genome_size(), per_unit_rate)` events,
-  drawn per chromosome (brain, then the five body genes, T29.F02), and the
-  drift walk draws the same rule on the canonical founder's 80 brain and 5
-  body units. The keys of the retired per-birth rules (T11.F20, and the
+  (not under `runtime.*`). `mutation.per_unit_rate` and
+  `mutation.body_per_unit_rate` are the mutation-count fields: each birth
+  draws one trial per unit per chromosome, brain units at `per_unit_rate`,
+  then body genes at `body_per_unit_rate` (T29.F02, T29.F04;
+  [`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical)), and the drift walk draws the same rule on the canonical founder's
+  units. The keys of the retired per-birth rules (T11.F20, and the
   `chance` of `mutation.capacity` and `mutation.share`, T29.F02) are unknown
   fields and are rejected.
 - `population.initial_creatures` and `population.founder_profile` are
@@ -284,7 +312,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "idle",
   "tick": 0,
   "config_digest": "sha256:<hex>",
@@ -305,7 +333,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "running",
   "tick": 123
 }
@@ -320,7 +348,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "paused",
   "tick": 123
 }
@@ -349,7 +377,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "paused",
   "tick": 124,
   "steps_applied": 1
@@ -362,7 +390,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "running",
   "tick": 124,
   "population": 48,
@@ -416,7 +444,7 @@ Response (full sparse frame):
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "running",
   "tick": 124,
   "width": 1600,
@@ -465,7 +493,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "paused",
   "config": {
     "population": {
@@ -542,7 +570,9 @@ Response:
         "eat_reward_per_food": 5.0,
         "noop_cost": 0.4,
         "reproduce_cost": 0.1,
-        "reproduce_attempt_cost": 1.0
+        "reproduce_attempt_cost": 1.0,
+        "handling_cost": 0.05,
+        "load_per_slot": 0.05
       }
     },
     "runtime": {
@@ -554,7 +584,8 @@ Response:
       }
     },
     "mutation": {
-      "per_unit_rate": 0.005705882352941176,
+      "per_unit_rate": 0.005574712643678161,
+      "body_per_unit_rate": 0.1,
       "phenotype": {
         "channel_step": 1,
         "channel_change_chance": 0.001,
@@ -608,7 +639,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "state": "paused",
   "config": { "...": "effective config" }
 }
@@ -639,7 +670,7 @@ Response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "status": "recording",
   "ticks_requested": 5,
   "include_perception_debug": false
@@ -652,7 +683,7 @@ Recording response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "status": "recording",
   "ticks_completed": 2,
   "ticks_remaining": 3
@@ -663,7 +694,7 @@ Complete response:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "status": "complete",
   "sample": {
     "creature_id": 7,
@@ -698,7 +729,7 @@ Execution-sampler rules:
   `debug_perception` is `null`
 - when the request asked for perception debugging, `debug_perception` contains
   the extended-perception snapshot for that tick: `area_food`, `area_barrier`
-  and `area_occupancy` (7 each) and `nearby` (40, the `NearbyCreature`
+  and `area_occupancy` (7 each) and `nearby` (72, the `NearbyCreature`
   layout of sensor spec Section 5.4)
 - sampler route payload is `route { kind, raw_value, resolved_target_index }`
 - VM trace route scalar field is `final_route_value`
@@ -708,11 +739,11 @@ Execution-sampler rules:
     `applied`, `applied_value`
 - each tick carries `passes[]`, one record per pass (T19.F04): `pass_index`,
   `end_reason` (`Decided`, `PassCapReached`, `NoTargets`, `MissingNode`,
-  `EnergyExhausted`), `votes` (39 floats in `VoteSink` catalog order, the
+  `EnergyExhausted`), `votes` (57 floats in `VoteSink` catalog order, the
   pass's final vote vector), `best` (each kind's chosen sink in kind order
-  `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, a `VoteSink` such as `"Eat"` or
-  `{"Directed":["Move",3]}`; the heading tie's choice for a directed kind), `bars` (five
-  integers, the bars the pass started with), `effective_votes` (five floats,
+  `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, `PickUp`, `Place`, a `VoteSink` such as `"Eat"` or
+  `{"Directed":["Move",3]}`; the heading tie's choice for a directed kind), `bars` (seven
+  integers, the bars the pass started with), `effective_votes` (seven floats,
   kind order, `drive + best − bar` for a directed kind), `committed` (the action the pass committed, or `null`), and
   `hops`
 - each tick carries `heading`, the direction string (`"N"` to `"NW"`) the
@@ -720,18 +751,24 @@ Execution-sampler rules:
 - each tick carries `termination_reason` (`NoDecision`, `TerminateVoted`,
   `ActionCapReached`, `EnergyExhausted`) and `commit_counts`, the final
   per-kind bars (commits of each kind this tick)
+- each tick carries `signal_writes`, eight entries by channel: the tick's
+  committed signal write, `null` where nothing wrote (T27.F02)
 - each hop carries `pass_index` beside the tick-wide `hop_index`, and
-  `vote_contribution`, the 39 floats that hop committed; zeros when the
+  `vote_contribution`, the 57 floats that hop committed; zeros when the
   dispatch ended exhausted and committed nothing
 - each hop carries `decision_inputs` (T19.F06), the decision-state values
   the dispatch's inputs resolved against, each as the input read returns
-  it: `action_votes` (39, `ActionVotes`), `previous_pass_votes` (39,
-  `PreviousPassVotes`), `commit_counts` (5 floats, `CommitCounts`), and
+  it: `action_votes` (57, `ActionVotes`), `previous_pass_votes` (57,
+  `PreviousPassVotes`), `commit_counts` (7 floats, `CommitCounts`), and
   `hops_this_tick` (`HopsThisTick`); they are what the node could read, not
   proof of a read
+- `static_inputs.carried` holds the four carry slot codes the `CarriedSlot`
+  inputs read (0 empty, 1 food; T28.F01)
 - `static_inputs.previous_outcome` holds the four scaled `PreviousOutcome`
   channels the genome reads (`EnergyDelta`, `ActionSuccess`, `DamageDelta`,
   `OffspringSuccess`)
+- `static_inputs.signals` holds the eight held signals the `OwnSignals`
+  input reads, by channel (T27.F04)
 - a hop's `route` is recorded exactly when the pass loop applies one: `null`
   on a dispatch that ended exhausted or decided its pass; kept on a route
   toward a missing node and on the route taken just before the per-pass cap.
@@ -754,14 +791,14 @@ Query parameters (all optional):
   `entry.tick > since_tick` are returned. Omit for the full log.
 - `exclude` (string) — comma-separated field names to omit from the response.
   Valid values: `brain`, `learning`, `action_log`, `shared_memory`,
-  `diagnostics`. Excluded fields are absent from the JSON (not set to null).
+  `signals`, `diagnostics`. Excluded fields are absent from the JSON (not set to null).
   Unknown names are silently ignored.
 
 Response (full, no query parameters):
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "id": 7,
   "position": { "x": 10, "y": 22 },
   "energy": 41.0,
@@ -781,6 +818,7 @@ Response (full, no query parameters):
   "latest_tick": 84,
   "brain": { "entry_node_id": 0, "nodes": ["..."] },
   "shared_memory": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
+  "signals": [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0],
   "action_log": [
     {
       "tick": 84,
@@ -790,7 +828,7 @@ Response (full, no query parameters):
       "energy_before": 35.5,
       "energy_after": 41.0,
       "amount": 6.0,
-      "food_type": 0,
+      "material": { "kind": "food", "food_type": 0 },
       "priority_bid": 0.5
     }
   ]
@@ -801,7 +839,7 @@ Field definitions:
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `protocol_version` | string | Always `"v3alpha19"`. |
+| `protocol_version` | string | Always `"v3alpha25"`. |
 | `id` | u64 | Creature FFI ID. |
 | `position` | `{x, y}` | Current grid position. |
 | `energy` | f32 | Current energy level. |
@@ -810,12 +848,14 @@ Field definitions:
 | `age` | u64 | Ticks alive. |
 | `generation` | u64 | Reproduction generation (0 = founder). |
 | `heading` | string | Direction of the creature's last committed `Move` (`"N"` to `"NW"`); at birth the step from its parent, at seeding a drawn direction (T11.F30). |
+| `carried` | array | The four carry slots in slot order (T28.F01): `null` for an empty slot, `{kind: "food", food_type, amount}` for a carried bite of food in density units, or `{kind: "barrier"}` for a carried barrier (T28.F02). |
 | `complexity` | u32 | Genome complexity (node count). |
 | `phenotype` | object | Visual phenotype state. |
 | `latest_tick` | u64 | Tick of the most recent action_log entry (0 if empty). Always present, even when `action_log` is excluded. Used as cursor for `since_tick`. |
-| `brain` | object | The brain as the simulation applies it (T30.F01; omitted when `exclude` contains `brain`): `entry_node_id` and per node its `annotation` (reachability, read and write classes, liveness), flat `input_refs`, `backend` and route `targets`. A Graph backend lists `compute_nodes` and `output_sinks`, each `{kind, edges}`; an edge carries `source`, `own`, `genomic` (the composed weight), `applied` (the weight in force) and, for a member, `member: {bundle, policy, credits, site?, field?, pattern, scale}` (`policy` `inherit`, `static` or `own`, T25.F12) and, for an edge learner, `learner: {rule, learning_rate, weight_clamp, lamarckian, modulation?, retention, source, initialized, learned?, trace?}` (the learner's effective learning, one wire `Learning`, and `source` `lone`, `own` or `member_default`); its `bundles` list `{source, wiring, scale, scale_learning?, member_default?, learned_scale?, coordinates: [{field, site, member?}]}`, each slot a wire `Learning` and each coordinate's `member` the `{surface, container, edge}` location of the member sitting there (omitted for a hole, T30.F14). The wire `Scope` and `LearnerScope` are gone (`PROTOCOL_VERSION` `v3alpha18`, T25.F12). A VM backend carries `register_count`, `constants` and `program`. Every number is read from a genome or runtime read API. |
+| `brain` | object | The brain as the simulation applies it (T30.F01; omitted when `exclude` contains `brain`): `entry_node_id` and per node its `annotation` (reachability, read and write classes, liveness), flat `input_refs`, `backend` and route `targets`. A Graph backend lists `compute_nodes` and `output_sinks`, each `{kind, edges}`; an edge carries `source`, `own`, `genomic` (the composed weight), `applied` (the weight in force) and, for a member, `member: {bundle, policy, credits, site?, field?, pattern, scale}` (`policy` `inherit`, `static` or `own`, T25.F12) and, for an edge learner, `learner: {rule, learning_rate, weight_clamp, lamarckian, modulation?, retention, source, initialized, learned?, trace?}` (the learner's effective learning, one wire `Learning`, and `source` `lone`, `own` or `member_default`); its `bundles` list `{source, wiring, scale, scale_learning?, member_default?, learned_scale?, coordinates: [{field, site, member?}]}`, each slot a wire `Learning` and each coordinate's `member` the `{surface, container, edge}` location of the member sitting there (omitted for a hole, T30.F14). The wire `Scope` and `LearnerScope` are gone (`PROTOCOL_VERSION` `v3alpha18`, T25.F12). A VM backend carries `register_count`, `constants`, `program` and `signal_channels`, the held channel each `WriteSignal` writes by program index (`VmInstruction::signal_channel`, T27.F02; omitted for a program without one). Every number is read from a genome or runtime read API. |
 | `learning` | array | Per Graph node with a dynamic edge: `{node_id, edges: [{surface: "compute" \| "sink", container, edge, applied, learned?, trace?, initialized?}], scales: [{group, learned?, initialized}]}`, every learner and passive member in canonical edge order, a learner adding `initialized` and, once initialized, `learned` and `trace`. Built by one merge-walk; computed on every request; omitted when no node carries a dynamic edge or `exclude` contains `learning`. |
 | `shared_memory` | `f32[]` | 16-slot creature shared memory (omitted when `exclude` contains `shared_memory`). |
+| `signals` | `f32[]` | The eight held signal values by channel (T27.F02; omitted when `exclude` contains `signals`). |
 | `action_log` | array | Action log entries (omitted when `exclude` contains `action_log`). |
 
 `ActionLogEntry` field definitions:
@@ -823,13 +863,13 @@ Field definitions:
 | Field | Type | Description |
 |-------|------|-------------|
 | `tick` | u64 | Simulation tick when the action was executed. |
-| `action_type` | string | One of `NoOp`, `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`. |
-| `result` | string | One of `Success`, `NoFood`, `Blocked`, `InvalidTarget`, `AgeConstraints`, `EnergyConstraints`, `PopulationCap`, `TransferredAndKilled`, `NoVictim`, `NoRecipient`. A steal with no victim or nothing to take is `NoVictim`; a give with no recipient is `NoRecipient` and one with nothing to give `EnergyConstraints`. |
+| `action_type` | string | One of `NoOp`, `Eat`, `Move`, `Reproduce`, `StealEnergy`, `GiveEnergy`, `PickUp`, `Place`. |
+| `result` | string | One of `Success`, `NoFood`, `Blocked`, `InvalidTarget`, `AgeConstraints`, `EnergyConstraints`, `PopulationCap`, `TransferredAndKilled`, `NoVictim`, `NoRecipient`. A steal with no victim or nothing to take is `NoVictim`; a give with no recipient is `NoRecipient` and one with nothing to give `EnergyConstraints`. A pick-up or place ends in `Success`, `Blocked` (an off-world or barrier target), `SlotOccupied`, `NoFood`, `SlotEmpty` or `NoRoom` (T28.F01). |
 | `direction` | u8 | Direction parameter (0-7 cardinal+diagonal, 255 = N/A). |
 | `energy_before` | f32 | Creature energy before the action. |
 | `energy_after` | f32 | Creature energy after the action (includes costs). |
-| `amount` | f32 | Action-specific amount (food consumed, energy stolen, energy given, transfer fraction in [0, 1] for Reproduce, 0 otherwise). |
-| `food_type` | u16 or null | Selected ordinary-food type for Eat; `null` for non-Eat actions. |
+| `amount` | f32 | Action-specific amount (food consumed, energy stolen, energy given, transfer fraction in [0, 1] for Reproduce, the food a pick-up took or a place set down, 1 for a barrier dug or built, 0 otherwise). |
+| `material` | object or null | What the action moved (T28.F02): `{kind: "food", food_type}` for an Eat's selected type or a successful pick-up's or place's food, `{kind: "barrier"}` for a barrier dug or built; `null` otherwise. |
 | `priority_bid` | f32 | Priority bid value for that tick. |
 
 `phenotype` sub-object:
@@ -857,7 +897,7 @@ Event envelope:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "event": "status",
   "tick": 124,
   "payload": {}
@@ -868,6 +908,24 @@ Allowed events:
 - `status`
 - `frame`
 - `health`
+- `world_static`: the full static payload (dimensions, barrier mask, food
+  types, fertility), sent by the subscribe priming and on a full static
+  change.
+- `world_barrier_diff` (T28.F03): `{projection_revision,
+  from_world_static_revision, world_static_revision, tick, added, removed}`
+  for a barrier-only static change (a creature's dig, build or death drop, a
+  barrier stroke or a pattern apply): the cells, as ascending indices
+  `y * width + x`, set (`added`) and cleared (`removed`) since the mask the
+  session was last sent at `from_world_static_revision`. A client whose
+  barrier state is at `from_world_static_revision` applies it; one past
+  `world_static_revision` ignores it; any other has a gap and re-sends its
+  `subscribe_view`, whose priming sends a full `world_static`.
+- `world_barriers` (T28.F02): `{world_static_revision, barrier_mask}`, the
+  full mask, for a barrier-only change whose diff would encode larger than
+  the mask. A session whose last full `world_static` is behind the last
+  non-barrier change gets a full `world_static` instead of either
+  (`v3-server-query-projection-spec.md` Section 5). The client replaces only
+  its mask and revision.
 
 Payload mapping:
 - `status` payload is the compact status payload (`state`, `population`,
@@ -965,7 +1023,7 @@ Envelope/payload consistency rules:
 Emission frequency:
 - Events are emitted once per completed tick while the simulation is `running`.
 - Implementations may throttle emission (for example emit every Nth tick) for
-  performance, but must document the throttle policy. The default v3alpha19
+  performance, but must document the throttle policy. The default v3alpha25
   behavior is per-tick emission.
 
 Ordering rules:
@@ -982,7 +1040,7 @@ All non-2xx HTTP responses use:
 
 ```json
 {
-  "protocol_version": "v3alpha19",
+  "protocol_version": "v3alpha25",
   "error": {
     "code": "validation_rejected",
     "message": "startup request failed validation",
@@ -1008,7 +1066,7 @@ Required error codes:
 
 ---
 
-## 7. Out-of-Scope API Surfaces (v3alpha19)
+## 7. Out-of-Scope API Surfaces (v3alpha25)
 
 Not part of this version:
 - `GET /v3/simulation/snapshot`
@@ -1030,7 +1088,7 @@ Snapshot import/export contracts require a follow-up spec.
 - Required observability semantics: `v3-evolution-observability-spec.md`
 - Local runner NDJSON output contract: `v3-cli-contract-spec.md`
 
-This file remains canonical for v3alpha19 server transport/API semantics.
+This file remains canonical for v3alpha25 server transport/API semantics.
 
 ---
 

@@ -23,14 +23,13 @@ use opentelemetry_proto::tonic::metrics::v1::{
 use opentelemetry_proto::tonic::resource::v1::Resource;
 use v3_core::contracts::votes::DirectedVoteKind;
 use v3_core::contracts::ActionType;
-use v3_core::ledger::DeathCause;
-use v3_core::mutation::event::Broadcast;
-use v3_core::mutation::{FORM_KEYS, WIRING_KEYS};
+use v3_core::ledger::{BarrierFlow, DeathCause, MaterialFlow};
+use v3_core::mutation::event::{Broadcast, BundleCreations};
 use v3_core::neighborhood::distributions::capacity_distribution;
 use v3_core::neighborhood::drives::DriveCensus;
 use v3_core::neighborhood::plasticity_census::{LearnedScales, PlasticityCensus};
 use v3_core::neighborhood::population::PopulationCensus;
-use v3_core::neighborhood::sensor_census::{sensor_use_census, world_input_catalog, SensorUseRow};
+use v3_core::neighborhood::sensor_census::{sensor_use_of, SensorUseRow};
 use v3_core::simulation::birth_age::{BirthOrder, BIRTH_PARENT_AGE_BOUNDS};
 use v3_core::simulation::reproductive_success::{CognitiveClass, ReproductiveSuccessTotals};
 use v3_core::simulation::stats::MutationValueTotals;
@@ -135,7 +134,8 @@ pub struct Census {
     pub mean_mesh_nodes: f64,
     pub mean_generation: f64,
     /// Per directed kind, in `DirectedVoteKind::ALL` order: creatures with a
-    /// path into the kind's drive (the `drives-v1` census).
+    /// path into the kind's drive (the
+    /// [`DRIVES_VERSION`](v3_core::neighborhood::drives::DRIVES_VERSION) census).
     pub drive_carriers: [u64; DirectedVoteKind::ALL.len()],
     /// Per directed kind: creatures repeating one source across the kind's
     /// direction sinks, the duplication a drive writes once.
@@ -145,6 +145,15 @@ pub struct Census {
     /// Per world input key of the world's catalog: creatures declaring,
     /// wiring and reading it. Every catalog key has a row, even at extinction.
     pub sensors: Vec<SensorUseRow>,
+    /// The food carried in the population's slots per food type index
+    /// (T28.F01, `PopulationCensus::food_carried_by_type`), one row per
+    /// configured type, zero included.
+    pub food_carried_by_type: Vec<f64>,
+    /// The barriers carried in the population's slots (T28.F02,
+    /// `PopulationCensus::barriers_carried`).
+    pub barriers_carried: u64,
+    /// The barrier cells on the grid (T28.F02, `WorldState::barrier_count`).
+    pub barrier_cells: u64,
 }
 
 impl Census {
@@ -152,20 +161,20 @@ impl Census {
     pub fn of(sim: &Simulation) -> Self {
         let census = PopulationCensus::of(sim);
         let population = census.population();
-        let catalog = world_input_catalog(sim);
-        let sensors = sensor_use_census(
-            &catalog,
-            sim.creatures.values().map(|c| {
-                [
-                    c.declared_world_inputs(),
-                    c.wired_world_inputs(),
-                    &c.last_mesh_world_reads,
-                ]
-            }),
-        );
+        let sensors = sensor_use_of(sim);
+        let mut food_carried_by_type = census.food_carried_by_type();
+        let type_count = sim.world.food().food_type_count();
+        if food_carried_by_type.len() < type_count {
+            food_carried_by_type.resize(type_count, 0.0);
+        }
+        let barriers_carried = census.barriers_carried();
+        let barrier_cells = sim.world.barrier_count();
         if population == 0 {
             return Self {
                 sensors,
+                food_carried_by_type,
+                barriers_carried,
+                barrier_cells,
                 ..Self::default()
             };
         }
@@ -183,6 +192,9 @@ impl Census {
         Self {
             plasticity,
             sensors,
+            food_carried_by_type,
+            barriers_carried,
+            barrier_cells,
             drive_carriers: drives.kinds.map(|kind| kind.drive_carriers),
             drive_fanout_creatures: drives.kinds.map(|kind| kind.fanout_creatures),
             population,
@@ -564,6 +576,20 @@ fn counters(f: &mut Families, s: &SimStats) {
         s.mortality.deaths_total,
     );
     f.push(
+        "petri.run.signal_writes".to_owned(),
+        Kind::Sum,
+        "",
+        s.signal_writes_by_channel
+            .iter()
+            .enumerate()
+            .map(|(channel, &writes)| {
+                (
+                    vec![("petri.signal_channel", channel.to_string())],
+                    Value::Int(writes),
+                )
+            }),
+    );
+    f.push(
         "petri.run.deaths_by_cause".to_owned(),
         Kind::Sum,
         "",
@@ -787,32 +813,23 @@ fn mutations(f: &mut Families, s: &SimStats) {
 
     // T25.F11: bundles the four creation operators committed, by wiring and
     // creation form, summed over operators; all six series exported.
-    let mut created = [[0u64; 2]; 3];
+    let mut created = BundleCreations::ZERO;
     for by_operator in s.bundles_created_total.values() {
-        for (row, add) in created.iter_mut().zip(by_operator) {
-            for (count, add) in row.iter_mut().zip(add) {
-                *count += add;
-            }
-        }
+        created.merge(by_operator);
     }
     f.push(
         run_name("bundles_created"),
         Kind::Sum,
         "",
-        WIRING_KEYS
-            .iter()
-            .enumerate()
-            .flat_map(|(wiring, wiring_key)| {
-                FORM_KEYS.iter().enumerate().map(move |(form, form_key)| {
-                    (
-                        vec![
-                            ("petri.wiring", (*wiring_key).to_owned()),
-                            ("petri.form", (*form_key).to_owned()),
-                        ],
-                        created[wiring][form].into(),
-                    )
-                })
-            }),
+        created.iter().map(|(wiring, form, count)| {
+            (
+                vec![
+                    ("petri.wiring", wiring.to_owned()),
+                    ("petri.form", form.as_key().to_owned()),
+                ],
+                count.into(),
+            )
+        }),
     );
 
     // T25.F12: committed learning edits by their reach, both series always
@@ -935,7 +952,90 @@ fn outcomes(f: &mut Families, s: &SimStats) {
         &s.give_actions_by_result,
         |k| k.as_key().to_owned(),
     );
+    carrying(f, s);
 }
+
+/// The pick-up and place totals by result and by slot, and the material
+/// ledger by flow and food type (T28.F01).
+fn carrying(f: &mut Families, s: &SimStats) {
+    for (kind, totals) in [
+        ("pick_up", &s.carrying.pick_up),
+        ("place", &s.carrying.place),
+    ] {
+        for (field, value) in [
+            ("attempted", totals.attempted),
+            ("applied", totals.applied),
+            ("rejected", totals.rejected),
+        ] {
+            f.scalar(
+                run_name(&format!("{kind}_actions_{field}")),
+                Kind::Sum,
+                value,
+            );
+        }
+        f.counts(
+            run_name(&format!("{kind}_actions_by_result")),
+            "petri.result",
+            &totals.by_result,
+            |k| k.as_key().to_owned(),
+        );
+        f.push(
+            run_name(&format!("{kind}_by_slot")),
+            Kind::Sum,
+            "",
+            totals
+                .by_slot
+                .iter()
+                .enumerate()
+                .map(|(slot, &count)| (vec![("petri.slot", slot.to_string())], Value::Int(count))),
+        );
+    }
+    let flows = &s.material_flows;
+    f.push(
+        "petri.run.material_flows".to_owned(),
+        Kind::Sum,
+        "",
+        MaterialFlow::ALL.iter().flat_map(|&row| {
+            flows
+                .row(row)
+                .iter()
+                .enumerate()
+                .map(move |(index, &amount)| {
+                    (
+                        vec![
+                            ("petri.flow", row.as_key().to_owned()),
+                            ("petri.food_type", index.to_string()),
+                        ],
+                        Value::Double(amount),
+                    )
+                })
+        }),
+    );
+    f.push(
+        "petri.run.barrier_flows".to_owned(),
+        Kind::Sum,
+        "",
+        BarrierFlow::ALL.iter().map(|&flow| {
+            (
+                vec![("petri.flow", flow.as_key().to_owned())],
+                Value::Int(flows.barriers(flow)),
+            )
+        }),
+    );
+}
+
+/// The `petri.action` value of each action type's per-tick count, the
+/// metric and the tick span's `petri.actions.*` keys.
+pub(crate) const TICK_ACTION_KEYS: [(ActionType, &str); ActionType::ALL.len()] = [
+    (ActionType::Move, "move"),
+    (ActionType::Eat, "eat"),
+    (ActionType::NoOp, "noop"),
+    (ActionType::Reproduce, "reproduce"),
+    (ActionType::StealEnergy, "steal"),
+    (ActionType::GiveEnergy, "give"),
+    (ActionType::PickUp, "pick_up"),
+    (ActionType::Place, "place"),
+];
 
 /// The per-tick values and the census, sampled at the snapshot tick.
 fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
@@ -944,15 +1044,12 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
         "petri.tick.actions".to_owned(),
         sampled,
         "",
-        [
-            ("move", s.last_tick_move),
-            ("eat", s.last_tick_eat),
-            ("noop", s.last_tick_noop),
-            ("reproduce", s.last_tick_reproduce),
-            ("steal", s.last_tick_steal),
-            ("give", s.last_tick_give),
-        ]
-        .map(|(action, count)| (vec![("petri.action", action.to_owned())], count.into())),
+        TICK_ACTION_KEYS.map(|(action, key)| {
+            (
+                vec![("petri.action", key.to_owned())],
+                s.last_tick_actions[action].into(),
+            )
+        }),
     );
     tick_gauges!(f, s;
         last_tick_predation_kills => "predation_kills",
@@ -1038,7 +1135,10 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
                 .zip(counts)
                 .map(|(kind, count)| {
                     (
-                        vec![("petri.drive_kind", drive_kind_key(*kind).to_owned())],
+                        vec![(
+                            "petri.drive_kind",
+                            kind.vote_kind().action_type().flow_key().to_owned(),
+                        )],
                         count.into(),
                     )
                 }),
@@ -1063,14 +1163,37 @@ fn tick_values(f: &mut Families, s: &SimStats, census: &Census) {
             }),
         );
     }
+    f.push(
+        "petri.tick.food_carried_by_type".to_owned(),
+        sampled,
+        "",
+        census
+            .food_carried_by_type
+            .iter()
+            .enumerate()
+            .map(|(index, &carried)| {
+                (vec![("petri.food_type", index.to_string())], carried.into())
+            }),
+    );
+    f.scalar(
+        "petri.tick.barriers_carried".to_owned(),
+        sampled,
+        census.barriers_carried,
+    );
+    f.scalar(
+        "petri.tick.barrier_cells".to_owned(),
+        sampled,
+        census.barrier_cells,
+    );
     plasticity_values(f, &census.plasticity);
 }
 
-/// The plasticity census families (T25.F06, T25.F07, T25.F09): at most two
-/// attributes per family; the edges by pathway and surface, by rule, by
-/// inheritance, by source and by retention, drift and at-clamp by surface,
-/// the learned scales, their drift and those at their bound by inheritance,
-/// and the learned scales by retention.
+/// The plasticity census families (T25.F06, T25.F07, T25.F09, T31.F01): at
+/// most two attributes per family; the edges by pathway and surface, by
+/// rule, by inheritance, by source and by retention, drift and at-clamp by
+/// surface, the learned scales, their drift and those at their bound by
+/// inheritance, the learned scales by retention, and the reward-modulated
+/// edges by outcome channel and surface and scales by outcome channel.
 fn plasticity_values(f: &mut Families, plasticity: &PlasticityCensus) {
     let sampled = Kind::Gauge { sampled: true };
     f.scalar(
@@ -1147,6 +1270,35 @@ fn plasticity_values(f: &mut Families, plasticity: &PlasticityCensus) {
             )
         }),
     );
+    f.push(
+        "petri.tick.plastic_edges_by_reward_source".to_owned(),
+        sampled,
+        "",
+        plasticity
+            .reward_source_cells()
+            .map(|(reward_source, surface, edges)| {
+                (
+                    vec![
+                        ("petri.plasticity_reward_source", reward_source.to_owned()),
+                        ("petri.surface", surface.to_owned()),
+                    ],
+                    edges.into(),
+                )
+            }),
+    );
+    f.push(
+        "petri.tick.learned_scales_by_reward_source".to_owned(),
+        sampled,
+        "",
+        plasticity
+            .reward_source_scales()
+            .map(|(reward_source, scales)| {
+                (
+                    vec![("petri.plasticity_reward_source", reward_source.to_owned())],
+                    scales.into(),
+                )
+            }),
+    );
     let by_inheritance = |read: fn(&LearnedScales) -> Value| {
         plasticity.scale_cells().map(move |(inheritance, cell)| {
             (
@@ -1189,16 +1341,6 @@ fn plasticity_values(f: &mut Families, plasticity: &PlasticityCensus) {
             .surface_totals()
             .map(|(key, _, at_clamp)| (vec![("petri.surface", key.to_owned())], at_clamp.into())),
     );
-}
-
-/// The `petri.drive_kind` attribute value of a directed kind.
-fn drive_kind_key(kind: DirectedVoteKind) -> &'static str {
-    match kind {
-        DirectedVoteKind::Move => "move",
-        DirectedVoteKind::Reproduce => "reproduce",
-        DirectedVoteKind::StealEnergy => "steal_energy",
-        DirectedVoteKind::GiveEnergy => "give_energy",
-    }
 }
 
 /// Encodes one snapshot as an OTLP metrics request.

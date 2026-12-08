@@ -434,16 +434,43 @@ struct Overlay {
     bytes: u64,
 }
 
-fn load_overlays(params: &RunParams, size: u16) -> Result<Vec<Overlay>, LabError> {
-    let resolve = |content: &Value| resolve_arm(Some(content), size, params.start_energy);
-    let content = json!({"mutation": {"per_unit_rate": 0.0}});
-    let mut overlays = vec![Overlay {
+/// The built-in `mutation-off` arm: the reference config with every
+/// chromosome's supply off ([`MutationConfig::disable_supply`]), recorded as
+/// the `mutation` keys that differ from the reference's, serialized from the
+/// resolved config.
+///
+/// [`MutationConfig::disable_supply`]: v3_core::config::MutationConfig::disable_supply
+fn mutation_off(reference: &SimulationConfig) -> Overlay {
+    let mut config = reference.clone();
+    config.mutation.disable_supply();
+    let block = |c: &SimulationConfig| {
+        serde_json::to_value(&c.mutation)
+            .expect("config serializes")
+            .as_object()
+            .cloned()
+            .expect("the mutation block is an object")
+    };
+    let reference_block = block(reference);
+    let changed: serde_json::Map<String, Value> = block(&config)
+        .into_iter()
+        .filter(|(key, value)| reference_block.get(key) != Some(value))
+        .collect();
+    Overlay {
         name: "mutation-off".into(),
-        config: resolve(&content)?,
-        content,
+        content: json!({ "mutation": changed }),
+        config,
         genome: None,
         bytes: 0,
-    }];
+    }
+}
+
+fn load_overlays(
+    params: &RunParams,
+    size: u16,
+    reference: &SimulationConfig,
+) -> Result<Vec<Overlay>, LabError> {
+    let resolve = |content: &Value| resolve_arm(Some(content), size, params.start_energy);
+    let mut overlays = vec![mutation_off(reference)];
     for arm in &params.arms {
         let text = std::fs::read_to_string(&arm.overlay)
             .map_err(|error| LabError::Io(format!("{}: {error}", arm.overlay.display())))?;
@@ -471,7 +498,7 @@ fn run_in_pool(
     let scoring = params.scoring();
     let reference = resolve_arm(None, size, params.start_energy)?;
     let genomes = load_genomes(params, &reference)?;
-    let overlays = load_overlays(params, size)?;
+    let overlays = load_overlays(params, size, &reference)?;
 
     let default_name = format!("{}-{}-{}", params.assay.name(), params.seed, utc_stamp());
     let path = resolve_out(&lab_root.path, params.out.as_deref(), &default_name)?;
@@ -703,6 +730,29 @@ fn build_arms(
 mod tests {
     use super::*;
     use crate::eval::Exhausted;
+
+    /// The built-in `mutation-off` arm is the reference with every
+    /// chromosome's supply off, and its recorded content is those rates,
+    /// resolving back to the same config and classified a policy deviation.
+    #[test]
+    fn mutation_off_disables_every_chromosome_and_records_its_rates() {
+        let reference = resolve_arm(None, 48, 100.0).unwrap();
+        let off = mutation_off(&reference);
+        let mut expected = reference.clone();
+        expected.mutation.disable_supply();
+        let block = |c: &SimulationConfig| serde_json::to_value(&c.mutation).unwrap();
+        assert_eq!(block(&off.config), block(&expected));
+        assert_eq!(
+            off.content,
+            json!({"mutation": {"per_unit_rate": 0.0, "body_per_unit_rate": 0.0}})
+        );
+        let resolved = resolve_arm(Some(&off.content), 48, 100.0).unwrap();
+        assert_eq!(block(&resolved), block(&off.config));
+        assert_eq!(
+            classify(&off.config, &reference),
+            crate::arena::Policy::PolicyDeviation
+        );
+    }
 
     fn params() -> RunParams {
         RunParams {

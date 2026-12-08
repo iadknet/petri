@@ -32,10 +32,9 @@ pub(super) fn graph_node_mut(
     node_idx: usize,
 ) -> Result<(&mut CgpGraphBackendDef, &[InputReference]), MutationSkipReason> {
     let node = genome
-        .nodes
-        .get_mut(node_idx)
+        .node_mut(node_idx)
         .ok_or(MutationSkipReason::NoApplicableTarget)?;
-    match node.backend_edit() {
+    match node.into_backend_edit() {
         (input_refs, BackendDef::Graph(def)) => Ok((def, input_refs)),
         (_, BackendDef::Vm(_)) => Err(MutationSkipReason::NoApplicableTarget),
     }
@@ -1634,7 +1633,7 @@ mod tests {
         );
         let mut rng = test_rng();
         add_graph_edge(&mut genome, 0, &TEST_CONTEXT, &mut rng).expect("edge add should succeed");
-        let BackendDef::Graph(after_def) = genome.nodes[0].backend_def() else {
+        let BackendDef::Graph(after_def) = genome.nodes()[0].backend_def() else {
             panic!("expected a Cgp graph node");
         };
         assert_eq!(total_edge_count(after_def), before + 1);
@@ -2045,19 +2044,19 @@ mod tests {
 
     /// The draw is one uniform `gen_range` over every compute node, then every
     /// sink in vector order (T11.F27): on the fixed catalog that is one
-    /// `gen_range(0..c + 108)`, `k < c` naming `ComputeInput(k)` and otherwise
+    /// `gen_range(0..c + 136)`, `k < c` naming `ComputeInput(k)` and otherwise
     /// `SinkInput(k - c)`.
     #[test]
     fn pick_random_surface_draws_uniformly_over_compute_nodes_and_every_sink() {
         let def = founder_graph_def();
         let compute = def.compute_nodes().len();
-        assert_eq!(def.output_sinks().len(), 108);
+        assert_eq!(def.output_sinks().len(), 136);
         let mut drawn = std::collections::HashSet::new();
         for seed in 0u64..16_384 {
             let mut rng = rand::rngs::SmallRng::seed_from_u64(seed);
             let surface = pick_random_surface(&def, &mut rng);
             let mut replay = rand::rngs::SmallRng::seed_from_u64(seed);
-            let k = replay.gen_range(0..compute + 108);
+            let k = replay.gen_range(0..compute + 136);
             let expected = if k < compute {
                 EdgeSurface::ComputeInput(k)
             } else {
@@ -2067,7 +2066,7 @@ mod tests {
             assert_eq!(rng.gen::<u64>(), replay.gen::<u64>(), "one draw only");
             drawn.insert(surface);
         }
-        assert_eq!(drawn.len(), compute + 108, "every candidate stays drawable");
+        assert_eq!(drawn.len(), compute + 136, "every candidate stays drawable");
     }
 
     /// Fresh `AddGraphEdge` targets reach each of the four parameter sinks.

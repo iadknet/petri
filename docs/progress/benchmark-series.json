@@ -1,7 +1,7 @@
 {
   "gate": {
     "series": "gate-v1",
-    "epoch_baseline": "docs/progress/features/t29-f02-body-genes.json",
+    "epoch_baseline": "docs/progress/features/t31-f02.json",
     "closed": [
       "docs/progress/features/t10-f10-deterministic-benchmark-harness.json",
       "docs/progress/features/t01-f11-baseline-persistence-characterization.json",
@@ -102,7 +102,26 @@
       "docs/progress/features/t29-f01.json",
       "docs/progress/features/t25-f12.json",
       "docs/progress/features/t30-f12.json",
-      "docs/progress/features/t29-f02-body-genes.json"
+      "docs/progress/features/t29-f02-body-genes.json",
+      "docs/progress/features/t30-f05.json",
+      "docs/progress/features/t29-f03-heritable-memory-inheritance.json",
+      "docs/progress/features/t30-f11.json",
+      "docs/progress/features/t31-f01.json",
+      "docs/progress/features/t29-f04-body-mutation-rate.json",
+      "docs/progress/features/t30-f20.json",
+      "docs/progress/features/t28-f01-carrying-and-food-caching.json",
+      "docs/progress/features/t28-f02-digging-and-building.json",
+      "docs/progress/features/t27-f02.json",
+      "docs/progress/features/t33-f03-sparse-sink-storage.json",
+      "docs/progress/features/t33-f02.json",
+      "docs/progress/features/t33-f01.json",
+      "docs/progress/features/t30-f25.json",
+      "docs/progress/features/t30-f23.json",
+      "docs/progress/features/t30-f21.json",
+      "docs/progress/features/t30-f22.json",
+      "docs/progress/features/t30-f26.json",
+      "docs/progress/features/t27-f04.json",
+      "docs/progress/features/t31-f02.json"
     ]
   },
   "goal": {
@@ -276,11 +295,46 @@
       "before": "bundles-v1: per wiring bundles, genomic_nonzero, learned_nonzero, members, own_nonzero and unreachable; created; rows",
       "after": "bundles-v2: the same, plus learning per wiring (scale_learning and member_default: bundles with the slot; members_by_policy keyed inherit, static and own; crediting), kept on each world's last checkpoint as rows are",
       "comparison": "the v1 fields are like-for-like; learning has no predecessor"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "input_use (input-use-v6 -> input-use-v7)",
+      "before": "input-use-v6: NearbyCreature slot k field f was channel 10k + f (10 fields per slot)",
+      "after": "input-use-v7: NearbyCreature slot k field f is channel 18k + f (18 fields per slot; fields 10-17 are the eight held signals)",
+      "comparison": "rows are keyed by channel number, so NearbyCreature per-channel rows are not like-for-like across the bump; other families are unchanged"
+    },
+    {
+      "feature": "T27.F04",
+      "counter": "input_use (input-use-v7 -> input-use-v8)",
+      "before": "input-use-v7: 25 named input families and UpstreamSlot; a read of UpstreamSlot(k) at or past OUTPUT_SLOT_COUNT was channel k",
+      "after": "input-use-v8: the OwnSignals family joins (channels 0-7, the held signals), and an UpstreamSlot(k) read at or past OUTPUT_SLOT_COUNT is OutOfWidth, as the brain reads 0.0 there",
+      "comparison": "every v7 family's rows are like-for-like (no mutation draws an UpstreamSlot past the bus); OwnSignals has no predecessor"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "bundles (bundles-v2 -> bundles-v3)",
+      "before": "bundles-v2: per wiring bundles, genomic_nonzero, learned_nonzero, members, own_nonzero, unreachable and learning",
+      "after": "bundles-v3: the same, plus sources per wiring (bundles, genomic_nonzero and members by source family)",
+      "comparison": "the v2 fields are like-for-like; sources has no predecessor and stays absent in earlier reports"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "sensor_census.world_inputs[].read",
+      "before": "absent: world-input rows carried declared and wired only",
+      "after": "read: the sensor_use_census count that petri.tick.sensor_read exports",
+      "comparison": "new field with no predecessor; absent in earlier reports"
+    },
+    {
+      "feature": "T27.F02",
+      "counter": "signals (signals-v1)",
+      "before": "absent",
+      "after": "signals-v1: per channel writers, nonzero, value variance and writes, kept on each world's checkpoints",
+      "comparison": "new block with no predecessor; absent in earlier reports"
     }
   ],
   "goal_worlds": {
     "series": "goal-worlds-v1",
-    "epoch_baseline": "docs/progress/features/t29-f02-body-genes-goal.json",
+    "epoch_baseline": "docs/progress/features/t31-f02-goal.json",
     "closed": [
       "docs/progress/features/t12-f04-baseline-world-set-goal.json",
       "docs/progress/features/t13-f01-module-recruitment-observability-goal.json",
@@ -343,17 +397,28 @@
       "docs/progress/features/t27-f03-giving-energy-goal.json",
       "docs/progress/features/t25-f11-goal.json",
       "docs/progress/features/t25-f12-goal.json",
-      "docs/progress/features/t29-f02-body-genes-goal.json"
+      "docs/progress/features/t29-f02-body-genes-goal.json",
+      "docs/progress/features/t29-f03-heritable-memory-inheritance-goal.json",
+      "docs/progress/features/t29-f04-body-mutation-rate-goal.json",
+      "docs/progress/features/t28-f01-carrying-and-food-caching-goal.json",
+      "docs/progress/features/t28-f02-digging-and-building-goal.json",
+      "docs/progress/features/t27-f02-goal.json",
+      "docs/progress/features/t33-f03-sparse-sink-storage-goal.json",
+      "docs/progress/features/t33-f02-goal.json",
+      "docs/progress/features/t33-f01-goal.json",
+      "docs/progress/features/t27-f04-goal.json",
+      "docs/progress/features/t31-f02-goal.json"
     ]
   },
   "goal_worlds_long": {
     "series": "goal-worlds-long-v1",
-    "epoch_baseline": "docs/progress/features/t26-f02-evolvable-energy-reserves-goal-long.json",
+    "epoch_baseline": "docs/progress/features/t27-f02-goal-long.json",
     "closed": [
       "docs/progress/features/t25-f02-uniform-genome-size-goal-long.json",
       "docs/progress/features/t25-f04-direction-pair-groups-goal-long.json",
       "docs/progress/features/t26-f02-evolvable-energy-reserves-goal-long.json",
-      "docs/progress/features/t29-f02-body-genes-goal-long.json"
+      "docs/progress/features/t29-f02-body-genes-goal-long.json",
+      "docs/progress/features/t27-f02-goal-long.json"
     ]
   }
 }

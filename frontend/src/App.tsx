@@ -1,18 +1,16 @@
 import { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useEffect } from "react";
-import { api } from "./api/rest.ts";
 import { ConfigPanel } from "./components/ConfigPanel.tsx";
 import { ControlBar } from "./components/ControlBar.tsx";
 import { StatsPanel } from "./components/StatsPanel.tsx";
 import { WorldViewport } from "./components/WorldViewport.tsx";
 import { useViewSubscription } from "./hooks/useViewSubscription.ts";
-import { useConfigStore } from "./stores/config.ts";
+import { loadMissingConfigSources } from "./stores/configDefaults.ts";
 import {
 	creatureInspectorSelectors,
 	useCreatureInspectorStore,
 } from "./stores/creatureInspector.ts";
 import { useInspectorWorkspaceStore } from "./stores/inspectorWorkspace.ts";
 import { PanelLayoutProvider, usePanelLayout } from "./stores/layout.tsx";
-import { useStartupConfigStore } from "./stores/startupConfig.ts";
 
 const LazyCreatureInspector = lazy(() => import("./components/CreatureInspector.tsx"));
 
@@ -35,17 +33,10 @@ function Dashboard() {
 
 	useViewSubscription();
 
-	// Fetch initial config
+	// Fetch the live config and the defaults projection. A failure leaves the
+	// panel's Retry, and every WebSocket connection fetches what is missing.
 	useEffect(() => {
-		api
-			.getConfig()
-			.then((res) => {
-				useConfigStore.getState().setServerConfig(res.config, res.state);
-				useStartupConfigStore.getState().hydrateFromServerConfig(res.config);
-			})
-			.catch(() => {
-				// Server may not be running yet -- config loads on first successful connection
-			});
+		void loadMissingConfigSources();
 	}, []);
 
 	const columns = `${configOpen ? "320px " : ""}1fr${inspectorOpen ? ` ${inspectorWidth}px` : ""}`;

@@ -18,10 +18,11 @@ use crate::genome::cgp::{
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::runtime::cgp::execute::execute_graph_node;
 use crate::runtime::cgp::traced::execute_graph_node_traced;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::mesh::execute_creature_mesh;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::TerminationReason;
-use crate::runtime::types::{MeshOutput, MeshSideOutputs, NodeResult};
+use crate::runtime::types::{MeshOutput, MeshSideOutputs, NodeResult, WriteSurfaces};
 use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
 use crate::sensors::static_inputs::StaticInputs;
 use crate::sensors::typed_food::TypedFoodLocalSnapshot;
@@ -35,14 +36,8 @@ fn sensors() -> SensorSnapshot {
     SensorSnapshot {
         world_reads: Default::default(),
         local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
             age_ticks: LEAF_VALUE,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
+            ..StaticInputs::zeroed(200.0)
         },
         typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
         perception: PerceptionSnapshot::zeroed(1),
@@ -113,16 +108,18 @@ fn visit_with(
     let result = execute_graph_node(
         def,
         &input_refs(),
-        &upstream,
-        &mut energy,
-        0.0,
         0,
         &mut state,
-        &sensors(),
-        &config(),
-        &mut side,
-        &mut memory,
-        &[0.0; 16],
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &config(),
+            upstream_slots: &upstream,
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side,
+        },
     );
     Visit {
         result,
@@ -130,6 +127,39 @@ fn visit_with(
         energy,
         side,
     }
+}
+
+/// One traced visit from zeroed memory and bus: its result, trace and memory.
+fn traced_visit(
+    def: &CgpGraphBackendDef,
+    energy_in: f32,
+) -> (
+    NodeResult,
+    crate::runtime::trace::domain::GraphTrace,
+    [f32; 16],
+) {
+    let mut memory = [0.0; 16];
+    let mut energy = energy_in;
+    let mut side = MeshSideOutputs::new(4);
+    let mut state = crate::genome::cgp::test_support::runtime_for(def);
+    state.begin_tick(0);
+    let (result, trace) = execute_graph_node_traced(
+        def,
+        &input_refs(),
+        0,
+        &mut state,
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &config(),
+            upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+            prev_shared_memory: &[0.0; 16],
+            energy_consumed: 0.0,
+            energy: &mut energy,
+            shared_memory: &mut memory,
+            side_outputs: &mut side,
+        },
+    );
+    (result, trace, memory)
 }
 
 fn graph_node(id: u32, def: CgpGraphBackendDef, targets: &[(u32, u8)]) -> NodeGenome {
@@ -208,6 +238,22 @@ fn input_leaf_writes_and_clears_shared_memory_slots() {
     assert_eq!(visited.memory[4], LEAF_VALUE);
     assert_eq!(visited.memory[5], 0.0);
     assert_eq!(visited.side.work_counters.shared_memory_writes_changed, 2);
+}
+
+/// T27.F02: a wired `WriteSignal(c)` sink in a visit that reaches its
+/// effects writes its sanitized weighted sum to channel `c`; an unwired
+/// signal sink writes nothing.
+#[test]
+fn a_wired_signal_sink_writes_its_channel_and_an_unwired_one_nothing() {
+    let mut def = blank();
+    wire(&mut def, OutputSinkKind::WriteSignal(3), leaf(-0.5));
+
+    let visited = visit_with(&def, [0.0; 16], 100.0, [0.0; OUTPUT_SLOT_COUNT]);
+
+    let mut expected = [None; crate::contracts::SIGNAL_CHANNEL_COUNT];
+    expected[3] = Some(-0.5 * LEAF_VALUE);
+    assert_eq!(visited.side.surfaces.signals, expected);
+    assert_eq!(visited.energy, 100.0 - BASE_COST);
 }
 
 #[test]
@@ -427,27 +473,9 @@ fn traced_zero_compute_visit_reports_its_wired_sinks() {
         leaf(1.0),
     );
 
-    let mut memory_in = [0.0; 16];
-    let mut energy = 100.0;
-    let mut side = MeshSideOutputs::new(4);
-    let mut state = crate::genome::cgp::test_support::runtime_for(&def);
-    state.begin_tick(0);
-    let (result, trace) = execute_graph_node_traced(
-        &def,
-        &input_refs(),
-        &[0.0; OUTPUT_SLOT_COUNT],
-        &mut energy,
-        0.0,
-        0,
-        &mut state,
-        &sensors(),
-        &config(),
-        &mut side,
-        &mut memory_in,
-        &[0.0; 16],
-    );
+    let (result, trace, memory) = traced_visit(&def, 100.0);
 
-    assert_eq!(memory_in[4], LEAF_VALUE);
+    assert_eq!(memory[4], LEAF_VALUE);
     assert!(!result.energy_exhausted);
     assert!(trace.temporal_committed);
     assert!(trace.final_outputs.is_empty());
@@ -531,11 +559,12 @@ fn wired_def(surface: u8, source: u8, slot: u8, weight: f32) -> CgpGraphBackendD
             ),
             edge,
         ),
-        _ => wire(
+        6 => wire(
             &mut def,
             OutputSinkKind::ActionVote(VoteSink::Terminate),
             edge,
         ),
+        _ => wire(&mut def, OutputSinkKind::WriteSignal(slot % 8), edge),
     }
     def
 }
@@ -545,7 +574,7 @@ proptest! {
     /// changes nothing a visit produces or charges.
     #[test]
     fn wired_zero_compute_visit_matches_the_same_def_with_a_dummy_node(
-        surface in 0..7u8, source in 0..3u8, slot in 0..24u8,
+        surface in 0..8u8, source in 0..3u8, slot in 0..24u8,
         weight in -4.0f32..4.0, memory_value in -4.0f32..4.0,
         energy in 0.1f32..4.0,
     ) {
@@ -568,7 +597,7 @@ proptest! {
             plain.side.commit_vote_contribution(0),
             dummied.side.commit_vote_contribution(0)
         );
-        prop_assert_eq!(plain.side.action_params, dummied.side.action_params);
+        prop_assert_eq!(plain.side.surfaces, dummied.side.surfaces);
         prop_assert_eq!(plain.side.work_counters, dummied.side.work_counters);
         prop_assert_eq!(
             plain.side.energy_observation.graph_compute,
@@ -592,13 +621,13 @@ proptest! {
         prop_assert_eq!(visited.energy, energy);
         prop_assert_eq!(visited.side.work_counters.graph_relax_iters, 0);
         prop_assert_eq!(visited.side.energy_observation.graph_compute, 0.0);
-        prop_assert_eq!(visited.side.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        prop_assert_eq!(visited.side.surfaces, WriteSurfaces::default());
     }
 
     /// Exhaustion: energy at most the entry charge exhausts before any effect.
     #[test]
     fn unaffordable_wired_zero_compute_visit_exhausts_without_effects(
-        surface in 0..7u8, source in 0..3u8, slot in 0..24u8,
+        surface in 0..8u8, source in 0..3u8, slot in 0..24u8,
         weight in -4.0f32..4.0, energy in -1.0f32..BASE_COST,
     ) {
         let def = wired_def(surface, source, slot, weight);
@@ -610,7 +639,7 @@ proptest! {
         prop_assert!(visited.result.energy_exhausted);
         prop_assert_eq!(visited.memory, memory_in);
         prop_assert_eq!(visited.side.commit_vote_contribution(0), [0.0; crate::contracts::votes::VOTE_SINK_COUNT]);
-        prop_assert_eq!(visited.side.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        prop_assert_eq!(visited.side.surfaces, WriteSurfaces::default());
         prop_assert_eq!(visited.energy, energy - BASE_COST);
         prop_assert_eq!(visited.side.work_counters.graph_relax_iters, 1);
         prop_assert_eq!(
@@ -618,4 +647,36 @@ proptest! {
             f64::from(energy) - f64::from(energy - BASE_COST)
         );
     }
+}
+
+/// The bytes a traced visit's trace owns beyond its own size, which the
+/// recording byte budget charges (T30.F23 invariant 4).
+#[cfg(feature = "telemetry-seams")]
+fn traced_heap_bytes(def: &CgpGraphBackendDef, energy: f32) -> u64 {
+    let (_, trace, _) = traced_visit(def, energy);
+    crate::runtime::trace::domain::BackendTrace::Graph(trace).heap_bytes()
+}
+
+/// A non-entering visit's trace owns no buffer; an entered visit's, whether
+/// it evaluates or exhausts at its charge, owns the one-pass reservation and
+/// a node-evaluation buffer sized to the compute nodes.
+#[cfg(feature = "telemetry-seams")]
+#[test]
+fn traced_graph_visit_heap_bytes_are_pinned() {
+    let mut entered = blank();
+    for value in [1.0, 2.0] {
+        entered.append_compute_node(ComputeNode::new(
+            ComputeNodeKind::Constant(value),
+            vec![leaf(1.0)],
+        ));
+    }
+    wire(
+        &mut entered,
+        OutputSinkKind::WriteSlot(1),
+        GraphEdge::new(GraphSource::ComputeNode(0), 1.0),
+    );
+
+    assert_eq!(traced_heap_bytes(&blank(), 100.0), 0);
+    assert_eq!(traced_heap_bytes(&entered, 100.0), 10_428);
+    assert_eq!(traced_heap_bytes(&entered, BASE_COST), 168);
 }

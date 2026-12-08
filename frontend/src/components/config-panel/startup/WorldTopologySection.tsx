@@ -13,7 +13,6 @@ export const WORLD_TOPOLOGY_FIELDS: FieldDef[] = [
 		step: 10,
 		sliderMax: 4000,
 		testId: "startup-field-world-width",
-		defaultValue: 1600,
 		tooltip: "World grid width in cells",
 	},
 	{
@@ -24,7 +23,6 @@ export const WORLD_TOPOLOGY_FIELDS: FieldDef[] = [
 		step: 10,
 		sliderMax: 4000,
 		testId: "startup-field-world-height",
-		defaultValue: 1600,
 		tooltip: "World grid height in cells",
 	},
 ];
@@ -33,7 +31,6 @@ export const EDGE_MODE_FIELD: EnumFieldDef = {
 	path: "world.edge_mode",
 	label: "Edge Mode",
 	testId: "startup-field-world-edge-mode",
-	defaultValue: "Wrap",
 	options: [
 		{ value: "Wrap", label: "Wrap" },
 		{ value: "Bounded", label: "Bounded" },

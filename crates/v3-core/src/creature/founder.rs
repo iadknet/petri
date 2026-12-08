@@ -5,7 +5,7 @@ use crate::contracts::{
     splitmix64, DynamicIntrospectionKey, InputReference, NodeId, RouteTarget,
     StaticIntrospectionKey, WorldInputKey,
 };
-use crate::genome::body::{BodyGenome, Phenotype};
+use crate::genome::body::{BodyGenome, MemoryMasks, Phenotype};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 
 use super::cgp_founder::{
@@ -13,16 +13,17 @@ use super::cgp_founder::{
 };
 
 /// `genome_size()` of the canonical V3Alpha1 founder: 80 brain units (the
-/// T25.F02 unit rule) and the 5 body genes (T29.F02). The replication cost
+/// T25.F02 unit rule) and the 7 body genes (T29.F02, T29.F03). The replication cost
 /// (T03.F11) charges only the units above this anchor and gestation runs one
 /// tick at it, so the founder's charges are unchanged; `creature::state`
 /// tests pin the founder's measured size to this constant.
-pub const FOUNDER_GENOME_SIZE_UNITS: u32 = 85;
+pub const FOUNDER_GENOME_SIZE_UNITS: u32 = 87;
 
 /// The body of founder `founder_index` of a run seeded with `startup_seed`
 /// under `config` (T29.F02 invariant 7): the [`Phenotype::FOUNDER`] colour,
 /// the kin tag `splitmix64(startup_seed ^ founder_index) as u32`, the capacity
-/// `energy.capacity.founder` and both shares at `exchange.founder_share`.
+/// `energy.capacity.founder`, both shares at `exchange.founder_share` and
+/// [`MemoryMasks::FOUNDER`] (T29.F03).
 #[must_use]
 pub fn founder_body(
     founder_index: usize,
@@ -37,6 +38,7 @@ pub fn founder_body(
         config.energy.capacity.founder,
         share,
         share,
+        MemoryMasks::FOUNDER,
     )
 }
 
@@ -280,7 +282,7 @@ pub(crate) fn vm_decision_founder_genome() -> CreatureGenome {
         VmInstruction::Halt,
     ]);
     let mut genome = v3alpha1_founder_genome();
-    *genome.nodes[1].backend_edit().1 = BackendDef::Vm(VmBackendDef {
+    *genome.node_mut(1).unwrap().into_backend_edit().1 = BackendDef::Vm(VmBackendDef {
         register_count: 20,
         constants: vec![0.0, 1.0, 2.5, 3.5, 0.4, fraction, 0.5],
         program,
@@ -479,12 +481,8 @@ mod tests {
             local: StaticInputs {
                 food_here: food,
                 neighbor_food: ring,
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
                 age_ticks: age_fraction(age, lifecycle.age_reference_ticks),
-                own_colour: [0.0; 3],
-                energy_scale: crate::config::EnergyCapacityConfig::default().reference,
-                previous_outcome: [0.0; 4],
+                ..StaticInputs::zeroed(crate::config::EnergyCapacityConfig::default().reference)
             },
             typed_local_food: TypedFoodLocalSnapshot {
                 food_here_by_type: vec![food],
@@ -662,11 +660,14 @@ mod tests {
         );
         for (profile, ..) in PROFILES {
             let genome = founder_genome(profile, crate::creature::founder::default_founder_body());
-            assert_eq!(genome.nodes.len(), 2);
-            assert_eq!(genome.nodes[0].input_refs().len(), 5);
-            assert_eq!(genome.nodes[1].input_refs().len(), 7);
-            assert_eq!(genome.nodes[1].input_refs()[6], InputReference::ActionQueue);
-            let BackendDef::Graph(graph) = genome.nodes[0].backend_def() else {
+            assert_eq!(genome.nodes().len(), 2);
+            assert_eq!(genome.nodes()[0].input_refs().len(), 5);
+            assert_eq!(genome.nodes()[1].input_refs().len(), 7);
+            assert_eq!(
+                genome.nodes()[1].input_refs()[6],
+                InputReference::ActionQueue
+            );
+            let BackendDef::Graph(graph) = genome.nodes()[0].backend_def() else {
                 panic!("graph")
             };
             assert_eq!(graph.compute_nodes().len(), 3);
@@ -678,7 +679,7 @@ mod tests {
                     .count(),
                 6
             );
-            let BackendDef::Graph(decision) = genome.nodes[1].backend_def() else {
+            let BackendDef::Graph(decision) = genome.nodes()[1].backend_def() else {
                 panic!("graph")
             };
             // Eat, four Move, four Reproduce, Terminate, and one parameter.
@@ -690,7 +691,7 @@ mod tests {
                     .count(),
                 11
             );
-            assert!(genome.nodes[1].targets.is_empty());
+            assert!(genome.nodes()[1].targets.is_empty());
         }
     }
 

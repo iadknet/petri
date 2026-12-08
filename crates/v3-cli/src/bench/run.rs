@@ -27,11 +27,12 @@ use super::schema::{
     SeedThroughput, SeedWallClock, StructuralCompanionsSeed, TemporalMemorySensitivitySeed,
     Throughput, ThroughputRates, Totals,
 };
-use super::tracking::{PersistenceAccumulator, SampleBlocks, WorldTracking};
+use super::tracking::{PersistenceAccumulator, SampleBlocks, TickZeroWalls, WorldTracking};
 use std::num::NonZeroUsize;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use v3_core::config::SimulationConfig;
 use v3_core::genome::analysis::functional_complexity;
+use v3_core::neighborhood::occupancy::region_reading;
 use v3_core::neighborhood::{Battery, EvalContext};
 use v3_core::simulation::{observe_final_actions, run_tick, seed_simulation};
 
@@ -171,7 +172,12 @@ pub(super) fn run_one_seed(
     let start = Instant::now();
     let mut sim = seed_simulation(config.clone(), seed);
     let observation_start = Instant::now();
-    let tick_zero_connectivity = sim.world.passable_connectivity();
+    let tick_zero = region_reading(&sim);
+    let tick_zero_walls = TickZeroWalls {
+        barrier_cells: sim.world.barrier_count(),
+        occupied_components: tick_zero.occupied_components,
+    };
+    let tick_zero_connectivity = tick_zero.connectivity;
     let connectivity_duration = observation_start.elapsed();
     let mut persistence = PersistenceAccumulator::new(horizon, sim.creatures.len() as u64);
 
@@ -195,7 +201,9 @@ pub(super) fn run_one_seed(
     }
     let wall_clock_ms = millis(start.elapsed().saturating_sub(connectivity_duration));
 
-    let tracking = WorldTracking::observe(&sim).with_transferred_counters(&sim);
+    let tracking = WorldTracking::observe(&sim)
+        .with_transferred_counters(&sim)
+        .with_construction(&sim, tick_zero_walls);
     let persistence = persistence.finish(seed);
     let per_seed = PerSeed {
         tick_zero_connectivity: Some(tick_zero_connectivity),

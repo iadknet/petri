@@ -35,6 +35,28 @@ describe("NodeBackendDetail", () => {
 		expect(instr2).toHaveAttribute("data-junk", "false");
 	});
 
+	it("renders a WriteSignal on the channel the server resolves for its index", () => {
+		const backendDef: BrainBackend = {
+			Vm: {
+				register_count: 1,
+				constants: [],
+				program: ["Noop", { WriteSignal: { channel: 11, src: 0 } }],
+				signal_channels: { 1: 3 },
+			},
+		};
+
+		render(
+			<NodeBackendDetail
+				backendDef={backendDef}
+				inputRefs={[]}
+				liveInstructionIndices={[1]}
+				liveInternalNodeIndices={[]}
+			/>,
+		);
+
+		expect(screen.getByTestId("vm-instruction-1")).toHaveTextContent("signal[3] ← r0");
+	});
+
 	it("returns null for Graph backends (handled by GraphInternalsViz)", () => {
 		const backendDef: BrainBackend = {
 			Graph: {

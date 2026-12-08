@@ -10,21 +10,11 @@ use crate::contracts::{FieldSet, InputReference, SensorContext, SensorDescriptor
 use crate::genome::cgp::{
     self, BundleBirth, BundleId, BundleSource, CgpGraphBackendDef, LearningSlot, Wiring,
 };
-use crate::genome::{BackendDef, Learning, MemberPolicy, NodeGenome};
-use crate::mutation::event::{wiring_index, BirthEdgeClass, BundleEdits, MutationSkipReason};
+use crate::genome::{BackendDef, Learning, MemberPolicy, NodeMut};
+use crate::mutation::event::{BirthEdgeClass, BundleEdits, CreationForm, MutationSkipReason};
 
 use super::hebbian::{draw_hebbian_config, draw_modulation, is_member, select_eligible, Target};
 use super::operators::perturb_weight;
-
-/// How a creation operator draws its new bundle's member policies and
-/// `credits` (T25.F08, T25.F12): `Uniform` one policy and one coin for every
-/// member, `Randomized` a policy and a coin per member. Both draw the two
-/// slots first; neither draws the pattern or the scale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum CreationForm {
-    Uniform,
-    Randomized,
-}
 
 /// One learning mode `gen_range(0..3u8)` (0 static, 1 Hebbian, 2
 /// reward-modulated) and its config: a learning mode draws one config by
@@ -137,14 +127,13 @@ pub(crate) fn draw_birth_learning(
     let mut edits = BundleEdits::default();
     for &id in ids {
         let wiring = def.bundles()[id.index()].wiring();
-        let randomized = rng.gen_bool(0.5);
-        let form = if randomized {
+        let form = if rng.gen_bool(0.5) {
             CreationForm::Randomized
         } else {
             CreationForm::Uniform
         };
         draw_learning(def, id, form, rng);
-        edits.created[wiring_index(&wiring)][usize::from(randomized)] += 1;
+        edits.created.record(wiring, form);
     }
     edits
 }
@@ -187,10 +176,10 @@ pub(crate) fn bundle_sources<'a>(
 /// `AddBundleLive` / `AddBundleSilent` (T25.F11 invariant 7): one
 /// `gen_range` over the node's admissible sources ([`bundle_sources`]),
 /// then the birth policy for that one set under `law`
-/// ([`draw_births`], [`NodeGenome::add_bundle`],
+/// ([`draw_births`], [`NodeMut::add_bundle`],
 /// [`draw_birth_learning`]). Duplicates are allowed.
 pub(crate) fn add_bundle_by_law(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     law: BirthLaw,
     context: &SensorContext,
     rng: &mut impl Rng,
@@ -209,11 +198,11 @@ pub(crate) fn add_bundle_by_law(
 
 /// `AddSensorLive` / `AddSensorSilent` on a node, after the sensor draw
 /// (T25.F11 invariant 7): on a Graph node the birth policy for every field
-/// set of `reference` in order, then [`NodeGenome::add_sensor`] with every
+/// set of `reference` in order, then [`NodeMut::add_sensor`] with every
 /// birth, then the learning draws per bundle; on a VM node the declaration
 /// alone. An `Err` from `add_sensor` skips after the draws.
 pub(crate) fn add_sensor_by_law(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     reference: InputReference,
     law: BirthLaw,
     context: &SensorContext,
@@ -249,9 +238,9 @@ pub(super) fn has_bundle(def: &CgpGraphBackendDef) -> bool {
     !def.bundles().is_empty()
 }
 
-fn graph_node(
-    node: &mut NodeGenome,
-) -> Result<(&mut CgpGraphBackendDef, &[InputReference]), MutationSkipReason> {
+fn graph_node<'n>(
+    node: &'n mut NodeMut<'_>,
+) -> Result<(&'n mut CgpGraphBackendDef, &'n [InputReference]), MutationSkipReason> {
     match node.backend_edit() {
         (input_refs, BackendDef::Graph(def)) => Ok((def, input_refs)),
         (_, BackendDef::Vm(_)) => Err(MutationSkipReason::NoApplicableTarget),
@@ -265,7 +254,7 @@ fn graph_node(
 /// composes (T25.F07 invariant 6; every member alike, T25.F11 invariant 4),
 /// and a last member's detach removes the bundle.
 pub(crate) fn detach_member(
-    node: &mut NodeGenome,
+    node: &mut NodeMut<'_>,
     rng: &mut impl Rng,
 ) -> Result<(BundleEdits, GraphMapping), MutationSkipReason> {
     let (def, input_refs) = graph_node(node)?;

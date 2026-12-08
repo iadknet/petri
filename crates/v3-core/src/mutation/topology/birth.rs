@@ -1,8 +1,7 @@
 use rand::Rng;
 
-use crate::contracts::{NodeId, RouteTarget};
 use crate::genome::cgp::CgpGraphBackendDef;
-use crate::genome::{BackendDef, NodeGenome, VmBackendDef, VmInstruction};
+use crate::genome::{BackendDef, VmBackendDef, VmInstruction};
 
 pub(super) fn minimal_vm_backend() -> BackendDef {
     BackendDef::Vm(VmBackendDef {
@@ -17,20 +16,11 @@ pub(super) fn blank_graph_backend() -> BackendDef {
     BackendDef::Graph(CgpGraphBackendDef::new_with_fixed_outputs())
 }
 
-/// Either blank backend preserves the incoming bus and mesh side outputs.
-pub(super) fn detour(node_id: NodeId, successor: NodeId, rng: &mut impl Rng) -> NodeGenome {
-    NodeGenome::new(
-        node_id,
-        vec![],
-        if rng.gen_bool(0.5) {
-            blank_graph_backend()
-        } else {
-            minimal_vm_backend()
-        },
-        vec![RouteTarget {
-            target_id: successor,
-            slot: 0,
-            gate_bias: 0.0,
-        }],
-    )
+/// Draw a detour's backend: either blank backend, with even odds.
+pub(super) fn detour_backend(rng: &mut impl Rng) -> BackendDef {
+    if rng.gen_bool(0.5) {
+        blank_graph_backend()
+    } else {
+        minimal_vm_backend()
+    }
 }

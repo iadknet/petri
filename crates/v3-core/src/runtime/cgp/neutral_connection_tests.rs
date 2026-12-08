@@ -18,6 +18,7 @@ use crate::genome::cgp::{
 use crate::genome::{
     BackendDef, CreatureGenome, HebbianRule, Learning, NodeGenome, RewardModulationConfig,
 };
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::inputs::ResolveCtx;
 use crate::runtime::mesh::execute_creature_mesh;
 use crate::runtime::state::GraphRuntimeState;
@@ -47,10 +48,10 @@ fn sensors() -> SensorSnapshot {
             neighbor_food: ramp(0.0),
             neighbor_barrier: ramp(0.125),
             neighbor_occupied: ramp(0.25),
-            energy_scale: 200.0,
             age_ticks: 10.0,
             own_colour: [0.8, 0.25, 0.375],
             previous_outcome: ramp(-0.5),
+            ..StaticInputs::zeroed(200.0)
         },
         typed_local_food: TypedFoodLocalSnapshot {
             food_here_by_type: vec![0.25, 0.75],
@@ -76,8 +77,8 @@ fn side() -> MeshSideOutputs {
     }
     side.votes = ramp(0.0);
     side.previous_pass_votes = ramp(0.5);
-    side.commit_counts = [1, 2, 3, 4, 5];
-    side.action_params = [0.25, 0.5, 0.75, 1.0, 1.25];
+    side.commit_counts = [1, 2, 3, 4, 5, 6, 7];
+    side.surfaces.action_params = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75];
     side.work_counters.mesh_hops = 6;
     side
 }
@@ -110,8 +111,8 @@ fn graph(node: &NodeGenome) -> &CgpGraphBackendDef {
     def
 }
 
-fn graph_mut(node: &mut NodeGenome) -> &mut CgpGraphBackendDef {
-    let BackendDef::Graph(def) = node.backend_edit().1 else {
+fn graph_mut(backend: &mut BackendDef) -> &mut CgpGraphBackendDef {
+    let BackendDef::Graph(def) = backend else {
         panic!("Graph fixture")
     };
     def
@@ -189,7 +190,7 @@ fn reference_cases() -> Vec<(InputReference, Vec<f32>)> {
         (R::ActionQueue, [4.0, 7.0, 0.75].repeat(5)),
         (R::ActionVotes, side().votes.to_vec()),
         (R::PreviousPassVotes, side().previous_pass_votes.to_vec()),
-        (R::CommitCounts, vec![1.0, 2.0, 3.0, 4.0, 5.0]),
+        (R::CommitCounts, vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0]),
         (R::PreviousOutcome, s.local.previous_outcome.to_vec()),
     ]);
     cases.extend((0..OUTPUT_SLOT_COUNT).map(|slot| {
@@ -228,7 +229,7 @@ fn effects(def: &CgpGraphBackendDef, refs: &[InputReference], source_memory: f32
     let (result, contribution) = apply_cgp_graph_effects(
         &mut crate::runtime::cgp::tracer::NoopTracer,
         def,
-        &def.sink_weight_rows(refs),
+        &def.sink_weight_table(refs),
         &[0.5; 3],
         refs,
         &ctx,
@@ -236,7 +237,7 @@ fn effects(def: &CgpGraphBackendDef, refs: &[InputReference], source_memory: f32
         None,
         &mut Vec::new(),
         &mut side.work_counters.shared_memory_writes_changed,
-        &mut side.action_params,
+        &mut side.surfaces,
         &mut memory,
         &ramp(0.5),
     );
@@ -269,8 +270,8 @@ fn every_vote_identity_accepts_every_excited_family_channel_and_independent_refi
     }
     assert_eq!(
         sources.len(),
-        267,
-        "235 declared channels and 32 memory slots"
+        337,
+        "305 declared channels and 32 memory slots"
     );
     let votes: Vec<_> = VoteSink::all().collect();
     assert_eq!(votes.len(), VOTE_SINK_COUNT);
@@ -347,6 +348,7 @@ fn active_graph() -> CgpGraphBackendDef {
         Some(RewardModulationConfig {
             reward_source: OutcomeChannel::EnergyDelta,
             trace_decay: 0.5,
+            expectation_rate: 0.0,
         }),
     ] {
         def.append_compute_node(crate::genome::cgp::test_support::plastic_node(
@@ -468,20 +470,22 @@ fn active_native_visits_and_ticks_preserve_actions_temporal_plasticity_and_costs
             states[i].begin_tick(age);
             // Direct visit checks the staged vote before mesh pass bookkeeping.
             let mut side = side();
-            let node = &genomes[i].nodes[0];
+            let node = &genomes[i].nodes()[0];
             let result = execute_graph_node(
                 graph(node),
                 node.input_refs(),
-                &ramp(0.25),
-                &mut energies[i],
-                25.0,
                 0,
                 &mut states[i],
-                &sensors(),
-                &config,
-                &mut side,
-                &mut memories[i],
-                &previous[i],
+                DispatchCtx {
+                    sensors: &sensors(),
+                    config: &config,
+                    upstream_slots: &ramp(0.25),
+                    prev_shared_memory: &previous[i],
+                    energy_consumed: 25.0,
+                    energy: &mut energies[i],
+                    shared_memory: &mut memories[i],
+                    side_outputs: &mut side,
+                },
             );
             let mesh = execute_creature_mesh(
                 &genomes[i],

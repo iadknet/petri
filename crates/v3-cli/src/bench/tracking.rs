@@ -10,13 +10,19 @@ use super::schema::{
 use crate::{fraction_or_undefined, six};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use v3_core::contracts::CARRY_SLOT_COUNT;
 use v3_core::creature::action_log::ActionType;
 use v3_core::genome::sensor_analysis::DecisionInputKey;
+use v3_core::ledger::{BarrierFlow, MaterialFlow};
 use v3_core::neighborhood::clades::surviving_clade_profiles;
 pub(super) use v3_core::neighborhood::clades::CladeMemberReading;
-use v3_core::neighborhood::occupancy::{occupancy_grid, OCCUPANCY_CELLS_PER_AXIS};
+use v3_core::neighborhood::occupancy::{
+    occupancy_grid, region_reading, RegionReading, OCCUPANCY_CELLS_PER_AXIS,
+};
 use v3_core::neighborhood::population::PopulationCensus;
-use v3_core::neighborhood::sensor_census::ReferenceCensus;
+use v3_core::neighborhood::sensor_census::{sensor_use_of, ReferenceCensus};
+use v3_core::simulation::stats::KindTotals;
+use v3_core::simulation::Simulation;
 
 /// The applied-behavior integer sums of
 /// `v3_core::simulation::stats::MutationValueTotals`: what the carriers of an
@@ -90,6 +96,150 @@ pub struct GivingTracking {
     pub actions_transferred_total: u64,
     pub actions_rejected_total: u64,
     pub actions_by_result: BTreeMap<String, u64>,
+}
+
+/// One carrying kind's run totals (T28.F01): attempts, applied and
+/// rejected acts, the attempts by outcome key, and the applied acts by carry
+/// slot.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CarryKindTracking {
+    pub actions_attempted_total: u64,
+    pub actions_applied_total: u64,
+    pub actions_rejected_total: u64,
+    pub actions_by_result: BTreeMap<String, u64>,
+    pub applied_by_slot: [u64; CARRY_SLOT_COUNT],
+}
+
+impl From<&KindTotals> for CarryKindTracking {
+    fn from(totals: &KindTotals) -> Self {
+        Self {
+            actions_attempted_total: totals.attempted,
+            actions_applied_total: totals.applied,
+            actions_rejected_total: totals.rejected,
+            actions_by_result: totals
+                .by_result
+                .iter()
+                .map(|(outcome, count)| (outcome.as_key().to_string(), *count))
+                .collect(),
+            applied_by_slot: totals.by_slot,
+        }
+    }
+}
+
+/// Per-type density amounts to six decimals, padded with zeros to
+/// `type_count` so every configured type has an entry.
+fn per_type_six(values: &[f64], type_count: usize) -> Vec<String> {
+    let padding = type_count.saturating_sub(values.len());
+    values
+        .iter()
+        .copied()
+        .chain(std::iter::repeat_n(0.0, padding))
+        .map(six)
+        .collect()
+}
+
+/// What the population's carrying did (T28.F01): the pick-up and place
+/// totals, the material ledger per flow key and food type index, and the
+/// food still carried at the end per type, every configured type included,
+/// each amount in density units to six decimals.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct CarryingTracking {
+    pub pick_up: CarryKindTracking,
+    pub place: CarryKindTracking,
+    pub material_flows: BTreeMap<String, Vec<String>>,
+    pub food_carried_by_type: Vec<String>,
+}
+
+impl CarryingTracking {
+    fn observe(sim: &Simulation) -> Self {
+        let stats = &sim.stats;
+        let type_count = sim.config.world.food.types.len();
+        let padded = |values: &[f64]| per_type_six(values, type_count);
+        Self {
+            pick_up: (&stats.carrying.pick_up).into(),
+            place: (&stats.carrying.place).into(),
+            material_flows: MaterialFlow::ALL
+                .iter()
+                .map(|&row| {
+                    (
+                        row.as_key().to_string(),
+                        padded(stats.material_flows.row(row)),
+                    )
+                })
+                .collect(),
+            food_carried_by_type: padded(&PopulationCensus::of(sim).food_carried_by_type()),
+        }
+    }
+}
+
+/// The world's regions at tick zero, read before the first tick (T28.F02):
+/// the construction block's baseline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct TickZeroWalls {
+    pub(super) barrier_cells: u64,
+    pub(super) occupied_components: u64,
+}
+
+/// What the population's digging and building did (T28.F02): the barrier
+/// ledger per flow key, the ground food buried per type to six decimals
+/// (every configured type included), the barriers still carried, the grid's
+/// barrier count at tick zero and at the end, the open components the
+/// founders held at tick zero, and the run-end region reading.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConstructionTracking {
+    pub barrier_flows: BTreeMap<String, u64>,
+    pub food_buried: Vec<String>,
+    pub barriers_carried: u64,
+    pub barrier_cells_tick_zero: u64,
+    pub barrier_cells_final: u64,
+    pub tick_zero_occupied_components: u64,
+    pub final_region: RegionReading,
+}
+
+impl ConstructionTracking {
+    fn observe(sim: &Simulation, tick_zero: TickZeroWalls) -> Self {
+        let flows = &sim.stats.material_flows;
+        Self {
+            barrier_flows: BarrierFlow::ALL
+                .iter()
+                .map(|&flow| (flow.as_key().to_string(), flows.barriers(flow)))
+                .collect(),
+            food_buried: per_type_six(
+                flows.row(MaterialFlow::FoodBuried),
+                sim.config.world.food.types.len(),
+            ),
+            barriers_carried: PopulationCensus::of(sim).barriers_carried(),
+            barrier_cells_tick_zero: tick_zero.barrier_cells,
+            barrier_cells_final: sim.world.barrier_count(),
+            tick_zero_occupied_components: tick_zero.occupied_components,
+            final_region: region_reading(sim),
+        }
+    }
+}
+
+/// The carrying and construction activity to a sample's tick (T28.F02):
+/// cumulative applied pick-ups and placements, and the barriers dug and
+/// built, so the long run reads them after the founding crash.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConstructionCounts {
+    pub pick_ups_applied: u64,
+    pub places_applied: u64,
+    pub barrier_dug: u64,
+    pub barrier_built: u64,
+}
+
+impl ConstructionCounts {
+    fn observe(sim: &Simulation) -> Self {
+        let stats = &sim.stats;
+        Self {
+            pick_ups_applied: stats.carrying.pick_up.applied,
+            places_applied: stats.carrying.place.applied,
+            barrier_dug: stats.material_flows.barriers(BarrierFlow::Dug),
+            barrier_built: stats.material_flows.barriers(BarrierFlow::Built),
+        }
+    }
 }
 
 /// What the population's conceptions became (T03.F12): `started` equals
@@ -299,7 +449,7 @@ impl From<&v3_core::ledger::EnergyFlows> for EnergyFlowTracking {
 /// what the population ate, how much food stood, and how often it walked into
 /// something. Every field comes from applied simulation behavior, and every one
 /// is serde-defaulted so reports stored before T12.F04 still parse.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct WorldTracking {
     /// Applied Eat actions by the food type they consumed.
     #[serde(default)]
@@ -380,6 +530,12 @@ pub struct WorldTracking {
     /// What the population's give attempts did (T27.F03).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub giving: Option<GivingTracking>,
+    /// What the population's pick-ups and placements did (T28.F01).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub carrying: Option<CarryingTracking>,
+    /// What the population's digging and building did (T28.F02).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction: Option<ConstructionTracking>,
     /// How eat and reproduce attempts ended (T16.F02).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_attempts: Option<ActionAttemptsTracking>,
@@ -560,6 +716,8 @@ impl WorldTracking {
             mutation_value_totals_by_birth_edge_class: None,
             predation: None,
             giving: None,
+            carrying: None,
+            construction: None,
             action_attempts: None,
             mortality: None,
             reproductive_success_by_cognitive_class: None,
@@ -675,6 +833,7 @@ impl WorldTracking {
                     .map(|(result, count)| (result.as_key().to_string(), *count))
                     .collect(),
             }),
+            carrying: Some(CarryingTracking::observe(sim)),
             action_attempts: Some(ActionAttemptsTracking::observe(stats)),
             surviving_clade_profiles: Some(SurvivingCladeProfiles {
                 definition: "surviving-clade-profile-v1".into(),
@@ -683,6 +842,19 @@ impl WorldTracking {
                     sim.creatures.values().map(CladeMemberReading::observe),
                 ),
             }),
+            ..self
+        }
+    }
+
+    /// The run-end `construction` block against the tick-zero walls
+    /// (T28.F02), one per case like the transferred counters.
+    pub(super) fn with_construction(
+        self,
+        sim: &v3_core::simulation::Simulation,
+        tick_zero: TickZeroWalls,
+    ) -> Self {
+        Self {
+            construction: Some(ConstructionTracking::observe(sim, tick_zero)),
             ..self
         }
     }
@@ -813,6 +985,19 @@ retained_struct! {
         /// `null` at extinction and absent in reports stored before T29.F02.
         #[serde(default)]
         pub body: Option<super::body::BodyBlock> => Retention::Kept,
+        /// The grid's barrier cells (T28.F02): the wall count over time.
+        /// Absent in reports stored before T28.F02.
+        #[serde(default)]
+        pub barrier_cells: Option<u64> => Retention::Kept,
+        /// Cumulative carrying and construction activity (T28.F02). Absent
+        /// in reports stored before T28.F02.
+        #[serde(default)]
+        pub construction_counts: Option<ConstructionCounts> => Retention::Kept,
+        /// The living population's held signals and their writers
+        /// (T27.F02, `signals-v1`). `null` at extinction and absent in
+        /// reports stored before T27.F02.
+        #[serde(default)]
+        pub signals: Option<super::signals::SignalsBlock> => Retention::Kept,
     }
 }
 
@@ -842,6 +1027,9 @@ impl SampleBlocks {
             capacity: super::capacity::CapacityDistribution::observe(sim),
             shares: super::capacity::ShareDistributions::observe(sim),
             body: super::body::BodyBlock::observe(sim),
+            barrier_cells: Some(sim.world.barrier_count()),
+            construction_counts: Some(ConstructionCounts::observe(sim)),
+            signals: super::signals::SignalsBlock::observe(sim),
         }
     }
 }
@@ -927,11 +1115,33 @@ pub struct LearnedScaleRow {
     pub at_bound: u64,
 }
 
-/// The plasticity census of one checkpoint (T25.F06, T25.F07, T25.F09):
-/// living creatures, carriers (a learner on a reachable node, T25.F12), the
-/// reachable edge learners by (pathway, surface), by rule, by inheritance,
-/// by source and by retention, and the learned scales by inheritance and by
-/// retention, every row always present.
+/// One (outcome channel, surface) cell of a checkpoint's reward-modulated
+/// edge learners (T31.F01).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewardSourceEdgeRow {
+    /// `energy_delta`, `action_success`, `damage_delta` or
+    /// `offspring_success`: the channel the learner listens to.
+    pub reward_source: String,
+    /// `compute` or `sink`.
+    pub surface: String,
+    pub edges: u64,
+}
+
+/// One outcome channel's reward-modulated scale learners at a checkpoint
+/// (T31.F01).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RewardSourceScaleRow {
+    pub reward_source: String,
+    pub scales: u64,
+}
+
+/// The plasticity census of one checkpoint (T25.F06, T25.F07, T25.F09,
+/// T31.F01): living creatures, carriers (a learner on a reachable node,
+/// T25.F12), the reachable edge learners by (pathway, surface), by rule, by
+/// inheritance, by source and by retention, the learned scales by
+/// inheritance and by retention, and the reward-modulated edge learners by
+/// (outcome channel, surface) and scale learners by outcome channel, every
+/// row always present.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlasticityCensusBlock {
     pub creatures: u64,
@@ -952,6 +1162,12 @@ pub struct PlasticityCensusBlock {
     /// Since T25.F09; empty in a report stored before it.
     #[serde(default)]
     pub scales_by_retention: Vec<RetentionRow>,
+    /// Since T31.F01; empty in a report stored before it.
+    #[serde(default)]
+    pub edges_by_reward_source: Vec<RewardSourceEdgeRow>,
+    /// Since T31.F01; empty in a report stored before it.
+    #[serde(default)]
+    pub scales_by_reward_source: Vec<RewardSourceScaleRow>,
 }
 
 impl PlasticityCensusBlock {
@@ -992,6 +1208,21 @@ impl PlasticityCensusBlock {
                 .collect(),
             edges_by_retention: RetentionRow::rows(census.edge_retention_cells()),
             scales_by_retention: RetentionRow::rows(census.scale_retention_cells()),
+            edges_by_reward_source: census
+                .reward_source_cells()
+                .map(|(reward_source, surface, edges)| RewardSourceEdgeRow {
+                    reward_source: reward_source.to_owned(),
+                    surface: surface.to_owned(),
+                    edges,
+                })
+                .collect(),
+            scales_by_reward_source: census
+                .reward_source_scales()
+                .map(|(reward_source, scales)| RewardSourceScaleRow {
+                    reward_source: reward_source.to_owned(),
+                    scales,
+                })
+                .collect(),
         }
     }
 }
@@ -1041,6 +1272,12 @@ pub struct WorldInputCensusRow {
     /// Living creatures holding at least one live reference to this key. A
     /// creature counts once however many instructions or edges reference it.
     pub creatures: u64,
+    /// Living creatures whose most recent mesh run resolved the key: the
+    /// `read` count of `neighborhood::sensor_census`, the definition
+    /// `petri.tick.sensor_read` exports (T27.F02). Absent in reports stored
+    /// before T27.F02.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<u64>,
 }
 
 /// One decision-state input's row in a checkpoint census (T19.F05).
@@ -1079,6 +1316,10 @@ impl SensorCensus {
     /// reads genomes and cached reachability and executes no brain.
     pub(super) fn observe(sim: &v3_core::simulation::Simulation) -> Self {
         let census = ReferenceCensus::of(sim);
+        let read: BTreeMap<_, _> = sensor_use_of(sim)
+            .into_iter()
+            .map(|row| (row.key, row.read))
+            .collect();
         Self {
             world_inputs: census
                 .world_inputs
@@ -1086,6 +1327,7 @@ impl SensorCensus {
                 .map(|(key, creatures)| WorldInputCensusRow {
                     key: key.as_key(),
                     creatures,
+                    read: Some(read[&key]),
                 })
                 .collect(),
             decision_inputs: DecisionInputKey::ALL

@@ -13,7 +13,8 @@ use crate::genome::cgp::{
     CgpGraphBackendDef, ComputeNodeKind, EdgeSurface, GraphSource, OutputSinkKind,
 };
 use crate::genome::learning::LearningLayout;
-use crate::genome::mesh_annotations::{classify_input_ref, MeshReadClass, MeshWriteClass};
+use crate::genome::mesh_annotations::{classify_input_ref, MeshReadClass};
+use crate::genome::vm_isa::MeshWriteClass;
 
 use super::cgp_analysis::{cgp_live_compute_indices, wired_surface_edges};
 
@@ -91,6 +92,9 @@ pub(crate) fn derive_cgp_annotations(
             // The vote and parameter sinks write the action channel (T19.F04).
             OutputSinkKind::ActionVote(_) | OutputSinkKind::ActionParam(_) => {
                 write_classes.insert(MeshWriteClass::Action);
+            }
+            OutputSinkKind::WriteSignal(_) => {
+                write_classes.insert(MeshWriteClass::Signal);
             }
         }
     }

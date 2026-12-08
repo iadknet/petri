@@ -1,6 +1,6 @@
 {
-	"voteKinds": ["Eat", "Move", "Reproduce", "StealEnergy", "GiveEnergy"],
-	"directedKinds": ["Move", "Reproduce", "StealEnergy", "GiveEnergy"],
+	"voteKinds": ["Eat", "Move", "Reproduce", "StealEnergy", "GiveEnergy", "PickUp", "Place"],
+	"directedKinds": ["Move", "Reproduce", "StealEnergy", "GiveEnergy", "PickUp", "Place"],
 	"voteSinks": [
 		"Eat",
 		{ "Directed": ["Move", 0] },
@@ -35,10 +35,28 @@
 		{ "Directed": ["GiveEnergy", 5] },
 		{ "Directed": ["GiveEnergy", 6] },
 		{ "Directed": ["GiveEnergy", 7] },
+		{ "Directed": ["PickUp", 0] },
+		{ "Directed": ["PickUp", 1] },
+		{ "Directed": ["PickUp", 2] },
+		{ "Directed": ["PickUp", 3] },
+		{ "Directed": ["PickUp", 4] },
+		{ "Directed": ["PickUp", 5] },
+		{ "Directed": ["PickUp", 6] },
+		{ "Directed": ["PickUp", 7] },
+		{ "Directed": ["Place", 0] },
+		{ "Directed": ["Place", 1] },
+		{ "Directed": ["Place", 2] },
+		{ "Directed": ["Place", 3] },
+		{ "Directed": ["Place", 4] },
+		{ "Directed": ["Place", 5] },
+		{ "Directed": ["Place", 6] },
+		{ "Directed": ["Place", 7] },
 		{ "Drive": "Move" },
 		{ "Drive": "Reproduce" },
 		{ "Drive": "StealEnergy" },
 		{ "Drive": "GiveEnergy" },
+		{ "Drive": "PickUp" },
+		{ "Drive": "Place" },
 		"Terminate",
 		"Decide"
 	],
@@ -47,7 +65,9 @@
 		{ "field": "EatLeaveShare", "kind": "Eat" },
 		{ "field": "ReproduceTransferFraction", "kind": "Reproduce" },
 		{ "field": "StealEffort", "kind": "StealEnergy" },
-		{ "field": "GiveEffort", "kind": "GiveEnergy" }
+		{ "field": "GiveEffort", "kind": "GiveEnergy" },
+		{ "field": "PickUpSlot", "kind": "PickUp" },
+		{ "field": "PlaceSlot", "kind": "Place" }
 	],
 	"actionTypes": [
 		{ "name": "NoOp", "code": 0 },
@@ -55,6 +75,8 @@
 		{ "name": "Move", "code": 2 },
 		{ "name": "Reproduce", "code": 3 },
 		{ "name": "StealEnergy", "code": 4 },
-		{ "name": "GiveEnergy", "code": 5 }
+		{ "name": "GiveEnergy", "code": 5 },
+		{ "name": "PickUp", "code": 6 },
+		{ "name": "Place", "code": 7 }
 	]
 }

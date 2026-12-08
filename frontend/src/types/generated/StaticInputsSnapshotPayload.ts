@@ -7,7 +7,15 @@ export type StaticInputsSnapshotPayload = {
 	neighbor_occupied: [number, number, number, number, number, number, number, number];
 	age_ticks: number;
 	/**
+	 * The carry slots' codes, 0 empty and 1 food (T28.F01).
+	 */
+	carried: [number, number, number, number];
+	/**
 	 * The scaled previous-outcome channels the genome reads (T19.F06).
 	 */
 	previous_outcome: [number, number, number, number];
+	/**
+	 * The held signals the `OwnSignals` input reads, by channel (T27.F04).
+	 */
+	signals: [number, number, number, number, number, number, number, number];
 };

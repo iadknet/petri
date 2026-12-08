@@ -107,6 +107,25 @@ whose row is unchecked in its track roadmap and whose dependencies are all
 checked. Compute it every time: the order carries no closure state, and this
 file records no current answer.
 
+**Concurrent sessions.** Before launching, inspect `git worktree list` for
+existing Claude and Codex feature worktrees. An unchecked feature may already
+be in progress; do not assign it twice. If the next feature is already active,
+report that fact and identify the next dependency-ready, unclaimed feature
+for the user to select rather than silently changing the next-feature rule.
+Recheck the target at execution start. Keep Claude work in
+`.claude/worktrees/` and Codex work in `.worktrees/`, with their distinct
+branch names. Never edit, remove, or take over another session's worktree.
+Integration is sequential: if another session advances `main`, the later
+session follows the existing stop-and-report rule before any reconciliation.
+
+## Change the roadmap
+
+Every change to roadmap rows, inside or outside a feature run, goes through this section:
+adding, re-scoping or reordering a row, or changing a dependency or the priority order.
+Checking a closed feature's row is not such a change. A passing `make roadmap-check` or
+`make check-docs` does not replace the review below, and no such change is committed
+before it.
+
 **Plan a track or master change.** Before committing new, re-scoped or
 reordered rows in a track roadmap or `docs/roadmap.md`, or a change to a
 feature's dependencies or to the master's priority order, run
@@ -140,17 +159,6 @@ fixing a debt line also runs `scripts/codex-review arch-scenarios`. It walks
 every open roadmap row through the document and checks that each rule,
 prohibition, owner and debt is needed by current code or a planned row. Its
 findings are dispositioned in the same readings file as the design review.
-
-**Concurrent sessions.** Before launching, inspect `git worktree list` for
-existing Claude and Codex feature worktrees. An unchecked feature may already
-be in progress; do not assign it twice. If the next feature is already active,
-report that fact and identify the next dependency-ready, unclaimed feature
-for the user to select rather than silently changing the next-feature rule.
-Recheck the target at execution start. Keep Claude work in
-`.claude/worktrees/` and Codex work in `.worktrees/`, with their distinct
-branch names. Never edit, remove, or take over another session's worktree.
-Integration is sequential: if another session advances `main`, the later
-session follows the existing stop-and-report rule before any reconciliation.
 
 ## Goal command template
 
@@ -250,15 +258,22 @@ so the feature fixes a deficiency instead of working around it. Each
 and an Implementation Task the implementer's brief carries. An `accept`
 workaround gets a `Deferred:` note naming the roadmap row or the
 `docs/architecture.md` debt that pays it, and an Implementation Task to write
-its `WORKAROUND(TNN.FNN): <intended design>` comment at the site. Every row of
+its `WORKAROUND(<id>): <intended design>` comment at the site, where `<id>` is
+that payer, `TNN.FNN` or the debt's `G` id; `make roadmap-check` fails on a
+marker whose row is checked or whose debt is no longer listed. Every row of
 the audit table is a deficiency with a class; a row that is not a deficiency
 is deleted, never kept as an unmarked `accept` ("a convention", "the
 design"). When no row or debt pays an accepted workaround yet, its note reads
 `Deferred: unpaid accept, <site>; payer proposed to the user at closure`, the
 workflow's form for that case rather than a gap in the spec, and the spec owner
-proposes the row to the user at closure. A deficiency an earlier feature already
-accepted cannot be accepted again by a later feature that hits it: it becomes
-`in-feature` or a `prerequisite`. During implementation, a deficiency the audit
+proposes the row to the user at closure. Its marker names this feature until
+then; the closure re-keys it to the approved payer, or the feature fixes the
+deficiency, since a marker naming a checked row fails the check. A deficiency
+an earlier feature already accepted cannot be accepted again by a later
+feature that hits it: it becomes `in-feature` or a `prerequisite`. The audit
+therefore starts from the `WORKAROUND` markers in the modules the feature
+changes and the `unpaid accept` notes of their closed specs; a marker whose
+payer is another open row may stay, unextended. During implementation, a deficiency the audit
 missed is a requirement question for the spec owner, who classifies it the same
 way; the implementer never writes the workaround on its own. A `prerequisite` refactor or a `re-plan` finding is a
 blocker: the spec owner reports it, and the user decides. When the user approves
@@ -728,8 +743,9 @@ inside `make check` as an ordinary test.
 
 Use `make bench` for measured gate, goal, and sweep reports. Its
 `scripts/bench-wait` preflight waits for other `v3-server`, `v3-cli`, and
-`v3-core` executables, their `v3_*` unit-test binaries, and `cargo-mutants`
-anywhere on the host, including other checkouts. It prints blocking PIDs,
+`v3-core` executables, any cargo test binary under a `target/<profile>/deps/`
+directory, and `cargo-mutants` anywhere on the host, including other
+checkouts. It prints blocking PIDs,
 polls every five seconds, and fails without starting the benchmark after
 one hour (override with `BENCH_WAIT_TIMEOUT=<seconds>`; `0` checks once).
 Process-inspection failure also blocks the benchmark. It never stops another
@@ -816,9 +832,13 @@ the full suite was just run on the same code), and commit. Then:
    cannot be resolved on the feature's own terms or the re-verification fails.
 3. `git worktree remove .claude/worktrees/<tnn-fnn>` and
    `git branch -d worktree-<tnn-fnn>`.
-4. Show `git status`, `git worktree list`, and the worktree's `make check`
-   result with its tested commit in your own message, so the goal evaluator can
-   see them. Do not rerun `make check` on `main`.
+4. `make retro-digest FEATURE=<TNN.FNN>` and `make retro-due` (see
+   [Process retro](#process-retro)). Neither blocks closure; a digest failure
+   is reported, not fixed.
+5. Show `git status`, `git worktree list`, the worktree's `make check`
+   result with its tested commit, and the `make retro-due` line in your own
+   message, so the goal evaluator can see them. Do not rerun `make check` on
+   `main`. A `retro due` line starts nothing.
 
 Executing a user-pasted goal authorizes local branch, worktree, and commit
 creation, rebasing the feature branch onto `main`, the fast-forward of `main`,
@@ -835,6 +855,28 @@ number of passes, the number of spec-owner resumes after the Plan step, the
 number of Codex challenge rounds with the final verdict, and the Codex
 reviewers' finding counts by lens and severity. Telemetry only, never a success
 criterion.
+
+## Process retro
+
+A retro reviews how the workflow ran, not what the features built. It reads
+the transcripts of every orchestrator, subagent and Codex job in the features
+it covers and proposes additions, changes and removals to this workflow, the
+agent definitions, the skills, the review templates, the hooks and settings,
+and the scripts. It asks first what went wrong or needed the user, and only
+then what it cost; its categories follow Matt Pocock's `retro` skill. It runs
+on a count of closures, not per feature or per track, because tracks run
+concurrently and stall while closures arrive steadily.
+
+**Trigger.** Close step 4 writes the feature's digest to the ignored
+`.bench-artifacts/retro/` and prints `make retro-due`. The count is derived,
+never stored: distinct feature IDs in `close TNN.FNN` commit subjects on
+`main` after the first commit under
+[`docs/progress/retros/`](progress/retros/README.md), less those a retro
+record's `Covers:` line lists. At six or more the line reads `retro due`. The
+user can ask for a retro at any count.
+
+The retro itself runs in a session of its own under the
+[retro contract](retro.md); no feature run reads it.
 
 ## Codex, rationale, and history
 

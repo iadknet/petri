@@ -228,7 +228,7 @@ pub fn read_observation(
             .executed_indices(genome, context.runtime, context.shared_memory_decay_rate)
             .len() as u64;
         let reachable = mesh_reachable_nodes(genome).len() as u64;
-        let nodes = genome.nodes.len() as u64;
+        let nodes = genome.nodes().len() as u64;
         let genome_size = genome.genome_size();
 
         read.generation_sum += creature.generation;

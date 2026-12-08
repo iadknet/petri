@@ -183,10 +183,8 @@ impl Senses {
                 neighbor_food: self.food,
                 neighbor_barrier: self.barrier,
                 neighbor_occupied: self.occupied,
-                energy_scale: 200.0,
                 age_ticks: self.age,
-                own_colour: [0.0; 3],
-                previous_outcome: [0.0; 4],
+                ..StaticInputs::zeroed(200.0)
             },
             typed_local_food: TypedFoodLocalSnapshot {
                 food_here_by_type: vec![self.food_here],

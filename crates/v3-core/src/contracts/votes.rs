@@ -18,7 +18,7 @@ pub const VOTE_SINK_COUNT: usize =
 /// Directions a directed vote sink covers — the `Direction::ALL` index range.
 pub const VOTE_DIRECTION_COUNT: u8 = 8;
 /// Action-parameter fields: the fields `decode_commit` reads (T11.F27).
-pub const ACTION_PARAM_FIELD_COUNT: usize = 5;
+pub const ACTION_PARAM_FIELD_COUNT: usize = 7;
 
 /// Catalog index of the first drive sink: the direction sinks end here.
 const FIRST_DRIVE_SINK: usize = 1 + VOTE_DIRECTION_COUNT as usize * DIRECTED_VOTE_KIND_COUNT;
@@ -37,6 +37,8 @@ pub enum VoteKind {
     Reproduce,
     StealEnergy,
     GiveEnergy,
+    PickUp,
+    Place,
 }
 
 impl VoteKind {
@@ -48,6 +50,8 @@ impl VoteKind {
         Self::Reproduce,
         Self::StealEnergy,
         Self::GiveEnergy,
+        Self::PickUp,
+        Self::Place,
     ];
 
     /// Index in `0..VOTE_KIND_COUNT`, the position in the per-kind counters.
@@ -59,6 +63,8 @@ impl VoteKind {
             Self::Reproduce => 2,
             Self::StealEnergy => 3,
             Self::GiveEnergy => 4,
+            Self::PickUp => 5,
+            Self::Place => 6,
         }
     }
 
@@ -66,6 +72,24 @@ impl VoteKind {
     #[must_use]
     pub fn from_index(index: usize) -> Option<Self> {
         Self::ALL.get(index).copied()
+    }
+
+    /// The action type a commit of this kind produces, whose
+    /// [`ActionType::flow_key`] is the kind's report key.
+    ///
+    /// [`ActionType::flow_key`]: crate::contracts::ActionType::flow_key
+    #[must_use]
+    pub const fn action_type(self) -> crate::contracts::ActionType {
+        use crate::contracts::ActionType;
+        match self {
+            Self::Eat => ActionType::Eat,
+            Self::Move => ActionType::Move,
+            Self::Reproduce => ActionType::Reproduce,
+            Self::StealEnergy => ActionType::StealEnergy,
+            Self::GiveEnergy => ActionType::GiveEnergy,
+            Self::PickUp => ActionType::PickUp,
+            Self::Place => ActionType::Place,
+        }
     }
 }
 
@@ -89,6 +113,12 @@ pub enum ActionParamField {
     /// A `GiveEnergy` commit's effort modifier (T27.F03): a field value `x`
     /// scales the giver's `give_share` by `2^clamp(x, −2, 2)`.
     GiveEffort,
+    /// The carry slot a `PickUp` commit fills (T28.F01): `round(clamp(x,
+    /// 0, 3))`, a non-finite `x` slot 0.
+    PickUpSlot,
+    /// The carry slot a `Place` commit empties (T28.F01), decoded as
+    /// `PickUpSlot`.
+    PlaceSlot,
 }
 
 impl ActionParamField {
@@ -100,6 +130,8 @@ impl ActionParamField {
         Self::ReproduceTransferFraction,
         Self::StealEffort,
         Self::GiveEffort,
+        Self::PickUpSlot,
+        Self::PlaceSlot,
     ];
 
     /// Position in [`Self::ALL`], in `0..ACTION_PARAM_FIELD_COUNT`.
@@ -111,6 +143,8 @@ impl ActionParamField {
             Self::ReproduceTransferFraction => 2,
             Self::StealEffort => 3,
             Self::GiveEffort => 4,
+            Self::PickUpSlot => 5,
+            Self::PlaceSlot => 6,
         }
     }
 
@@ -122,6 +156,8 @@ impl ActionParamField {
             Self::ReproduceTransferFraction => VoteKind::Reproduce,
             Self::StealEffort => VoteKind::StealEnergy,
             Self::GiveEffort => VoteKind::GiveEnergy,
+            Self::PickUpSlot => VoteKind::PickUp,
+            Self::PlaceSlot => VoteKind::Place,
         }
     }
 }
@@ -224,16 +260,23 @@ pub enum DirectedVoteKind {
     StealEnergy,
     /// Pass part of the giver's own store to the neighbour (T27.F03).
     GiveEnergy,
+    /// Pick one bite of food off the neighbour cell into a carry slot
+    /// (T28.F01).
+    PickUp,
+    /// Set a carry slot's food down on the neighbour cell (T28.F01).
+    Place,
 }
 
 impl DirectedVoteKind {
     /// Catalog order, the order the birth policy's kind draw and
     /// `RetargetBundle` draw over.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 6] = [
         Self::Move,
         Self::Reproduce,
         Self::StealEnergy,
         Self::GiveEnergy,
+        Self::PickUp,
+        Self::Place,
     ];
 
     /// Stable report key: the variant's serde name.
@@ -244,6 +287,8 @@ impl DirectedVoteKind {
             Self::Reproduce => "Reproduce",
             Self::StealEnergy => "StealEnergy",
             Self::GiveEnergy => "GiveEnergy",
+            Self::PickUp => "PickUp",
+            Self::Place => "Place",
         }
     }
 
@@ -255,6 +300,8 @@ impl DirectedVoteKind {
             Self::Reproduce => 1,
             Self::StealEnergy => 2,
             Self::GiveEnergy => 3,
+            Self::PickUp => 4,
+            Self::Place => 5,
         }
     }
 
@@ -288,6 +335,8 @@ impl DirectedVoteKind {
             Self::Reproduce => VoteKind::Reproduce,
             Self::StealEnergy => VoteKind::StealEnergy,
             Self::GiveEnergy => VoteKind::GiveEnergy,
+            Self::PickUp => VoteKind::PickUp,
+            Self::Place => VoteKind::Place,
         }
     }
 }
@@ -326,6 +375,8 @@ mod tests {
                 ActionParamField::ReproduceTransferFraction,
                 ActionParamField::StealEffort,
                 ActionParamField::GiveEffort,
+                ActionParamField::PickUpSlot,
+                ActionParamField::PlaceSlot,
             ]
         );
         for (index, field) in ActionParamField::ALL.into_iter().enumerate() {
@@ -339,7 +390,9 @@ mod tests {
                 VoteKind::Eat,
                 VoteKind::Reproduce,
                 VoteKind::StealEnergy,
-                VoteKind::GiveEnergy
+                VoteKind::GiveEnergy,
+                VoteKind::PickUp,
+                VoteKind::Place,
             ]
         );
         for field in ActionParamField::ALL {
@@ -372,15 +425,25 @@ mod tests {
                 VoteSink::Directed(DirectedVoteKind::GiveEnergy, d).index(),
                 25 + d as usize
             );
+            assert_eq!(
+                VoteSink::Directed(DirectedVoteKind::PickUp, d).index(),
+                33 + d as usize
+            );
+            assert_eq!(
+                VoteSink::Directed(DirectedVoteKind::Place, d).index(),
+                41 + d as usize
+            );
         }
-        assert_eq!(VoteSink::Drive(DirectedVoteKind::Move).index(), 33);
-        assert_eq!(VoteSink::Drive(DirectedVoteKind::Reproduce).index(), 34);
-        assert_eq!(VoteSink::Drive(DirectedVoteKind::StealEnergy).index(), 35);
-        assert_eq!(VoteSink::Drive(DirectedVoteKind::GiveEnergy).index(), 36);
-        assert_eq!(VoteSink::Terminate.index(), 37);
-        assert_eq!(VoteSink::Decide.index(), 38);
-        assert_eq!(VOTE_SINK_COUNT, 39);
-        assert_eq!(VOTE_KIND_COUNT, 5);
+        assert_eq!(VoteSink::Drive(DirectedVoteKind::Move).index(), 49);
+        assert_eq!(VoteSink::Drive(DirectedVoteKind::Reproduce).index(), 50);
+        assert_eq!(VoteSink::Drive(DirectedVoteKind::StealEnergy).index(), 51);
+        assert_eq!(VoteSink::Drive(DirectedVoteKind::GiveEnergy).index(), 52);
+        assert_eq!(VoteSink::Drive(DirectedVoteKind::PickUp).index(), 53);
+        assert_eq!(VoteSink::Drive(DirectedVoteKind::Place).index(), 54);
+        assert_eq!(VoteSink::Terminate.index(), 55);
+        assert_eq!(VoteSink::Decide.index(), 56);
+        assert_eq!(VOTE_SINK_COUNT, 57);
+        assert_eq!(VOTE_KIND_COUNT, 7);
     }
 
     #[test]
@@ -423,6 +486,24 @@ mod tests {
             assert_eq!(VoteKind::from_index(index), Some(kind));
         }
         assert_eq!(VoteKind::from_index(VOTE_KIND_COUNT), None);
+    }
+
+    #[test]
+    fn each_vote_kind_maps_to_the_action_type_its_commit_produces() {
+        use crate::contracts::ActionType;
+        let mapped = VoteKind::ALL.map(VoteKind::action_type);
+        assert_eq!(
+            mapped,
+            [
+                ActionType::Eat,
+                ActionType::Move,
+                ActionType::Reproduce,
+                ActionType::StealEnergy,
+                ActionType::GiveEnergy,
+                ActionType::PickUp,
+                ActionType::Place,
+            ]
+        );
     }
 
     #[test]
@@ -519,10 +600,28 @@ mod tests {
                 "GiveEnergy.5",
                 "GiveEnergy.6",
                 "GiveEnergy.7",
+                "PickUp.0",
+                "PickUp.1",
+                "PickUp.2",
+                "PickUp.3",
+                "PickUp.4",
+                "PickUp.5",
+                "PickUp.6",
+                "PickUp.7",
+                "Place.0",
+                "Place.1",
+                "Place.2",
+                "Place.3",
+                "Place.4",
+                "Place.5",
+                "Place.6",
+                "Place.7",
                 "Drive.Move",
                 "Drive.Reproduce",
                 "Drive.StealEnergy",
                 "Drive.GiveEnergy",
+                "Drive.PickUp",
+                "Drive.Place",
                 "Terminate",
                 "Decide",
             ]

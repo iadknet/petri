@@ -81,6 +81,26 @@
       "algorithm": "sha256"
     },
     {
+      "id": "github_release/github.com/kucherenko/jscpd/v5.4.2/jscpd-darwin-arm64.tar.gz",
+      "checksum": "B51D22D7C7610D27D8FD022577021FF3266A10F13295A2E545A8B8E126133A88",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/kucherenko/jscpd/v5.4.2/jscpd-darwin-x64.tar.gz",
+      "checksum": "AE8D24ABA2719DF7682B1BB2C5021AB096116B8240C45FDAE88654FC1FF36B17",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/kucherenko/jscpd/v5.4.2/jscpd-linux-arm64-gnu.tar.gz",
+      "checksum": "F796D57334C34E9361575588EE130F8B0A00388E7E42F3B27F7D50D4AECF85AE",
+      "algorithm": "sha256"
+    },
+    {
+      "id": "github_release/github.com/kucherenko/jscpd/v5.4.2/jscpd-linux-x64-gnu.tar.gz",
+      "checksum": "216BAE5DE2B30C57F893286585C7A348E8AF7CD36810949831F569D29F495A3B",
+      "algorithm": "sha256"
+    },
+    {
       "id": "github_release/github.com/rhysd/actionlint/v1.7.12/actionlint_1.7.12_darwin_amd64.tar.gz",
       "checksum": "5B44C3BC2255115C9B69E30EFC0FECDF498FDB63C5D58E17084FD5F16324C644",
       "algorithm": "sha256"

@@ -65,24 +65,12 @@ pub(super) fn generate(
 
             // Place thickness band perpendicular to line direction.
             for w in -half_t..=(half_t + thickness % 2 - 1) {
-                let cell_x = (px + w as f64 * nx).floor() as i32;
-                let cell_y = (py + w as f64 * ny).floor() as i32;
-
-                if cell_x >= bounds.x as i32
-                    && cell_x < (bounds.x + bounds.width) as i32
-                    && cell_y >= bounds.y as i32
-                    && cell_y < (bounds.y + bounds.height) as i32
-                {
-                    cells.insert((cell_x as u16, cell_y as u16));
-                }
+                super::insert_cell_at(&mut cells, bounds, px + w as f64 * nx, py + w as f64 * ny);
             }
         }
     }
 
-    cells
-        .into_iter()
-        .map(|(x, y)| PaintPoint { x, y })
-        .collect()
+    super::into_paint_points(cells)
 }
 
 #[cfg(test)]
@@ -174,18 +162,5 @@ mod tests {
             expected_lines,
             y_values.len()
         );
-    }
-
-    #[test]
-    fn lines_deterministic() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(42);
-        let mut rng2 = SmallRng::seed_from_u64(42);
-        let r1 = generate(bounds, 8, 1, 0.5, 0.0, &mut rng1);
-        let r2 = generate(bounds, 8, 1, 0.5, 0.0, &mut rng2);
-        assert_eq!(r1.len(), r2.len());
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
     }
 }

@@ -501,10 +501,26 @@ pub struct EnergyCostsConfig {
     /// Effort of a reproduce attempt, paid before any gate (T16.F02).
     #[serde(default = "default_reproduce_attempt_cost")]
     pub reproduce_attempt_cost: f32,
+    /// Effort base of a pick-up or a place (T28.F01), paid whatever the
+    /// outcome.
+    #[serde(default = "default_handling_cost")]
+    pub handling_cost: f32,
+    /// The move surcharge per occupied carry slot (T28.F01): a move's base
+    /// scales by `1 + load_per_slot × occupied`.
+    #[serde(default = "default_load_per_slot")]
+    pub load_per_slot: f32,
 }
 
 fn default_reproduce_attempt_cost() -> f32 {
     1.0
+}
+
+fn default_handling_cost() -> f32 {
+    0.05
+}
+
+fn default_load_per_slot() -> f32 {
+    0.05
 }
 
 impl Default for EnergyCostsConfig {
@@ -516,6 +532,8 @@ impl Default for EnergyCostsConfig {
             noop_cost: 0.4,
             reproduce_cost: 0.1,
             reproduce_attempt_cost: default_reproduce_attempt_cost(),
+            handling_cost: default_handling_cost(),
+            load_per_slot: default_load_per_slot(),
         }
     }
 }
@@ -934,13 +952,18 @@ impl Default for ReachableBiasConfig {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(deny_unknown_fields)]
 pub struct MutationConfig {
-    /// Chance that one genome unit requests a mutation event at birth: the
-    /// only supply rule (T11.F19, T11.F20, T29.F02). A birth draws one
-    /// Bernoulli trial per unit of each chromosome, brain then body, so the
-    /// requested event count is `Binomial(units, per_unit_rate)` with `units`
-    /// the parent's own `genome_size()`.
+    /// Chance that one brain unit requests one brain event at birth (T11.F19,
+    /// T11.F20, T29.F02, T29.F04). A birth draws one Bernoulli trial per unit
+    /// of each chromosome, brain then body, each at its chromosome's rate, so
+    /// it requests `Binomial(brain_units(), per_unit_rate)` brain events with
+    /// `brain_units()` the parent's own.
     #[serde(default = "default_per_unit_rate")]
     pub per_unit_rate: f64,
+    /// Chance that one body gene requests one body event at birth (T29.F04):
+    /// `Binomial(BodyGenome::UNITS, body_per_unit_rate)` body events after the
+    /// brain's.
+    #[serde(default = "default_body_per_unit_rate")]
+    pub body_per_unit_rate: f64,
     /// Probability of selecting the mesh (Topology) layer per mutation event.
     /// Complement (1 - this) selects the node-internal layer (VM/Graph/InputRef).
     pub mesh_layer_probability: f64,
@@ -974,12 +997,43 @@ pub struct MutationConfig {
     pub share: LogStepMutationConfig,
 }
 
-/// Per genome unit: `0.485 / 85`, so the 85-unit V3Alpha1 founder (80 brain
-/// units, T25.F02, and 5 body genes, T29.F02) requests 0.485 events per
-/// birth, the supply of the 97-unit founder at 0.005; the founder pin test
-/// holds the two together.
+/// Per brain unit: `0.485 / 87`, the rate at which the 87-unit V3Alpha1
+/// founder (80 brain units, T25.F02, and 7 body genes, T29.F02 and T29.F03)
+/// requested 0.485 events per birth, the supply of the 97-unit founder at
+/// 0.005. T29.F04 kept it as the brain's rate, so the founder's brain requests
+/// `80 × 0.485 / 87 ≈ 0.446` events per birth; the founder pin test holds the
+/// two together.
 fn default_per_unit_rate() -> f64 {
-    0.485 / 85.0
+    0.485 / 87.0
+}
+
+/// Per body gene: 0.1, the smallest arm of the T29.F04 body-rate sweep
+/// (0.485 / 87, 0.05, 0.1, 0.2, 0.4 on the three goal worlds at 2,000 ticks)
+/// whose every world keeps a population, moves the capacity, steal and give
+/// medians off the founder's, spreads the rendered colours past the control's
+/// and separates kin tags; the table is in `docs/progress/readings/t29-f04.md`.
+/// The founder's 7 body genes request 0.7 body events per birth.
+fn default_body_per_unit_rate() -> f64 {
+    0.1
+}
+
+/// A rate as `normalize` keeps it: a finite value clamped to `[0, 1]`, a
+/// non-finite one replaced by `default`.
+fn normalize_rate(rate: f64, default: f64) -> f64 {
+    if rate.is_finite() {
+        rate.clamp(0.0, 1.0)
+    } else {
+        default
+    }
+}
+
+impl MutationConfig {
+    /// Switch every chromosome's supply off: no birth requests a mutation
+    /// event. The one way to mean "no mutation" (T29.F04 invariant 4).
+    pub fn disable_supply(&mut self) {
+        self.per_unit_rate = 0.0;
+        self.body_per_unit_rate = 0.0;
+    }
 }
 
 fn default_executed_bias() -> f64 {
@@ -998,6 +1052,7 @@ impl Default for MutationConfig {
     fn default() -> Self {
         Self {
             per_unit_rate: default_per_unit_rate(),
+            body_per_unit_rate: default_body_per_unit_rate(),
             mesh_layer_probability: 0.2,
             large_copy_weight_percent: default_large_copy_weight_percent(),
             genome_size_cap: 1200,
@@ -1175,6 +1230,8 @@ impl SimulationConfig {
             ec.reproduce_attempt_cost,
             default_reproduce_attempt_cost(),
         );
+        ec.handling_cost = normalize_f32_finite_nonneg(ec.handling_cost, default_handling_cost());
+        ec.load_per_slot = normalize_f32_finite_nonneg(ec.load_per_slot, default_load_per_slot());
 
         let cc = &mut self.energy.complexity_cost;
         cc.scaling_factor = normalize_f32_finite_nonneg(cc.scaling_factor, 0.002);
@@ -1203,11 +1260,8 @@ impl SimulationConfig {
         rt.perception.vision_radius = rt.perception.vision_radius.clamp(1, 8);
 
         let m = &mut self.mutation;
-        m.per_unit_rate = if m.per_unit_rate.is_finite() {
-            m.per_unit_rate.clamp(0.0, 1.0)
-        } else {
-            default_per_unit_rate()
-        };
+        m.per_unit_rate = normalize_rate(m.per_unit_rate, default_per_unit_rate());
+        m.body_per_unit_rate = normalize_rate(m.body_per_unit_rate, default_body_per_unit_rate());
         m.mesh_layer_probability = m.mesh_layer_probability.clamp(0.0, 1.0);
         m.large_copy_weight_percent = m.large_copy_weight_percent.min(100);
         // genome_size_cap: 0 disables pressure (handled by is_restricted), no normalization needed.
@@ -1560,47 +1614,83 @@ mod tests {
     }
 
     #[test]
-    fn per_unit_rate_defaults_when_missing() {
+    fn chromosome_rates_default_when_missing() {
         let mut json = serde_json::to_value(MutationConfig::default()).unwrap();
-        json.as_object_mut().unwrap().remove("per_unit_rate");
+        let object = json.as_object_mut().unwrap();
+        object.remove("per_unit_rate");
+        object.remove("body_per_unit_rate");
         let config: MutationConfig = serde_json::from_value(json).unwrap();
         assert_eq!(config.per_unit_rate, default_per_unit_rate());
+        assert_eq!(config.body_per_unit_rate, default_body_per_unit_rate());
     }
 
     #[test]
-    fn per_unit_rate_nonfinite_uses_default() {
+    fn nonfinite_chromosome_rates_use_their_defaults() {
         for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
             let mut config = SimulationConfig::default();
             config.mutation.per_unit_rate = value;
+            config.mutation.body_per_unit_rate = value;
             config.normalize();
             assert_eq!(config.mutation.per_unit_rate, default_per_unit_rate());
+            assert_eq!(
+                config.mutation.body_per_unit_rate,
+                default_body_per_unit_rate()
+            );
         }
     }
 
-    /// The default rate times the founder's genome size: `0.485 / 85 × 85 =
-    /// 0.485` requested events per birth, the supply of the 97-unit founder at
-    /// rate 0.005 (T25.F02, T29.F02). The size itself is pinned by the
-    /// creature state test, not repeated here.
+    /// The brain rate times the founder's brain units stays the epoch's
+    /// `80 × 0.485 / 87` (T29.F04's anchor decision), and the body rate times
+    /// the seven body genes is `7 ×` its default. The founder's 87 units are
+    /// pinned by the creature state test, not repeated here.
     #[test]
-    fn default_per_unit_rate_keeps_the_founder_at_the_legacy_supply() {
+    fn default_rates_anchor_the_founder_supply_per_chromosome() {
         let founder = crate::creature::founder::v3alpha1_founder_genome();
-        let expected = MutationConfig::default().per_unit_rate * f64::from(founder.genome_size());
+        let mutation = MutationConfig::default();
+        let brain = mutation.per_unit_rate * f64::from(founder.brain_units());
         assert!(
-            (expected - 0.485).abs() < 1e-12,
-            "founder expects {expected} requested events per birth"
+            (brain - 80.0 * 0.485 / 87.0).abs() < 1e-12,
+            "founder expects {brain} requested brain events per birth"
+        );
+        let body = mutation.body_per_unit_rate * f64::from(crate::genome::body::BodyGenome::UNITS);
+        assert!(
+            (body - 7.0 * default_body_per_unit_rate()).abs() < 1e-12,
+            "founder expects {body} requested body events per birth"
+        );
+    }
+
+    #[test]
+    fn disable_supply_zeroes_every_chromosome_rate() {
+        let mut mutation = MutationConfig::default();
+        mutation.disable_supply();
+        assert_eq!(mutation.per_unit_rate, 0.0);
+        assert_eq!(mutation.body_per_unit_rate, 0.0);
+        let mut config = SimulationConfig::default();
+        config.mutation.disable_supply();
+        config.normalize();
+        assert_eq!(
+            (
+                config.mutation.per_unit_rate,
+                config.mutation.body_per_unit_rate
+            ),
+            (0.0, 0.0),
+            "normalize keeps a disabled supply off"
         );
     }
 
     proptest! {
         #[test]
-        fn per_unit_rate_normalizes_and_roundtrips(rate in -2.0f64..3.0) {
+        fn chromosome_rates_normalize_and_roundtrip(brain in -2.0f64..3.0, body in -2.0f64..3.0) {
             let mut config = SimulationConfig::default();
-            config.mutation.per_unit_rate = rate;
+            config.mutation.per_unit_rate = brain;
+            config.mutation.body_per_unit_rate = body;
             config.normalize();
             let m = &config.mutation;
-            prop_assert_eq!(m.per_unit_rate, rate.clamp(0.0, 1.0));
+            prop_assert_eq!(m.per_unit_rate, brain.clamp(0.0, 1.0));
+            prop_assert_eq!(m.body_per_unit_rate, body.clamp(0.0, 1.0));
             let decoded: MutationConfig = serde_json::from_str(&serde_json::to_string(m).unwrap()).unwrap();
             prop_assert!((decoded.per_unit_rate - m.per_unit_rate).abs() < 1e-15);
+            prop_assert!((decoded.body_per_unit_rate - m.body_per_unit_rate).abs() < 1e-15);
         }
     }
 
@@ -1679,7 +1769,8 @@ mod tests {
         // Perception
         assert_eq!(cfg.runtime.perception.vision_radius, 5);
         // Mutation
-        assert!((cfg.mutation.per_unit_rate - 0.485 / 85.0).abs() < 1e-12);
+        assert!((cfg.mutation.per_unit_rate - 0.485 / 87.0).abs() < 1e-12);
+        assert!((cfg.mutation.body_per_unit_rate - 0.1).abs() < 1e-12);
         assert!((cfg.mutation.mesh_layer_probability - 0.2).abs() < 1e-9);
         // Complexity pressure
         assert_eq!(cfg.mutation.genome_size_cap, 1200);
@@ -2918,6 +3009,28 @@ mod tests {
         assert_eq!(cfg.energy.costs.noop_cost, 0.4, "noop_cost must be above 0");
         assert_eq!(cfg.energy.costs.eat_cost, 0.0);
         assert_eq!(cfg.energy.costs.reproduce_attempt_cost, 0.0);
+    }
+
+    #[test]
+    fn carrying_costs_default_to_a_twentieth_when_omitted_and_normalize_to_it() {
+        let costs: EnergyCostsConfig = serde_json::from_str(
+            r#"{"move_cost":0.2,"eat_cost":0.0,"eat_reward_per_food":5.0,"noop_cost":0.05,"reproduce_cost":0.1}"#,
+        )
+        .unwrap();
+        assert_eq!(costs.handling_cost, 0.05);
+        assert_eq!(costs.load_per_slot, 0.05);
+        for invalid in [f32::NAN, f32::INFINITY, -1.0] {
+            let mut cfg = SimulationConfig::default();
+            cfg.energy.costs.handling_cost = invalid;
+            cfg.energy.costs.load_per_slot = invalid;
+            cfg.normalize();
+            assert_eq!(cfg.energy.costs.handling_cost, 0.05, "{invalid}");
+            assert_eq!(cfg.energy.costs.load_per_slot, 0.05, "{invalid}");
+        }
+        let mut cfg = SimulationConfig::default();
+        cfg.energy.costs.load_per_slot = 0.0;
+        cfg.normalize();
+        assert_eq!(cfg.energy.costs.load_per_slot, 0.0);
     }
 
     #[test]

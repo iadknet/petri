@@ -95,7 +95,8 @@ Type posture:
 
 | Key | Type | Default | Constraint / normalization |
 | --- | --- | --- | --- |
-| `mutation.per_unit_rate` | `f64` | `0.485 / 85` | The only mutation-count setting (T11.F19, T11.F20, T29.F02): chance that one genome unit, brain unit or body gene, requests a mutation event. Missing field defaults to `0.485 / 85`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default (T29.F02; `0.485 / 80` at T25.F02) has the 85-unit V3Alpha1 founder expect 0.485 events per birth, the supply of the 97-unit founder at 0.005. The five keys of the retired per-birth rule (T11.F20) are rejected as unknown fields. |
+| `mutation.per_unit_rate` | `f64` | `0.485 / 87` | The brain chromosome's mutation-count setting (T11.F19, T11.F20, T29.F02, T29.F04): chance that one brain unit requests one brain event at birth. Missing field defaults to `0.485 / 87`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default (T29.F03; `0.485 / 85` at T29.F02, `0.485 / 80` at T25.F02) has the founder's 80 brain units expect `80 × 0.485 / 87 ≈ 0.446` brain events per birth. The five keys of the retired per-birth rule (T11.F20) are rejected as unknown fields. |
+| `mutation.body_per_unit_rate` | `f64` | `0.1` | The body chromosome's mutation-count setting (T29.F04): chance that one body gene requests one body event at birth, one rate for all seven body genes. Missing field defaults to `0.1`; finite values clamp to `[0.0, 1.0]`, NaN/infinite normalize to the default. The default, the smallest arm of the T29.F04 body-rate sweep that passes every test on the three goal worlds ([readings](../progress/readings/t29-f04.md#body-rate-sweep-implementation-task-2-2026-11-01)), has the founder's seven body genes expect `7 × 0.1 = 0.7` body events per birth. |
 | `mutation.phenotype.channel_step` | `u8` | `1` | Must be `>= 1`; invalid values fall back to `1`. |
 | `mutation.phenotype.channel_change_chance` | `f32` | `0.001` | Clamp to `[0.0, 1.0]`. |
 | `mutation.phenotype.polarity_flip_chance` | `f32` | `0.0002` | Clamp to `[0.0, 1.0]`. |
@@ -110,8 +111,9 @@ Type posture:
 | `mutation.capacity.log_step` | `f32` | `0.25` | Half-width of the capacity mutation's uniform log-space step. Must be finite and in `[0.0, ln(energy.lifecycle.max_energy / energy.capacity.min)]` (one step spans at most the range), normalized after both bounds; other values fall back to `min(0.25, that bound)`. |
 | `mutation.share.log_step` | `f32` | `0.25` | Half-width of a share mutation's uniform log-space step. Must be finite and in `[0.0, ln(1 / exchange.share_min)]` (the share range's log width, 4.6 at the default; 0 at `share_min` = 1, where both shares stay at 1), normalized after `exchange.share_min`; other values fall back to `min(0.25, that bound)`. |
 
-The capacity (T26.F02), the two exchange shares (T27.F03), the colour and the
-kin tag are the five genes of the body chromosome (T29.F02), mutated by the
+The capacity (T26.F02), the two exchange shares (T27.F03), the colour, the
+kin tag and the two memory masks (provisioning and uptake, T29.F03) are the
+seven genes of the body chromosome (T29.F02), mutated by the
 body's own per-unit supply (`v3-mutation-spec.md`, body chromosome): each
 `Body.Capacity` event draws `δ` uniformly in `[-capacity.log_step,
 capacity.log_step]` and sets the capacity to `value × e^δ` clamped to
@@ -126,14 +128,17 @@ generation without a draw. Colour steps are canonical in
 
 Mutation randomization semantics:
 1. Every production birth reads the parent's units once and draws one
-   Bernoulli trial at `per_unit_rate` per unit, per chromosome: the brain's
-   `brain_units()`, then the body's five (T29.F02); each success requests one
-   event, so the count is `Binomial(genome_size(), per_unit_rate)` with no
-   trigger, minimum, maximum, or continuation. Rate 0 requests nothing, rate
-   1 one event per unit. The default requests 0.485 events per founder
-   birth.
+   Bernoulli trial per unit, per chromosome, at that chromosome's rate: the
+   brain's `brain_units()` at `per_unit_rate`, then the body's seven genes at
+   `body_per_unit_rate` (T29.F02, T29.F03, T29.F04); each success requests one
+   event, so a birth requests `Binomial(brain_units(), per_unit_rate)` brain
+   events, then `Binomial(BodyGenome::UNITS, body_per_unit_rate)` body events,
+   with no trigger, minimum, maximum, or continuation. Rate 0 requests
+   nothing, rate 1 one event per unit. `MutationConfig::disable_supply` sets
+   both rates to 0, the one way to switch mutation off. The defaults request
+   `80 × 0.485 / 87 + 7 × 0.1 ≈ 1.146` events per founder birth.
 2. The drift walk draws the same rule on the canonical V3Alpha1 founder's
-   units (80 brain, 5 body) instead of the walked genome's own, whatever the
+   units (80 brain, 7 body) instead of the walked genome's own, whatever the
    genome's size. No config field selects a different count.
 3. For each event, select topology with `mesh_layer_probability`; otherwise
    select VM, graph, or input-reference mutation with equal probability.
@@ -175,7 +180,7 @@ config still carrying the field fails to load until it is removed.
 | `energy.lifecycle.age_reference_ticks` | `u64` | `500` | Span over which the brain's `AgeTicks` read rises from `0.0` to `1.0` (`min(age / age_reference_ticks, 1)`, T17.F02). A missing field defaults to `500`; `0` normalizes to `500`. The founder's age gate is derived from it at seeding and is exact only while `min_reproduce_age <= age_reference_ticks`; above that the threshold exceeds the saturated `1.0` read and the founder never attempts a birth. |
 | `energy.lifecycle.default_offspring_energy` | `f32` | `100.0` | Must be finite and `>= 0.0`; invalid values fall back to `100.0`. Cap on the child's starting energy (`transfer = min(fraction * after_cost, cap)`); it clamps, never rejects. A cap under `initial_energy` puts every litter under the floor, so such a config refuses every birth (each attempt paying only its effort, counted as `RejectedEnergyConstraints`) and is not rejected or normalized at load. |
 | `energy.lifecycle.genome_carry_cost_per_unit` | `f32` | `1e-4` | Must be finite and `>= 0.0`; invalid values fall back to `1e-4`. A missing field defaults to `1e-4`. `0.0` is allowed and disables the charge. Energy charged per tick per unit of total genome size. |
-| `energy.lifecycle.genome_replication_cost_per_unit` | `f32` | `0.1` | Must be finite and `>= 0.0`; invalid values fall back to `0.1`. A missing field defaults to `0.1`. `0.0` is allowed and disables the surcharge. Per-birth multiplier on the parent's reproduce charge per unit of total genome size above the founder's 85 (T29.F02). |
+| `energy.lifecycle.genome_replication_cost_per_unit` | `f32` | `0.1` | Must be finite and `>= 0.0`; invalid values fall back to `0.1`. A missing field defaults to `0.1`. `0.0` is allowed and disables the surcharge. Per-birth multiplier on the parent's reproduce charge per unit of total genome size above the founder's 87 (T29.F03). |
 | `energy.lifecycle.gestation_ticks_per_founder_genome` | `f32` | `1.0` | Must be finite and `>= 0.0`; invalid values fall back to `1.0`. A missing field defaults to `1.0`. `0.0` is allowed and delivers every birth at conception (the pre-feature engine). Gestation span per founder genome (T03.F12); see Gestation below. |
 | `energy.costs.move_cost` | `f32` | `1.6` | Must be finite and `>= 0.0`; invalid values fall back to `1.6`. |
 | `energy.costs.eat_cost` | `f32` | `0.05` | Must be finite and `>= 0.0`; invalid values fall back to `0.05`. Effort base of every `Eat` attempt; see Action effort below. |
@@ -183,6 +188,8 @@ config still carrying the field fails to load until it is removed.
 | `energy.costs.noop_cost` | `f32` | `0.4` | Must be finite and `> 0.0`; invalid values fall back to `0.4`. The floor of every action's effort. |
 | `energy.costs.reproduce_cost` | `f32` | `0.1` | Must be finite and `>= 0.0`; invalid values fall back to `0.1`. The replication cost, paid only on a conception (Genome replication cost below). |
 | `energy.costs.reproduce_attempt_cost` | `f32` | `1.0` | Must be finite and `>= 0.0`; invalid values fall back to `1.0`. A missing field defaults to `1.0`. Effort base of every `Reproduce` attempt, paid before any gate (T16.F02). |
+| `energy.costs.handling_cost` | `f32` | `0.05` | Must be finite and `>= 0.0`; invalid values fall back to `0.05`. A missing field defaults to `0.05`. Effort base of every `PickUp` and `Place` attempt, paid first whatever the outcome (T28.F01). |
+| `energy.costs.load_per_slot` | `f32` | `0.05` | Must be finite and `>= 0.0`; invalid values fall back to `0.05`. A missing field defaults to `0.05`. The move surcharge per occupied carry slot: a move's base is `move_cost × move_factor × (1 + load_per_slot × occupied)` (T28.F01). |
 | `energy.complexity_cost.enabled` | `bool` | `false` | When `true`, genome complexity scales action energy costs via a linear multiplier. |
 | `energy.complexity_cost.threshold` | `u32` | `50` | Complexity at or below this value incurs no extra cost (multiplier = 1.0). |
 | `energy.complexity_cost.scaling_factor` | `f32` | `0.002` | Must be finite and `>= 0.0`; invalid values fall back to `0.002`. Linear scaling: multiplier = `1.0 + max(0, complexity - threshold) * scaling_factor`. |
@@ -240,18 +247,18 @@ Genome carrying cost:
   action cost.
 - Is independent of `energy.complexity_cost`, which multiplies action costs by
   the reachability-aware `complexity()` and is disabled at canonical defaults.
-- At the default rate the canonical founder genome (85 units: 80 brain, 5
-  body, T29.F02) pays 0.0085 per tick, 1.70% of the default 0.5 decay.
+- At the default rate the canonical founder genome (87 units: 80 brain, 7
+  body, T29.F03) pays 0.0087 per tick, 1.74% of the default 0.5 decay.
 
 Genome replication cost:
 - At reproduction step 5 (`v3-reproduction-spec.md`) the parent's charge is
   `adjusted_action_cost(reproduce_cost, complexity, age) *
-  (1 + genome_replication_cost_per_unit * max(genome_size() - 85, 0))`,
+  (1 + genome_replication_cost_per_unit * max(genome_size() - 87, 0))`,
   computed at the charge site in
   `crates/v3-core/src/simulation/actions/reproduction.rs` from the parent's
-  cached `genome_size()` and `FOUNDER_GENOME_SIZE_UNITS` (85, the canonical
+  cached `genome_size()` and `FOUNDER_GENOME_SIZE_UNITS` (87, the canonical
   V3Alpha1 founder's size, pinned in `crates/v3-core/src/creature/founder.rs`).
-- The factor is exactly `1.0` for every genome of 85 units or fewer and at
+- The factor is exactly `1.0` for every genome of 87 units or fewer and at
   rate `0.0`, so the founder's charge and a rate-0.0 world are bit-identical to
   the pre-feature engine; it is non-decreasing in genome size.
 - Composes multiplicatively with the complexity and age action multipliers
@@ -262,7 +269,7 @@ Genome replication cost:
   only its effort. On a birth
   the whole charge lands in `energy_flows.action_charges.reproduce` and none
   of it reaches the offspring, whose transfer is unchanged.
-- At the default rate a 386-unit genome (306 above the founder) pays 31.6x the
+- At the default rate a 386-unit genome (299 above the founder) pays 30.9x the
   base charge per birth.
 
 Gestation:
@@ -270,9 +277,9 @@ Gestation:
   charge and the litter's energy at T and carries one pending birth (the chosen
   direction, the litter energy, `deliver_tick = T + h`), where
   `h = ceil(genome_size() * gestation_ticks_per_founder_genome / FOUNDER_GENOME_SIZE_UNITS)`
-  (85, the founder's size, `crates/v3-core/src/creature/founder.rs`) from the
+  (87, the founder's size, `crates/v3-core/src/creature/founder.rs`) from the
   parent's cached `genome_size()`. At the default rate the founder gestates one
-  tick, 86 to 170 units two.
+  tick, 88 to 174 units two.
 - The conception ends the parent's action queue for tick T. On ticks T+1
   through T+h the parent commits nothing: at its Phase 2 slot it is removed if
   its energy is at or below zero, otherwise on T+h its child is born there
@@ -325,11 +332,13 @@ Action effort (T16.F02):
 - Every committed action charges its effort on every attempt, whatever the
   outcome: `EnergyConfig::action_effort(base, complexity, age)` =
   `adjusted_action_cost(max(base, noop_cost), complexity, age)`, with base
-  `move_cost`, `eat_cost`, `noop_cost`, `reproduce_attempt_cost`, or a
-  steal's or a give's `exchange.effort_rate × intensity × max(actor energy,
-  0)` (T27.F03). The charge lands in `energy_flows.action_charges.<action>`
-  with `<action>` one of `noop`, `eat`, `move`, `reproduce`,
-  `steal_energy`, `give_energy`.
+  `move_cost` (scaled by the body's move factor and the carry load,
+  T26.F02, T28.F01), `eat_cost`, `noop_cost`, `reproduce_attempt_cost`,
+  `handling_cost` (T28.F01), or a steal's or a give's `exchange.effort_rate ×
+  intensity × max(actor energy, 0)` (T27.F03). The charge lands in
+  `energy_flows.action_charges.<action>` with `<action>` one of `noop`,
+  `eat`, `move`, `reproduce`, `steal_energy`, `give_energy`, `pick_up`,
+  `place`.
 - The actions share the multiplier, so no effort is below `NoOp`'s, and
   `NoOp`'s is above zero. A base at or above `noop_cost` is charged exactly
   `adjusted_action_cost(base, …)`.
@@ -354,7 +363,7 @@ spawn target validity and the population cap succeed, as defined in
 1. Enforce `energy.lifecycle.min_reproduce_age` gate on parent age.
 2. Compute `cost = energy.costs.reproduce_cost`, scaled by the complexity and
    age multipliers and by the genome replication cost factor
-   `1 + energy.lifecycle.genome_replication_cost_per_unit * max(genome_size() - 85, 0)`,
+   `1 + energy.lifecycle.genome_replication_cost_per_unit * max(genome_size() - 87, 0)`,
    and `after_cost = parent energy - cost`. Nothing is charged yet.
 3. Enforce `energy.lifecycle.min_reproduce_energy` gate on `after_cost`.
 4. Compute

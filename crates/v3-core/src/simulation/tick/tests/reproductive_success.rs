@@ -44,7 +44,7 @@ fn genome_for(class: CognitiveClass) -> CreatureGenome {
                     retention: 1.0,
                 }),
             ));
-            *genome.nodes[0].backend_edit().1 = BackendDef::Graph(graph);
+            *genome.node_mut(0).unwrap().into_backend_edit().1 = BackendDef::Graph(graph);
         }
     }
     genome
@@ -102,9 +102,9 @@ fn reproductive_success_records_every_class_cause_and_generation_once() {
 #[test]
 fn reproductive_success_ignores_unreachable_cognitive_structure() {
     let mut genome = genome_for(CognitiveClass::None);
-    let mut unreachable = genome_for(CognitiveClass::Plasticity).nodes.remove(0);
+    let mut unreachable = genome_for(CognitiveClass::Plasticity).nodes()[0].clone();
     unreachable.node_id = NodeId::new(1);
-    genome.nodes.push(unreachable);
+    genome.append_node(unreachable);
     let (mut sim, id) = make_sim_with_custom_genome(10.0, genome);
     sim.remove_creature(id);
     assert_eq!(

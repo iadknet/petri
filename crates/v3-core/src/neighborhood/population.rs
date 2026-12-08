@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 
 use crate::contracts::WorldInputKey;
+use crate::creature::carry::Carried;
 use crate::creature::state::CreatureState;
 use crate::genome::BackendDef;
 use crate::simulation::Simulation;
@@ -33,6 +34,32 @@ pub struct StructureMeans {
     pub generation: f64,
     /// T25.F02: the sinks the unit rule stopped charging a unit for.
     pub wired_sinks: f64,
+}
+
+/// Totals of the living population's brain structure: its Graph mesh nodes
+/// and their wired output sinks (Graph sinks with at least one edge), the
+/// counts a runtime memory reading scales with (T33.F02). Both `0` for an
+/// empty population.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct BrainTotals {
+    pub graph_nodes: u64,
+    pub wired_sinks: u64,
+}
+
+impl BrainTotals {
+    /// Adds one creature's genome to the totals.
+    fn add(&mut self, creature: &CreatureState) {
+        for node in creature.genome().nodes() {
+            if let BackendDef::Graph(graph) = node.backend_def() {
+                self.graph_nodes += 1;
+                self.wired_sinks += graph
+                    .output_sinks()
+                    .iter()
+                    .filter(|sink| !sink.inputs.is_empty())
+                    .count() as u64;
+            }
+        }
+    }
 }
 
 /// Functional complexity over the living population: the `f32` mean the
@@ -98,27 +125,29 @@ impl<'a> PopulationCensus<'a> {
         if self.creatures.is_empty() {
             return StructureMeans::default();
         }
-        let [mut genome_size, mut mesh_nodes, mut generation, mut wired_sinks] = [0u64; 4];
+        let [mut genome_size, mut mesh_nodes, mut generation] = [0u64; 3];
         for creature in &self.creatures {
             genome_size += u64::from(creature.genome_size());
-            mesh_nodes += creature.genome().nodes.len() as u64;
+            mesh_nodes += creature.genome().nodes().len() as u64;
             generation += creature.generation;
-            for node in &creature.genome().nodes {
-                if let BackendDef::Graph(graph) = node.backend_def() {
-                    wired_sinks += graph
-                        .output_sinks()
-                        .iter()
-                        .filter(|sink| !sink.inputs.is_empty())
-                        .count() as u64;
-                }
-            }
         }
         StructureMeans {
             genome_size: self.mean(genome_size),
             mesh_nodes: self.mean(mesh_nodes),
             generation: self.mean(generation),
-            wired_sinks: self.mean(wired_sinks),
+            wired_sinks: self.mean(self.brain_totals().wired_sinks),
         }
+    }
+
+    /// The Graph-node and wired-sink totals; [`StructureMeans::wired_sinks`]
+    /// is the same wired-sink count over the population.
+    #[must_use]
+    pub fn brain_totals(&self) -> BrainTotals {
+        let mut totals = BrainTotals::default();
+        for creature in &self.creatures {
+            totals.add(creature);
+        }
+        totals
     }
 
     /// The deepest generation alive, `0` when empty.
@@ -197,6 +226,38 @@ impl<'a> PopulationCensus<'a> {
         }
     }
 
+    /// The food carried in the creatures' slots (T28.F01), summed in `f64`
+    /// per food type index in population order; the vector ends at the
+    /// highest type carried, empty when no food is carried. Carried barriers
+    /// are not food and are skipped.
+    #[must_use]
+    pub fn food_carried_by_type(&self) -> Vec<f64> {
+        let mut carried = Vec::new();
+        for creature in &self.creatures {
+            for (_, item) in creature.carried.iter() {
+                let Carried::Food { type_idx, amount } = item else {
+                    continue;
+                };
+                let index = usize::from(type_idx.get());
+                if carried.len() <= index {
+                    carried.resize(index + 1, 0.0);
+                }
+                carried[index] += f64::from(amount);
+            }
+        }
+        carried
+    }
+
+    /// The barriers carried in the creatures' slots (T28.F02).
+    #[must_use]
+    pub fn barriers_carried(&self) -> u64 {
+        self.creatures
+            .iter()
+            .flat_map(|creature| creature.carried.iter())
+            .filter(|(_, item)| *item == Carried::Barrier)
+            .count() as u64
+    }
+
     /// The creatures' lineage ids, in population order.
     pub fn lineage_ids(&self) -> impl Iterator<Item = u32> + '_ {
         self.creatures.iter().map(|c| c.lineage_id)
@@ -227,10 +288,55 @@ mod tests {
         let sim = sim(0);
         let census = PopulationCensus::of(&sim);
         assert_eq!(census.structure_means(), StructureMeans::default());
+        assert_eq!(census.brain_totals(), BrainTotals::default());
         assert_eq!(census.mean_energy(), None);
         assert_eq!(census.complexity(), ComplexityRange::default());
         assert_eq!(census.generation_max(), 0);
         assert_eq!(census.pending_births(), PendingBirths::default());
+        assert!(census.food_carried_by_type().is_empty());
+        assert_eq!(census.barriers_carried(), 0);
+    }
+
+    #[test]
+    fn carried_food_sums_per_type_over_every_creature_and_slot() {
+        use crate::config::OrdinaryFoodTypeId;
+        let mut sim = sim(2);
+        let food = |raw, amount| Carried::Food {
+            type_idx: OrdinaryFoodTypeId::new(raw),
+            amount,
+        };
+        let mut creatures = sim.creatures.values_mut();
+        let first = creatures.next().unwrap();
+        first.carried.store(0, food(0, 0.5)).unwrap();
+        first.carried.store(3, food(2, 0.25)).unwrap();
+        creatures
+            .next()
+            .unwrap()
+            .carried
+            .store(1, food(0, 0.125))
+            .unwrap();
+        carry_two_barriers(&mut sim);
+        let census = PopulationCensus::of(&sim);
+        assert_eq!(census.food_carried_by_type(), vec![0.625, 0.0, 0.25]);
+        assert_eq!(census.barriers_carried(), 2);
+    }
+
+    /// Two barriers carried: slot 2 of the first creature, slot 0 of the
+    /// second.
+    fn carry_two_barriers(sim: &mut Simulation) {
+        let mut creatures = sim.creatures.values_mut();
+        creatures
+            .next()
+            .unwrap()
+            .carried
+            .store(2, Carried::Barrier)
+            .unwrap();
+        creatures
+            .next()
+            .unwrap()
+            .carried
+            .store(0, Carried::Barrier)
+            .unwrap();
     }
 
     #[test]
@@ -246,6 +352,20 @@ mod tests {
                 mesh_nodes: 2.0,
                 generation: 0.0,
                 wired_sinks: 17.0,
+            }
+        );
+    }
+
+    /// The totals are sums, not means: four founders carry two Graph nodes
+    /// and seventeen wired sinks each.
+    #[test]
+    fn four_founders_total_eight_graph_nodes_and_sixty_eight_wired_sinks() {
+        let sim = sim(4);
+        assert_eq!(
+            PopulationCensus::of(&sim).brain_totals(),
+            BrainTotals {
+                graph_nodes: 8,
+                wired_sinks: 68,
             }
         );
     }

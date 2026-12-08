@@ -20,7 +20,8 @@ Before editing this file, follow `.agents/skills/agents-md/SKILL.md`.
   or build-configuration changes; documentation-only work uses `make check-docs`.
 - Commits, remotes, pull requests and other external state require explicit user authorization.
 - Preserve existing user changes and work carefully in dirty worktrees.
-- Roadmap features run through `docs/workflow.md` (live contract, Claude roles, goal command);
+- Roadmap features and row, dependency or priority changes run through `docs/workflow.md`
+  (live contract, Claude roles, goal command, roadmap review before commit);
   Codex runs apply `docs/workflow-codex.md`; rationale is in `docs/workflow-history.md`.
   These are one workflow: add no parallel workflow machinery.
 - Asked for the next roadmap goal command, produce it from `docs/workflow.md` and do not

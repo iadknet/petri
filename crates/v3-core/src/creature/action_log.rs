@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::mem::size_of;
 
-use crate::config::OrdinaryFoodTypeId;
+use crate::contracts::Material;
 
 pub use crate::contracts::{ActionOutcome, ActionType, ACTION_TYPE_COUNT};
 
@@ -25,8 +25,10 @@ pub struct ActionLogEntry {
     pub energy_after: f32,
     /// Action-specific amount (food consumed, energy stolen, transfer fraction in [0, 1] for Reproduce, 0.0 for Move/NoOp).
     pub amount: f32,
-    /// Food type selected by an Eat action; `None` for all other action types.
-    pub food_type: Option<OrdinaryFoodTypeId>,
+    /// The material an action named: an eat's selected food type whatever its
+    /// outcome, a successful pick-up's or place's applied material; `None`
+    /// for every other action.
+    pub material: Option<Material>,
     /// Priority bid value for this tick.
     pub priority_bid: f32,
 }
@@ -92,7 +94,7 @@ mod tests {
             energy_before: 100.0,
             energy_after: 95.0,
             amount: 0.0,
-            food_type: None,
+            material: None,
             priority_bid: 0.5,
         }
     }
@@ -145,7 +147,7 @@ mod tests {
             energy_before: 80.0,
             energy_after: 78.0,
             amount: 5.0,
-            food_type: None,
+            material: None,
             priority_bid: 0.8,
         };
         let mut log = ActionLog::new(10);
@@ -178,7 +180,7 @@ mod tests {
             energy_before: 40.0,
             energy_after: 39.0,
             amount: 0.0,
-            food_type: None,
+            material: None,
             priority_bid: 0.5,
         };
         let mut log = ActionLog::new(8);

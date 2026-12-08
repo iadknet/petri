@@ -207,6 +207,48 @@ function findCycles(features, errors) {
   for (const id of features.keys()) visit(id);
 }
 
+// Source a WORKAROUND marker can sit in; the id it names is the row or the
+// docs/architecture.md debt that pays it, so a closed payer means a stale id.
+const MARKER_DIRS = ['crates', 'frontend/src'];
+const MARKER_SKIP = new Set(['target', 'node_modules', 'generated']);
+const MARKER_FILE = /\.(rs|ts|tsx)$/;
+const MARKER = /WORKAROUND\(([^)]*)\)/g;
+
+function sourceFiles(directory, prefix) {
+  if (!existsSync(directory)) return [];
+  const files = [];
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const relative = `${prefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      if (!MARKER_SKIP.has(entry.name)) files.push(...sourceFiles(join(directory, entry.name), relative));
+    } else if (MARKER_FILE.test(entry.name)) files.push(relative);
+  }
+  return files;
+}
+
+function listedDebts(root) {
+  const body = section(read(join(root, 'docs', 'architecture.md')) ?? '', '5 Known debts') ?? '';
+  return new Set([...body.matchAll(/^\| (G\d+) \|/gm)].map((match) => match[1]));
+}
+
+function markers(root, features, errors) {
+  const debts = listedDebts(root);
+  for (const dir of MARKER_DIRS) {
+    for (const file of sourceFiles(join(root, dir), dir)) {
+      read(join(root, file)).split(/\r?\n/).forEach((line, index) => {
+        for (const [, id] of line.matchAll(MARKER)) {
+          const site = `${file}:${index + 1}: WORKAROUND(${id})`;
+          if (/^G\d+$/.test(id)) {
+            if (!debts.has(id)) errors.push(`${site} names no debt docs/architecture.md section 5 lists`);
+          } else if (!FEATURE_ID.test(id)) errors.push(`${site} names no roadmap row or debt`);
+          else if (!features.has(id)) errors.push(`${site} names no roadmap row`);
+          else if (features.get(id).checked) errors.push(`${site} names a checked row; name the row that pays it`);
+        }
+      });
+    }
+  }
+}
+
 function validate(root) {
   const errors = [];
   const masterFile = join(root, 'docs', 'roadmap.md');
@@ -266,6 +308,7 @@ function validate(root) {
     }
   }
   findCycles(features, errors);
+  markers(root, features, errors);
 
   const specs = new Map();
   for (const path of specFiles) {

@@ -1,9 +1,11 @@
+import type { InputKey } from "../../types/generated/InputKey.ts";
 import type { InputRef } from "../../types/generated/InputRef.ts";
 import type { WorldAction } from "../../types/generated/WorldAction.ts";
 import { VOTE_KINDS, voteSinkFromIndex } from "../../types/vote-sinks.ts";
 import directionPairsFixture from "./directionPairs.json";
 import { directionName, directionWord } from "./directions.ts";
 import nearbyFields from "./nearbyFields.json";
+import ringSensorsFixture from "./ringSensors.json";
 import { actionCodeLegend, formatVoteSink } from "./voteSinks.ts";
 
 export { directionName } from "./directions.ts";
@@ -24,36 +26,6 @@ export function formatActionList(actions: WorldAction[] | null | undefined): str
 	if (actions.length === 1) return formatAction(actions[0]);
 	return `${formatAction(actions[0])} +${actions.length - 1}`;
 }
-
-const RING_LABELS: Record<string, string> = {
-	NeighborFoodRing: "FoodRing",
-	NeighborBarrierRing: "BarrierRing",
-	NeighborOccupiedRing: "OccRing",
-};
-
-/** Display-friendly labels for all world sensor keys. */
-const SENSOR_LABELS: Record<string, string> = {
-	...RING_LABELS,
-	FoodHere: "FoodHere",
-	AreaFoodSummary: "AreaFood",
-	AreaBarrierSummary: "AreaBarrier",
-	AreaOccupancySummary: "AreaOcc",
-	NearbyCreature: "Nearby",
-};
-
-/** What each whole world sensor reads, for tooltips. The view is the
- * (2r+1)² square around the creature (r = vision radius, default 5);
- * barriers block line of sight. */
-const SENSOR_DESCRIPTIONS: Record<string, string> = {
-	FoodHere: "Food on the creature's own cell (0 to 1).",
-	NeighborFoodRing: "Food on each of the 8 neighboring cells (0 to 1).",
-	NeighborBarrierRing: "Whether each of the 8 neighboring cells is a barrier (1) or open (0).",
-	NeighborOccupiedRing: "Whether another creature stands on each of the 8 neighboring cells.",
-	AreaFoodSummary: "Summary of the food the creature can see.",
-	AreaBarrierSummary: "Summary of the barriers the creature can see.",
-	AreaOccupancySummary: "Summary of the other creatures the creature can see.",
-	NearbyCreature: "Position, vitals, kinship and colour of the 4 nearest visible creatures.",
-};
 
 interface SubField {
 	name: string;
@@ -148,7 +120,27 @@ const QUEUE_FIELDS: readonly SubField[] = [
 	{ name: "param1", description: "Reproduce: energy share given; StealEnergy: effort modifier." },
 ];
 
-const SCALAR_LABELS: Record<string, { label: string; description: string }> = {
+const ORDINALS = ["nearest", "2nd-nearest", "3rd-nearest", "4th-nearest"] as const;
+const QUEUE_ORDINALS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"] as const;
+
+/** Every input's name and plain-words explanation, by its key: the one
+ * label map, so an unlabeled or unknown key fails to type-check. A world
+ * sensor's view is the (2r+1)² square around the creature (r = vision
+ * radius, default 5); barriers block line of sight. */
+const INPUT_LABELS: Record<InputKey, InputDescription> = {
+	FoodHere: { label: "FoodHere", description: "Food on the creature's own cell (0 to 1)." },
+	NeighborFoodRing: {
+		label: "FoodRing",
+		description: "Food on each of the 8 neighboring cells (0 to 1).",
+	},
+	NeighborBarrierRing: {
+		label: "BarrierRing",
+		description: "Whether each of the 8 neighboring cells is a barrier (1) or open (0).",
+	},
+	NeighborOccupiedRing: {
+		label: "OccRing",
+		description: "Whether another creature stands on each of the 8 neighboring cells.",
+	},
 	AgeTicks: { label: "Age", description: "Age as a fraction of the reference age (caps at 1)." },
 	OwnRed: { label: "OwnRed", description: "Own red: this creature's own red channel (0 to 1)." },
 	OwnGreen: {
@@ -159,21 +151,47 @@ const SCALAR_LABELS: Record<string, { label: string; description: string }> = {
 		label: "OwnBlue",
 		description: "Own blue: this creature's own blue channel (0 to 1).",
 	},
+	CarriedSlot0: {
+		label: "Carry0",
+		description: "What carry slot 0 holds: 0 empty, 1 a bite of food.",
+	},
+	CarriedSlot1: {
+		label: "Carry1",
+		description: "What carry slot 1 holds: 0 empty, 1 a bite of food.",
+	},
+	CarriedSlot2: {
+		label: "Carry2",
+		description: "What carry slot 2 holds: 0 empty, 1 a bite of food.",
+	},
+	CarriedSlot3: {
+		label: "Carry3",
+		description: "What carry slot 3 holds: 0 empty, 1 a bite of food.",
+	},
+	OwnSignals: {
+		label: "OwnSignal",
+		description: "The signals this creature holds, as its neighbours see them (0 until written).",
+	},
 	EnergyCurrent: { label: "Energy", description: "Current energy as a fraction of max energy." },
 	EnergyConsumedThisTick: {
 		label: "EnergySpent",
 		description: "Energy spent so far this tick, as a fraction of max energy.",
 	},
-	HopsThisTick: {
-		label: "Hops",
-		description: "Mesh nodes run so far this tick, this one included (a raw count).",
-	},
-};
-
-const STRING_REFS: Record<string, { label: string; description: string }> = {
 	ActionQueue: {
 		label: "Queue",
 		description: "Actions already committed this tick (empty in the first pass).",
+	},
+	AreaFoodSummary: { label: "AreaFood", description: "Summary of the food the creature can see." },
+	AreaBarrierSummary: {
+		label: "AreaBarrier",
+		description: "Summary of the barriers the creature can see.",
+	},
+	NearbyCreature: {
+		label: "Nearby",
+		description: "Position, vitals, kinship and colour of the 4 nearest visible creatures.",
+	},
+	AreaOccupancySummary: {
+		label: "AreaOcc",
+		description: "Summary of the other creatures the creature can see.",
 	},
 	ActionVotes: { label: "Votes", description: "This pass's running vote for each action." },
 	PreviousPassVotes: {
@@ -184,15 +202,28 @@ const STRING_REFS: Record<string, { label: string; description: string }> = {
 		label: "Commits",
 		description: "How many times each action kind has been committed this tick.",
 	},
+	HopsThisTick: {
+		label: "Hops",
+		description: "Mesh nodes run so far this tick, this one included (a raw count).",
+	},
 	PreviousOutcome: { label: "PrevOutcome", description: "How the last tick went." },
+	// `busSlot` prefixes this description with the slot it names.
+	UpstreamSlot: {
+		label: "Bus",
+		description: "the value the previous mesh node wrote there (0 at tick start).",
+	},
+	UpstreamBus: {
+		label: "Bus",
+		description: "Every bus slot: the values the previous mesh node wrote there (0 at tick start).",
+	},
 };
 
-const ORDINALS = ["nearest", "2nd-nearest", "3rd-nearest", "4th-nearest"] as const;
-const QUEUE_ORDINALS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"] as const;
+/** The neighbor-ring world families, from the fixture v3-core pins. */
+const RING_SENSORS: ReadonlySet<string> = new Set(ringSensorsFixture);
 
 /** True if the given World key is a ring sensor (compound with 8 directional sub-values). */
 export function isRingSensor(worldKey: string): boolean {
-	return worldKey in RING_LABELS;
+	return RING_SENSORS.has(worldKey);
 }
 
 /** A readable name for an input and a plain-words explanation for its tooltip. */
@@ -208,42 +239,19 @@ function foodNote(ref: InputRef): string {
 
 /** Describe a whole input reference (no sub-value selected). */
 export function describeWholeInputRef(ref: InputRef): InputDescription {
-	switch (ref.family) {
-		case "world": {
-			const base = SENSOR_LABELS[ref.key] ?? ref.key;
-			const description = SENSOR_DESCRIPTIONS[ref.key] ?? "";
-			if (ref.food_type !== undefined) {
-				return {
-					label: `${base}[t${ref.food_type}]`,
-					description: `${description}${foodNote(ref)}`,
-				};
-			}
-			return { label: base, description };
-		}
-		case "static":
-		case "dynamic":
-			return SCALAR_LABELS[ref.key] ?? { label: ref.key, description: "" };
-		case "upstream":
-			if (ref.key === "UpstreamBus") {
-				return {
-					label: "Bus",
-					description:
-						"Every bus slot: the values the previous mesh node wrote there (0 at tick start).",
-				};
-			}
-			return busSlot(ref.slot ?? 0);
-		case "action_queue":
-		case "decision":
-			return STRING_REFS[ref.key] ?? { label: ref.key, description: "" };
-	}
+	if (ref.key === "UpstreamSlot") return busSlot(ref.slot ?? 0);
+	const whole = INPUT_LABELS[ref.key];
+	if (ref.food_type === undefined) return whole;
+	return {
+		label: `${whole.label}[t${ref.food_type}]`,
+		description: `${whole.description}${foodNote(ref)}`,
+	};
 }
 
 /** One bus slot, read whole by `UpstreamSlot` or as a field of `UpstreamBus`. */
 function busSlot(slot: number): InputDescription {
-	return {
-		label: `Bus[${slot}]`,
-		description: `Bus slot ${slot}: the value the previous mesh node wrote there (0 at tick start).`,
-	};
+	const { label, description } = INPUT_LABELS.UpstreamSlot;
+	return { label: `${label}[${slot}]`, description: `${label} slot ${slot}: ${description}` };
 }
 
 export function formatInputRef(ref: InputRef): string {
@@ -298,6 +306,13 @@ export function describeInputRef(ref: InputRef, subIdx: number): InputDescriptio
 	}
 
 	if (ref.key === "UpstreamBus") return busSlot(subIdx);
+
+	if (ref.key === "OwnSignals") {
+		return {
+			label: `${whole.label}[${subIdx}]`,
+			description: `The value this creature holds on signal channel ${subIdx}, as its neighbours see it (0 until written).`,
+		};
+	}
 
 	if (ref.family !== "world") return raw();
 

@@ -15,7 +15,7 @@ use super::*;
 use crate::config::{MutationConfig, SimulationConfig};
 use crate::contracts::{NodeId, OUTCOME_CHANNEL_COUNT};
 use crate::creature::founder::v3alpha1_founder_genome;
-use crate::genome::body::BodyGenome;
+use crate::genome::body::{BodyGenome, MemoryMask, MemoryMasks};
 use crate::genome::cgp::test_support::{plastic_node, set_surface_plasticity};
 use crate::genome::cgp::{
     CgpGraphBackendDef, ComputeNode, ComputeNodeKind, EdgeOccurrence, EdgeSurface, GraphEdge,
@@ -144,7 +144,7 @@ fn an_unchanged_child_inherits_its_parents_learning_memory_and_body() {
     let memory = [0.5; 16];
     let parent = learned_parent(memory);
     let mut config = SimulationConfig::default();
-    config.mutation.per_unit_rate = 0.0;
+    config.mutation.disable_supply();
     let (zygote, summary) = Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(3));
     assert_eq!(summary.applied_events, 0);
     let born = creature_of(zygote, 30.0);
@@ -158,36 +158,165 @@ fn an_unchanged_child_inherits_its_parents_learning_memory_and_body() {
     assert_eq!(child.genome().body(), parent.genome().body());
 }
 
-/// An instrument's mutated genome equals conception's for the same draws
-/// (T29.F02 invariant 3, B11): the engine entry under the config's body
-/// ranges is conception's mutation, and conception's clamp is idempotent
-/// under unchanged bounds.
-#[test]
-fn an_instruments_mutated_genome_equals_conceptions_for_the_same_draws() {
-    let parent = learned_parent([0.0; 16]);
+// ── Memory inheritance (T29.F03 invariant 4) ────────────────────────────────
+
+/// Memory whose slot `i` holds `i + 1`, so every slot is distinguishable.
+const MEMORY: [f32; 16] = {
+    let mut memory = [0.0; 16];
+    let mut slot = 0;
+    while slot < 16 {
+        memory[slot] = slot as f32 + 1.0;
+        slot += 1;
+    }
+    memory
+};
+
+/// A parent holding `memory` in a body with `masks`.
+fn masked_parent(masks: MemoryMasks, memory: [f32; 16]) -> CreatureState {
+    let genome = v3alpha1_founder_genome().with_body(body(100.0).with_memory_masks(masks));
+    let zygote =
+        Zygote::founder(genome, 2).with_payload(BirthPayload::new(Seeds::default(), memory));
+    creature_of(zygote, 50.0).creature
+}
+
+/// The memory an unmutated child of `parent` starts with.
+fn unmutated_child_memory(parent: &CreatureState) -> [f32; 16] {
     let mut config = SimulationConfig::default();
-    config.mutation.per_unit_rate = 0.3;
+    config.mutation.disable_supply();
+    let (zygote, _) = Zygote::conceive(parent, &config, &mut SmallRng::seed_from_u64(3));
+    creature_of(zygote, 30.0).creature.shared_memory
+}
+
+/// `MEMORY` with slot `slot` zeroed.
+fn without(slot: usize) -> [f32; 16] {
+    let mut memory = MEMORY;
+    memory[slot] = 0.0;
+    memory
+}
+
+#[test]
+fn an_all_on_child_inherits_every_slot() {
+    let parent = masked_parent(MemoryMasks::FOUNDER, MEMORY);
+    assert_eq!(unmutated_child_memory(&parent), MEMORY);
+}
+
+#[test]
+fn a_cleared_parent_provisioning_bit_zeroes_only_that_slot() {
+    let masks = MemoryMasks {
+        provisioning: MemoryMask::ALL.flipped(3),
+        ..MemoryMasks::FOUNDER
+    };
+    let parent = masked_parent(masks, MEMORY);
+    assert_eq!(unmutated_child_memory(&parent), without(3));
+}
+
+#[test]
+fn a_cleared_child_uptake_bit_zeroes_only_that_slot() {
+    let masks = MemoryMasks {
+        uptake: MemoryMask::ALL.flipped(5),
+        ..MemoryMasks::FOUNDER
+    };
+    // The parent's own uptake mask decided its memory at its birth; its
+    // unmutated child carries the same cleared uptake bit.
+    let parent = masked_parent(MemoryMasks::FOUNDER, MEMORY);
+    let mut parent = Zygote::reborn(&parent, |body| body.with_memory_masks(masks));
+    parent.shared_memory = MEMORY;
+    assert_eq!(unmutated_child_memory(&parent), without(5));
+}
+
+#[test]
+fn a_fixture_payload_passes_through_the_childs_uptake() {
+    let masks = MemoryMasks {
+        uptake: MemoryMask::ALL.flipped(0).flipped(15),
+        ..MemoryMasks::FOUNDER
+    };
+    let genome = v3alpha1_founder_genome().with_body(body(100.0).with_memory_masks(masks));
+    let zygote =
+        Zygote::founder(genome, 0).with_payload(BirthPayload::new(Seeds::default(), MEMORY));
+    let mut expected = without(0);
+    expected[15] = 0.0;
+    assert_eq!(creature_of(zygote, 30.0).creature.shared_memory, expected);
+}
+
+/// Provisioning is read from the parent's genome before this birth's
+/// mutation and uptake from the child's mutated genome: over seeds whose
+/// births flip either mask, the child's memory is the parent's filtered by
+/// the parent's provisioning and the child's uptake, never by the child's
+/// provisioning or the parent's uptake.
+#[test]
+fn provisioning_is_the_parents_premutation_mask_and_uptake_the_childs_mutated_mask() {
+    let masks = MemoryMasks {
+        provisioning: MemoryMask::from_bits(0x5A5A),
+        uptake: MemoryMask::from_bits(0xF0F0),
+    };
+    let parent = masked_parent(MemoryMasks::FOUNDER, MEMORY);
+    let mut parent = Zygote::reborn(&parent, |body| body.with_memory_masks(masks));
+    parent.shared_memory = MEMORY;
+    let mut config = SimulationConfig::default();
+    config.mutation.per_unit_rate = 1.0;
+    config.mutation.body_per_unit_rate = 1.0;
+    // Whether a seed's child memory would differ had conception read the
+    // child's provisioning mask, or finalization the parent's uptake mask.
+    let (mut child_provisioning_differs, mut parent_uptake_differs) = (false, false);
     for seed in 0..64 {
-        let (zygote, summary) =
-            Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
-        let mut genome = parent.genome().clone();
-        let executed = |window| {
-            parent
-                .graph_runtime()
-                .dispatch_record
-                .executed_indices(parent.age, window)
-        };
-        let (reading, _) = MutationEngine::apply_mutations_in(
-            &mut genome,
-            &config.mutation,
-            &crate::creature::body::body_ranges(&config),
-            parent.reachable_nodes(),
-            ParentExecuted::Query(&executed),
-            &mut SmallRng::seed_from_u64(seed),
-            &config.sensor_context(config.world.food.types.len()),
+        let (zygote, _) = Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
+        let child_masks = zygote.genome().body().memory_masks();
+        let expected = child_masks.uptake.filter(masks.provisioning.filter(MEMORY));
+        child_provisioning_differs |= child_masks
+            .uptake
+            .filter(child_masks.provisioning.filter(MEMORY))
+            != expected;
+        parent_uptake_differs |= masks.uptake.filter(masks.provisioning.filter(MEMORY)) != expected;
+        assert_eq!(
+            creature_of(zygote, 30.0).creature.shared_memory,
+            expected,
+            "seed {seed}"
         );
-        assert_eq!(&genome, zygote.genome(), "seed {seed}");
-        assert_eq!(reading.events, summary.events);
+    }
+    assert!(
+        child_provisioning_differs && parent_uptake_differs,
+        "the seeds include births on which the wrong mask would show"
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// The mutation step clamps the child's body into the config's ranges
+    /// (T30.F22 invariant 1): a parent whose scalars lie outside them, with
+    /// no event drawn, yields its own genome with the body clamped, so a lab
+    /// or reader birth meets a changed bound as conception does.
+    #[test]
+    fn the_step_clamps_an_out_of_range_parent_body_without_an_event(
+        excess in 1.0f32..1_000.0,
+    ) {
+        let mut config = SimulationConfig::default();
+        config.mutation.per_unit_rate = 0.0;
+        config.mutation.body_per_unit_rate = 0.0;
+        let step = MutationStep::of(&config);
+        let ranges = step.body_ranges();
+        let mut parent = v3alpha1_founder_genome();
+        *parent.body_mut() = parent
+            .body()
+            .with_capacity(ranges.capacity.1 + excess)
+            .with_steal_share(ranges.share.0 - excess)
+            .with_give_share(ranges.share.1 + excess);
+        let reachable = crate::genome::analysis::mesh_reachable_nodes(&parent);
+
+        let (child, summary, _) = step.apply(
+            &parent,
+            &reachable,
+            ParentExecuted::Indices(&[]),
+            &mut SmallRng::seed_from_u64(0),
+        );
+
+        prop_assert_eq!(summary.applied_events, 0);
+        prop_assert_eq!(child.body().capacity(), ranges.capacity.1);
+        prop_assert_eq!(child.body().steal_share(), ranges.share.0);
+        prop_assert_eq!(child.body().give_share(), ranges.share.1);
+        let mut expected = parent.clone();
+        expected.body_mut().clamp(&ranges);
+        prop_assert_eq!(&child, &expected);
     }
 }
 
@@ -201,12 +330,14 @@ proptest! {
         let parent = learned_parent([0.25; 16]);
         let mut config = SimulationConfig::default();
         config.mutation.per_unit_rate = 1.0;
+        config.mutation.body_per_unit_rate = 1.0;
         let (zygote, summary) =
             Zygote::conceive(&parent, &config, &mut SmallRng::seed_from_u64(seed));
         let expected_seeds = zygote.inheritance.apply(zygote.payload.seeds());
         let genome = zygote.genome().clone();
         let born = creature_of(zygote, 120.0);
-        assert_finalized(&born, &genome, 120.0, [0.25; 16]);
+        let memory = genome.body().memory_uptake().filter([0.25; 16]);
+        assert_finalized(&born, &genome, 120.0, memory);
         let child = &born.creature;
         prop_assert_eq!(child.generation, 5);
         let mut operators: Vec<_> = summary.applied_by_operator.keys().copied().collect();
@@ -225,6 +356,7 @@ proptest! {
 fn grown(seed: u64, growth: u8) -> CreatureGenome {
     let config = MutationConfig {
         per_unit_rate: 1.0,
+        body_per_unit_rate: 1.0,
         ..MutationConfig::default()
     };
     let mut genome = v3alpha1_founder_genome();
@@ -248,7 +380,7 @@ fn grown(seed: u64, growth: u8) -> CreatureGenome {
 /// a member's own weight, a bundle's scale.
 fn genomic(genome: &CreatureGenome) -> Seeds {
     let mut seeds = Seeds::default();
-    for (node, genome_node) in genome.nodes.iter().enumerate() {
+    for (node, genome_node) in genome.nodes().iter().enumerate() {
         let BackendDef::Graph(def) = genome_node.backend_def() else {
             continue;
         };
@@ -327,7 +459,7 @@ proptest! {
         growth in 0u8..6,
     ) {
         let parent = grown(seed, growth);
-        let reachable: Vec<usize> = (0..parent.nodes.len()).collect();
+        let reachable: Vec<usize> = (0..parent.nodes().len()).collect();
         let parent_seeds = genomic(&parent);
         let config = MutationConfig::default();
         let context = crate::config::test_sensor_context(2);
@@ -360,9 +492,10 @@ proptest! {
         growth in 0u8..6,
     ) {
         let mut parent = grown(seed, growth);
-        let duplicate = parent.nodes[0].clone();
-        parent.nodes.extend([duplicate.clone(), duplicate]);
-        let reachable: Vec<usize> = (0..parent.nodes.len()).collect();
+        let duplicate = parent.nodes()[0].clone();
+        parent.append_node(duplicate.clone());
+        parent.append_node(duplicate);
+        let reachable: Vec<usize> = (0..parent.nodes().len()).collect();
         let parent_seeds = genomic(&parent);
         let config = MutationConfig::default();
         let context = crate::config::test_sensor_context(2);
@@ -379,14 +512,14 @@ proptest! {
         }
         prop_assert!(gated, "the gate rejected no applied event");
         let mut child = parent.clone();
-        let birth = MutationConfig { per_unit_rate: 1.0, ..config };
+        let birth = MutationConfig { per_unit_rate: 1.0, body_per_unit_rate: 1.0, ..config };
         let (summary, inheritance) = MutationEngine::apply_mutations_in(&mut child, &birth, &crate::creature::body::default_body_ranges(), &reachable, ParentExecuted::NONE, &mut SmallRng::seed_from_u64(seed), &context);
-        // Every brain event is rejected; the body's five events, which no
+        // Every brain event is rejected; the body's seven events, which no
         // gate reads, all apply and leave the brain as it was.
         prop_assert!(summary.attempted_events > 0);
         let body = summary.applied_by_domain.get(&crate::mutation::MutationDomain::Body);
-        prop_assert_eq!(summary.applied_events, 5);
-        prop_assert_eq!(body, Some(&5));
+        prop_assert_eq!(summary.applied_events, BodyGenome::UNITS);
+        prop_assert_eq!(body, Some(&BodyGenome::UNITS));
         prop_assert_eq!(&child.clone().with_body(*parent.body()), &parent);
         prop_assert_eq!(inheritance.apply(&parent_seeds), parent_seeds);
     }
@@ -411,7 +544,7 @@ proptest! {
         let mut fresh_free = true;
         for event in 0..events {
             let operator = BrainOperator::ALL[(seed as usize + event * 7) % BrainOperator::ALL.len()];
-            let reachable: Vec<usize> = (0..child.nodes.len()).collect();
+            let reachable: Vec<usize> = (0..child.nodes().len()).collect();
             let sets = TargetSets::new(&reachable, &[]);
             let mut targets = sets.selector(0.5, 0.0);
             if let Ok((_, report)) =

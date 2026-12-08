@@ -6,7 +6,10 @@
 //! member's modifier, T25.F06, T25.F12) is keyed by learning pathway (pure
 //! Hebbian or reward-modulated) and surface (compute or sink), and counted
 //! separately by rule, by inheritance (its effective `lamarckian`) and by
-//! source (`lone`, `own`, `member_default`). The census reads the learned
+//! source (`lone`, `own`, `member_default`); a reward-modulated edge
+//! learner also counts by the outcome channel its effective learning
+//! listens to and its surface, and a reward-modulated scale learner by its
+//! channel (T31.F01). The census reads the learned
 //! state's view: edge drift is `|learned - birth|` over initialized
 //! learners (lifetime learning, T25.F09), and an initialized learner sits
 //! at its clamp when it reaches the clamp, which every write saturates to
@@ -18,21 +21,11 @@
 //! Pure structure and state: it reads genomes, cached reachability and
 //! learned state and executes no brain.
 
+use crate::contracts::{OutcomeChannel, OUTCOME_CHANNEL_COUNT};
 use crate::genome::cgp::EdgeSurface;
 use crate::genome::learning::LearnerSource;
 use crate::genome::HebbianRule;
-use crate::runtime::plasticity::{LearnedState, PlasticityKind, RULES};
-
-/// The `petri.plasticity_rule` key of `rule`.
-#[must_use]
-pub const fn rule_key(rule: HebbianRule) -> &'static str {
-    match rule {
-        HebbianRule::Classic => "classic",
-        HebbianRule::Oja => "oja",
-        HebbianRule::AntiHebb => "anti_hebb",
-        HebbianRule::Covariance => "covariance",
-    }
-}
+use crate::runtime::plasticity::LearnedState;
 
 /// The `petri.plasticity_learning` keys, by pathway index (0 pure Hebbian,
 /// 1 reward-modulated).
@@ -51,6 +44,15 @@ pub const SOURCE_KEYS: [&str; 3] = [
     LearnerSource::Lone.as_key(),
     LearnerSource::Own.as_key(),
     LearnerSource::MemberDefault.as_key(),
+];
+
+/// The `petri.plasticity_reward_source` keys, in [`OutcomeChannel::ALL`]
+/// order (T31.F01).
+pub const REWARD_SOURCE_KEYS: [&str; OUTCOME_CHANNEL_COUNT] = [
+    OutcomeChannel::ALL[0].as_key(),
+    OutcomeChannel::ALL[1].as_key(),
+    OutcomeChannel::ALL[2].as_key(),
+    OutcomeChannel::ALL[3].as_key(),
 ];
 
 /// The `petri.plasticity_retention` keys, by retention bin (T25.F09): `none`
@@ -141,8 +143,8 @@ pub struct PlasticityCensus {
     pub carriers: u64,
     /// Indexed `[pathway][surface]` ([`LEARNING_KEYS`], [`SURFACE_KEYS`]).
     pub edges: [[PlasticEdges; 2]; 2],
-    /// Edge counts per rule, in [`RULES`] order.
-    pub edges_by_rule: [u64; 4],
+    /// Edge counts per rule, in [`HebbianRule::ALL`] order.
+    pub edges_by_rule: [u64; HebbianRule::ALL.len()],
     /// Edge counts per inheritance, in [`INHERITANCE_KEYS`] order.
     pub edges_by_inheritance: [u64; 2],
     /// Edge counts per source, in [`SOURCE_KEYS`] order.
@@ -155,6 +157,14 @@ pub struct PlasticityCensus {
     /// Scale slots per their bundle's retention bin, in [`RETENTION_KEYS`]
     /// order (T25.F09).
     pub scales_by_retention: [RetentionCell; 5],
+    /// Reward-modulated edge learners, indexed `[channel][surface]`
+    /// ([`REWARD_SOURCE_KEYS`], [`SURFACE_KEYS`]); each surface's channels
+    /// sum to the reward-modulated pathway's count (T31.F01).
+    pub edges_by_reward_source: [[u64; 2]; OUTCOME_CHANNEL_COUNT],
+    /// Reward-modulated scale learners per channel, in
+    /// [`REWARD_SOURCE_KEYS`] order; every scale sits on the sink surface
+    /// (T31.F01).
+    pub scales_by_reward_source: [u64; OUTCOME_CHANNEL_COUNT],
 }
 
 impl PlasticityCensus {
@@ -184,12 +194,37 @@ impl PlasticityCensus {
             })
     }
 
-    /// Edge counts keyed by rule, in [`RULES`] order.
+    /// Edge counts keyed by rule, in [`HebbianRule::ALL`] order.
     pub fn rule_counts(&self) -> impl Iterator<Item = (&'static str, u64)> + '_ {
-        RULES
-            .iter()
-            .map(|&rule| rule_key(rule))
+        HebbianRule::ALL
+            .map(HebbianRule::as_key)
+            .into_iter()
             .zip(self.edges_by_rule)
+    }
+
+    /// Reward-modulated edge counts keyed by channel and surface, in
+    /// [`REWARD_SOURCE_KEYS`] then [`SURFACE_KEYS`] order.
+    pub fn reward_source_cells(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, &'static str, u64)> + '_ {
+        REWARD_SOURCE_KEYS
+            .iter()
+            .zip(&self.edges_by_reward_source)
+            .flat_map(|(&channel, row)| {
+                SURFACE_KEYS
+                    .iter()
+                    .zip(row)
+                    .map(move |(&surface, &edges)| (channel, surface, edges))
+            })
+    }
+
+    /// Reward-modulated scale counts keyed by channel, in
+    /// [`REWARD_SOURCE_KEYS`] order.
+    pub fn reward_source_scales(&self) -> impl Iterator<Item = (&'static str, u64)> + '_ {
+        REWARD_SOURCE_KEYS
+            .iter()
+            .copied()
+            .zip(self.scales_by_reward_source)
     }
 
     /// Edge counts keyed by inheritance, in [`INHERITANCE_KEYS`] order.
@@ -241,20 +276,23 @@ impl PlasticityCensus {
         for &node_idx in reachable {
             for edge in learned.edges(node_idx) {
                 carries = true;
-                let kind = PlasticityKind::of(&edge.learning);
                 let surface = match edge.occurrence.surface {
                     EdgeSurface::ComputeInput(_) => 0,
                     EdgeSurface::SinkInput(_) => 1,
                 };
-                self.edges_by_rule[kind.rule_index()] += 1;
-                self.edges_by_inheritance[usize::from(kind.lamarckian)] += 1;
+                self.edges_by_rule[edge.learning.rule as usize] += 1;
+                self.edges_by_inheritance[usize::from(edge.learning.lamarckian)] += 1;
+                if let Some(modulation) = edge.learning.modulation {
+                    self.edges_by_reward_source[modulation.reward_source as usize][surface] += 1;
+                }
                 self.edges_by_source[edge.source.index()] += 1;
                 self.edges_by_retention[retention_index(edge.learning.retention)].add(
                     edge.learned,
                     edge.birth,
                     edge.learning.weight_clamp,
                 );
-                let cell = &mut self.edges[usize::from(kind.reward_modulated)][surface];
+                let cell =
+                    &mut self.edges[usize::from(edge.learning.modulation.is_some())][surface];
                 cell.edges += 1;
                 let Some(weight) = edge.learned else {
                     continue;
@@ -271,6 +309,9 @@ impl PlasticityCensus {
                     scale.birth,
                     scale.learning.weight_clamp,
                 );
+                if let Some(modulation) = scale.learning.modulation {
+                    self.scales_by_reward_source[modulation.reward_source as usize] += 1;
+                }
                 let cell = &mut self.scales[usize::from(scale.learning.lamarckian)];
                 cell.scales += 1;
                 let Some(value) = scale.learned else {

@@ -23,7 +23,7 @@ export const ZERO_KIND_COUNTS: readonly number[] = Object.freeze(VOTE_KINDS.map(
 const zeroDecisionInputs: DecisionInputsPayload = {
 	action_votes: [...ZERO_VOTES],
 	previous_pass_votes: [...ZERO_VOTES],
-	commit_counts: [0, 0, 0, 0, 0],
+	commit_counts: [0, 0, 0, 0, 0, 0, 0],
 	hops_this_tick: 0,
 };
 export const ZERO_DECISION_INPUTS: Readonly<DecisionInputsPayload> =

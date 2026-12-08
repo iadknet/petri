@@ -8,11 +8,12 @@ use serde::Serialize;
 use v3_core::contracts::votes as core_vote;
 use v3_core::contracts::OutcomeChannel as CoreOutcomeChannel;
 use v3_core::contracts::{
-    Direction, DynamicIntrospectionKey, InputReference, NodeId, OrdinaryFoodTypeId,
-    StaticIntrospectionKey, WorldAction as CoreWorldAction, WorldInputKey,
+    Direction, InputKey as CoreInputKey, InputReference, NodeId, OrdinaryFoodTypeId,
+    WorldAction as CoreWorldAction,
 };
 use v3_core::genome::cgp as core_cgp;
 use v3_core::genome::mesh_annotations as core_mesh;
+use v3_core::genome::vm_isa as core_isa;
 use v3_core::genome::{HebbianRule as CoreHebbianRule, VmInstruction as CoreVmInstruction};
 
 // ── Input references ────────────────────────────────────────────────────────
@@ -30,33 +31,28 @@ pub enum InputFamily {
     Decision,
 }
 
-/// An input key by its variant name, as the catalog fixtures key it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
-pub enum InputKey {
-    FoodHere,
-    NeighborFoodRing,
-    NeighborBarrierRing,
-    NeighborOccupiedRing,
-    AreaFoodSummary,
-    AreaBarrierSummary,
-    AreaOccupancySummary,
-    NearbyCreature,
-    AgeTicks,
-    OwnRed,
-    OwnGreen,
-    OwnBlue,
-    EnergyCurrent,
-    EnergyConsumedThisTick,
-    HopsThisTick,
-    UpstreamSlot,
-    UpstreamBus,
-    ActionQueue,
-    ActionVotes,
-    PreviousPassVotes,
-    CommitCounts,
-    PreviousOutcome,
+/// The wire key: one variant per row of the core input vocabulary
+/// (T30.F20), so the server keeps no key list of its own.
+macro_rules! wire_input_key {
+    ($($variant:ident => [$($row:tt)+],)+) => {
+        /// An input key by its variant name, as the catalog fixtures key it.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+        #[cfg_attr(test, derive(ts_rs::TS))]
+        pub enum InputKey {
+            $($variant,)+
+        }
+
+        impl From<CoreInputKey> for InputKey {
+            fn from(key: CoreInputKey) -> Self {
+                match key {
+                    $(CoreInputKey::$variant => Self::$variant,)+
+                }
+            }
+        }
+    };
 }
+
+v3_core::input_keys!(wire_input_key);
 
 /// One input reference (T30.F01 invariant 6): its family, its key, the food
 /// type of a typed food sensor and the slot of an upstream reference.
@@ -73,86 +69,30 @@ pub struct InputRef {
     pub slot: Option<usize>,
 }
 
-impl InputRef {
-    const fn of(family: InputFamily, key: InputKey) -> Self {
-        Self {
-            family,
-            key,
-            food_type: None,
-            slot: None,
-        }
-    }
-
-    const fn food(key: InputKey, food_type: OrdinaryFoodTypeId) -> Self {
-        Self {
-            food_type: Some(food_type),
-            ..Self::of(InputFamily::World, key)
-        }
-    }
-}
-
 impl From<&InputReference> for InputRef {
     fn from(reference: &InputReference) -> Self {
-        match reference {
-            InputReference::World(key) => match *key {
-                WorldInputKey::FoodHere { type_idx } => Self::food(InputKey::FoodHere, type_idx),
-                WorldInputKey::NeighborFoodRing { type_idx } => {
-                    Self::food(InputKey::NeighborFoodRing, type_idx)
-                }
-                WorldInputKey::AreaFoodSummary { type_idx } => {
-                    Self::food(InputKey::AreaFoodSummary, type_idx)
-                }
-                WorldInputKey::NeighborBarrierRing => {
-                    Self::of(InputFamily::World, InputKey::NeighborBarrierRing)
-                }
-                WorldInputKey::NeighborOccupiedRing => {
-                    Self::of(InputFamily::World, InputKey::NeighborOccupiedRing)
-                }
-                WorldInputKey::AreaBarrierSummary => {
-                    Self::of(InputFamily::World, InputKey::AreaBarrierSummary)
-                }
-                WorldInputKey::AreaOccupancySummary => {
-                    Self::of(InputFamily::World, InputKey::AreaOccupancySummary)
-                }
-                WorldInputKey::NearbyCreature => {
-                    Self::of(InputFamily::World, InputKey::NearbyCreature)
-                }
-            },
-            InputReference::StaticIntrospection(key) => Self::of(
-                InputFamily::Static,
-                match key {
-                    StaticIntrospectionKey::AgeTicks => InputKey::AgeTicks,
-                    StaticIntrospectionKey::OwnRed => InputKey::OwnRed,
-                    StaticIntrospectionKey::OwnGreen => InputKey::OwnGreen,
-                    StaticIntrospectionKey::OwnBlue => InputKey::OwnBlue,
-                },
-            ),
-            InputReference::DynamicIntrospection(key) => Self::of(
-                InputFamily::Dynamic,
-                match key {
-                    DynamicIntrospectionKey::EnergyCurrent => InputKey::EnergyCurrent,
-                    DynamicIntrospectionKey::EnergyConsumedThisTick => {
-                        InputKey::EnergyConsumedThisTick
-                    }
-                    DynamicIntrospectionKey::HopsThisTick => InputKey::HopsThisTick,
-                },
-            ),
-            InputReference::UpstreamSlot(slot) => Self {
-                slot: Some(*slot),
-                ..Self::of(InputFamily::Upstream, InputKey::UpstreamSlot)
-            },
-            InputReference::UpstreamBus => Self::of(InputFamily::Upstream, InputKey::UpstreamBus),
-            InputReference::ActionQueue => {
-                Self::of(InputFamily::ActionQueue, InputKey::ActionQueue)
+        let family = match reference {
+            InputReference::World(_) => InputFamily::World,
+            InputReference::StaticIntrospection(_) | InputReference::OwnSignals => {
+                InputFamily::Static
             }
-            InputReference::ActionVotes => Self::of(InputFamily::Decision, InputKey::ActionVotes),
-            InputReference::PreviousPassVotes => {
-                Self::of(InputFamily::Decision, InputKey::PreviousPassVotes)
-            }
-            InputReference::CommitCounts => Self::of(InputFamily::Decision, InputKey::CommitCounts),
-            InputReference::PreviousOutcome => {
-                Self::of(InputFamily::Decision, InputKey::PreviousOutcome)
-            }
+            InputReference::DynamicIntrospection(_) => InputFamily::Dynamic,
+            InputReference::UpstreamSlot(_) | InputReference::UpstreamBus => InputFamily::Upstream,
+            InputReference::ActionQueue => InputFamily::ActionQueue,
+            InputReference::ActionVotes
+            | InputReference::PreviousPassVotes
+            | InputReference::CommitCounts
+            | InputReference::PreviousOutcome => InputFamily::Decision,
+        };
+        let slot = match reference {
+            InputReference::UpstreamSlot(slot) => Some(*slot),
+            _ => None,
+        };
+        Self {
+            family,
+            key: CoreInputKey::of(reference).into(),
+            food_type: reference.food_type_idx(),
+            slot,
         }
     }
 }
@@ -167,6 +107,8 @@ pub enum DirectedVoteKind {
     Reproduce,
     StealEnergy,
     GiveEnergy,
+    PickUp,
+    Place,
 }
 
 impl From<core_vote::DirectedVoteKind> for DirectedVoteKind {
@@ -176,6 +118,8 @@ impl From<core_vote::DirectedVoteKind> for DirectedVoteKind {
             core_vote::DirectedVoteKind::Reproduce => Self::Reproduce,
             core_vote::DirectedVoteKind::StealEnergy => Self::StealEnergy,
             core_vote::DirectedVoteKind::GiveEnergy => Self::GiveEnergy,
+            core_vote::DirectedVoteKind::PickUp => Self::PickUp,
+            core_vote::DirectedVoteKind::Place => Self::Place,
         }
     }
 }
@@ -212,6 +156,8 @@ pub enum ActionParamField {
     ReproduceTransferFraction,
     StealEffort,
     GiveEffort,
+    PickUpSlot,
+    PlaceSlot,
 }
 
 impl From<core_vote::ActionParamField> for ActionParamField {
@@ -224,6 +170,8 @@ impl From<core_vote::ActionParamField> for ActionParamField {
             }
             core_vote::ActionParamField::StealEffort => Self::StealEffort,
             core_vote::ActionParamField::GiveEffort => Self::GiveEffort,
+            core_vote::ActionParamField::PickUpSlot => Self::PickUpSlot,
+            core_vote::ActionParamField::PlaceSlot => Self::PlaceSlot,
         }
     }
 }
@@ -250,6 +198,14 @@ pub enum WorldAction {
         direction: Direction,
         effort: f32,
     },
+    PickUp {
+        direction: Direction,
+        slot: u8,
+    },
+    Place {
+        direction: Direction,
+        slot: u8,
+    },
 }
 
 impl From<CoreWorldAction> for WorldAction {
@@ -271,6 +227,8 @@ impl From<CoreWorldAction> for WorldAction {
             CoreWorldAction::GiveEnergy { direction, effort } => {
                 Self::GiveEnergy { direction, effort }
             }
+            CoreWorldAction::PickUp { direction, slot } => Self::PickUp { direction, slot },
+            CoreWorldAction::Place { direction, slot } => Self::Place { direction, slot },
         }
     }
 }
@@ -339,6 +297,7 @@ pub enum OutputSinkKind {
     ClearSlot(u8),
     ActionVote(VoteSink),
     ActionParam(ActionParamField),
+    WriteSignal(u8),
 }
 
 impl From<core_cgp::OutputSinkKind> for OutputSinkKind {
@@ -351,6 +310,7 @@ impl From<core_cgp::OutputSinkKind> for OutputSinkKind {
             K::ClearSlot(slot) => Self::ClearSlot(slot),
             K::ActionVote(sink) => Self::ActionVote(sink.into()),
             K::ActionParam(field) => Self::ActionParam(field.into()),
+            K::WriteSignal(channel) => Self::WriteSignal(channel),
         }
     }
 }
@@ -465,16 +425,18 @@ pub enum MeshWriteClass {
     Action,
     Memory,
     Payload,
+    Signal,
 }
 
-impl From<core_mesh::MeshWriteClass> for MeshWriteClass {
-    fn from(class: core_mesh::MeshWriteClass) -> Self {
-        use core_mesh::MeshWriteClass as C;
+impl From<core_isa::MeshWriteClass> for MeshWriteClass {
+    fn from(class: core_isa::MeshWriteClass) -> Self {
+        use core_isa::MeshWriteClass as C;
         match class {
             C::Route => Self::Route,
             C::Action => Self::Action,
             C::Memory => Self::Memory,
             C::Payload => Self::Payload,
+            C::Signal => Self::Signal,
         }
     }
 }
@@ -621,6 +583,10 @@ pub enum VmInstruction {
         sink: u8,
         src: u8,
     },
+    WriteSignal {
+        channel: u8,
+        src: u8,
+    },
     WriteRouteGate {
         slot: u8,
         src: u8,
@@ -707,6 +673,7 @@ impl From<&CoreVmInstruction> for VmInstruction {
             }
             I::WriteActionParam { field_idx, src } => Self::WriteActionParam { field_idx, src },
             I::AddVote { sink, src } => Self::AddVote { sink, src },
+            I::WriteSignal { channel, src } => Self::WriteSignal { channel, src },
             I::WriteRouteGate { slot, src } => Self::WriteRouteGate { slot, src },
             I::ReadActionQueueLength { dst } => Self::ReadActionQueueLength { dst },
             I::ReadActionQueueType { index_src, dst } => {
@@ -736,6 +703,7 @@ impl From<&CoreVmInstruction> for VmInstruction {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use v3_core::contracts::{DynamicIntrospectionKey, WorldInputKey};
 
     /// A deserializer that answers nothing but records the serialized variant
     /// names a derived `Deserialize` declares for an enum.
@@ -841,8 +809,13 @@ mod tests {
         assert_same_variants::<CoreHebbianRule, HebbianRule>();
         assert_same_variants::<CoreOutcomeChannel, OutcomeChannel>();
         assert_same_variants::<core_mesh::MeshReadClass, MeshReadClass>();
-        assert_same_variants::<core_mesh::MeshWriteClass, MeshWriteClass>();
+        assert_same_variants::<core_isa::MeshWriteClass, MeshWriteClass>();
         assert_same_variants::<CoreVmInstruction, VmInstruction>();
+        assert_eq!(
+            variant_names::<CoreVmInstruction>().len(),
+            v3_core::genome::VM_OPCODE_COUNT,
+            "VM_OPCODE_COUNT counts every VmInstruction variant"
+        );
         assert_same_variants::<core_cgp::BundleSource, BundleSource>();
         assert_same_variants::<core_cgp::Wiring, Wiring>();
 
@@ -851,7 +824,7 @@ mod tests {
         assert_mirrors_all::<_, HebbianRule>(&CoreHebbianRule::ALL);
         assert_mirrors_all::<_, OutcomeChannel>(&CoreOutcomeChannel::ALL);
         assert_mirrors_all::<_, MeshReadClass>(&core_mesh::MeshReadClass::ALL);
-        assert_mirrors_all::<_, MeshWriteClass>(&core_mesh::MeshWriteClass::ALL);
+        assert_mirrors_all::<_, MeshWriteClass>(&core_isa::MeshWriteClass::ALL);
         // The fixed sink catalog holds every sink kind and every vote sink.
         for sink in core_cgp::CgpGraphBackendDef::new_with_fixed_outputs()
             .output_sinks()
@@ -906,6 +879,25 @@ mod tests {
         assert_eq!(
             serde_json::to_value(InputRef::from(&InputReference::ActionVotes)).unwrap(),
             serde_json::json!({"family": "decision", "key": "ActionVotes"})
+        );
+    }
+
+    /// Every wire key is its core vocabulary key's name, and a reference's
+    /// wire key is its vocabulary key (T30.F20 invariant 7).
+    #[test]
+    fn every_wire_key_is_its_vocabulary_name() {
+        for key in CoreInputKey::ALL {
+            assert_eq!(
+                serde_json::to_value(InputKey::from(key)).unwrap(),
+                serde_json::json!(key.name())
+            );
+            let reference = key.reference(OrdinaryFoodTypeId::new(0), 0);
+            assert_eq!(InputRef::from(&reference).key, InputKey::from(key));
+        }
+        let hops = InputReference::DynamicIntrospection(DynamicIntrospectionKey::HopsThisTick);
+        assert_eq!(
+            serde_json::to_value(InputRef::from(&hops)).unwrap(),
+            serde_json::json!({"family": "dynamic", "key": "HopsThisTick"})
         );
     }
 }

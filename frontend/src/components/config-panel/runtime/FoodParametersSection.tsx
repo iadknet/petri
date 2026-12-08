@@ -7,7 +7,6 @@ export const FOOD_PARAMETERS_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.001,
-		defaultValue: 0.09,
 		tooltip: "Rate at which existing food cells regenerate density each tick",
 	},
 	{
@@ -16,7 +15,6 @@ export const FOOD_PARAMETERS_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.01,
-		defaultValue: 0.8,
 		tooltip: "Minimum neighbor density ratio to trigger food spread to empty cells",
 	},
 	{
@@ -25,7 +23,6 @@ export const FOOD_PARAMETERS_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.01,
-		defaultValue: 0.25,
 		tooltip: "Fraction of growth delta deposited to neighbor during spread",
 	},
 	{
@@ -34,7 +31,6 @@ export const FOOD_PARAMETERS_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.0001,
-		defaultValue: 0.01,
 		sliderMax: 0.05,
 		tooltip:
 			"Recovery attempts per cell per tick: each tick makes cells × rate attempts to seed food on an empty cell",
@@ -45,7 +41,6 @@ export const FOOD_PARAMETERS_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.01,
-		defaultValue: 0.01,
 		tooltip:
 			"Recovery spawning runs only while a food type's density ratio (food present / capacity) is below this",
 	},
@@ -55,7 +50,6 @@ export const FOOD_PARAMETERS_FIELDS: FieldDef[] = [
 		min: 0.1,
 		max: 10,
 		step: 0.01,
-		defaultValue: 1.0,
 		sliderMax: 2,
 		tooltip: "Maximum food density per cell; must be at least every food type's initial density",
 	},
@@ -65,7 +59,6 @@ export const FOOD_OCCUPANCY_DEPLETION_TOGGLES: BooleanFieldDef[] = [
 	{
 		path: "world.food.shared.occupancy_depletion.enabled",
 		label: "Occupancy Depletion Enabled",
-		defaultValue: true,
 		tooltip: "When on, cells with a creature standing on them regrow food more slowly",
 		testId: "config-field-food-occupancy-depletion-enabled",
 	},
@@ -78,7 +71,6 @@ export const FOOD_OCCUPANCY_DEPLETION_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.001,
-		defaultValue: 0.08,
 		tooltip: "Fraction of depletion deposited into each occupied cell per tick",
 		testId: "config-field-food-occupancy-depletion-deposit-per-occupied-tick",
 	},
@@ -88,7 +80,6 @@ export const FOOD_GRAZING_TOGGLES: BooleanFieldDef[] = [
 	{
 		path: "world.food.shared.grazing.enabled",
 		label: "Grazing Enabled",
-		defaultValue: true,
 		tooltip: "When on, each bite slows regrowth on that cell until the cell rests",
 		testId: "config-field-food-grazing-enabled",
 	},
@@ -101,7 +92,6 @@ export const FOOD_GRAZING_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.01,
-		defaultValue: 0.5,
 		tooltip: "Multiplier a consuming bite applies to the cell's fertility modifier",
 		testId: "config-field-food-grazing-factor",
 	},
@@ -111,7 +101,6 @@ export const FOOD_GRAZING_FIELDS: FieldDef[] = [
 		min: 0,
 		max: 1,
 		step: 0.01,
-		defaultValue: 0.05,
 		tooltip: "Lowest fertility modifier repeated bites can drive a cell to",
 		testId: "config-field-food-grazing-floor",
 	},
@@ -121,7 +110,6 @@ export const FOOD_GRAZING_FIELDS: FieldDef[] = [
 		min: 1,
 		max: 10000,
 		step: 1,
-		defaultValue: 1000,
 		tooltip: "Ticks a fully floored cell needs to recover its fertility modifier from 0 to 1",
 		testId: "config-field-food-grazing-recovery-ticks",
 	},

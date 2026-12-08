@@ -473,8 +473,11 @@ fn profile_ticks_records_one_measurement_with_its_workload() {
     let (started, ended) = measurement_pair(&receiver);
     let options = v3_cli::profile::Options {
         ticks: 2,
-        creatures: 10,
-        world_size: 20,
+        workload: v3_cli::profile::Workload::Sized {
+            creatures: 10,
+            world_size: 20,
+        },
+        hold: false,
     };
     assert_eq!(started.attribute("petri.command"), Some("profile-ticks"));
     assert_eq!(

@@ -9,7 +9,6 @@ export const ACTION_LOG_FIELDS: FieldDef[] = [
 		step: 50,
 		sliderMax: 5000,
 		testId: "config-field-action-log-capacity",
-		defaultValue: 500,
 		tooltip: "Maximum number of entries retained in the per-creature action log",
 	},
 ];

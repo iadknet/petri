@@ -176,10 +176,12 @@ Topology connection semantics (T11.F15, T11.F18):
 ### VM domain
 
 - `VmInstructionMutation` (insert/delete/replace opcode, mutate operands);
-  the fresh-instruction draw is uniform over all 39 opcodes (T19.F04), which
-  include `AddVote { sink in 0..39, src }` (the sink drawn uniformly over the
-  vote catalog, the four kind drives included, T11.F30), `WriteActionParam { field_idx, src }`, whose `field_idx` is
-  one uniform draw over `ActionParamField::ALL` (`0..5`, T11.F27, T02.F08, T27.F03), and
+  the fresh-instruction draw is uniform over all 40 opcodes (T19.F04,
+  T27.F02), which include `WriteSignal { channel in 0..8, src }` (its
+  operands nudged as `StoreSlotImm`'s; the memory-slot operators do not
+  treat it as a slot instruction), `AddVote { sink in 0..57, src }` (the sink drawn uniformly over the
+  vote catalog, the six kind drives included, T11.F30, T28.F01), `WriteActionParam { field_idx, src }`, whose `field_idx` is
+  one uniform draw over `ActionParamField::ALL` (`0..7`, T11.F27, T02.F08, T27.F03, T28.F01), and
   `ReadActionQueueParam`, whose `param_slot` is drawn from `0..2`, the queue
   parameter slots that carry a value (T11.F27); the operand nudge moves an
   `AddVote`'s `sink` or `src`, and the raw-field move can still step a
@@ -359,7 +361,7 @@ to zero edges. A silent bundle (T25.F11, below) is the way a whole sensor
 arrives at zero weight.
 
 Topology mutations operate on `compute_nodes` only. Fixed structural outputs
-(the 108 output sinks, vote and parameter sinks included) are never
+(the 128 output sinks, vote and parameter sinks included) are never
 added/removed/retyped — only their edges are evolvable.
 
 - `AlterGraphEdgeWeight` (both edge-bearing surfaces: compute inputs and sink
@@ -416,14 +418,14 @@ added/removed/retyped — only their edges are evolvable.
   unit rule a member costs nothing, so a detach adds one unit beside the
   operator's own delta, less the record's when its last member goes (a sole
   member's detach adds nothing); removing a member is 0, or −1 with the
-  record. Supply stays `Binomial(genome_size(), per_unit_rate)` while every
+  record. Supply stays one trial per unit at its chromosome's rate while every
   edge-targeting operator still picks among all materialized edges, members
   included: a genome of intact `n`-member genes draws about `n + 1` times
   fewer events for the same targets (the intended supply-and-target law).
 - `AddGraphEdge` (both edge-bearing surfaces, `pick_random_surface` one
   uniform draw over one surface per compute node and one per sink in vector
-  order: all 108 sinks, the 39 vote sinks and the five parameter sinks
-  included (T11.F27, T11.F30, T02.F08);
+  order: all 136 sinks, the 57 vote sinks, the seven parameter sinks and the
+  eight signal sinks included (T11.F27, T11.F30, T02.F08, T28.F01, T27.F02);
   source sampled by
   `random_graph_source`, which draws a compound `InputLeaf` source's
   `sub_idx` uniformly across the reference's full width via
@@ -516,7 +518,7 @@ added/removed/retyped — only their edges are evolvable.
   | `MutateHebbianRule` | 2 | a stored learning (lone, `Own`, present slot) | one of the other three rules |
   | `MutateHebbianRate` | 4 | as `MutateHebbianRule` | perturb `learning_rate`, kept in `[0, 1]` |
   | `ToggleHebbianLamarckian` | 2 | as `MutateHebbianRule` | flip the inheritance flag |
-  | `EnableRewardModulation` | 1 | a stored learning without modulation | a channel and decay `0.5..0.99` |
+  | `EnableRewardModulation` | 1 | a stored learning without modulation | in draw order a channel, decay `0.5..0.99` and expectation rate `10ᵘ`, `u = gen_range(-4.0..=0.0)` (T31.F02) |
   | `DisableRewardModulation` | 1 | a stored learning with modulation | remove its modulation |
   | `MutateRewardSource` | 2 | as `DisableRewardModulation` | one of the other three channels |
   | `MutateTraceDecay` | 4 | as `DisableRewardModulation` | perturb `trace_decay`, kept in `[0, 1]` |
@@ -524,22 +526,28 @@ added/removed/retyped — only their edges are evolvable.
   | `EnableRetention` | 1 | a stored learning at retention 1 | one `u = gen_range(-4.0..=0.0)`; retention `1 − 10ᵘ` on every target |
   | `DisableRetention` | 1 | a stored learning below retention 1 | retention 1; no value draw |
   | `MutateRetention` | 4 | as `DisableRetention` | one `u = gen_range(-1.0..=1.0)`; each target's deficit `d = 1 − retention` becomes `(d · (1 + 0.3u)).clamp(10⁻⁴, 1)` |
+  | `MutateExpectationRate` | 4 | as `DisableRewardModulation` | one `u = gen_range(-1.0..=1.0)`; each target's `expectation_rate` becomes `(α · (1 + 0.3u)).clamp(10⁻⁴, 1)` (T31.F02) |
 
   `EnableHebbian` and `EnableRewardModulation` are Increasing,
   `DisableHebbian` and `DisableRewardModulation` Decreasing; the three
   retention operators (`EnableRetention`, `DisableRetention`,
-  `MutateRetention`), `ClearLearningOverride`, `ToggleCredits` and the
-  rest are Neutral; every one has `Δgenome_size` 0 and only the decreasing ones
+  `MutateRetention`), `MutateExpectationRate`, `ClearLearningOverride`,
+  `ToggleCredits` and the rest are Neutral; every one has `Δgenome_size` 0 and only the decreasing ones
   pass restricted size pressure. **Retention** (T25.F09) sets how far a
   learned value relaxes toward its birth value each tick (graph backend
-  spec Section 13); `EnableHebbian` and the birth draws write 1.
+  spec Section 13); `EnableHebbian` and the birth draws write 1. The
+  **expectation rate** (T31.F02) sets how fast a modulated learner's
+  running expectation of its read signal tracks it (graph backend spec
+  Section 13); every modulation draw, `EnableRewardModulation`'s and a
+  bundle creation's, draws it log-uniform over `[10⁻⁴, 1]`.
 - Bundle operators (T25.F03, T25.F11), after `MutateTraceDecay`:
   `AddBundleLive`, `AddBundleSilent`, `AlterBundleScale`,
   `ShiftBundleOffset`, `RetargetBundle`, `RemoveBundle`, then
   `ToggleCredits` (T25.F12, in `SetScope`'s place), `DetachGraphEdge`
-  (T25.F08) and the three retention operators (T25.F09).
-  `ClearLearningOverride` follows `DisableHebbian`. The Graph catalog holds
-  33 operators at total weight 73; no operator is disabled by
+  (T25.F08), the three retention operators (T25.F09) and
+  `MutateExpectationRate` (T31.F02). `ClearLearningOverride` follows
+  `DisableHebbian`. The Graph catalog holds 34 operators at total weight
+  77; no operator is disabled by
   configuration. A bundle is a record
   `{source: Sensor {ref_idx, field_set} | Memory {previous}, wiring:
   Plain {sink} | Ring {kind, offset} | DirectionPair {kind, offset}, scale,
@@ -558,7 +566,7 @@ added/removed/retyped — only their edges are evolvable.
   plain set one `Plain` per present vote sink in catalog order; a `Ring` or
   `Pair` set `(kind, offset)` for every kind whose sites are present (eight
   direction sinks, and for a pair the drive), kinds in
-  `[Move, Reproduce, StealEnergy, GiveEnergy]` order, offsets `0..8`.
+  `[Move, Reproduce, StealEnergy, GiveEnergy, PickUp, Place]` order, offsets `0..8`.
 
   **The birth policy** (one function for the four creation operators): for
   each field set in order, the plan (`Plain`: `gen_range` over the set's
@@ -598,7 +606,7 @@ added/removed/retyped — only their edges are evolvable.
   | `AddBundleSilent` | 4 | as `AddBundleLive` | the same, silent | Increasing |
   | `AlterBundleScale` | 4 | a Graph node with a bundle | the bundle uniformly; `AlterGraphEdgeWeight`'s law on the scale (`\|w\| > 0.01` scales by `1 + U[−0.2, 0.2]`, else adds `U[−0.1, 0.1]`) | Neutral |
   | `ShiftBundleOffset` | 2 | a Graph node with a geometric bundle | one geometric bundle uniformly; `gen_bool(0.5)` true +1, false −1, mod 8; every member moves to its new site | Neutral |
-  | `RetargetBundle` | 2 | a Graph node with a bundle | the bundle; a `Plain` bundle moves to another present vote sink, `gen_range` over the others in catalog order (skipping before that draw when there is none); a geometric bundle to another kind, `gen_range(0..3)` over the other three, skipping after the draw when the kind lacks a site the wiring needs | Neutral |
+  | `RetargetBundle` | 2 | a Graph node with a bundle | the bundle; a `Plain` bundle moves to another present vote sink, `gen_range` over the others in catalog order (skipping before that draw when there is none); a geometric bundle to another kind, `gen_range(0..5)` over the other five, skipping after the draw when the kind lacks a site the wiring needs | Neutral |
   | `RemoveBundle` | 2 | a Graph node with a bundle | the bundle; removes the record and every member, renumbering higher `BundleId`s; `Δgenome_size` −1 | Decreasing |
   | `DetachGraphEdge` | 2 | a Graph node with a member | one member uniformly in canonical order; detaches it; `Δgenome_size` +1, or 0 when the record goes | Neutral |
 
@@ -619,14 +627,15 @@ added/removed/retyped — only their edges are evolvable.
   the birth policy (Graph domain, "Bundle operators") for every field set
   of the sensor, live or silent by the operator, then one `add_sensor`
   transaction declares the sensor and builds one bundle per set: a sensor
-  arrives whole, `NearbyCreature` as four pair bundles, an area summary as
+  arrives whole, `NearbyCreature` as four pair bundles (each 12 direction
+  members and 16 fact members, T27.F02), an area summary as
   two, every other sensor as one; `Δgenome_size` 1 + bundles made (1 on a
   VM node). A set with no admissible plan skips the event before its draws,
   and a declaration index past `u16` or a full bundle table skips it after
   them; nothing is written either way. The members consume the new
   reference, so it is not prunable while they do.
 
-  The new reference is one `gen_range(0..30)` key draw into the one bucket
+  The new reference is one `gen_range(0..35)` key draw into the one bucket
   table, `sampling::INPUT_BUCKETS` (T27.F01); `input_reference_universe`
   (the `Swap` partition) is the same table expanded over the food types and
   the 24 upstream slots, deduplicated in table order.
@@ -637,13 +646,15 @@ added/removed/retyped — only their edges are evolvable.
   | 2, 3 | `NeighborBarrierRing`, `NeighborOccupiedRing` | none |
   | 4 | `StaticIntrospection(AgeTicks)` | none |
   | 5 to 7 | `StaticIntrospection(OwnRed)`, `(OwnGreen)`, `(OwnBlue)` (T27.F01) | none |
-  | 8, 9 | `DynamicIntrospection(EnergyCurrent)`, `(EnergyConsumedThisTick)` | none |
-  | 10 | `ActionQueue` | none |
-  | 11 | `AreaFoodSummary` | food type, with more than one food type |
-  | 12 to 16 | `AreaBarrierSummary`, `NearbyCreature` (13, 14 and 15, T25.F05), `AreaOccupancySummary` | none |
-  | 17 to 21 | `ActionVotes`, `PreviousPassVotes`, `CommitCounts`, `DynamicIntrospection(HopsThisTick)`, `PreviousOutcome` | none |
-  | 22 to 28 | `UpstreamSlot` (seven buckets, the slot over all 24) | the slot |
-  | 29 | `UpstreamBus` (T25.F11: every upstream slot, 24 wide) | none |
+  | 8 to 11 | `StaticIntrospection(CarriedSlot0)` to `(CarriedSlot3)` (T28.F01) | none |
+  | 12 | `OwnSignals` (T27.F04: the eight held signals, 8 wide) | none |
+  | 13, 14 | `DynamicIntrospection(EnergyCurrent)`, `(EnergyConsumedThisTick)` | none |
+  | 15 | `ActionQueue` | none |
+  | 16 | `AreaFoodSummary` | food type, with more than one food type |
+  | 17 to 21 | `AreaBarrierSummary`, `NearbyCreature` (18, 19 and 20, T25.F05), `AreaOccupancySummary` | none |
+  | 22 to 26 | `ActionVotes`, `PreviousPassVotes`, `CommitCounts`, `DynamicIntrospection(HopsThisTick)`, `PreviousOutcome` | none |
+  | 27 to 33 | `UpstreamSlot` (seven buckets, the slot over all 24) | the slot |
+  | 34 | `UpstreamBus` (T25.F11: every upstream slot, 24 wide) | none |
 - `Prune` (T11.F22) — deletes one entry that no consumer addresses: no
   `GraphSource::InputLeaf { ref_idx }` on any edge container (a bundle's
   members address its sensor), and no VM `ReadInput { ref_idx }` anywhere
@@ -660,18 +671,21 @@ added/removed/retyped — only their edges are evolvable.
   upstream slot another slot, `ActionVotes` `PreviousPassVotes` and back,
   never a scalar for a ring or a barrier ring for a food ring. Rings,
   summaries, neighbor blocks, the action queue, `CommitCounts` (`Decision`,
-  width 4) and `PreviousOutcome` (`Introspection`, width 4) are the only
+  width 4), `PreviousOutcome` (`Introspection`, width 4) and `OwnSignals`
+  (`Introspection`, width 8, T27.F04) are the only
   members of their kind and are never swapped; typed food is swappable only
   with more than one food type. The width never changes, so no edge falls out of range.
   An entry keeps its kind for the node's life and its copies'.
 - `RawFieldMutation` (raw representable-field mutation for tolerant
   `UpstreamSlot(usize)` values)
 
-The body chromosome is the fifth domain, `Body` (T29.F02): one operator per
-gene, `Body.Colour`, `Body.KinTag`, `Body.Capacity`, `Body.StealShare` and
-`Body.GiveShare`, each complexity-neutral. A body event draws its gene
-uniformly over the five, then that gene's draws: the colour step
-(`v3-phenotype-spec.md` Section 5), a kin-tag bit in `0..32`, or a step
+The body chromosome is the fifth domain, `Body` (T29.F02, T29.F03): one
+operator per gene, `Body.Colour`, `Body.KinTag`, `Body.Capacity`,
+`Body.StealShare`, `Body.GiveShare`, `Body.MemoryProvisioning` and
+`Body.MemoryUptake`, each complexity-neutral. A body event draws its gene
+uniformly over the seven, then that gene's draws: the colour step
+(`v3-phenotype-spec.md` Section 5), a kin-tag bit in `0..32`, a memory-mask
+bit in `0..16` (flipped), or a step
 uniform in `[-log_step, log_step]` (`mutation.capacity.log_step` for the
 capacity, `mutation.share.log_step` for each share), applied as
 `(value × e^δ).clamp(min, max)` over the gene's range (the capacity in
@@ -701,9 +715,10 @@ apply_mutations(genome, mutation_config, parent_reachable_nodes,
 Call semantics:
 - `MutationEngine` is called unconditionally for every offspring. Internally,
   it draws the requested event count from the one supply rule, per
-  chromosome: one Bernoulli trial per unit at `per_unit_rate` (T11.F19,
-  T11.F20), first on the parent's `brain_units()`, then on the body's five
-  units (T29.F02). The brain's events run the loop below; the body's events
+  chromosome: one Bernoulli trial per unit at that chromosome's rate
+  (T11.F19, T11.F20, T29.F04), first on the parent's `brain_units()` at
+  `per_unit_rate`, then on the body's genes at `body_per_unit_rate`
+  (T29.F02). The brain's events run the loop below; the body's events
   follow them. Every entry takes the body's ranges, resolved from config by
   `creature::body::body_ranges`. Callers never skip the `MutationEngine`
   call.
@@ -762,22 +777,21 @@ for each selected event:
 
 Selection randomization rules (internal to `MutationEngine`):
 - Supply (T11.F19, T11.F20), the only mutation-count rule: read the unit
-  count once, draw one Bernoulli trial at `per_unit_rate` per unit, and
-  request one event per success, so the count is
-  `Binomial(units, per_unit_rate)` with no trigger, minimum, maximum, or
-  continuation, drawn per chromosome: `Binomial(brain_units, rate)` brain
-  events, then `Binomial(5, rate)` body events (T29.F02). Every production
-  birth and reading uses the parent's own units, so a genome pays its size in
-  exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
-  requests one event per unit. The default `0.485 / 85` (T29.F02; T25.F02's
-  `0.485 / 80` before the body genes) keeps the 85-unit V3Alpha1 founder at
-  0.485 requested events per birth. Natural analog: per-base copy error. If
+  count once, draw one Bernoulli trial per unit at its chromosome's rate, and
+  request one event per success, so each chromosome's count is
+  `Binomial(units, rate)` with no trigger, minimum, maximum, or
+  continuation: brain units at `per_unit_rate`, then body genes at
+  `body_per_unit_rate` (T29.F04; [`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical) holds the values).
+  Every production birth and reading uses the parent's own units, so a genome
+  pays its size in exposure. Rate 0.0 requests nothing (every birth is a clone); rate 1.0
+  requests one event per unit; the runtime-config spec holds both defaults
+  and the founder's expected events per birth. Natural analog: per-base copy error. If
   both counts are zero, `MutationEngine` returns `MutationSummary {
   attempted_events: 0, applied_events: 0, skipped_events: 0, ... }`.
 - The drift walk draws the same rule on fixed unit counts: the canonical
-  V3Alpha1 founder's 80 brain and 5 body units (`drift::walk_units`),
+  V3Alpha1 founder's 80 brain and 7 body units (`drift::walk_units`),
   whatever the walked genome's size, so its exposure is an instrument
-  constant (0.485 requested events per birth at the default rate). The
+  constant at given rates. The
   one-event screen draws on one brain unit and no body unit.
 - Every requested event becomes one attempted event; a skip does not cause an
   extra requested event. `attempted_events = applied_events + skipped_events`.

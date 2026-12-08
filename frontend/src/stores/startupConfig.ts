@@ -2,7 +2,6 @@ import { create } from "zustand";
 import type { FertilityLayer } from "../types/generated/FertilityLayer.ts";
 import type { FertilityLayerTarget } from "../types/generated/FertilityLayerTarget.ts";
 import type { FoodConfig } from "../types/generated/FoodConfig.ts";
-import type { FoodResourceConfig } from "../types/generated/FoodResourceConfig.ts";
 import type { FoodTypeConfig } from "../types/generated/FoodTypeConfig.ts";
 import type { FounderProfile } from "../types/generated/FounderProfile.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
@@ -31,16 +30,16 @@ export interface StartupPreset {
 }
 
 export interface StartupConfigState {
-	preset: StartupPreset;
-	touched: boolean;
-	hydrated: boolean;
+	/** Absent until the live config hydrates it; `fromServerConfig` is its one constructor. */
+	preset: StartupPreset | null;
 
-	setPreset: (next: StartupPreset) => void;
 	updatePreset: (path: string, value: unknown) => void;
-	addFoodType: () => void;
+	/** Appends `template`, the projection's default food type, under the panel's label and colour. */
+	addFoodType: (template: FoodTypeConfig) => void;
 	removeFoodType: (index: number) => void;
 	updateFoodType: (index: number, patch: Partial<FoodTypeConfig>) => void;
-	addFertilityLayer: () => void;
+	/** Appends `template`, the projection's default fertility layer. */
+	addFertilityLayer: (template: FertilityLayer) => void;
 	updateFertilityLayerTarget: (index: number, target: FertilityLayerTarget) => void;
 	randomizeSeed: () => void;
 	hydrateFromServerConfig: (config: SimulationConfig) => void;
@@ -54,290 +53,42 @@ export function randomSeed(): number {
 
 const FOOD_TYPE_COLORS = ["#22c55e", "#38bdf8", "#f97316", "#e879f9", "#facc15", "#2dd4bf"];
 
-function createFoodType(index: number): FoodTypeConfig {
+/** The default food type under the panel's label and colour for list position `index`. */
+function newFoodType(template: FoodTypeConfig, index: number): FoodTypeConfig {
 	return {
-		name: index === 0 ? "Primary Food" : `Food ${index + 1}`,
-		color: FOOD_TYPE_COLORS[index % FOOD_TYPE_COLORS.length] ?? "#22c55e",
-		initial_density: 1.0,
-		initial_coverage: 0.54,
-		growth_inhibitor: 0.2,
-		energy_per_unit: null,
-		growth_rate: null,
-		recovery_spawn_rate: null,
-		initial_fertility_only: false,
+		...template,
+		name: `Food ${index + 1}`,
+		color: FOOD_TYPE_COLORS[index % FOOD_TYPE_COLORS.length] ?? template.color,
 	};
 }
 
-function defaultFoodShared(): FoodResourceConfig {
-	return {
-		growth_rate: 0.09,
-		spread_threshold_ratio: 0.8,
-		spread_density_ratio: 0.25,
-		recovery_spawn_rate: 0.01,
-		recovery_floor_ratio: 0.01,
-		max_density: 1.0,
-		occupancy_depletion: {
-			enabled: true,
-			deposit_per_occupied_tick: 0.08,
-		},
-		grazing: {
-			enabled: true,
-			factor: 0.5,
-			floor: 0.05,
-			recovery_ticks: 1000,
-		},
-	};
+function withFood(preset: StartupPreset, food: FoodConfig): StartupPreset {
+	return { ...preset, world: { ...preset.world, food } };
 }
 
-function defaultPoissonLayer(): FertilityLayer {
-	return {
-		weight: 1.0,
-		target: "AllFoods",
-		algorithm: {
-			PoissonBlobs: {
-				blob_count: 900,
-				min_radius: 5.0,
-				max_radius: 15.0,
-				falloff: 0.5,
-				seed: null,
-			},
-		},
-	};
-}
-
-function cloneFoodType(type: FoodTypeConfig): FoodTypeConfig {
-	return { ...type };
-}
-
-function clampFinite(value: number, min: number, max: number, fallback: number): number {
-	if (!Number.isFinite(value)) {
-		return fallback;
-	}
-	if (value < min) {
-		return min;
-	}
-	if (value > max) {
-		return max;
-	}
-	return value;
-}
-
-function normalizeOverride(value: number | null | undefined, max: number): number | null {
-	return value == null || !Number.isFinite(value) ? null : Math.min(max, Math.max(0, value));
-}
-
-function normalizeFoodType(
-	type: FoodTypeConfig,
-	index: number,
-	maxDensity: number,
-): FoodTypeConfig {
-	const defaults = createFoodType(index);
-	return {
-		name: type.name,
-		color: type.color,
-		initial_density: clampFinite(type.initial_density, 0, maxDensity, defaults.initial_density),
-		initial_coverage: clampFinite(type.initial_coverage, 0, 1, defaults.initial_coverage),
-		growth_inhibitor: clampFinite(type.growth_inhibitor, 0, 1, defaults.growth_inhibitor),
-		energy_per_unit: normalizeOverride(type.energy_per_unit, Number.MAX_VALUE),
-		growth_rate: normalizeOverride(type.growth_rate, 1),
-		recovery_spawn_rate: normalizeOverride(type.recovery_spawn_rate, 1),
-		initial_fertility_only: type.initial_fertility_only ?? false,
-	};
-}
-
-function cloneFertilityLayer(layer: FertilityLayer): FertilityLayer {
-	return structuredClone(layer);
-}
-
-/** A layer target, omitted meaning all foods as the server defaults it. */
-function cloneFertilityTarget(target: FertilityLayerTarget | undefined): FertilityLayerTarget {
-	if (target === undefined || target === "AllFoods") return "AllFoods";
-	return { SingleType: { type_idx: target.SingleType.type_idx } };
-}
-
-function normalizeFertilityTarget(
-	target: FertilityLayerTarget | undefined,
-	typeCount: number,
-): FertilityLayerTarget {
-	const cloned = cloneFertilityTarget(target);
-	if (cloned === "AllFoods") {
-		return cloned;
-	}
-
-	const typeIndex = cloned.SingleType.type_idx;
-	if (!Number.isInteger(typeIndex) || typeIndex < 0 || typeIndex >= typeCount) {
-		return "AllFoods";
-	}
-
-	return cloned;
-}
-
-function normalizeFoodConfig(food: FoodConfig): FoodConfig {
-	const sharedDefaults = defaultFoodShared();
-	const shared = {
-		...sharedDefaults,
-		...food.shared,
-		occupancy_depletion: {
-			...sharedDefaults.occupancy_depletion,
-			...food.shared.occupancy_depletion,
-		},
-		grazing: {
-			...sharedDefaults.grazing,
-			...food.shared.grazing,
-		},
-	};
-	const types =
-		food.types.length > 0
-			? food.types.map((type, index) =>
-					normalizeFoodType(cloneFoodType(type), index, shared.max_density),
-				)
-			: [createFoodType(0)];
-
-	return {
-		shared: {
-			growth_rate: shared.growth_rate,
-			spread_threshold_ratio: shared.spread_threshold_ratio,
-			spread_density_ratio: shared.spread_density_ratio,
-			recovery_spawn_rate: shared.recovery_spawn_rate,
-			recovery_floor_ratio: shared.recovery_floor_ratio,
-			max_density: shared.max_density,
-			occupancy_depletion: {
-				...shared.occupancy_depletion,
-			},
-			grazing: {
-				...shared.grazing,
-			},
-		},
-		types,
-		fertility: {
-			...food.fertility,
-			layers: food.fertility.layers.map((layer) => {
-				const cloned = cloneFertilityLayer(layer);
-				return { ...cloned, target: normalizeFertilityTarget(layer.target, types.length) };
-			}),
-		},
-		annealing: {
-			...food.annealing,
-		},
-	};
-}
-
-function buildDefaultFoodConfig(): FoodConfig {
-	return normalizeFoodConfig({
-		shared: defaultFoodShared(),
-		types: [createFoodType(0)],
-		fertility: {
-			enabled: true,
-			min_fertility: 0.0,
-			max_fertility: 2.0,
-			layers: [defaultPoissonLayer(), defaultPoissonLayer()],
-		},
-		annealing: {
-			enabled: false,
-			ramp_ticks: 5000,
-			initial_min_fertility: 0.3,
-			initial_max_fertility: 1.5,
-		},
-	});
-}
-
-function fromServerFoodConfig(config: SimulationConfig["world"]["food"]): FoodConfig {
-	return normalizeFoodConfig({
-		shared: {
-			growth_rate: config.shared.growth_rate,
-			spread_threshold_ratio: config.shared.spread_threshold_ratio,
-			spread_density_ratio: config.shared.spread_density_ratio,
-			recovery_spawn_rate: config.shared.recovery_spawn_rate,
-			recovery_floor_ratio: config.shared.recovery_floor_ratio,
-			max_density: config.shared.max_density,
-			occupancy_depletion: {
-				enabled: config.shared.occupancy_depletion.enabled,
-				deposit_per_occupied_tick: config.shared.occupancy_depletion.deposit_per_occupied_tick,
-			},
-			grazing: {
-				enabled: config.shared.grazing.enabled,
-				factor: config.shared.grazing.factor,
-				floor: config.shared.grazing.floor,
-				recovery_ticks: config.shared.grazing.recovery_ticks,
-			},
-		},
-		types: config.types.length > 0 ? config.types.map(cloneFoodType) : [createFoodType(0)],
-		fertility: {
-			enabled: config.fertility.enabled,
-			min_fertility: config.fertility.min_fertility,
-			max_fertility: config.fertility.max_fertility,
-			layers: config.fertility.layers,
-		},
-		annealing: {
-			enabled: config.annealing.enabled,
-			ramp_ticks: config.annealing.ramp_ticks,
-			initial_min_fertility: config.annealing.initial_min_fertility,
-			initial_max_fertility: config.annealing.initial_max_fertility,
-		},
-	});
-}
-
-function updateFoodConfig(
-	preset: StartupPreset,
-	updater: (food: FoodConfig) => FoodConfig,
-): StartupPreset {
-	return withFoodPreset(preset, updater(normalizeFoodConfig(preset.world.food)));
-}
-
+/** Layer targets after removing food type `removedIndex`: its layers target all foods, later indices shift down. */
 function updateFoodTypeTargetsAfterRemoval(
 	layers: FertilityLayer[],
 	removedIndex: number,
 ): FertilityLayer[] {
 	return layers.map((layer) => {
-		if (!layer.target || layer.target === "AllFoods") {
-			return { ...cloneFertilityLayer(layer) };
-		}
-
+		if (layer.target === "AllFoods") return layer;
 		const currentIndex = layer.target.SingleType.type_idx;
-		if (currentIndex === removedIndex) {
-			return {
-				...cloneFertilityLayer(layer),
-				target: "AllFoods",
-			};
-		}
-
+		if (currentIndex === removedIndex) return { ...layer, target: "AllFoods" };
 		if (currentIndex > removedIndex) {
-			return {
-				...cloneFertilityLayer(layer),
-				target: {
-					SingleType: {
-						type_idx: currentIndex - 1,
-					},
-				},
-			};
+			return { ...layer, target: { SingleType: { type_idx: currentIndex - 1 } } };
 		}
-
-		return { ...cloneFertilityLayer(layer) };
+		return layer;
 	});
 }
 
-function buildDefaultPreset(): StartupPreset {
-	return {
-		seed: randomSeed(),
-		population: { initial_creatures: 10000, founder_profile: "v3_alpha1" },
-		world: {
-			width: 1600,
-			height: 1600,
-			edge_mode: "Wrap",
-			terrain: [],
-			world_seed: null,
-			food: buildDefaultFoodConfig(),
-		},
-		energy: { initial_energy: 20.0 },
-	};
-}
-
+/** The preset a served config starts: its startup values under a fresh run seed. */
 function fromServerConfig(config: SimulationConfig): StartupPreset {
 	return {
 		seed: randomSeed(),
 		population: {
 			initial_creatures: config.population.initial_creatures,
-			founder_profile: config.population.founder_profile ?? "v3_alpha1",
+			founder_profile: config.population.founder_profile,
 		},
 		world: {
 			width: config.world.width,
@@ -345,215 +96,129 @@ function fromServerConfig(config: SimulationConfig): StartupPreset {
 			edge_mode: config.world.edge_mode,
 			terrain: structuredClone(config.world.terrain),
 			world_seed: config.world.world_seed,
-			food: fromServerFoodConfig(config.world.food),
+			food: structuredClone(config.world.food),
 		},
 		energy: { initial_energy: config.energy.lifecycle.initial_energy },
 	};
 }
 
-function withFoodPreset(preset: StartupPreset, food: FoodConfig): StartupPreset {
-	return {
-		...preset,
-		world: {
-			...preset.world,
-			food: normalizeFoodConfig(food),
-		},
-	};
-}
-
-function buildStartupFoodRequest(food: FoodConfig): FoodConfig {
-	const normalized = normalizeFoodConfig(food);
-	return {
-		shared: {
-			growth_rate: normalized.shared.growth_rate,
-			spread_threshold_ratio: normalized.shared.spread_threshold_ratio,
-			spread_density_ratio: normalized.shared.spread_density_ratio,
-			recovery_spawn_rate: normalized.shared.recovery_spawn_rate,
-			recovery_floor_ratio: normalized.shared.recovery_floor_ratio,
-			max_density: normalized.shared.max_density,
-			occupancy_depletion: {
-				...normalized.shared.occupancy_depletion,
-			},
-			grazing: {
-				...normalized.shared.grazing,
-			},
-		},
-		types: normalized.types.map(cloneFoodType),
-		fertility: {
-			enabled: normalized.fertility.enabled,
-			min_fertility: normalized.fertility.min_fertility,
-			max_fertility: normalized.fertility.max_fertility,
-			layers: normalized.fertility.layers.map((layer) => ({
-				algorithm: layer.algorithm,
-				weight: layer.weight,
-				target: layer.target ?? "AllFoods",
-				...(layer.blend === "Max" ? { blend: layer.blend } : {}),
-			})),
-		},
-		annealing: {
-			...normalized.annealing,
-		},
-	};
+/** Applies `update` to the held preset; nothing to edit until one is held. */
+function editPreset(
+	state: StartupConfigState,
+	update: (preset: StartupPreset) => StartupPreset | null,
+): Partial<StartupConfigState> {
+	if (!state.preset) return {};
+	const preset = update(state.preset);
+	return preset ? { preset } : {};
 }
 
 export const useStartupConfigStore = create<StartupConfigState>()((set) => ({
-	preset: buildDefaultPreset(),
-	touched: false,
-	hydrated: false,
-
-	setPreset: (preset) =>
-		set({
-			preset: withFoodPreset(preset, preset.world.food),
-			touched: true,
-		}),
+	preset: null,
 
 	updatePreset: (path, value) =>
-		set((s) => {
-			const next = deepSet(
-				s.preset as unknown as Record<string, unknown>,
-				path,
-				value,
-			) as unknown as StartupPreset;
+		set((s) =>
+			editPreset(
+				s,
+				(preset) =>
+					deepSet(
+						preset as unknown as Record<string, unknown>,
+						path,
+						value,
+					) as unknown as StartupPreset,
+			),
+		),
 
-			return {
-				preset: withFoodPreset(next, next.world.food),
-				touched: true,
-			};
-		}),
-
-	addFoodType: () =>
-		set((s) => ({
-			preset: updateFoodConfig(s.preset, (food) => ({
-				...food,
-				types: [...food.types, createFoodType(food.types.length)],
-			})),
-			touched: true,
-		})),
+	addFoodType: (template) =>
+		set((s) =>
+			editPreset(s, (preset) => {
+				const { food } = preset.world;
+				return withFood(preset, {
+					...food,
+					types: [...food.types, newFoodType(template, food.types.length)],
+				});
+			}),
+		),
 
 	removeFoodType: (index) =>
-		set((s) => {
-			const food = normalizeFoodConfig(s.preset.world.food);
-			if (food.types.length <= 1 || index < 0 || index >= food.types.length) {
-				return s;
-			}
-
-			return {
-				preset: updateFoodConfig(s.preset, (currentFood) => ({
-					...currentFood,
-					types: currentFood.types.filter((_, currentIndex) => currentIndex !== index),
+		set((s) =>
+			editPreset(s, (preset) => {
+				const { food } = preset.world;
+				if (food.types.length <= 1 || index < 0 || index >= food.types.length) return null;
+				return withFood(preset, {
+					...food,
+					types: food.types.filter((_, currentIndex) => currentIndex !== index),
 					fertility: {
-						...currentFood.fertility,
-						layers: updateFoodTypeTargetsAfterRemoval(currentFood.fertility.layers, index),
+						...food.fertility,
+						layers: updateFoodTypeTargetsAfterRemoval(food.fertility.layers, index),
 					},
-				})),
-				touched: true,
-			};
-		}),
+				});
+			}),
+		),
 
 	updateFoodType: (index, patch) =>
-		set((s) => {
-			const food = normalizeFoodConfig(s.preset.world.food);
-			if (index < 0 || index >= food.types.length) {
-				return s;
-			}
-
-			return {
-				preset: updateFoodConfig(s.preset, (currentFood) => ({
-					...currentFood,
-					types: currentFood.types.map((type, currentIndex) =>
+		set((s) =>
+			editPreset(s, (preset) => {
+				const { food } = preset.world;
+				if (index < 0 || index >= food.types.length) return null;
+				return withFood(preset, {
+					...food,
+					types: food.types.map((type, currentIndex) =>
 						currentIndex === index ? { ...type, ...patch } : type,
 					),
-				})),
-				touched: true,
-			};
-		}),
+				});
+			}),
+		),
 
-	addFertilityLayer: () =>
-		set((s) => ({
-			preset: updateFoodConfig(s.preset, (food) => ({
-				...food,
-				fertility: {
-					...food.fertility,
-					layers: [
-						...food.fertility.layers,
-						{
-							weight: 1.0,
-							target: "AllFoods",
-							algorithm: {
-								PoissonBlobs: {
-									blob_count: 900,
-									min_radius: 5.0,
-									max_radius: 15.0,
-									falloff: 0.5,
-									seed: null,
-								},
-							},
-						},
-					],
-				},
-			})),
-			touched: true,
-		})),
+	addFertilityLayer: (template) =>
+		set((s) =>
+			editPreset(s, (preset) => {
+				const { food } = preset.world;
+				return withFood(preset, {
+					...food,
+					fertility: {
+						...food.fertility,
+						layers: [...food.fertility.layers, structuredClone(template)],
+					},
+				});
+			}),
+		),
 
 	updateFertilityLayerTarget: (index, target) =>
-		set((s) => {
-			const food = normalizeFoodConfig(s.preset.world.food);
-			if (index < 0 || index >= food.fertility.layers.length) {
-				return s;
-			}
-
-			return {
-				preset: updateFoodConfig(s.preset, (currentFood) => ({
-					...currentFood,
+		set((s) =>
+			editPreset(s, (preset) => {
+				const { food } = preset.world;
+				if (index < 0 || index >= food.fertility.layers.length) return null;
+				return withFood(preset, {
+					...food,
 					fertility: {
-						...currentFood.fertility,
-						layers: currentFood.fertility.layers.map((layer, currentIndex) =>
-							currentIndex === index
-								? {
-										...cloneFertilityLayer(layer),
-										target: cloneFertilityTarget(target),
-									}
-								: layer,
+						...food.fertility,
+						layers: food.fertility.layers.map((layer, currentIndex) =>
+							currentIndex === index ? { ...layer, target: structuredClone(target) } : layer,
 						),
 					},
-				})),
-				touched: true,
-			};
-		}),
+				});
+			}),
+		),
 
-	randomizeSeed: () =>
-		set((s) => ({
-			preset: {
-				...s.preset,
-				seed: randomSeed(),
-			},
-			touched: true,
-		})),
+	randomizeSeed: () => set((s) => editPreset(s, (preset) => ({ ...preset, seed: randomSeed() }))),
 
 	hydrateFromServerConfig: (config) =>
 		set((s) => {
-			if (s.hydrated || s.touched) {
+			if (s.preset !== null) {
 				return s;
 			}
-			return {
-				preset: fromServerConfig(config),
-				hydrated: true,
-			};
+			return { preset: fromServerConfig(config) };
 		}),
 
 	applyRecipeConfig: (config) =>
-		set((s) => ({
-			preset: { ...fromServerConfig(config), seed: s.preset.seed },
-			hydrated: true,
-			touched: false,
-		})),
-
-	reset: () =>
-		set({
-			preset: buildDefaultPreset(),
-			touched: false,
-			hydrated: false,
+		set((s) => {
+			const preset = fromServerConfig(config);
+			return {
+				preset: s.preset ? { ...preset, seed: s.preset.seed } : preset,
+			};
 		}),
+
+	reset: () => set({ preset: null }),
 }));
 
 /** Build the startup API request from the current preset */
@@ -590,7 +255,7 @@ export function buildStartupRequest(preset: StartupPreset): StartupRequest {
 			edge_mode: preset.world.edge_mode,
 			terrain: structuredClone(preset.world.terrain),
 			world_seed: preset.world.world_seed,
-			food: buildStartupFoodRequest(preset.world.food),
+			food: structuredClone(preset.world.food),
 		},
 		energy: {
 			lifecycle: { initial_energy: preset.energy.initial_energy },

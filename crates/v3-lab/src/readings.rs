@@ -16,12 +16,13 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use v3_core::config::SimulationConfig;
 use v3_core::contracts::{InputReference, NodeId};
+use v3_core::creature::birth::MutationStep;
 use v3_core::genome::analysis::{functional_complexity, mesh_reachable_nodes};
 use v3_core::genome::cgp::GraphSource;
 use v3_core::genome::sensor_analysis::{sensor_census, DecisionInputKey};
-use v3_core::genome::{BackendDef, CreatureGenome, VmInstruction};
+use v3_core::genome::vm_isa::{OperandField, OperandRole, OperandValue, VmEffect};
+use v3_core::genome::{BackendDef, CreatureGenome};
 use v3_core::mutation::reachability::ParentExecuted;
-use v3_core::mutation::MutationEngine;
 use v3_core::neighborhood::input_use::catalog::Family;
 use v3_core::neighborhood::steering::{SteeringBattery, SteeringReading};
 use v3_core::neighborhood::{classify, Battery, Class, Signature as BatterySignature};
@@ -69,7 +70,7 @@ pub enum SignatureArms {
 /// start genome.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Ancestry {
-    /// Births on the path (every pass through the engine).
+    /// Births on the path (every pass through the mutation step).
     pub births: u64,
     pub requested: u64,
     pub applied: u64,
@@ -403,7 +404,7 @@ fn shared_memory_family(previous: bool) -> Family {
 #[must_use]
 pub fn consumers(genome: &CreatureGenome) -> BTreeMap<Family, BTreeSet<usize>> {
     let mut families: BTreeMap<Family, BTreeSet<usize>> = BTreeMap::new();
-    for (index, node) in genome.nodes.iter().enumerate() {
+    for (index, node) in genome.nodes().iter().enumerate() {
         let mut add = |family: Family| {
             families.entry(family).or_default().insert(index);
         };
@@ -431,17 +432,24 @@ pub fn consumers(genome: &CreatureGenome) -> BTreeMap<Family, BTreeSet<usize>> {
             }
             BackendDef::Vm(vm) => {
                 for instruction in &vm.program {
-                    match instruction {
-                        VmInstruction::ReadInput { ref_idx, .. } => {
-                            if let Some(family) = reference(*ref_idx) {
+                    match instruction.effect() {
+                        VmEffect::InputRead => {
+                            let family = instruction
+                                .operand(OperandRole::InputReference)
+                                .and_then(OperandValue::as_u16)
+                                .and_then(reference);
+                            if let Some(family) = family {
                                 add(family);
                             }
                         }
-                        VmInstruction::LoadSlot { .. } | VmInstruction::LoadSlotImm { .. } => {
-                            add(Family::SharedMemory);
+                        VmEffect::SharedMemoryRead(epoch) => {
+                            add(shared_memory_family(epoch.is_previous()));
                         }
-                        VmInstruction::LoadSlotPrev { .. } => add(Family::SharedMemoryPrevious),
-                        _ => {}
+                        VmEffect::None
+                        | VmEffect::Branch
+                        | VmEffect::Terminal
+                        | VmEffect::ActionQueueRead
+                        | VmEffect::Write(_) => {}
                     }
                 }
             }
@@ -451,34 +459,17 @@ pub fn consumers(genome: &CreatureGenome) -> BTreeMap<Family, BTreeSet<usize>> {
 }
 
 /// The census key's family for decision inputs.
-fn decision_family(key: DecisionInputKey) -> Family {
-    match key {
-        DecisionInputKey::ActionVotes => Family::ActionVotes,
-        DecisionInputKey::PreviousPassVotes => Family::PreviousPassVotes,
-        DecisionInputKey::CommitCounts => Family::CommitCounts,
-        DecisionInputKey::HopsThisTick => Family::HopsThisTick,
-        DecisionInputKey::PreviousOutcome => Family::PreviousOutcome,
-    }
+const fn decision_family(key: DecisionInputKey) -> Family {
+    Family::key(key.input_key())
 }
 
 /// Whether the sensor census covers `family` (world and decision families).
 fn census_covers(family: Family) -> bool {
-    matches!(
-        family,
-        Family::FoodHere(_)
-            | Family::NeighborFoodRing(_)
-            | Family::NeighborBarrierRing
-            | Family::NeighborOccupiedRing
-            | Family::AreaFoodSummary(_)
-            | Family::AreaBarrierSummary
-            | Family::NearbyCreature
-            | Family::AreaOccupancySummary
-            | Family::ActionVotes
-            | Family::PreviousPassVotes
-            | Family::CommitCounts
-            | Family::HopsThisTick
-            | Family::PreviousOutcome
-    )
+    family.world_key().is_some()
+        || family
+            .input_key()
+            .and_then(DecisionInputKey::from_input_key)
+            .is_some()
 }
 
 /// The union over the scenes of the nodes dispatched through each scene's
@@ -550,7 +541,7 @@ fn shape(setup: &Setup, batteries: &Batteries, elite: &Observed<'_>, wiring: &Wi
         .collect();
     let executed_ids: BTreeSet<NodeId> = executed
         .iter()
-        .filter_map(|&index| genome.nodes.get(index).map(|node| node.node_id))
+        .filter_map(|&index| genome.nodes().get(index).map(|node| node.node_id))
         .collect();
     let steering =
         batteries
@@ -559,7 +550,7 @@ fn shape(setup: &Setup, batteries: &Batteries, elite: &Observed<'_>, wiring: &Wi
     Shape {
         genome_size: genome.genome_size(),
         functional_complexity: functional_complexity(genome),
-        nodes: genome.nodes.len(),
+        nodes: genome.nodes().len(),
         reachable: reachable.len(),
         executed: executed.len(),
         deaths: u32::try_from(
@@ -583,13 +574,13 @@ fn shape(setup: &Setup, batteries: &Batteries, elite: &Observed<'_>, wiring: &Wi
 #[must_use]
 pub fn ablation_supported(genome: &CreatureGenome) -> bool {
     genome
-        .nodes
+        .nodes()
         .iter()
         .all(|node| node.input_refs().len() < usize::from(ABLATED_REF))
 }
 
 /// Hand every input-reference index of `backend` (`InputLeaf` edges and
-/// `ReadInput` instructions) to `visit`. A bundle's shape reference is not an
+/// VM `InputReference` operands) to `visit`. A bundle's shape reference is not an
 /// edge and keeps its index; see [`ablate`].
 fn for_each_ref_idx(backend: &mut BackendDef, mut visit: impl FnMut(&mut u16)) {
     match backend {
@@ -600,7 +591,10 @@ fn for_each_ref_idx(backend: &mut BackendDef, mut visit: impl FnMut(&mut u16)) {
         }),
         BackendDef::Vm(vm) => {
             for instruction in &mut vm.program {
-                if let VmInstruction::ReadInput { ref_idx, .. } = instruction {
+                if let Some(ref_idx) = instruction
+                    .operand_mut(OperandRole::InputReference)
+                    .and_then(OperandField::into_u16)
+                {
                     visit(ref_idx);
                 }
             }
@@ -623,7 +617,7 @@ pub fn ablate(genome: &CreatureGenome, family: Family) -> Option<CreatureGenome>
         return None;
     }
     let mut ablated = genome.clone();
-    for node in &mut ablated.nodes {
+    for mut node in ablated.nodes_mut() {
         let len = node.input_refs().len();
         let mut used = BTreeSet::new();
         let mut targets = BTreeSet::new();
@@ -747,10 +741,11 @@ fn fold_mutants(elite_scalar: f64, results: &[(Class, f64, bool)]) -> Mutants {
     }
 }
 
-/// `n` fresh mutants of the elite: each passed once through the engine as
-/// breeding passes a child, classed on `neighborhood-v2` against the masked
-/// elite and scored on the training scenes (identical ones silent and
-/// scored by copy); with the production creature-ticks spent.
+/// `n` fresh mutants of the elite: each passed once through the production
+/// birth's mutation step as breeding passes a child, classed on
+/// `neighborhood-v2` against the masked elite and scored on the training
+/// scenes (identical ones silent and scored by copy); with the production
+/// creature-ticks spent.
 fn mutants(
     setup: &Setup,
     batteries: &Batteries,
@@ -761,20 +756,17 @@ fn mutants(
 ) -> (Mutants, u64) {
     let config = &setup.config;
     let frozen = elite.breeding_frozen();
+    let step = MutationStep::of(config);
     let genomes: Vec<CreatureGenome> = (0..n)
         .into_par_iter()
         .map(|k| {
-            let mut child = elite.genome.clone();
-            MutationEngine::apply_mutations_in(
-                &mut child,
-                &config.mutation,
-                &v3_core::creature::body::body_ranges(config),
+            step.apply(
+                elite.genome,
                 reachable,
                 ParentExecuted::Query(&|window| frozen.executed_indices(window)),
                 &mut seed.rng(k),
-                &config.sensor_context(config.world.food.types.len()),
-            );
-            child
+            )
+            .0
         })
         .collect();
     let identical: Vec<bool> = genomes

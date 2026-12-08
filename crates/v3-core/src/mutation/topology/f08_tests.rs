@@ -84,7 +84,7 @@ fn signature(genome: &CreatureGenome) -> Signature {
 
 /// Apply the production single-field step to the clone's first instruction.
 fn diverge_clone(genome: &mut CreatureGenome, seed: u64) {
-    let BackendDef::Vm(vm) = genome.nodes[2].backend_edit().1 else {
+    let BackendDef::Vm(vm) = genome.node_mut(2).unwrap().into_backend_edit().1 else {
         panic!("the clone carries the original's VM backend");
     };
     let index = vm
@@ -102,17 +102,17 @@ fn diverge_clone(genome: &mut CreatureGenome, seed: u64) {
 fn copy_node_clone_shares_its_original_addresses_slots_and_references() {
     let mut genome = chain_genome();
     apply(&mut genome, TopologyOperator::CopyNode, 7).unwrap();
-    let (original, clone) = (&genome.nodes[1], &genome.nodes[2]);
+    let (original, clone) = (&genome.nodes()[1], &genome.nodes()[2]);
     assert_eq!(clone.backend_def(), original.backend_def());
     assert_eq!(clone.input_refs(), original.input_refs());
     assert_ne!(clone.node_id, original.node_id);
     assert_eq!(
-        genome.nodes[0].targets.len(),
+        genome.nodes()[0].targets.len(),
         2,
         "the clone is attached behind the original's predecessor"
     );
-    assert_eq!(genome.nodes[0].targets[0].target_id, original.node_id);
-    assert_eq!(genome.nodes[0].targets[1].target_id, clone.node_id);
+    assert_eq!(genome.nodes()[0].targets[0].target_id, original.node_id);
+    assert_eq!(genome.nodes()[0].targets[1].target_id, clone.node_id);
 }
 
 #[test]
@@ -140,7 +140,8 @@ fn mesh_copy_diverge_and_activate_trajectory() {
         let mut activated = genome;
         apply(&mut activated, TopologyOperator::SwapRouteTargets, 3).unwrap();
         assert_eq!(
-            activated.nodes[0].targets[0].target_id, activated.nodes[2].node_id,
+            activated.nodes()[0].targets[0].target_id,
+            activated.nodes()[2].node_id,
             "{label}: the swap runs the clone in the original's chain position"
         );
         let activated_signature = signature(&activated);

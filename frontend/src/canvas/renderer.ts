@@ -1,3 +1,9 @@
+import {
+	type BarrierGrid,
+	forEachBarrierCell,
+	isBarrierCell,
+	patchesSince,
+} from "../adapters/barrierGrid.ts";
 import type { CreatureSnapshot } from "../types/generated/CreatureSnapshot.ts";
 import type { FoodTypePayload } from "../types/generated/FoodTypePayload.ts";
 import type { PaintToolRequest } from "../types/generated/PaintToolRequest.ts";
@@ -56,6 +62,7 @@ const WORLD_EDGE = "rgba(148,163,184,0.18)";
 const BARRIER_R = 139;
 const BARRIER_G = 69;
 const BARRIER_B = 19;
+const BARRIER_FILL = `rgb(${BARRIER_R},${BARRIER_G},${BARRIER_B})`;
 
 /** Barrier hatch color: darker rust, drawn as a texture so walls do not rely on hue alone */
 const BARRIER_HATCH_R = 66;
@@ -173,10 +180,6 @@ export function visibleCellBounds(
 		endX: Math.min(world.width, Math.ceil((view.width - cx) / zoom)),
 		endY: Math.min(world.height, Math.ceil((view.height - cy) / zoom)),
 	};
-}
-
-function inBounds(bounds: CellBounds, x: number, y: number): boolean {
-	return x >= bounds.startX && x < bounds.endX && y >= bounds.startY && y < bounds.endY;
 }
 
 type LayerCanvas = OffscreenCanvas | HTMLCanvasElement;
@@ -309,16 +312,22 @@ function addFrameProgress(path: Path2D, rect: CellRect, ratio: number): void {
 interface FertilityLayerCache {
 	layer: Layer;
 	grid: FertilityOverlay["worldGrid"];
-	revision: number;
 	width: number;
 	height: number;
 }
 
 interface BarrierLayerCache {
+	/** `null` while the grid it was drawn from had no barrier. */
 	layer: Layer | null;
-	barriers: Frame["barriers"];
+	bits: BarrierGrid["bits"];
+	revision: number;
 	width: number;
 	height: number;
+}
+
+/** Whether a barrier pixel takes the hatch colour: a checkered texture so walls read as a pattern, not only as a hue. */
+function isHatchPixel(x: number, y: number): boolean {
+	return ((x + y) & 1) === 1;
 }
 
 interface OverviewLayerCache {
@@ -665,7 +674,7 @@ export class WorldRenderer {
 			this.drawFertilityLayer(model.fertilityOverlay, camera);
 		}
 		this.drawBarrierLayer(frame, camera);
-		if (zoom >= 4 && frame.barriers.length > 0) {
+		if (zoom >= 4) {
 			this.drawBarrierHatch(frame, camera);
 		}
 		if (zoom >= LATTICE_ZOOM) {
@@ -896,13 +905,12 @@ export class WorldRenderer {
 	}
 
 	private ensureFertilityLayer(overlay: FertilityOverlay): Layer | null {
-		const { worldGrid, worldWidth, worldHeight, worldStaticRevision } = overlay;
+		const { worldGrid, worldWidth, worldHeight } = overlay;
 		if (worldWidth <= 0 || worldHeight <= 0) return null;
 		const cached = this.fertilityCache;
 		if (
 			cached &&
 			cached.grid === worldGrid &&
-			cached.revision === worldStaticRevision &&
 			cached.width === worldWidth &&
 			cached.height === worldHeight
 		) {
@@ -929,7 +937,6 @@ export class WorldRenderer {
 		this.fertilityCache = {
 			layer,
 			grid: worldGrid,
-			revision: worldStaticRevision,
 			width: worldWidth,
 			height: worldHeight,
 		};
@@ -953,39 +960,68 @@ export class WorldRenderer {
 		);
 	}
 
+	/**
+	 * The barrier layer for the frame's grid (T28.F03): repainted cell by cell
+	 * when the grid's bits are the ones the layer was drawn from and its
+	 * patches cover every revision since, rebuilt from the bits otherwise.
+	 */
 	private ensureBarrierLayer(frame: Frame): Layer | null {
+		const grid = frame.barriers;
 		const cached = this.barrierCache;
 		if (
 			cached &&
-			cached.barriers === frame.barriers &&
-			cached.width === frame.width &&
-			cached.height === frame.height
+			cached.bits === grid.bits &&
+			cached.width === grid.width &&
+			cached.height === grid.height
 		) {
-			return cached.layer;
+			const patches = patchesSince(grid, cached.revision);
+			if (patches) {
+				if (patches.length > 0) {
+					cached.layer ??= createLayer(grid.width, grid.height);
+					const { ctx } = cached.layer;
+					for (const patch of patches) {
+						for (const cell of patch.removed) {
+							ctx.clearRect(cell % grid.width, Math.floor(cell / grid.width), 1, 1);
+						}
+						for (const cell of patch.added) {
+							const x = cell % grid.width;
+							const y = Math.floor(cell / grid.width);
+							ctx.fillStyle = isHatchPixel(x, y) ? BARRIER_HATCH : BARRIER_FILL;
+							ctx.fillRect(x, y, 1, 1);
+						}
+					}
+					cached.revision = grid.revision;
+				}
+				return cached.layer;
+			}
 		}
 
-		let layer: Layer | null = null;
-		if (frame.barriers.length > 0) {
-			layer = createLayer(frame.width, frame.height);
-			const image = new ImageData(frame.width, frame.height);
-			const data = image.data;
-			for (const barrier of frame.barriers) {
-				const offset = (barrier.y * frame.width + barrier.x) * 4;
-				// Checkered texture: walls read as a pattern, not only as a hue.
-				const hatch = ((barrier.x + barrier.y) & 1) === 1;
-				data[offset] = hatch ? BARRIER_HATCH_R : BARRIER_R;
-				data[offset + 1] = hatch ? BARRIER_HATCH_G : BARRIER_G;
-				data[offset + 2] = hatch ? BARRIER_HATCH_B : BARRIER_B;
-				data[offset + 3] = 255;
-			}
-			layer.ctx.putImageData(image, 0, 0);
-		}
+		const layer = this.buildBarrierLayer(grid);
 		this.barrierCache = {
 			layer,
-			barriers: frame.barriers,
-			width: frame.width,
-			height: frame.height,
+			bits: grid.bits,
+			revision: grid.revision,
+			width: grid.width,
+			height: grid.height,
 		};
+		return layer;
+	}
+
+	private buildBarrierLayer(grid: BarrierGrid): Layer | null {
+		const { width, height } = grid;
+		let image: ImageData | null = null;
+		forEachBarrierCell(grid, (index) => {
+			image ??= new ImageData(width, height);
+			const hatch = isHatchPixel(index % width, Math.floor(index / width));
+			const offset = index * 4;
+			image.data[offset] = hatch ? BARRIER_HATCH_R : BARRIER_R;
+			image.data[offset + 1] = hatch ? BARRIER_HATCH_G : BARRIER_G;
+			image.data[offset + 2] = hatch ? BARRIER_HATCH_B : BARRIER_B;
+			image.data[offset + 3] = 255;
+		});
+		if (!image) return null;
+		const layer = createLayer(width, height);
+		layer.ctx.putImageData(image, 0, 0);
 		return layer;
 	}
 
@@ -1004,17 +1040,20 @@ export class WorldRenderer {
 		const { x: cx, y: cy, zoom } = camera;
 		ctx.strokeStyle = BARRIER_HATCH;
 		ctx.lineWidth = Math.max(1, zoom * 0.12);
+		const grid = frame.barriers;
 		ctx.beginPath();
-		for (const barrier of frame.barriers) {
-			if (!inBounds(bounds, barrier.x, barrier.y)) continue;
-			const left = cx + barrier.x * zoom;
-			const top = cy + barrier.y * zoom;
-			ctx.moveTo(left, top + zoom);
-			ctx.lineTo(left + zoom, top);
-			ctx.moveTo(left, top + zoom / 2);
-			ctx.lineTo(left + zoom / 2, top);
-			ctx.moveTo(left + zoom / 2, top + zoom);
-			ctx.lineTo(left + zoom, top + zoom / 2);
+		for (let y = bounds.startY; y < bounds.endY; y++) {
+			for (let x = bounds.startX; x < bounds.endX; x++) {
+				if (!isBarrierCell(grid, y * grid.width + x)) continue;
+				const left = cx + x * zoom;
+				const top = cy + y * zoom;
+				ctx.moveTo(left, top + zoom);
+				ctx.lineTo(left + zoom, top);
+				ctx.moveTo(left, top + zoom / 2);
+				ctx.lineTo(left + zoom / 2, top);
+				ctx.moveTo(left + zoom / 2, top + zoom);
+				ctx.lineTo(left + zoom, top + zoom / 2);
+			}
 		}
 		ctx.stroke();
 	}

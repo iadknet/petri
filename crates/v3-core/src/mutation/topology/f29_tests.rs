@@ -4,11 +4,11 @@ use super::*;
 use crate::config::{RuntimeConfig, SimulationConfig};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::genome::analysis::mesh_cycle_nodes;
+use crate::genome::routes::losing_bias;
 use crate::mutation::reachability::TargetSets;
 use crate::neighborhood::Battery;
-use crate::runtime::routing::{resolve_gated_route, RouteGateMap};
 use rand::Rng;
-use routing::{feedback_destinations, losing_bias};
+use routing::feedback_destinations;
 
 fn ids(values: &[u32]) -> Vec<NodeId> {
     values.iter().copied().map(NodeId::new).collect()
@@ -53,7 +53,7 @@ fn destinations_without_an_executed_record_are_the_source_alone() {
     for source in 0..4 {
         assert_eq!(
             feedback_destinations(&g, &[], source),
-            vec![g.nodes[source].node_id]
+            vec![g.nodes()[source].node_id]
         );
     }
 }
@@ -131,31 +131,31 @@ proptest! {
         executed_mask in 0u8..64,
         source_pick in 0usize..6,
     ) {
-        let n = g.nodes.len();
+        let n = g.nodes().len();
         let source = source_pick % n;
         let executed: Vec<usize> = (0..n).filter(|i| executed_mask & (1 << i) != 0).collect();
         let found = feedback_destinations(&g, &executed, source);
-        let source_id = g.nodes[source].node_id;
-        let targets_of = |i: usize| g.nodes[i].targets.iter().map(|t| t.target_id).collect::<Vec<_>>();
+        let source_id = g.nodes()[source].node_id;
+        let targets_of = |i: usize| g.nodes()[i].targets.iter().map(|t| t.target_id).collect::<Vec<_>>();
         let current = targets_of(source);
         let in_e = |i: usize| executed.contains(&i);
         let p1: Vec<usize> = (0..n)
             .filter(|&i| in_e(source) && in_e(i) && targets_of(i).contains(&source_id))
             .collect();
         let p2: Vec<usize> = (0..n)
-            .filter(|&i| in_e(i) && p1.iter().any(|&j| targets_of(i).contains(&g.nodes[j].node_id)))
+            .filter(|&i| in_e(i) && p1.iter().any(|&j| targets_of(i).contains(&g.nodes()[j].node_id)))
             .collect();
         let mut expected: Vec<usize> = std::iter::once(source).chain(p1).chain(p2).collect();
         expected.sort_unstable();
         expected.dedup();
         let expected: Vec<NodeId> = expected
             .into_iter()
-            .map(|i| g.nodes[i].node_id)
+            .map(|i| g.nodes()[i].node_id)
             .filter(|id| !current.contains(id))
             .collect();
         prop_assert_eq!(&found, &expected);
         for id in &found {
-            prop_assert!(g.nodes.iter().any(|node| node.node_id == *id));
+            prop_assert!(g.nodes().iter().any(|node| node.node_id == *id));
             prop_assert!(!current.contains(id));
         }
         if !in_e(source) {
@@ -163,56 +163,19 @@ proptest! {
         }
     }
 
-    #[test]
-    fn a_unit_range_gate_never_selects_the_branch_and_a_larger_one_can(
-        incumbent in prop_oneof![Just(0.1f32), -1.0e3f32..1.0e3f32],
-        gate_value in -1.0f32..=1.0f32,
-    ) {
-        let bias = losing_bias(incumbent);
-        prop_assert!(bias + 1.0 <= incumbent);
-        let targets = [
-            RouteTarget { target_id: NodeId::new(1), slot: 0, gate_bias: incumbent },
-            RouteTarget { target_id: NodeId::new(0), slot: 1, gate_bias: bias },
-        ];
-        let mut gates = RouteGateMap::default();
-        gates.scores[1] = gate_value;
-        prop_assert_eq!(resolve_gated_route(&targets, &gates).map(|(i, _)| i), Some(0));
-        gates.scores[1] = 2.0;
-        prop_assert_eq!(resolve_gated_route(&targets, &gates).map(|(i, _)| i), Some(1));
-    }
-}
-
-#[test]
-fn the_margin_steps_below_a_rounded_difference() {
-    // `0.1 - 1.0 + 1.0` rounds above `0.1` in f32, so the ulp step is needed.
-    let incumbent = std::hint::black_box(0.1f32);
-    assert!(incumbent - 1.0 + 1.0 > incumbent);
-    let bias = losing_bias(incumbent);
-    assert!(bias < incumbent - 1.0);
-    assert!(bias + 1.0 <= incumbent);
-    assert_eq!(losing_bias(0.0), -1.0);
-}
-
-#[test]
-fn the_margin_starts_one_unit_below_where_f32_spacing_reaches_two() {
-    // At 2^24 the spacing above is 2 and below is 1: `incumbent - 1.0` is
-    // exact, while a start at or above the incumbent rounds back onto it.
-    let incumbent = 16_777_216.0f32;
-    assert_eq!(losing_bias(incumbent), 16_777_215.0);
-    assert_eq!(losing_bias(-incumbent), -16_777_218.0);
 }
 
 #[test]
 fn a_zero_register_vm_node_is_never_the_selected_source() {
     let mut base = genome(vec![node(0, &[1]), node(1, &[2]), node(2, &[])]);
-    if let BackendDef::Vm(vm) = base.nodes[0].backend_edit().1 {
+    if let BackendDef::Vm(vm) = base.node_mut(0).unwrap().into_backend_edit().1 {
         vm.register_count = 0;
     }
     for seed in 0..32 {
         let mut g = base.clone();
         assert!(feedback_seeded(&mut g, &[], seed).is_ok(), "seed {seed}");
-        assert_eq!(g.nodes[0], base.nodes[0], "seed {seed}");
-        assert_eq!(g.nodes[1].targets.len(), 2, "seed {seed}");
+        assert_eq!(g.nodes()[0], base.nodes()[0], "seed {seed}");
+        assert_eq!(g.nodes()[1].targets.len(), 2, "seed {seed}");
     }
 }
 
@@ -222,21 +185,21 @@ fn the_event_appends_a_losing_branch_with_its_own_gate_write_on_both_backends() 
         let base = conditional_fixture(graph);
         let mut g = base.clone();
         feedback_seeded(&mut g, &[], 7).unwrap();
-        let source = &g.nodes[0];
+        let source = &g.nodes()[0];
         assert_eq!(source.targets.len(), 2, "graph={graph}");
-        assert_eq!(source.targets[0], base.nodes[0].targets[0]);
+        assert_eq!(source.targets[0], base.nodes()[0].targets[0]);
         let branch = source.targets[1];
         assert_eq!(branch.target_id, NodeId::new(0));
         assert_eq!(branch.slot, 1);
         assert_eq!(
             branch.gate_bias,
-            losing_bias(base.nodes[0].targets[0].gate_bias)
+            losing_bias(base.nodes()[0].targets[0].gate_bias)
         );
-        assert_eq!(g.nodes[1], base.nodes[1]);
-        assert_eq!(g.nodes.len(), base.nodes.len());
+        assert_eq!(g.nodes()[1], base.nodes()[1]);
+        assert_eq!(g.nodes().len(), base.nodes().len());
         match source.backend_def() {
             BackendDef::Vm(vm) => {
-                let BackendDef::Vm(old) = base.nodes[0].backend_def() else {
+                let BackendDef::Vm(old) = base.nodes()[0].backend_def() else {
                     unreachable!()
                 };
                 assert_eq!(vm.program.len(), old.program.len() + 1);
@@ -273,10 +236,10 @@ fn the_event_appends_a_losing_branch_with_its_own_gate_write_on_both_backends() 
 #[test]
 fn the_slot_skips_an_orphan_gate_write() {
     let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-    gate(&mut g.nodes[0], 1);
+    gate(g.node_mut(0).unwrap(), 1);
     feedback_seeded(&mut g, &[], 3).unwrap();
-    assert_eq!(g.nodes[0].targets[1].slot, 2);
-    let BackendDef::Vm(vm) = g.nodes[0].backend_def() else {
+    assert_eq!(g.nodes()[0].targets[1].slot, 2);
+    let BackendDef::Vm(vm) = g.nodes()[0].backend_def() else {
         unreachable!()
     };
     assert!(vm
@@ -290,12 +253,12 @@ fn ineligible_sources_skip_atomically() {
     let base = || genome(vec![node(0, &[1]), node(1, &[])]);
     let mut cases: Vec<(&str, CreatureGenome)> = Vec::new();
     let mut zero_registers = base();
-    if let BackendDef::Vm(vm) = zero_registers.nodes[0].backend_edit().1 {
+    if let BackendDef::Vm(vm) = zero_registers.node_mut(0).unwrap().into_backend_edit().1 {
         vm.register_count = 0;
     }
     cases.push(("zero-register VM", zero_registers));
     let mut full = base();
-    full.nodes[0].targets = (0..MAX_GATE_SLOTS as u8)
+    *full.node_mut(0).unwrap().targets_mut() = (0..MAX_GATE_SLOTS as u8)
         .map(|slot| RouteTarget {
             target_id: NodeId::new(1),
             slot,
@@ -304,22 +267,26 @@ fn ineligible_sources_skip_atomically() {
         .collect();
     cases.push(("no free slot", full));
     let mut no_candidates = base();
-    no_candidates.nodes[0].targets.push(RouteTarget {
-        target_id: NodeId::new(0),
-        slot: 1,
-        gate_bias: -1.0,
-    });
+    no_candidates
+        .node_mut(0)
+        .unwrap()
+        .targets_mut()
+        .push(RouteTarget {
+            target_id: NodeId::new(0),
+            slot: 1,
+            gate_bias: -1.0,
+        });
     cases.push(("no candidates", no_candidates));
     for bias in [f32::NAN, f32::INFINITY] {
         let mut non_finite = base();
-        non_finite.nodes[0].targets[0].gate_bias = bias;
+        non_finite.node_mut(0).unwrap().targets_mut()[0].gate_bias = bias;
         cases.push(("non-finite incumbent bias", non_finite));
     }
     let mut written = base();
-    gate(&mut written.nodes[0], 0);
+    gate(written.node_mut(0).unwrap(), 0);
     cases.push(("written incumbent slot", written));
     let mut dangling = base();
-    dangling.nodes[0].targets[0].target_id = NodeId::new(99);
+    dangling.node_mut(0).unwrap().targets_mut()[0].target_id = NodeId::new(99);
     cases.push(("incumbent names a missing node", dangling));
     for (label, case) in cases {
         let mut g = case.clone();
@@ -341,9 +308,9 @@ fn the_founder_source_is_node_zero_with_itself_as_the_only_destination() {
         for seed in 0..16 {
             let mut g = founder.clone();
             feedback_seeded(&mut g, executed, seed).unwrap();
-            assert_eq!(g.nodes[1], founder.nodes[1], "node 1 is never a source");
-            assert_eq!(g.nodes[0].targets[0], founder.nodes[0].targets[0]);
-            assert_eq!(g.nodes[0].targets[1].target_id, NodeId::new(0));
+            assert_eq!(g.nodes()[1], founder.nodes()[1], "node 1 is never a source");
+            assert_eq!(g.nodes()[0].targets[0], founder.nodes()[0].targets[0]);
+            assert_eq!(g.nodes()[0].targets[1].target_id, NodeId::new(0));
         }
     }
 }
@@ -380,7 +347,7 @@ fn a_feedback_branch_is_silent_at_birth_and_ordinary_bias_steps_activate_it() {
         // exceed 1.0; seed 7 draws a source in the unit range.
         let mut grown = base.clone();
         feedback_seeded(&mut grown, &[0, 1], 7).unwrap();
-        if let BackendDef::Graph(backend) = grown.nodes[0].backend_def() {
+        if let BackendDef::Graph(backend) = grown.nodes()[0].backend_def() {
             let sink = backend
                 .output_sinks()
                 .iter()
@@ -420,7 +387,7 @@ fn a_feedback_branch_is_silent_at_birth_and_ordinary_bias_steps_activate_it() {
                     .revisiting
             })
             .expect("bounded MutateGateBias walk activates the loop");
-        assert_eq!(activated.nodes[0].targets[1].target_id, NodeId::new(0));
+        assert_eq!(activated.nodes()[0].targets[1].target_id, NodeId::new(0));
         println!("T11.F29 activation graph={graph}: {events} MutateGateBias events");
     }
 }

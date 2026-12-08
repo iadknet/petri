@@ -6,6 +6,8 @@
 //! scales. Neither composes a weight, a pattern or a coordinate: each
 //! number is read, never recomputed.
 
+use std::collections::BTreeMap;
+
 use serde::Serialize;
 use v3_core::contracts::{InputReference, NodeId, SensorContext};
 use v3_core::genome::cgp::{self as core_cgp, CgpGraphBackendDef, EdgeOccurrence, EdgeSurface};
@@ -13,7 +15,7 @@ use v3_core::genome::learning::LearnerSource as CoreLearnerSource;
 use v3_core::genome::mesh_annotations::MeshNodeAnnotation;
 use v3_core::genome::{
     BackendDef, CreatureGenome, Learning as CoreLearning, MemberPolicy as CoreMemberPolicy,
-    VmBackendDef,
+    RewardModulationConfig as CoreRewardModulationConfig, VmBackendDef,
 };
 use v3_core::runtime::plasticity::{LearnedEdge, LearnedState};
 
@@ -102,13 +104,19 @@ pub enum BrainBackend {
     Graph(GraphBrain),
 }
 
-/// A VM backend: its registers, constants and program.
+/// A VM backend: its registers, constants and program, with the held
+/// signal channel each `WriteSignal` writes.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct VmBrain {
     pub register_count: u8,
     pub constants: Vec<f32>,
     pub program: Vec<VmInstruction>,
+    /// The channel each `WriteSignal` writes, by program index
+    /// (`VmInstruction::signal_channel`, T27.F02); absent without one.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    #[cfg_attr(test, ts(as = "Option<BTreeMap<usize, usize>>", optional))]
+    pub signal_channels: BTreeMap<usize, usize>,
 }
 
 impl From<&VmBackendDef> for VmBrain {
@@ -117,6 +125,12 @@ impl From<&VmBackendDef> for VmBrain {
             register_count: vm.register_count,
             constants: vm.constants.clone(),
             program: vm.program.iter().map(VmInstruction::from).collect(),
+            signal_channels: vm
+                .program
+                .iter()
+                .enumerate()
+                .filter_map(|(index, instruction)| Some((index, instruction.signal_channel()?)))
+                .collect(),
         }
     }
 }
@@ -262,6 +276,9 @@ impl From<CoreLearnerSource> for LearnerSource {
 pub struct LearnerModulation {
     pub reward_source: OutcomeChannel,
     pub trace_decay: f32,
+    /// The rate the learner's expectation tracks its read signal at
+    /// (T31.F02).
+    pub expectation_rate: f32,
 }
 
 /// One learning configuration (T25.F12): what a lone edge, a member's
@@ -281,17 +298,34 @@ pub struct Learning {
 }
 
 impl From<CoreLearning> for Learning {
+    /// Destructures the core structs exhaustively, so a field the genome
+    /// gains is a compile error here until the wire carries it (R4).
     fn from(learning: CoreLearning) -> Self {
+        let CoreLearning {
+            rule,
+            learning_rate,
+            weight_clamp,
+            lamarckian,
+            modulation,
+            retention,
+        } = learning;
         Self {
-            rule: learning.rule.into(),
-            learning_rate: learning.learning_rate,
-            weight_clamp: learning.weight_clamp,
-            lamarckian: learning.lamarckian,
-            modulation: learning.modulation.map(|modulation| LearnerModulation {
-                reward_source: modulation.reward_source.into(),
-                trace_decay: modulation.trace_decay,
-            }),
-            retention: learning.retention,
+            rule: rule.into(),
+            learning_rate,
+            weight_clamp,
+            lamarckian,
+            modulation: modulation.map(
+                |CoreRewardModulationConfig {
+                     reward_source,
+                     trace_decay,
+                     expectation_rate,
+                 }| LearnerModulation {
+                    reward_source: reward_source.into(),
+                    trace_decay,
+                    expectation_rate,
+                },
+            ),
+            retention,
         }
     }
 }
@@ -314,6 +348,11 @@ pub struct EdgeLearner {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub trace: Option<f32>,
+    /// The running expectation of the read signal, exactly when `trace` is
+    /// present (T31.F02).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expectation: Option<f32>,
 }
 
 /// One bundle (T25.F11): its record, its learned scale and its birth
@@ -444,7 +483,7 @@ pub enum WeightSurface {
 
 /// One dynamic edge (a learner or a passive member), keyed by surface,
 /// container and index: its weight in force and, for a learner, its
-/// learned own quantity, trace and initialization.
+/// learned own quantity, trace, expectation and initialization.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LearningEdge {
@@ -458,6 +497,11 @@ pub struct LearningEdge {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub trace: Option<f32>,
+    /// A learner's running expectation, exactly when `trace` is present
+    /// (T31.F02).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub expectation: Option<f32>,
     /// A learner's initialization; omitted for a passive member.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
@@ -517,11 +561,11 @@ pub fn brain_view(
     annotations: &[MeshNodeAnnotation],
     context: &SensorContext,
 ) -> BrainView {
-    debug_assert_eq!(annotations.len(), genome.nodes.len());
+    debug_assert_eq!(annotations.len(), genome.nodes().len());
     BrainView {
-        entry_node_id: genome.entry_node_id,
+        entry_node_id: genome.entry_node_id(),
         nodes: genome
-            .nodes
+            .nodes()
             .iter()
             .zip(annotations)
             .enumerate()
@@ -635,6 +679,7 @@ fn brain_edge(
         initialized: view.initialized,
         learned: view.learned,
         trace: view.trace,
+        expectation: view.expectation,
     });
     BrainEdge {
         source: edge.source().into(),
@@ -652,7 +697,7 @@ fn brain_edge(
 #[must_use]
 pub fn learning_view(genome: &CreatureGenome, learned: &LearnedState) -> Option<Vec<NodeLearning>> {
     let nodes: Vec<NodeLearning> = genome
-        .nodes
+        .nodes()
         .iter()
         .enumerate()
         .filter_map(|(node_idx, node)| {
@@ -674,6 +719,7 @@ pub fn learning_view(genome: &CreatureGenome, learned: &LearnedState) -> Option<
                         applied,
                         learned: walked.view.and_then(|view| view.learned),
                         trace: walked.view.and_then(|view| view.trace),
+                        expectation: walked.view.and_then(|view| view.expectation),
                         initialized: walked.view.map(|view| view.initialized),
                     })
                 })
@@ -693,4 +739,34 @@ pub fn learning_view(genome: &CreatureGenome, learned: &LearnedState) -> Option<
         })
         .collect();
     (!nodes.is_empty()).then_some(nodes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use v3_core::genome::VmInstruction as CoreVmInstruction;
+
+    /// The view names the channel the VM writes for each `WriteSignal`, by
+    /// program index, and omits the map for a program without one.
+    #[test]
+    fn a_vm_brain_carries_the_channel_each_signal_write_writes() {
+        let vm = |program| VmBackendDef {
+            register_count: 1,
+            constants: vec![],
+            program,
+        };
+        let writer = VmBrain::from(&vm(vec![
+            CoreVmInstruction::Noop,
+            CoreVmInstruction::WriteSignal {
+                channel: 11,
+                src: 0,
+            },
+            CoreVmInstruction::WriteSignal { channel: 2, src: 0 },
+        ]));
+        assert_eq!(writer.signal_channels, BTreeMap::from([(1, 3), (2, 2)]));
+
+        let silent = serde_json::to_value(VmBrain::from(&vm(vec![CoreVmInstruction::Halt])))
+            .expect("serializes");
+        assert!(silent.get("signal_channels").is_none(), "{silent}");
+    }
 }

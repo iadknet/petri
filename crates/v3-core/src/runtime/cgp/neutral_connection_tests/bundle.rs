@@ -57,7 +57,7 @@ fn effects_at(
     let (result, contribution) = apply_cgp_graph_effects(
         &mut crate::runtime::cgp::tracer::NoopTracer,
         def,
-        &def.sink_weight_rows(refs),
+        &def.sink_weight_table(refs),
         &[0.5; 3],
         refs,
         &ctx,
@@ -65,7 +65,7 @@ fn effects_at(
         None,
         &mut Vec::new(),
         &mut side.work_counters.shared_memory_writes_changed,
-        &mut side.action_params,
+        &mut side.surfaces,
         &mut memory,
         &ramp(0.5),
     );
@@ -390,16 +390,18 @@ fn visit(def: &CgpGraphBackendDef, energy: f32, traced: bool) -> (MeshSideOutput
         let (_, trace) = execute_graph_node_traced(
             def,
             &refs,
-            &ramp(0.25),
-            &mut energy,
-            25.0,
             0,
             &mut state,
-            &sensors,
-            &config,
-            &mut side,
-            &mut memory,
-            &ramp(0.5),
+            DispatchCtx {
+                sensors: &sensors,
+                config: &config,
+                upstream_slots: &ramp(0.25),
+                prev_shared_memory: &ramp(0.5),
+                energy_consumed: 25.0,
+                energy: &mut energy,
+                shared_memory: &mut memory,
+                side_outputs: &mut side,
+            },
         );
         applied = trace
             .output_sinks
@@ -412,16 +414,18 @@ fn visit(def: &CgpGraphBackendDef, energy: f32, traced: bool) -> (MeshSideOutput
         let _ = execute_graph_node(
             def,
             &refs,
-            &ramp(0.25),
-            &mut energy,
-            25.0,
             0,
             &mut state,
-            &sensors,
-            &config,
-            &mut side,
-            &mut memory,
-            &ramp(0.5),
+            DispatchCtx {
+                sensors: &sensors,
+                config: &config,
+                upstream_slots: &ramp(0.25),
+                prev_shared_memory: &ramp(0.5),
+                energy_consumed: 25.0,
+                energy: &mut energy,
+                shared_memory: &mut memory,
+                side_outputs: &mut side,
+            },
         );
     }
     (side, energy, applied)
@@ -490,7 +494,7 @@ mod pair {
     use crate::creature::founder::v3alpha1_founder_genome;
     use crate::creature::state::CreatureState;
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{MemoryMasks, Phenotype};
     use crate::kernel::WorldState;
     use crate::sensors::perception::PerceptionConfig;
     use crate::sensors::reducers::assemble_perception;
@@ -522,6 +526,7 @@ mod pair {
                 200.0,
                 0.2,
                 0.2,
+                MemoryMasks::FOUNDER,
             )),
             0,
         )

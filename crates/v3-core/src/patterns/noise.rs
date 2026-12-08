@@ -44,15 +44,9 @@ pub(super) fn generate(
 
             for dy in -r..=r {
                 for dx in -r..=r {
-                    let cx = sx as i32 + dx;
-                    let cy = sy as i32 + dy;
-                    if cx < bounds.x as i32
-                        || cx >= (bounds.x + bounds.width) as i32
-                        || cy < bounds.y as i32
-                        || cy >= (bounds.y + bounds.height) as i32
-                    {
+                    let Some(cell) = bounds.cell(i32::from(sx) + dx, i32::from(sy) + dy) else {
                         continue;
-                    }
+                    };
 
                     let dist2 = (dx * dx + dy * dy) as f64;
                     let max_dist2 = (r * r) as f64;
@@ -63,7 +57,7 @@ pub(super) fn generate(
                     // Quadratic falloff probability.
                     let prob = 1.0 - dist2 / max_dist2;
                     if rng.gen::<f64>() < prob {
-                        cells.insert((cx as u16, cy as u16));
+                        cells.insert(cell);
                     }
                 }
             }
@@ -86,10 +80,7 @@ pub(super) fn generate(
         }
     }
 
-    cells
-        .into_iter()
-        .map(|(x, y)| PaintPoint { x, y })
-        .collect()
+    super::into_paint_points(cells)
 }
 
 #[cfg(test)]
@@ -170,18 +161,5 @@ mod tests {
         assert!(!result.is_empty());
         let expected = (100.0 * 100.0 * 0.1) as usize;
         assert_eq!(result.len(), expected);
-    }
-
-    #[test]
-    fn noise_deterministic() {
-        let bounds = test_bounds();
-        let mut rng1 = SmallRng::seed_from_u64(42);
-        let mut rng2 = SmallRng::seed_from_u64(42);
-        let r1 = generate(bounds, 0.15, 3, &mut rng1);
-        let r2 = generate(bounds, 0.15, 3, &mut rng2);
-        assert_eq!(r1.len(), r2.len());
-        let s1: HashSet<(u16, u16)> = r1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: HashSet<(u16, u16)> = r2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
     }
 }

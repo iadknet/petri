@@ -13,11 +13,12 @@ use crate::config::RuntimeConfig;
 use crate::contracts::votes::{VoteKind, VoteSink, VoteVector};
 use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{Direction, NodeId, WorldAction, SHARED_MEMORY_SLOTS};
+use crate::genome::routes::resolve_gated_route;
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
 use crate::runtime::action_decode::decode_commit;
 use crate::runtime::cgp::execute_graph_node;
-use crate::runtime::routing::resolve_gated_route;
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::state::GraphRuntimeState;
 use crate::runtime::trace::domain::{MeshPassTrace, PassEndReason, TerminationReason};
 use crate::runtime::types::{ComputeCostReport, MeshOutput, MeshSideOutputs};
@@ -98,20 +99,12 @@ pub(crate) trait MeshExecutionMode {
     /// record only when it does.
     const RECORDS_HOPS: bool;
 
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (crate::runtime::types::NodeResult, Self::BackendTrace);
 
     #[inline]
@@ -149,48 +142,18 @@ impl MeshExecutionMode for UntracedMeshExecution {
     const RECORDS_HOPS: bool = false;
 
     #[inline]
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (crate::runtime::types::NodeResult, ()) {
         let result = match node.backend_def() {
-            BackendDef::Vm(def) => execute_vm_node(
-                def,
-                node.input_refs(),
-                upstream_slots,
-                energy,
-                energy_consumed,
-                shared_memory,
-                prev_shared_memory,
-                sensors,
-                config,
-                side_outputs,
-            ),
-            BackendDef::Graph(def) => execute_graph_node(
-                def,
-                node.input_refs(),
-                upstream_slots,
-                energy,
-                energy_consumed,
-                node_idx,
-                graph_runtime,
-                sensors,
-                config,
-                side_outputs,
-                shared_memory,
-                prev_shared_memory,
-            ),
+            BackendDef::Vm(def) => execute_vm_node(def, node.input_refs(), dispatch),
+            BackendDef::Graph(def) => {
+                execute_graph_node(def, node.input_refs(), node_idx, graph_runtime, dispatch)
+            }
         };
         (result, ())
     }
@@ -241,34 +204,14 @@ impl MeshExecutionMode for ObservedMeshExecution {
     const RECORDS_HOPS: bool = false;
 
     #[inline]
-    #[allow(clippy::too_many_arguments)]
     fn execute_node(
         &mut self,
         node: &NodeGenome,
         node_idx: usize,
-        upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-        energy: &mut f32,
-        energy_consumed: f32,
-        shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-        prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
         graph_runtime: &mut GraphRuntimeState,
-        sensors: &SensorSnapshot,
-        config: &RuntimeConfig,
-        side_outputs: &mut MeshSideOutputs,
+        dispatch: DispatchCtx<'_>,
     ) -> (crate::runtime::types::NodeResult, ()) {
-        UntracedMeshExecution.execute_node(
-            node,
-            node_idx,
-            upstream_slots,
-            energy,
-            energy_consumed,
-            shared_memory,
-            prev_shared_memory,
-            graph_runtime,
-            sensors,
-            config,
-            side_outputs,
-        )
+        UntracedMeshExecution.execute_node(node, node_idx, graph_runtime, dispatch)
     }
 
     fn record_hop(
@@ -330,7 +273,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
     let start_energy = *energy;
     let mut report = ComputeCostReport::default();
     let mut side_outputs = MeshSideOutputs::new(config.max_actions_per_turn);
-    let entry_idx = find_node_index(&genome.nodes, genome.entry_node_id);
+    let entry_idx = find_node_index(genome.nodes(), genome.entry_node_id());
     let mut previous_kind: Option<VoteKind> = None;
     let mut hop_index: usize = 0;
 
@@ -353,7 +296,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                     break PassEndReason::PassCapReached;
                 }
 
-                let node = &genome.nodes[current_idx];
+                let node = &genome.nodes()[current_idx];
 
                 // One mesh hop is one node dispatch, counted regardless of outcome.
                 side_outputs.work_counters.mesh_hops += 1;
@@ -393,15 +336,17 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                 let (result, backend_trace) = mode.execute_node(
                     node,
                     current_idx,
-                    &upstream_slots,
-                    energy,
-                    energy_consumed,
-                    shared_memory,
-                    prev_shared_memory,
                     graph_runtime,
-                    sensors,
-                    config,
-                    &mut side_outputs,
+                    DispatchCtx {
+                        sensors,
+                        config,
+                        upstream_slots: &upstream_slots,
+                        prev_shared_memory,
+                        energy_consumed,
+                        energy: &mut *energy,
+                        shared_memory: &mut *shared_memory,
+                        side_outputs: &mut side_outputs,
+                    },
                 );
 
                 // Take the dispatch's vote contribution as this node's latest
@@ -434,7 +379,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                 // resolved only when one is applied, so every mode records the
                 // same routes (T19.F06).
                 let route_result = if !result.energy_exhausted && !decided {
-                    resolve_gated_route(&node.targets, &result.route_gates)
+                    resolve_gated_route(&node.targets, &result.route_gates.scores)
                 } else {
                     None
                 };
@@ -466,7 +411,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                     break PassEndReason::Decided;
                 }
 
-                match route_result.map(|(_, id)| find_node_index(&genome.nodes, id)) {
+                match route_result.map(|(_, id)| find_node_index(genome.nodes(), id)) {
                     Some(Some(next_idx)) => {
                         current_idx = next_idx;
                         routed_hops += 1;
@@ -494,7 +439,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
                 }
                 Some((sink, _)) => {
                     let kind = sink.kind().expect("a committed sink has a kind");
-                    let action = decode_commit(sink, &side_outputs.action_params);
+                    let action = decode_commit(sink, &side_outputs.surfaces.action_params);
                     side_outputs.action_queue.push(action);
                     side_outputs.commit_counts[kind.index()] += 1;
                     previous_kind = Some(kind);
@@ -549,6 +494,7 @@ pub(crate) fn execute_creature_mesh_impl<M: MeshExecutionMode>(
         energy_observation: side_outputs.energy_observation,
         termination_reason,
         heading,
+        signal_writes: side_outputs.surfaces.signals,
     };
     mode.finish(output)
 }
@@ -596,9 +542,7 @@ mod tests {
     use crate::contracts::{InputReference, NodeId, RouteTarget, WorldAction, WorldInputKey};
     use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
     use crate::runtime::state::GraphRuntimeState;
-    use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-    use crate::sensors::static_inputs::StaticInputs;
-    use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+    use crate::sensors::perception::SensorSnapshot;
 
     fn wrap_targets(ids: Vec<NodeId>) -> Vec<RouteTarget> {
         ids.into_iter()
@@ -649,19 +593,27 @@ mod tests {
         );
         assert_eq!(observed.termination_reason, TerminationReason::NoDecision);
         assert_eq!(output.work_counters.pass_cap_hits, 1);
-        genome.nodes[0] = vm_halt_with_route(id, 1.0, vec![]);
+        genome = CreatureGenome::new(
+            genome.entry_node_id(),
+            vec![vm_halt_with_route(id, 1.0, vec![])],
+            *genome.body(),
+        );
         let (_, observed) = observe(&genome, 100.0);
         assert_eq!(observed.hops, vec![(id, None)]);
         assert_eq!(observed.termination_reason, TerminationReason::NoDecision);
         // A deciding dispatch applies no route; the next pass, where the
         // guard fails, routes to the cap.
-        genome.nodes[0] = crate::runtime::vote_test_support::vm_voter(
-            0,
-            &[
-                (crate::contracts::votes::VoteSink::Eat, 1.0),
-                (crate::contracts::votes::VoteSink::Decide, 1.0),
-            ],
-            &[0],
+        genome = CreatureGenome::new(
+            genome.entry_node_id(),
+            vec![crate::runtime::vote_test_support::vm_voter(
+                0,
+                &[
+                    (crate::contracts::votes::VoteSink::Eat, 1.0),
+                    (crate::contracts::votes::VoteSink::Decide, 1.0),
+                ],
+                &[0],
+            )],
+            *genome.body(),
         );
         let (output, observed) = observe(&genome, 100.0);
         assert_eq!(
@@ -791,6 +743,7 @@ mod tests {
                 modulation: Some(crate::genome::RewardModulationConfig {
                     reward_source: crate::contracts::OutcomeChannel::EnergyDelta,
                     trace_decay: 0.9,
+                    expectation_rate: 0.0,
                 }),
                 retention: 1.0,
             }),
@@ -917,7 +870,7 @@ mod tests {
                 );
                 assert_eq!(
                     executed.len(),
-                    (plain.work_counters.mesh_hops as usize).min(genome.nodes.len()),
+                    (plain.work_counters.mesh_hops as usize).min(genome.nodes().len()),
                     "one record entry per dispatched node"
                 );
                 assert_eq!(state.scratch_prev, observed_state.scratch_prev);
@@ -942,21 +895,7 @@ mod tests {
     }
 
     fn empty_sensor_snapshot() -> SensorSnapshot {
-        SensorSnapshot {
-            world_reads: Default::default(),
-            local: StaticInputs {
-                food_here: 0.0,
-                neighbor_food: [0.0; 8],
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
-                energy_scale: 200.0,
-                age_ticks: 0.0,
-                own_colour: [0.0; 3],
-                previous_outcome: [0.0; 4],
-            },
-            typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-            perception: PerceptionSnapshot::zeroed(1),
-        }
+        SensorSnapshot::zeroed(1, 200.0)
     }
 
     /// Build a minimal VM node that votes 1.0 for the action of
@@ -2287,6 +2226,78 @@ mod tests {
                 .world_inputs
                 .contains(&key));
             assert!(reads_after_run(&genome).contains(key));
+        }
+    }
+
+    proptest::proptest! {
+        /// T27.F02 invariant 6: the plain and traced runs of one genome
+        /// return equal signal writes, from a VM node's `WriteSignal` and the
+        /// graph node it routes to, whose wired `WriteSignal` sink writes
+        /// the memory the VM stored; whatever the channels collide on, the later write
+        /// wins in both modes.
+        #[test]
+        fn plain_and_traced_runs_return_equal_signal_writes(
+            vm_channel in proptest::prelude::any::<u8>(),
+            value in -4.0f32..4.0,
+            sink_channel in 0u8..8,
+            weight in -4.0f32..4.0,
+            energy in 0.0f32..2.0,
+        ) {
+            use crate::genome::cgp::{CgpGraphBackendDef, GraphEdge, GraphSource, OutputSinkKind};
+            let (entry, next) = (NodeId::new(0), NodeId::new(1));
+            let writer = NodeGenome::new(
+                entry,
+                vec![],
+                BackendDef::Vm(VmBackendDef {
+                    register_count: 1,
+                    constants: vec![value],
+                    program: vec![
+                        VmInstruction::LoadConst { dst: 0, const_idx: 0 },
+                        VmInstruction::WriteSignal { channel: vm_channel, src: 0 },
+                        VmInstruction::StoreSlotImm { slot_idx: 0, src: 0 },
+                        VmInstruction::WriteRouteGate { slot: 0, src: 0 },
+                        VmInstruction::Halt,
+                    ],
+                }),
+                wrap_targets(vec![next]),
+            );
+            let mut graph = CgpGraphBackendDef::new_with_fixed_outputs();
+            let sink = graph.sink_surface(OutputSinkKind::WriteSignal(sink_channel));
+            graph.push_edge(sink, GraphEdge::new(
+                    GraphSource::SharedMemory { slot: 0, previous: false },
+                    weight,
+                ));
+            let sinker = NodeGenome::new(next, vec![], BackendDef::Graph(graph), vec![]);
+            let genome = CreatureGenome::new(
+                entry,
+                vec![writer, sinker],
+                crate::creature::founder::default_founder_body(),
+            );
+            let config = RuntimeConfig::default();
+            let state = || {
+                GraphRuntimeState::for_genome(&genome, &crate::genome::learning::Seeds::default())
+            };
+            let plain = execute_creature_mesh(
+                &genome,
+                &empty_sensor_snapshot(),
+                &mut { energy },
+                &mut [0.0; 16],
+                &[0.0; 16],
+                &mut state(),
+                &config,
+                Direction::N,
+            );
+            let (traced, _, _) = crate::runtime::traced_mesh::execute_creature_mesh_traced(
+                &genome,
+                &empty_sensor_snapshot(),
+                &mut { energy },
+                &mut [0.0; 16],
+                &[0.0; 16],
+                &mut state(),
+                &config,
+                Direction::N,
+            );
+            proptest::prop_assert_eq!(plain.signal_writes, traced.signal_writes);
         }
     }
 }

@@ -3,10 +3,8 @@ import { api } from "../api/rest.ts";
 import type { WorldRenderer } from "../canvas/renderer.ts";
 import { usePaintStore } from "../stores/paint.ts";
 import { usePatternStore } from "../stores/pattern.ts";
-import { useViewportStore } from "../stores/viewport.ts";
 import { decodeBitmap } from "../utils/bitmapDecode.ts";
-import { buildSnapshotQuery } from "./usePaintInteraction.ts";
-import { applySnapshotToStores } from "./useViewSubscription.ts";
+import { refreshAfterWorldEdit } from "./usePaintInteraction.ts";
 
 const DEBOUNCE_MS = 300;
 
@@ -154,11 +152,7 @@ export function usePatternPreview(
 				seed: patternSeed,
 			});
 
-			// Refresh world state
-			const snapshot = await api.getSnapshot(
-				buildSnapshotQuery(useViewportStore.getState().getViewRequest()),
-			);
-			applySnapshotToStores(snapshot);
+			await refreshAfterWorldEdit();
 			rendererRef.current?.invalidate();
 		} catch (err) {
 			console.error("[PatternPreview] Apply error:", err);

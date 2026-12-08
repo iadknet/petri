@@ -79,6 +79,9 @@ describe("formatInputRef", () => {
 	it("formats UpstreamSlot variant", () => {
 		const ref: InputRef = { family: "upstream", key: "UpstreamSlot", slot: 3 };
 		expect(formatInputRef(ref)).toBe("Bus[3]");
+		expect(describeWholeInputRef(ref).description).toBe(
+			"Bus slot 3: the value the previous mesh node wrote there (0 at tick start).",
+		);
 	});
 
 	it("labels the UpstreamBus whole and each field by its slot", () => {
@@ -163,23 +166,29 @@ describe("formatInputRefWithSubIndex", () => {
 		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 0)).toBe(
 			"Nearest1.present",
 		);
-		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 12)).toBe(
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 20)).toBe(
 			"Nearest2.dy",
 		);
 		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 5)).toBe(
 			"Nearest1.ready",
 		);
-		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 14)).toBe(
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 22)).toBe(
 			"Nearest2.energy",
 		);
-		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 16)).toBe(
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 24)).toBe(
 			"Nearest2.kin",
 		);
-		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 17)).toBe(
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 25)).toBe(
 			"Nearest2.red",
 		);
 		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 7)).toBe(
 			"Nearest1.red",
+		);
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 12)).toBe(
+			"Nearest1.signal2",
+		);
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 28)).toBe(
+			"Nearest2.signal0",
 		);
 	});
 
@@ -196,6 +205,14 @@ describe("formatInputRefWithSubIndex", () => {
 			"red",
 			"green",
 			"blue",
+			"signal0",
+			"signal1",
+			"signal2",
+			"signal3",
+			"signal4",
+			"signal5",
+			"signal6",
+			"signal7",
 		]);
 		for (let slot = 0; slot < slots; slot++) {
 			fields.forEach((field, index) => {
@@ -206,12 +223,12 @@ describe("formatInputRefWithSubIndex", () => {
 			});
 		}
 		const width = slots * fields.length;
-		expect(width).toBe(40);
-		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 39)).toBe(
-			"Nearest4.blue",
+		expect(width).toBe(72);
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 71)).toBe(
+			"Nearest4.signal7",
 		);
-		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 40)).toBe(
-			"Nearby[40]",
+		expect(formatInputRefWithSubIndex({ family: "world", key: "NearbyCreature" }, 72)).toBe(
+			"Nearby[72]",
 		);
 	});
 
@@ -222,8 +239,11 @@ describe("formatInputRefWithSubIndex", () => {
 		expect(formatInputRefWithSubIndex({ family: "decision", key: "ActionVotes" }, 22)).toBe(
 			"Votes.StealEnergy[SW]",
 		);
-		expect(formatInputRefWithSubIndex({ family: "decision", key: "PreviousPassVotes" }, 33)).toBe(
+		expect(formatInputRefWithSubIndex({ family: "decision", key: "PreviousPassVotes" }, 49)).toBe(
 			"PrevVotes.Drive Move",
+		);
+		expect(formatInputRefWithSubIndex({ family: "decision", key: "CommitCounts" }, 5)).toBe(
+			"Commits.PickUp",
 		);
 		expect(formatInputRefWithSubIndex({ family: "decision", key: "CommitCounts" }, 2)).toBe(
 			"Commits.Reproduce",
@@ -260,7 +280,7 @@ describe("describeInputRef", () => {
 		expect(
 			describeInputRef({ family: "world", key: "NeighborOccupiedRing" }, 4).description,
 		).toMatch(/south/i);
-		expect(describeInputRef({ family: "world", key: "NearbyCreature" }, 10).description).toMatch(
+		expect(describeInputRef({ family: "world", key: "NearbyCreature" }, 18).description).toMatch(
 			/2nd-nearest/,
 		);
 	});
@@ -303,9 +323,9 @@ describe("directionPairs", () => {
 			expect(directionPairs({ family: "world", key: key as InputKey })).toEqual(pairs);
 		}
 		expect(directionPairs({ family: "world", key: "NearbyCreature" })[1]).toEqual({
-			x: 11,
-			y: 12,
-			facts: [10, 13, 14, 15, 16, 17, 18, 19],
+			x: 19,
+			y: 20,
+			facts: [18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35],
 		});
 		expect(directionPairs({ family: "world", key: "NeighborBarrierRing" })).toEqual([]);
 		expect(directionPairs({ family: "action_queue", key: "ActionQueue" })).toEqual([]);

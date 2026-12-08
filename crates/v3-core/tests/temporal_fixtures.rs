@@ -63,9 +63,8 @@ use v3_core::genome::{
 use v3_core::kernel::WorldState;
 use v3_core::runtime::mesh::execute_creature_mesh;
 use v3_core::runtime::state::GraphRuntimeState;
-use v3_core::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-use v3_core::sensors::static_inputs::{age_fraction, StaticInputs};
-use v3_core::sensors::typed_food::TypedFoodLocalSnapshot;
+use v3_core::sensors::perception::SensorSnapshot;
+use v3_core::sensors::static_inputs::age_fraction;
 use v3_core::simulation::Simulation;
 
 /// The vote a reactive fixture casts on `Move(E)`: one unit, one commit.
@@ -399,7 +398,7 @@ fn decay_integrator_graph_genome() -> CreatureGenome {
 /// consumers (a structurally disconnected perturbation).
 fn decay_integrator_with_disconnected_oscillator_graph_genome() -> CreatureGenome {
     let mut genome = decay_integrator_graph_genome();
-    let BackendDef::Graph(def) = genome.nodes[0].backend_edit().1 else {
+    let BackendDef::Graph(def) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!("constructed as a graph backend");
     };
     def.append_compute_node(ComputeNode::new(
@@ -478,6 +477,7 @@ fn reward_modulated_node_genome_impl(
         modulation: Some(RewardModulationConfig {
             reward_source,
             trace_decay: 0.5,
+            expectation_rate: 0.0,
         }),
         retention: 1.0,
     }));
@@ -706,12 +706,10 @@ fn b1_shared_memory_delayed_cue() {
                 );
                 decision_snapshots.push(decision_snapshot.expect("decision tick ran"));
             }
-            // The full static-input snapshot at the decision tick is
-            // identical whether or not the cue trial happened: the memory
-            // effect on `final_actions` above is not a reactive artifact of
-            // some other observation differing between trials.
-            // `StaticInputsSnapshot` derives no `PartialEq` (production
-            // type), so compare it field by field.
+            // The world and age inputs at the decision tick are identical
+            // whether or not the cue trial happened: the memory effect on
+            // `final_actions` above is not a reactive artifact of some other
+            // observation differing between trials.
             let (cue, no_cue) = (&decision_snapshots[0], &decision_snapshots[1]);
             assert_eq!(cue.food_here, no_cue.food_here);
             assert_eq!(cue.neighbor_food, no_cue.neighbor_food);
@@ -997,7 +995,7 @@ fn revisit_genome(module: CreatureGenome, visits: f32) -> CreatureGenome {
     let id_entry = NodeId::new(0);
     let id_module = NodeId::new(1);
     let id_exit = NodeId::new(2);
-    let mut module = module.nodes.into_iter().next().expect("one module node");
+    let mut module = module.nodes().first().cloned().expect("one module node");
     module.node_id = id_module;
     module.targets = vec![RouteTarget {
         target_id: id_entry,
@@ -1156,7 +1154,9 @@ fn e2_delayed_reward_visited_every_tick() {
 /// E3: a conditional VM skips the graph on ticks 2 and 3. Measured nonzero
 /// EnergyDelta still updates its weights, using elapsed-tick decayed credit.
 /// Energy decay is zero in this fixture and learning is free, so the
-/// observed energy difference equals the production reward signal.
+/// observed energy difference over the creature's energy scale is the
+/// production reward signal (T31.F02 invariant 2); the fixture's
+/// expectation rate is 0, so its expectation stays 0.
 #[test]
 fn e3_skipped_module_visits() {
     let pos = Position::new(5, 5);
@@ -1164,9 +1164,7 @@ fn e3_skipped_module_visits() {
     let id_graph = NodeId::new(1);
     let id_alt = NodeId::new(2);
 
-    let node = reward_modulated_node_genome_inert(OutcomeChannel::EnergyDelta)
-        .nodes
-        .remove(0);
+    let node = reward_modulated_node_genome_inert(OutcomeChannel::EnergyDelta).nodes()[0].clone();
     let BackendDef::Graph(graph_def) = node.backend_def() else {
         unreachable!("constructed as a graph backend");
     };
@@ -1186,6 +1184,11 @@ fn e3_skipped_module_visits() {
     );
 
     let (mut sim, target) = one_creature_sim(genome, pos, 500.0);
+    let scale = v3_core::creature::body::energy_scale(
+        sim.creatures.get(target).expect("alive").genome().body(),
+        &sim.config.energy.capacity,
+    );
+    let read = |signal: f32| (signal / scale).clamp(-1.0, 1.0);
 
     // Tick 1: visit (food present).
     sim.world.set_food(pos, 1.0);
@@ -1215,7 +1218,7 @@ fn e3_skipped_module_visits() {
         (trace_1 - expected_trace_1).abs() < 1e-5,
         "tick1 trace should be pre*post = {expected_trace_1}, got {trace_1}"
     );
-    let mut expected_weight = 1.0 + eta * signal_1 * trace_1;
+    let mut expected_weight = 1.0 + eta * read(signal_1) * trace_1;
     let weight_1 = plastic_edge(creature, 1)
         .learned
         .expect("an initialized weight");
@@ -1256,7 +1259,7 @@ fn e3_skipped_module_visits() {
             "skipped tick {skipped_tick}: expected trace {expected_trace}, got {trace_now}"
         );
 
-        expected_weight += eta * signal * expected_trace;
+        expected_weight += eta * read(signal) * expected_trace;
         let weight_now = plastic_edge(creature, 1)
             .learned
             .expect("an initialized weight");
@@ -1265,7 +1268,7 @@ fn e3_skipped_module_visits() {
             "reward learning should move the weight on a skipped tick \
              using decayed credit (eta*signal*trace = {}), \
              expected cumulative weight {expected_weight}, got {weight_now}",
-            eta * signal * expected_trace
+            eta * read(signal) * expected_trace
         );
     }
 }
@@ -1313,21 +1316,7 @@ fn e4_trace_visited_twice_per_tick_adds_twice() {
 // ── Proptest: stateful compute-node convex-combination invariant ───────────
 
 fn empty_sensor_snapshot() -> SensorSnapshot {
-    SensorSnapshot {
-        world_reads: Default::default(),
-        local: StaticInputs {
-            food_here: 0.0,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            energy_scale: 200.0,
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            previous_outcome: [0.0; 4],
-        },
-        typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-        perception: PerceptionSnapshot::zeroed(1),
-    }
+    SensorSnapshot::zeroed(1, 200.0)
 }
 
 /// Build a genome with `Constant(input)` feeding `node1_kind` (one edge,

@@ -422,7 +422,7 @@ mod tests {
         let captured = state.learned().capture();
         let seeds = mutate(&mut child).apply(&captured);
         let built = crate::runtime::state::GraphRuntimeState::for_genome(&child, &seeds);
-        let learned = (0..child.nodes.len())
+        let learned = (0..child.nodes().len())
             .map(|node| {
                 built
                     .learned()
@@ -470,6 +470,7 @@ mod tests {
         cfg.world.height = 48;
         cfg.population.initial_creatures = 200;
         cfg.mutation.per_unit_rate = per_unit_rate;
+        cfg.mutation.body_per_unit_rate = per_unit_rate;
         let mut sim = seed_simulation(cfg, 2026);
         for _ in 0..40 {
             run_tick(&mut sim, &mut None);
@@ -501,8 +502,8 @@ mod tests {
 
     #[test]
     fn replication_multiplier_is_exactly_one_below_the_founder_anchor() {
-        // T29.F02: the anchor is 85 (T25.F02 80, was 97).
-        for size in [0, 1, 7, 79, 84] {
+        // T29.F03: the anchor is 87 (T29.F02 85, T25.F02 80, was 97).
+        for size in [0, 1, 7, 79, 86] {
             assert_eq!(genome_replication_cost_multiplier(0.1, size), 1.0);
         }
     }
@@ -515,12 +516,13 @@ mod tests {
     }
 
     #[test]
-    fn replication_multiplier_charges_the_reference_genome_31_1_times() {
-        // The T03.F08 cost arm's 386-unit genome: 301 units above the 85-unit
-        // founder (T29.F02 body genes; 306 above the 80-unit T25.F02 anchor
-        // gave 31.6, 289 above the 97-unit anchor 29.9).
+    fn replication_multiplier_charges_the_reference_genome_30_9_times() {
+        // The T03.F08 cost arm's 386-unit genome: 299 units above the 87-unit
+        // founder (T29.F03 memory masks; 301 above the 85-unit T29.F02 anchor
+        // gave 31.1, 306 above the 80-unit T25.F02 anchor 31.6, 289 above
+        // the 97-unit anchor 29.9).
         let factor = genome_replication_cost_multiplier(0.1, 386);
-        assert!((factor - 31.1).abs() < 1e-4, "factor {factor}");
+        assert!((factor - 30.9).abs() < 1e-4, "factor {factor}");
     }
 
     proptest::proptest! {
@@ -584,10 +586,10 @@ mod tests {
         assert_eq!(gestation_ticks(FOUNDER_GENOME_SIZE_UNITS, 1.0), 1);
         assert_eq!(gestation_ticks(1, 1.0), 1);
         assert_eq!(gestation_ticks(0, 1.0), 0);
-        // T29.F02 anchor 85 (T25.F02's 80 restores 81 / 160 / 161).
-        assert_eq!(gestation_ticks(86, 1.0), 2);
-        assert_eq!(gestation_ticks(170, 1.0), 2);
-        assert_eq!(gestation_ticks(171, 1.0), 3);
+        // T29.F03 anchor 87 (T29.F02's 85 restores 86 / 170 / 171).
+        assert_eq!(gestation_ticks(88, 1.0), 2);
+        assert_eq!(gestation_ticks(174, 1.0), 2);
+        assert_eq!(gestation_ticks(175, 1.0), 3);
         assert_eq!(gestation_ticks(FOUNDER_GENOME_SIZE_UNITS, 2.0), 2);
         assert_eq!(gestation_ticks(FOUNDER_GENOME_SIZE_UNITS, 0.5), 1);
         assert_eq!(gestation_ticks(u32::MAX, f32::MAX), u64::MAX);
@@ -789,7 +791,10 @@ mod tests {
             &crate::config::SimulationConfig::default().sensor_context(1),
         )
         .unwrap();
-        assert!(matches!(child.nodes[2].backend_def(), BackendDef::Graph(_)));
+        assert!(matches!(
+            child.nodes()[2].backend_def(),
+            BackendDef::Graph(_)
+        ));
         assert_eq!(
             report.inheritance.node(2),
             crate::genome::learning::NodeInheritance::Fresh,
@@ -827,9 +832,9 @@ mod tests {
                 retention: 1.0,
             }),
         );
-        let mut original = genome_with_cgp_compute_nodes(vec![compute]);
-        original.nodes = vec![original.nodes[0].clone(); 3];
-        for (idx, node) in original.nodes.iter_mut().enumerate() {
+        let base = genome_with_cgp_compute_nodes(vec![compute]);
+        let mut nodes = vec![base.nodes()[0].clone(); 3];
+        for (idx, node) in nodes.iter_mut().enumerate() {
             node.node_id = NodeId::new(idx as u32);
             if idx < 2 {
                 node.targets = vec![RouteTarget {
@@ -844,6 +849,7 @@ mod tests {
             def.edge_mut(EdgeOccurrence::new(EdgeSurface::ComputeInput(0), 0))
                 .set_weight(idx as f32 + 1.0);
         }
+        let original = CreatureGenome::new(base.entry_node_id(), nodes, *base.body());
         let parent = vec![vec![2.0], vec![3.0], vec![4.0]];
         for op in [
             TopologyOperator::CopyNode,
@@ -864,7 +870,7 @@ mod tests {
                 .1
                 .inheritance
             });
-            for (idx, node) in child.nodes.iter().enumerate() {
+            for (idx, node) in child.nodes().iter().enumerate() {
                 let BackendDef::Graph(def) = node.backend_def() else {
                     unreachable!()
                 };
@@ -874,6 +880,35 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `parent_id` conceives toward its first open neighbouring cell under
+    /// reproduction seed `seed`.
+    fn conceive_toward_an_open_cell(
+        sim: &mut Simulation,
+        parent_id: crate::contracts::CreatureId,
+        seed: u64,
+    ) {
+        use rand::SeedableRng;
+        let position = sim.creatures[parent_id].position;
+        let direction = Direction::ALL
+            .into_iter()
+            .find(|&direction| {
+                sim.world
+                    .resolve_neighbor(position, direction)
+                    .is_some_and(|p| sim.world.is_valid_target_cell(p))
+            })
+            .unwrap();
+        assert_eq!(
+            reproduce_now(
+                parent_id,
+                sim,
+                direction,
+                10.0,
+                &mut rand::rngs::SmallRng::seed_from_u64(seed)
+            ),
+            ReproductionActionResult::Conceived
+        );
     }
 
     /// One live reproduction of a single Lamarckian parent holding `learned`
@@ -894,10 +929,10 @@ mod tests {
         use crate::config::SimulationConfig;
         use crate::simulation::seed_simulation;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
-        use rand::SeedableRng;
         let mut cfg = SimulationConfig::default();
         cfg.population.initial_creatures = 1;
         cfg.mutation.per_unit_rate = rate;
+        cfg.mutation.body_per_unit_rate = rate;
         // Rate 0.0 delivers at conception (T03.F12): the child exists at return.
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
         // A seeded founder carries no seeds and no runtime weights.
@@ -944,24 +979,7 @@ mod tests {
         runtime.node_state = vec![vec![7.0]];
         runtime.node_outputs = vec![vec![8.0]];
         runtime.dispatch_record.record_dispatch(0);
-        let direction = Direction::ALL
-            .into_iter()
-            .find(|&direction| {
-                sim.world
-                    .resolve_neighbor(sim.creatures[parent_id].position, direction)
-                    .is_some_and(|p| sim.world.is_valid_target_cell(p))
-            })
-            .unwrap();
-        assert_eq!(
-            reproduce_now(
-                parent_id,
-                &mut sim,
-                direction,
-                10.0,
-                &mut rand::rngs::SmallRng::seed_from_u64(seed)
-            ),
-            ReproductionActionResult::Conceived
-        );
+        conceive_toward_an_open_cell(&mut sim, parent_id, seed);
         let child_id = sim.creatures.keys().find(|&id| id != parent_id).unwrap();
         let applied = sim.stats.mutation_events_applied_total;
         (sim, parent_id, genome, child_id, applied)
@@ -1038,16 +1056,15 @@ mod tests {
         use crate::contracts::{InputReference, WorldInputKey};
         use crate::creature::founder::v3alpha1_founder_genome;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
-        use rand::SeedableRng;
 
         let mut cfg = SimulationConfig::default();
         cfg.population.initial_creatures = 1;
         cfg.mutation.per_unit_rate = 1.0;
+        cfg.mutation.body_per_unit_rate = 1.0;
         cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         let ring = u16::try_from(node.input_refs().len()).unwrap();
@@ -1065,24 +1082,7 @@ mod tests {
         let parent = &mut sim.creatures[parent_id];
         parent.age = sim.config.energy.lifecycle.min_reproduce_age;
         parent.energy = 10000.0;
-        let direction = Direction::ALL
-            .into_iter()
-            .find(|&direction| {
-                sim.world
-                    .resolve_neighbor(sim.creatures[parent_id].position, direction)
-                    .is_some_and(|p| sim.world.is_valid_target_cell(p))
-            })
-            .unwrap();
-        assert_eq!(
-            reproduce_now(
-                parent_id,
-                &mut sim,
-                direction,
-                10.0,
-                &mut rand::rngs::SmallRng::seed_from_u64(seed)
-            ),
-            ReproductionActionResult::Conceived
-        );
+        conceive_toward_an_open_cell(&mut sim, parent_id, seed);
         (
             sim.stats.graph_edges_detached_total,
             sim.stats.bundles_removed_total,
@@ -1115,9 +1115,8 @@ mod tests {
         use crate::creature::founder::v3alpha1_founder_genome;
 
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         let reference = InputReference::World(WorldInputKey::AreaBarrierSummary);
@@ -1134,37 +1133,21 @@ mod tests {
 
     /// A birth's committed learning edits reach the run's totals by their
     /// reach (T25.F12 invariant 9): over a pair-grouped parent's births, the
-    /// two totals sum to the applied events of the fourteen learning
-    /// operators, and both reaches are reached.
+    /// two totals sum to the applied events of the learning operators, and
+    /// both reaches are reached.
     #[test]
     fn a_births_learning_edits_reach_the_run_totals_by_broadcast() {
         use crate::config::SimulationConfig;
-        use crate::mutation::graph::GraphOperator;
+        use crate::mutation::engine::test_support::ATTRIBUTE_OPERATORS;
         use crate::mutation::types::MutationOperator as Op;
         use crate::simulation::seeding::seed_simulation_with_founder_genomes;
-        use rand::SeedableRng;
 
-        const ATTRIBUTE: [Op; 14] = [
-            Op::Graph(GraphOperator::EnableHebbian),
-            Op::Graph(GraphOperator::DisableHebbian),
-            Op::Graph(GraphOperator::ClearLearningOverride),
-            Op::Graph(GraphOperator::MutateHebbianRule),
-            Op::Graph(GraphOperator::MutateHebbianRate),
-            Op::Graph(GraphOperator::ToggleHebbianLamarckian),
-            Op::Graph(GraphOperator::EnableRewardModulation),
-            Op::Graph(GraphOperator::DisableRewardModulation),
-            Op::Graph(GraphOperator::MutateRewardSource),
-            Op::Graph(GraphOperator::MutateTraceDecay),
-            Op::Graph(GraphOperator::ToggleCredits),
-            Op::Graph(GraphOperator::EnableRetention),
-            Op::Graph(GraphOperator::DisableRetention),
-            Op::Graph(GraphOperator::MutateRetention),
-        ];
         let mut reached = [false; 2];
         for seed in 0..64 {
             let mut cfg = SimulationConfig::default();
             cfg.population.initial_creatures = 1;
             cfg.mutation.per_unit_rate = 1.0;
+            cfg.mutation.body_per_unit_rate = 1.0;
             cfg.energy.lifecycle.gestation_ticks_per_founder_genome = 0.0;
             let mut sim = seed_simulation_with_founder_genomes(cfg, 83, |_, founder| {
                 *founder = pair_grouped_founder(-0.25);
@@ -1173,27 +1156,14 @@ mod tests {
             let parent = &mut sim.creatures[parent_id];
             parent.age = sim.config.energy.lifecycle.min_reproduce_age;
             parent.energy = 10000.0;
-            let direction = Direction::ALL
-                .into_iter()
-                .find(|&direction| {
-                    sim.world
-                        .resolve_neighbor(sim.creatures[parent_id].position, direction)
-                        .is_some_and(|p| sim.world.is_valid_target_cell(p))
-                })
-                .unwrap();
-            assert_eq!(
-                reproduce_now(
-                    parent_id,
-                    &mut sim,
-                    direction,
-                    10.0,
-                    &mut rand::rngs::SmallRng::seed_from_u64(seed)
-                ),
-                ReproductionActionResult::Conceived
-            );
-            let applied: u64 = ATTRIBUTE
+            conceive_toward_an_open_cell(&mut sim, parent_id, seed);
+            let applied: u64 = ATTRIBUTE_OPERATORS
                 .iter()
-                .filter_map(|op| sim.stats.mutation_events_applied_total_by_operator.get(op))
+                .filter_map(|op| {
+                    sim.stats
+                        .mutation_events_applied_total_by_operator
+                        .get(&Op::Graph(*op))
+                })
                 .sum();
             let totals = sim.stats.mutation_attribute_changes_total_by_broadcast;
             assert_eq!(totals.iter().sum::<u64>(), applied, "seed {seed}");

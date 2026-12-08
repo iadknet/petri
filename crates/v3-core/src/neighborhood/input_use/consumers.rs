@@ -10,6 +10,7 @@ use crate::contracts::SensorContext;
 use crate::genome::cgp::{CgpGraphBackendDef, GraphEdge, GraphSource};
 use crate::genome::cgp_analysis::cgp_live_compute_indices;
 use crate::genome::mesh_annotations::collect_live_vm_instruction_indices;
+use crate::genome::vm_isa::{OperandField, OperandRole, OperandValue, VmEffect};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmInstruction};
 
 use super::catalog::{addressed, shared_memory, Addressed, Channel, Declaration};
@@ -84,21 +85,27 @@ fn instruction_target(
     instruction: &VmInstruction,
     context: &SensorContext,
 ) -> Option<Target> {
-    match *instruction {
-        VmInstruction::ReadInput {
-            ref_idx, sub_idx, ..
-        } => node
-            .input_refs()
-            .get(usize::from(ref_idx))
-            .map(|reference| Target::Input(addressed(reference, sub_idx, context))),
-        VmInstruction::LoadSlotImm { slot_idx, .. } => {
-            Some(Target::Slot(shared_memory(usize::from(slot_idx), false)))
+    let operand = |role| instruction.operand(role);
+    match instruction.effect() {
+        VmEffect::InputRead => {
+            let ref_idx = operand(OperandRole::InputReference)?.as_u16()?;
+            let sub_idx = operand(OperandRole::InputSubIndex)?.as_u16()?;
+            node.input_refs()
+                .get(usize::from(ref_idx))
+                .map(|reference| Target::Input(addressed(reference, sub_idx, context)))
         }
-        VmInstruction::LoadSlotPrev { slot_idx, .. } => {
-            Some(Target::Slot(shared_memory(usize::from(slot_idx), true)))
-        }
-        VmInstruction::LoadSlot { .. } => Some(Target::DynamicSlot),
-        _ => None,
+        VmEffect::SharedMemoryRead(epoch) => match operand(OperandRole::MemorySlot) {
+            Some(slot_idx) => Some(Target::Slot(shared_memory(
+                usize::from(slot_idx.as_u8()?),
+                epoch.is_previous(),
+            ))),
+            None => operand(OperandRole::SlotRegister).map(|_| Target::DynamicSlot),
+        },
+        VmEffect::None
+        | VmEffect::Branch
+        | VmEffect::Terminal
+        | VmEffect::ActionQueueRead
+        | VmEffect::Write(_) => None,
     }
 }
 
@@ -142,7 +149,7 @@ impl Inventory {
         context: &SensorContext,
     ) -> Self {
         let nodes = genome
-            .nodes
+            .nodes()
             .iter()
             .enumerate()
             .map(|(index, node)| {
@@ -220,7 +227,7 @@ pub(super) fn fixed_channel(target: Target) -> Option<Channel> {
 pub(super) fn declarations(genome: &CreatureGenome, reachable: &[usize]) -> BTreeSet<Declaration> {
     reachable
         .iter()
-        .filter_map(|&index| genome.nodes.get(index))
+        .filter_map(|&index| genome.nodes().get(index))
         .flat_map(|node| node.input_refs().iter().map(Declaration::of))
         .collect()
 }
@@ -239,7 +246,7 @@ pub(in crate::neighborhood) fn ablated(
     context: &SensorContext,
 ) -> CreatureGenome {
     let mut ablated = genome.clone();
-    for node in &mut ablated.nodes {
+    for mut node in ablated.nodes_mut() {
         assert!(
             node.input_refs().len() < usize::from(u16::MAX),
             "ablation needs u16::MAX to be an out-of-range reference index"
@@ -258,11 +265,17 @@ pub(in crate::neighborhood) fn ablated(
             }
             BackendDef::Vm(vm) => {
                 for instruction in &mut vm.program {
-                    if let VmInstruction::ReadInput {
-                        ref_idx, sub_idx, ..
-                    } = instruction
+                    let Some(sub_idx) = instruction
+                        .operand(OperandRole::InputSubIndex)
+                        .and_then(OperandValue::as_u16)
+                    else {
+                        continue;
+                    };
+                    if let Some(ref_idx) = instruction
+                        .operand_mut(OperandRole::InputReference)
+                        .and_then(OperandField::into_u16)
                     {
-                        if hit(*ref_idx, *sub_idx) {
+                        if hit(*ref_idx, sub_idx) {
                             *ref_idx = u16::MAX;
                         }
                     }

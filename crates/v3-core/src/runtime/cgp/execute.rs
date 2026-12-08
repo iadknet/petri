@@ -1,5 +1,3 @@
-use crate::config::RuntimeConfig;
-use crate::contracts::OUTPUT_SLOT_COUNT;
 use crate::contracts::{InputReference, SHARED_MEMORY_SLOTS};
 use crate::genome::cgp::{CgpGraphBackendDef, EdgeSurface, GraphEdge};
 use crate::ledger::{applied_debit, observe_energy_change, DeathCause};
@@ -7,12 +5,12 @@ use crate::runtime::cgp::effects::apply_cgp_graph_effects;
 use crate::runtime::cgp::eval::{evaluate_compute_kind, sanitize_output};
 use crate::runtime::cgp::sources::{collect_cgp_weighted_inputs, resolve_source};
 use crate::runtime::cgp::tracer::{GraphTracer, NoopTracer};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::inputs::ResolveCtx;
 use crate::runtime::plasticity::Learner;
 use crate::runtime::routing::RouteGateMap;
 use crate::runtime::state::GraphRuntimeState;
-use crate::runtime::types::{MeshSideOutputs, NodeResult};
-use crate::sensors::perception::SensorSnapshot;
+use crate::runtime::types::NodeResult;
 
 /// Collect a learning graph's weighted inputs of compute node `current_idx`
 /// into `buf`: each edge's ordered read times its applied weight, the read
@@ -50,7 +48,6 @@ fn collect_learning_inputs(
     }));
 }
 
-#[allow(clippy::too_many_arguments)]
 #[allow(
     clippy::too_many_lines,
     reason = "the ordered graph evaluation is a single hot path; extracting stages \
@@ -60,18 +57,13 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
     tracer: &mut T,
     def: &CgpGraphBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
     node_idx: usize,
     graph_runtime: &mut GraphRuntimeState,
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
+    mut dispatch: DispatchCtx<'_>,
 ) -> NodeResult {
     let node_count = def.compute_nodes().len();
+    let upstream_slots = dispatch.upstream_slots;
+    let prev_shared_memory = dispatch.prev_shared_memory;
 
     // Neither compute nodes nor a wired effect surface: no work, no charge.
     if !def.enters_visit() {
@@ -107,22 +99,24 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
     }
 
     // The wire counter records entered graph visits, even when unaffordable.
+    let side_outputs = &mut *dispatch.side_outputs;
     side_outputs.work_counters.graph_relax_iters += 1;
     // A wired zero-compute visit pays one node-equivalent: what the same graph
     // pays with a single dummy compute node, so removing the dummy is free of
     // work-accounting consequence.
-    let pass_cost = config.graph_node_base_cost * node_count.max(1) as f32;
-    let before = *energy;
-    *energy -= pass_cost;
-    side_outputs.energy_observation.graph_compute += applied_debit(before, *energy);
+    let pass_cost = dispatch.config.graph_node_base_cost * node_count.max(1) as f32;
+    let before = *dispatch.energy;
+    *dispatch.energy -= pass_cost;
+    let energy = *dispatch.energy;
+    side_outputs.energy_observation.graph_compute += applied_debit(before, energy);
     observe_energy_change(
         &mut side_outputs.energy_observation.pending_cause,
         f64::from(before),
-        f64::from(*energy),
+        f64::from(energy),
         DeathCause::GraphCompute,
     );
-    tracer.on_pass_start(0, pass_cost, *energy);
-    if *energy <= 0.0 {
+    tracer.on_pass_start(0, pass_cost, energy);
+    if energy <= 0.0 {
         tracer.on_pass_end(0.0);
         tracer.on_finish(
             graph_runtime
@@ -142,19 +136,10 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
     }
 
     // The tick's decision state (T19.F05): nothing commits mid-dispatch, so
-    // the evaluation and the effects read one context. Its borrows of the
-    // side outputs are disjoint from the fields the visit writes.
-    let resolve_ctx = ResolveCtx {
-        sensors,
-        upstream_slots,
-        energy: *energy,
-        energy_consumed,
-        action_queue: &side_outputs.action_queue,
-        votes: &side_outputs.votes,
-        previous_pass_votes: &side_outputs.previous_pass_votes,
-        commit_counts: &side_outputs.commit_counts,
-        mesh_hops: side_outputs.work_counters.mesh_hops,
-    };
+    // the evaluation and the effects read one context, beside the accounts
+    // the visit writes.
+    let energy_consumed = dispatch.energy_consumed;
+    let (resolve_ctx, writes) = dispatch.resolve_ctx(energy, energy_consumed);
 
     for current_idx in 0..node_count {
         let node = &def.compute_nodes()[current_idx];
@@ -168,7 +153,7 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
                 &curr_outputs,
                 input_refs,
                 &resolve_ctx,
-                shared_memory,
+                writes.shared_memory,
                 prev_shared_memory,
                 learner,
                 &mut w_inputs_buf,
@@ -181,7 +166,7 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
                 &curr_outputs,
                 input_refs,
                 &resolve_ctx,
-                shared_memory,
+                writes.shared_memory,
                 prev_shared_memory,
                 &mut w_inputs_buf,
             ),
@@ -246,9 +231,9 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
         upstream_slots,
         learner.as_mut(),
         &mut w_inputs_buf,
-        &mut side_outputs.work_counters.shared_memory_writes_changed,
-        &mut side_outputs.action_params,
-        shared_memory,
+        &mut writes.work_counters.shared_memory_writes_changed,
+        writes.surfaces,
+        writes.shared_memory,
         prev_shared_memory,
     );
     tracer.on_effects();
@@ -257,12 +242,12 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
     // the weights in force at its start (T25.F06 invariant 6).
     if let Some(learner) = learner {
         let counts = learner.commit();
-        side_outputs.work_counters.plasticity_updates += counts.updates;
-        side_outputs.work_counters.plasticity_changes += counts.changes;
+        writes.work_counters.plasticity_updates += counts.updates;
+        writes.work_counters.plasticity_changes += counts.changes;
     }
     // The visit reached its effects, so it commits (T19.F03): an exhausted
     // visit returns before them and stages nothing.
-    side_outputs.stage_vote_contribution(&contribution);
+    dispatch.side_outputs.stage_vote_contribution(&contribution);
 
     restore_scratch(
         graph_runtime,
@@ -275,35 +260,20 @@ pub(crate) fn execute_graph_impl<T: GraphTracer>(
     result
 }
 
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_graph_node(
     def: &CgpGraphBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
     node_idx: usize,
     graph_runtime: &mut GraphRuntimeState,
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
+    dispatch: DispatchCtx<'_>,
 ) -> NodeResult {
     execute_graph_impl(
         &mut NoopTracer,
         def,
         input_refs,
-        upstream_slots,
-        energy,
-        energy_consumed,
         node_idx,
         graph_runtime,
-        sensors,
-        config,
-        side_outputs,
-        shared_memory,
-        prev_shared_memory,
+        dispatch,
     )
 }
 
@@ -331,26 +301,10 @@ mod work_counter_tests {
     use crate::genome::{BackendDef, CreatureGenome, HebbianRule, Learning, NodeGenome};
     use crate::runtime::mesh::execute_creature_mesh;
     use crate::runtime::state::GraphRuntimeState;
-    use crate::sensors::perception::{PerceptionSnapshot, SensorSnapshot};
-    use crate::sensors::static_inputs::StaticInputs;
-    use crate::sensors::typed_food::TypedFoodLocalSnapshot;
+    use crate::sensors::perception::SensorSnapshot;
 
     pub(super) fn empty_ss() -> SensorSnapshot {
-        SensorSnapshot {
-            world_reads: Default::default(),
-            local: StaticInputs {
-                food_here: 0.0,
-                neighbor_food: [0.0; 8],
-                neighbor_barrier: [0.0; 8],
-                neighbor_occupied: [0.0; 8],
-                energy_scale: 200.0,
-                age_ticks: 0.0,
-                own_colour: [0.0; 3],
-                previous_outcome: [0.0; 4],
-            },
-            typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-            perception: PerceptionSnapshot::zeroed(1),
-        }
+        SensorSnapshot::zeroed(1, 200.0)
     }
 
     /// A nonempty graph enters one evaluation regardless of convergence settings.
@@ -471,10 +425,13 @@ mod work_counter_tests {
 #[cfg(test)]
 mod clock_tests {
     use super::*;
+    use crate::config::RuntimeConfig;
+    use crate::contracts::OUTPUT_SLOT_COUNT;
     use crate::genome::cgp::{
         ComputeNode, ComputeNodeKind, GraphEdge, GraphSource, OutputSinkKind,
     };
     use crate::genome::{HebbianRule, Learning};
+    use crate::runtime::types::MeshSideOutputs;
     use proptest::prelude::*;
 
     fn graph(kind: ComputeNodeKind, disconnected: usize) -> CgpGraphBackendDef {
@@ -514,16 +471,18 @@ mod clock_tests {
             &mut NoopTracer,
             def,
             &[],
-            &[0.0; OUTPUT_SLOT_COUNT],
-            energy,
-            0.0,
             0,
             state,
-            &super::work_counter_tests::empty_ss(),
-            config,
-            &mut side,
-            &mut memory,
-            &[0.0; 16],
+            DispatchCtx {
+                sensors: &super::work_counter_tests::empty_ss(),
+                config,
+                upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+                prev_shared_memory: &[0.0; 16],
+                energy_consumed: 0.0,
+                energy,
+                shared_memory: &mut memory,
+                side_outputs: &mut side,
+            },
         );
         (memory[1], side)
     }
@@ -619,16 +578,18 @@ mod clock_tests {
         let (_, trace) = crate::runtime::cgp::traced::execute_graph_node_traced(
             &def,
             &[],
-            &[0.0; OUTPUT_SLOT_COUNT],
-            &mut energy,
-            0.0,
             0,
             &mut state,
-            &super::work_counter_tests::empty_ss(),
-            &config,
-            &mut side,
-            &mut memory,
-            &[0.0; 16],
+            DispatchCtx {
+                sensors: &super::work_counter_tests::empty_ss(),
+                config: &config,
+                upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+                prev_shared_memory: &[0.0; 16],
+                energy_consumed: 0.0,
+                energy: &mut energy,
+                shared_memory: &mut memory,
+                side_outputs: &mut side,
+            },
         );
         assert!(!trace.temporal_committed);
         assert_eq!(trace.final_outputs, [0.5]);
@@ -672,16 +633,18 @@ mod clock_tests {
             let (_, trace) = crate::runtime::cgp::traced::execute_graph_node_traced(
                 &def,
                 &[],
-                &[0.0; OUTPUT_SLOT_COUNT],
-                &mut 100.0,
-                0.0,
                 0,
                 &mut traced,
-                &super::work_counter_tests::empty_ss(),
-                &config,
-                &mut traced_side,
-                &mut memory,
-                &[0.0; 16],
+                DispatchCtx {
+                    sensors: &super::work_counter_tests::empty_ss(),
+                    config: &config,
+                    upstream_slots: &[0.0; OUTPUT_SLOT_COUNT],
+                    prev_shared_memory: &[0.0; 16],
+                    energy_consumed: 0.0,
+                    energy: &mut 100.0,
+                    shared_memory: &mut memory,
+                    side_outputs: &mut traced_side,
+                },
             );
             assert_eq!(memory[1], expected);
             assert_eq!(traced.node_state, ordinary.node_state);

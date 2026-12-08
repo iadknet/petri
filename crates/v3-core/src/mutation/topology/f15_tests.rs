@@ -44,7 +44,7 @@ fn apply(
         &MutationConfig::default(),
     )
 }
-fn gate(node: &mut NodeGenome, slot: u8) {
+fn gate(mut node: crate::genome::NodeMut<'_>, slot: u8) {
     if let BackendDef::Vm(vm) = node.backend_edit().1 {
         vm.program
             .insert(0, VmInstruction::WriteRouteGate { slot, src: 0 });
@@ -58,20 +58,20 @@ fn copy_faithfully_preserves_references_and_uses_safe_later_slot() {
         TopologyOperator::SwapNodeBackend,
     ] {
         let mut g = genome(vec![node(0, &[1]), node(1, &[1, 2]), node(2, &[])]);
-        *g.nodes[1].input_refs_mut() = vec![InputReference::UpstreamSlot(3)];
-        gate(&mut g.nodes[0], 1); // orphan write must not make slot 2 unavailable
-        gate(&mut g.nodes[1], 0); // prevents node 2 being another attachment candidate
+        *g.node_mut(1).unwrap().input_refs_mut() = vec![InputReference::UpstreamSlot(3)];
+        gate(g.node_mut(0).unwrap(), 1); // orphan write must not make slot 2 unavailable
+        gate(g.node_mut(1).unwrap(), 0); // prevents node 2 being another attachment candidate
         let old = g.clone();
         apply(&mut g, op, 7).unwrap();
-        let clone = &g.nodes[3];
-        assert_eq!(g.nodes[0].targets[1].slot, 2);
-        assert_eq!(g.nodes[0].targets[0], old.nodes[0].targets[0]);
-        assert_eq!(&g.nodes[1..3], &old.nodes[1..3]);
-        assert_eq!(clone.input_refs(), old.nodes[1].input_refs());
+        let clone = &g.nodes()[3];
+        assert_eq!(g.nodes()[0].targets[1].slot, 2);
+        assert_eq!(g.nodes()[0].targets[0], old.nodes()[0].targets[0]);
+        assert_eq!(&g.nodes()[1..3], &old.nodes()[1..3]);
+        assert_eq!(clone.input_refs(), old.nodes()[1].input_refs());
         assert_eq!(clone.targets[0].target_id, clone.node_id);
-        assert_eq!(clone.targets[1], old.nodes[1].targets[1]);
+        assert_eq!(clone.targets[1], old.nodes()[1].targets[1]);
         if op == TopologyOperator::CopyNode {
-            assert_eq!(clone.backend_def(), old.nodes[1].backend_def());
+            assert_eq!(clone.backend_def(), old.nodes()[1].backend_def());
         } else {
             assert!(matches!(clone.backend_def(), BackendDef::Graph(_)));
         }
@@ -87,15 +87,15 @@ fn copy_and_backend_growth_skip_unsafe_predecessors_atomically() {
         for case in 0..5 {
             let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
             match case {
-                0 => gate(&mut g.nodes[0], 0),
+                0 => gate(g.node_mut(0).unwrap(), 0),
                 1 => {
                     for slot in 1..MAX_GATE_SLOTS as u8 {
-                        gate(&mut g.nodes[0], slot);
+                        gate(g.node_mut(0).unwrap(), slot);
                     }
                 }
-                2 => g.nodes[1].targets = node(1, &[0]).targets,
-                3 => g.nodes[0].targets[0].gate_bias = f32::INFINITY,
-                _ => g.nodes[0].targets.clear(),
+                2 => *g.node_mut(1).unwrap().targets_mut() = node(1, &[0]).targets,
+                3 => g.node_mut(0).unwrap().targets_mut()[0].gate_bias = f32::INFINITY,
+                _ => g.node_mut(0).unwrap().targets_mut().clear(),
             }
             let before = g.clone();
             assert_eq!(
@@ -114,13 +114,13 @@ fn branch_failure_is_atomic_and_orphan_writes_are_preserved() {
     for case in 0..3 {
         let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
         match case {
-            0 => g.nodes[0].targets[0].target_id = NodeId::new(99),
+            0 => g.node_mut(0).unwrap().targets_mut()[0].target_id = NodeId::new(99),
             1 => {
-                let target = g.nodes[0].targets[0];
-                g.nodes[0].targets.push(target);
+                let target = g.nodes()[0].targets[0];
+                g.node_mut(0).unwrap().targets_mut().push(target);
             }
             _ => {
-                if let BackendDef::Vm(vm) = g.nodes[0].backend_edit().1 {
+                if let BackendDef::Vm(vm) = g.node_mut(0).unwrap().into_backend_edit().1 {
                     vm.register_count = 0;
                 }
             }
@@ -133,9 +133,9 @@ fn branch_failure_is_atomic_and_orphan_writes_are_preserved() {
         assert_eq!(g, old);
     }
     let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-    gate(&mut g.nodes[0], 1);
+    gate(g.node_mut(0).unwrap(), 1);
     apply(&mut g, TopologyOperator::AddRouteTarget, 7).unwrap();
-    let BackendDef::Vm(vm) = g.nodes[0].backend_def() else {
+    let BackendDef::Vm(vm) = g.nodes()[0].backend_def() else {
         panic!()
     };
     assert_eq!(
@@ -150,7 +150,7 @@ fn branch_failure_is_atomic_and_orphan_writes_are_preserved() {
 #[test]
 fn paired_vm_gate_insertion_repairs_jumps_and_precedes_first_terminal() {
     let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-    let BackendDef::Vm(vm) = g.nodes[0].backend_edit().1 else {
+    let BackendDef::Vm(vm) = g.node_mut(0).unwrap().into_backend_edit().1 else {
         panic!()
     };
     vm.program = vec![
@@ -159,14 +159,14 @@ fn paired_vm_gate_insertion_repairs_jumps_and_precedes_first_terminal() {
         VmInstruction::Noop,
     ];
     apply(&mut g, TopologyOperator::AddRouteTarget, 7).unwrap();
-    let BackendDef::Vm(vm) = g.nodes[0].backend_def() else {
+    let BackendDef::Vm(vm) = g.nodes()[0].backend_def() else {
         panic!()
     };
     let VmInstruction::Jump { offset } = vm.program[0] else {
         panic!()
     };
     assert_eq!(
-        crate::runtime::vm::jump_target(0, offset, vm.program.len()),
+        crate::genome::analysis::vm_jump_target(0, offset, vm.program.len()),
         0
     );
     assert!(matches!(
@@ -179,14 +179,14 @@ fn paired_vm_gate_insertion_repairs_jumps_and_precedes_first_terminal() {
 #[test]
 fn node_removal_bypasses_all_incoming_edges_and_protects_terminal() {
     let mut g = genome(vec![node(0, &[1, 2]), node(1, &[2]), node(2, &[])]);
-    g.nodes[0].targets[0].gate_bias = 1.5;
-    let old = g.nodes[0].targets.clone();
+    g.node_mut(0).unwrap().targets_mut()[0].gate_bias = 1.5;
+    let old = g.nodes()[0].targets.clone();
     apply(&mut g, TopologyOperator::RemoveNode, 7).unwrap();
-    assert_eq!(g.nodes.len(), 2);
-    assert_eq!(g.nodes[0].targets[0].target_id, NodeId::new(2));
-    assert_eq!(g.nodes[0].targets[0].slot, old[0].slot);
-    assert_eq!(g.nodes[0].targets[0].gate_bias, old[0].gate_bias);
-    assert_eq!(g.nodes[0].targets[1], old[1]);
+    assert_eq!(g.nodes().len(), 2);
+    assert_eq!(g.nodes()[0].targets[0].target_id, NodeId::new(2));
+    assert_eq!(g.nodes()[0].targets[0].slot, old[0].slot);
+    assert_eq!(g.nodes()[0].targets[0].gate_bias, old[0].gate_bias);
+    assert_eq!(g.nodes()[0].targets[1], old[1]);
     let before = g.clone();
     assert_eq!(
         apply(&mut g, TopologyOperator::RemoveNode, 7),
@@ -202,11 +202,11 @@ fn unreachable_terminal_removal_cleans_incoming_references() {
     for seed in 0..20 {
         let mut copy = g.clone();
         apply(&mut copy, TopologyOperator::RemoveNode, seed).unwrap();
-        for target in copy.nodes.iter().flat_map(|n| &n.targets) {
-            assert!(copy.nodes.iter().any(|n| n.node_id == target.target_id));
+        for target in copy.nodes().iter().flat_map(|n| &n.targets) {
+            assert!(copy.nodes().iter().any(|n| n.node_id == target.target_id));
         }
     }
-    g.nodes[1].targets.clear();
+    g.node_mut(1).unwrap().targets_mut().clear();
 }
 
 proptest! {
@@ -216,9 +216,9 @@ proptest! {
         for op in [TopologyOperator::AddNode, TopologyOperator::AddRouteTarget, TopologyOperator::CopyNode, TopologyOperator::SwapNodeBackend, TopologyOperator::SpliceNode, TopologyOperator::CopyMeshBackwardSlice, TopologyOperator::CopyMeshForwardSlice] {
             let mut g = base.clone();
             apply(&mut g, op, seed).unwrap();
-            let ids: std::collections::HashSet<_> = g.nodes.iter().map(|n| n.node_id).collect();
-            prop_assert_eq!(ids.len(), g.nodes.len());
-            for n in &g.nodes { for target in &n.targets { prop_assert!(ids.contains(&target.target_id)); } }
+            let ids: std::collections::HashSet<_> = g.nodes().iter().map(|n| n.node_id).collect();
+            prop_assert_eq!(ids.len(), g.nodes().len());
+            for n in g.nodes() { for target in &n.targets { prop_assert!(ids.contains(&target.target_id)); } }
         }
     }
 
@@ -235,20 +235,20 @@ proptest! {
     #[test]
     fn local_retarget_preserves_route_fields_and_uses_neighborhood(seed in any::<u64>(), bias in -4f32..4f32) {
         let mut g = genome(vec![node(0, &[1, 2]), node(1, &[2, 3, 3, 99]), node(2, &[]), node(3, &[]), node(4, &[])]);
-        g.nodes[0].targets[0].gate_bias = bias;
+        g.node_mut(0).unwrap().targets_mut()[0].gate_bias = bias;
         let before = g.clone();
         apply(&mut g, TopologyOperator::RetargetNodeTarget, seed).unwrap();
         let mut changed = 0;
-        for (index, (old, new)) in before.nodes.iter().zip(&g.nodes).enumerate() {
+        for (index, (old, new)) in before.nodes().iter().zip(g.nodes()).enumerate() {
             prop_assert_eq!(old.targets.len(), new.targets.len());
             for (a, b) in old.targets.iter().zip(&new.targets) {
                 prop_assert_eq!(a.slot, b.slot); prop_assert_eq!(a.gate_bias, b.gate_bias);
                 if a.target_id != b.target_id {
                     changed += 1;
                     let mut local: Vec<_> = old.targets.iter().map(|t| t.target_id).collect();
-                    if let Some(next) = before.nodes.iter().find(|n| n.node_id == a.target_id) { local.extend(next.targets.iter().map(|t| t.target_id)); }
+                    if let Some(next) = before.nodes().iter().find(|n| n.node_id == a.target_id) { local.extend(next.targets.iter().map(|t| t.target_id)); }
                     prop_assert!(local.contains(&b.target_id));
-                    prop_assert!(g.nodes.iter().any(|n| n.node_id == b.target_id), "node {index}");
+                    prop_assert!(g.nodes().iter().any(|n| n.node_id == b.target_id), "node {index}");
                 }
             }
         }
@@ -258,13 +258,13 @@ proptest! {
     #[test]
     fn route_removal_keeps_incumbent_and_every_surviving_field(seed in any::<u64>(), biases in prop::collection::vec(-4f32..4f32, 2..9)) {
         let mut g = genome(vec![node(0, &vec![1; biases.len()]), node(1, &[])]);
-        for (target, bias) in g.nodes[0].targets.iter_mut().zip(biases) { target.gate_bias = bias; }
-        let old = g.nodes[0].targets.clone();
-        let incumbent = old[routing::static_incumbent(&old).unwrap()];
+        for (target, bias) in g.node_mut(0).unwrap().targets_mut().iter_mut().zip(biases) { target.gate_bias = bias; }
+        let old = g.nodes()[0].targets.clone();
+        let incumbent = old[crate::genome::routes::static_incumbent(&old).unwrap()];
         apply(&mut g, TopologyOperator::RemoveRouteTarget, seed).unwrap();
-        prop_assert_eq!(g.nodes[0].targets.len(), old.len() - 1);
-        prop_assert!(g.nodes[0].targets.contains(&incumbent));
-        for target in &g.nodes[0].targets { prop_assert!(old.contains(target)); }
+        prop_assert_eq!(g.nodes()[0].targets.len(), old.len() - 1);
+        prop_assert!(g.nodes()[0].targets.contains(&incumbent));
+        for target in &g.nodes()[0].targets { prop_assert!(old.contains(target)); }
     }
 }
 
@@ -284,8 +284,8 @@ fn removal_uses_current_topology_when_parent_reachability_cache_is_stale() {
     );
     assert_eq!(g, before);
     // Earlier event joined a formerly unreachable terminal into the live pathway.
-    g.nodes.push(node(2, &[]));
-    g.nodes[0].targets[0].target_id = NodeId::new(2);
+    g.append_node(node(2, &[]));
+    g.node_mut(0).unwrap().targets_mut()[0].target_id = NodeId::new(2);
     TopologyMutator::apply(
         &mut g,
         TopologyOperator::RemoveNode,
@@ -294,16 +294,17 @@ fn removal_uses_current_topology_when_parent_reachability_cache_is_stale() {
         &MutationConfig::default(),
     )
     .unwrap();
-    assert!(g.nodes.iter().any(|n| n.node_id == NodeId::new(2)));
-    assert!(!g.nodes.iter().any(|n| n.node_id == NodeId::new(1)));
+    assert!(g.nodes().iter().any(|n| n.node_id == NodeId::new(2)));
+    assert!(!g.nodes().iter().any(|n| n.node_id == NodeId::new(1)));
 }
 
 fn conditional_fixture(graph: bool) -> CreatureGenome {
     use crate::contracts::WorldInputKey;
     let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-    *g.nodes[0].input_refs_mut() = vec![InputReference::World(WorldInputKey::FoodHere {
-        type_idx: Default::default(),
-    })];
+    *g.node_mut(0).unwrap().input_refs_mut() =
+        vec![InputReference::World(WorldInputKey::FoodHere {
+            type_idx: Default::default(),
+        })];
     if graph {
         let mut backend = CgpGraphBackendDef::new_with_fixed_outputs();
         backend.append_compute_node(crate::genome::cgp::ComputeNode::new(
@@ -327,9 +328,9 @@ fn conditional_fixture(graph: bool) -> CreatureGenome {
                 1.0,
             ),
         );
-        *g.nodes[0].backend_edit().1 = BackendDef::Graph(backend);
+        *g.node_mut(0).unwrap().into_backend_edit().1 = BackendDef::Graph(backend);
     } else {
-        *g.nodes[0].backend_edit().1 = BackendDef::Vm(VmBackendDef {
+        *g.node_mut(0).unwrap().into_backend_edit().1 = BackendDef::Vm(VmBackendDef {
             register_count: 1,
             constants: vec![3.0, 1.0],
             program: vec![
@@ -363,8 +364,8 @@ fn conditional_fixture(graph: bool) -> CreatureGenome {
     }
     // Node 1 carries the bus value (3.0) into the `Eat` food-type field, which
     // node 0's `Eat` vote commits, and votes one `Move(SE)`.
-    *g.nodes[1].input_refs_mut() = vec![InputReference::UpstreamSlot(0)];
-    *g.nodes[1].backend_edit().1 = BackendDef::Vm(VmBackendDef {
+    *g.node_mut(1).unwrap().input_refs_mut() = vec![InputReference::UpstreamSlot(0)];
+    *g.node_mut(1).unwrap().into_backend_edit().1 = BackendDef::Vm(VmBackendDef {
         register_count: 1,
         constants: vec![1.0],
         program: vec![
@@ -436,7 +437,7 @@ fn added_work_retains_default_behavior_but_can_exhaust_at_the_boundary() {
     let base = conditional_fixture(false);
     let mut grown = base.clone();
     apply(&mut grown, TopologyOperator::AddRouteTarget, 7).unwrap();
-    *grown.nodes.last_mut().unwrap().backend_edit().1 = birth::minimal_vm_backend();
+    *grown.nodes_mut().last().unwrap().backend_edit().1 = birth::minimal_vm_backend();
     let config = crate::config::RuntimeConfig::default();
     for input in [0.0, 1.0] {
         let before = execute_with_config(&base, input, 80.0, &config);
@@ -489,8 +490,8 @@ fn one_production_addition_is_conditional_silent_and_can_diverge_on_both_backend
         let base = conditional_fixture(graph);
         let mut grown = base.clone();
         apply(&mut grown, TopologyOperator::AddRouteTarget, 7).unwrap();
-        *grown.nodes.last_mut().unwrap().backend_edit().1 = birth::minimal_vm_backend();
-        if let BackendDef::Graph(g) = grown.nodes[0].backend_def() {
+        *grown.nodes_mut().last().unwrap().backend_edit().1 = birth::minimal_vm_backend();
+        if let BackendDef::Graph(g) = grown.nodes()[0].backend_def() {
             let sink = g
                 .output_sinks()
                 .iter()
@@ -556,17 +557,17 @@ fn dormant_alternative_cannot_win_even_when_other_routes_have_dynamic_bids() {
         TopologyOperator::SwapNodeBackend,
     ] {
         let mut g = conditional_fixture(false);
-        let mut other = g.nodes[1].clone();
+        let mut other = g.nodes()[1].clone();
         other.node_id = NodeId::new(2);
-        g.nodes.push(other);
-        g.nodes[0].targets.push(RouteTarget {
+        g.append_node(other);
+        g.node_mut(0).unwrap().targets_mut().push(RouteTarget {
             target_id: NodeId::new(2),
             slot: 1,
             gate_bias: 0.0,
         });
-        gate(&mut g.nodes[0], 1);
+        gate(g.node_mut(0).unwrap(), 1);
         // Place a varying bid after the ReadInput, before Halt.
-        if let BackendDef::Vm(vm) = g.nodes[0].backend_edit().1 {
+        if let BackendDef::Vm(vm) = g.node_mut(0).unwrap().into_backend_edit().1 {
             vm.program.remove(0);
             let at = vm.program.len() - 1;
             vm.program
@@ -591,29 +592,30 @@ fn dormant_alternative_cannot_win_even_when_other_routes_have_dynamic_bids() {
 #[test]
 fn graph_alternative_can_grow_a_vm_without_erasing_original() {
     let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-    *g.nodes[1].backend_edit().1 = BackendDef::Graph(CgpGraphBackendDef::new_with_fixed_outputs());
-    let old = g.nodes[1].clone();
+    *g.node_mut(1).unwrap().into_backend_edit().1 =
+        BackendDef::Graph(CgpGraphBackendDef::new_with_fixed_outputs());
+    let old = g.nodes()[1].clone();
     apply(&mut g, TopologyOperator::SwapNodeBackend, 7).unwrap();
-    assert_eq!(g.nodes[1], old);
+    assert_eq!(g.nodes()[1], old);
     assert!(
-        matches!(g.nodes[2].backend_def(),BackendDef::Vm(vm) if vm.program==vec![VmInstruction::Halt])
+        matches!(g.nodes()[2].backend_def(),BackendDef::Vm(vm) if vm.program==vec![VmInstruction::Halt])
     );
     apply(&mut g, TopologyOperator::SwapRouteTargets, 7).unwrap();
-    assert_eq!(g.nodes[0].targets[0].target_id, g.nodes[2].node_id);
+    assert_eq!(g.nodes()[0].targets[0].target_id, g.nodes()[2].node_id);
 }
 
 #[test]
 fn paired_graph_gates_reach_all_sensor_subvalues_without_resampling() {
     use crate::contracts::WorldInputKey;
     let mut base = conditional_fixture(true);
-    *base.nodes[0].input_refs_mut() =
+    *base.node_mut(0).unwrap().input_refs_mut() =
         vec![InputReference::World(WorldInputKey::NeighborBarrierRing)];
     let mut seen = std::collections::BTreeSet::new();
     let mut memory_sources = 0;
     for seed in 0..256 {
         let mut g = base.clone();
         apply(&mut g, TopologyOperator::AddRouteTarget, seed).unwrap();
-        let BackendDef::Graph(graph) = g.nodes[0].backend_def() else {
+        let BackendDef::Graph(graph) = g.nodes()[0].backend_def() else {
             panic!()
         };
         let edge = graph
@@ -645,33 +647,33 @@ fn paired_graph_gates_reach_all_sensor_subvalues_without_resampling() {
 fn vm_gate_can_append_without_terminal_and_preserve_shifted_jump_target() {
     for terminal in [VmInstruction::Halt, VmInstruction::Halt] {
         let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-        let BackendDef::Vm(vm) = g.nodes[0].backend_edit().1 else {
+        let BackendDef::Vm(vm) = g.node_mut(0).unwrap().into_backend_edit().1 else {
             panic!()
         };
         vm.program = vec![
             VmInstruction::Jump { offset: 1 },
-            terminal.clone(),
+            terminal,
             VmInstruction::Noop,
         ];
         apply(&mut g, TopologyOperator::AddRouteTarget, 7).unwrap();
-        let BackendDef::Vm(vm) = g.nodes[0].backend_def() else {
+        let BackendDef::Vm(vm) = g.nodes()[0].backend_def() else {
             panic!()
         };
         let VmInstruction::Jump { offset } = vm.program[0] else {
             panic!()
         };
         assert_eq!(
-            crate::runtime::vm::jump_target(0, offset, vm.program.len()),
+            crate::genome::analysis::vm_jump_target(0, offset, vm.program.len()),
             3
         );
         assert_eq!(vm.program[2], terminal);
     }
     let mut g = genome(vec![node(0, &[1]), node(1, &[])]);
-    if let BackendDef::Vm(vm) = g.nodes[0].backend_edit().1 {
+    if let BackendDef::Vm(vm) = g.node_mut(0).unwrap().into_backend_edit().1 {
         vm.program = vec![VmInstruction::Noop];
     }
     apply(&mut g, TopologyOperator::AddRouteTarget, 7).unwrap();
-    let BackendDef::Vm(vm) = g.nodes[0].backend_def() else {
+    let BackendDef::Vm(vm) = g.nodes()[0].backend_def() else {
         panic!()
     };
     assert!(matches!(
@@ -702,10 +704,10 @@ fn inline_growth_preserves_bus_queue_priority_memory_and_exposes_real_energy_cos
         }
     }
     let mut base = genome(vec![node(0, &[1]), node(1, &[])]);
-    *base.nodes[1].input_refs_mut() = vec![InputReference::DynamicIntrospection(
+    *base.node_mut(1).unwrap().input_refs_mut() = vec![InputReference::DynamicIntrospection(
         crate::contracts::DynamicIntrospectionKey::EnergyConsumedThisTick,
     )];
-    *base.nodes[1].backend_edit().1 = BackendDef::Vm(VmBackendDef {
+    *base.node_mut(1).unwrap().into_backend_edit().1 = BackendDef::Vm(VmBackendDef {
         register_count: 1,
         constants: vec![],
         program: vec![
@@ -720,7 +722,7 @@ fn inline_growth_preserves_bus_queue_priority_memory_and_exposes_real_energy_cos
     });
     let mut grown = base.clone();
     apply(&mut grown, TopologyOperator::AddNode, 7).unwrap();
-    *grown.nodes.last_mut().unwrap().backend_edit().1 = birth::minimal_vm_backend();
+    *grown.nodes_mut().last().unwrap().backend_edit().1 = birth::minimal_vm_backend();
     let before = execute(&base, 0.0, 1000.0);
     let after = execute(&grown, 0.0, 1000.0);
     assert!(
@@ -734,30 +736,20 @@ proptest! {
     fn node_bypass_preserves_surviving_routes_and_leaves_no_dangling_reference(seed in any::<u64>(), length in 3u32..20) {
         let mut g=genome((0..length).map(|id| node(id,&if id+1<length {vec![id+1]} else {vec![]})).collect());
         let before=g.clone();apply(&mut g,TopologyOperator::RemoveNode,seed).unwrap();
-        prop_assert_eq!(g.nodes.len()+1,before.nodes.len());
-        prop_assert_eq!(g.entry_node_id,before.entry_node_id);
-        for node in &g.nodes {
-            let original=before.nodes.iter().find(|n|n.node_id==node.node_id).unwrap();
+        prop_assert_eq!(g.nodes().len()+1,before.nodes().len());
+        prop_assert_eq!(g.entry_node_id(),before.entry_node_id());
+        for node in g.nodes() {
+            let original=before.nodes().iter().find(|n|n.node_id==node.node_id).unwrap();
             prop_assert_eq!(node.targets.len(),original.targets.len());
             for (new,old) in node.targets.iter().zip(&original.targets) {
                 prop_assert_eq!(new.slot,old.slot);prop_assert_eq!(new.gate_bias,old.gate_bias);
-                prop_assert!(g.nodes.iter().any(|n|n.node_id==new.target_id));
+                prop_assert!(g.nodes().iter().any(|n|n.node_id==new.target_id));
             }
         }
     }
 }
 
 proptest! {
-    #[test]
-    fn static_incumbent_uses_highest_bias_and_earliest_tie(bias in -1000f32..1000f32) {
-        let mut n = node(0, &[1, 2, 3]);
-        n.targets[0].gate_bias = bias - 1.0;
-        n.targets[1].gate_bias = bias;
-        n.targets[2].gate_bias = bias;
-        prop_assert_eq!(routing::static_incumbent(&n.targets), Some(1));
-        prop_assert_eq!(routing::static_incumbent(&[]), None);
-    }
-
     #[test]
     fn removal_rejects_reachable_self_or_missing_successor(seed in any::<u64>()) {
         for successor in [1, 99] {
@@ -824,7 +816,7 @@ fn f18_growth_backend_choice_is_equal_and_source_independent() {
                 )
                 .unwrap();
                 assert_eq!(
-                    matches!(g.nodes[2].backend_def(), BackendDef::Graph(_)),
+                    matches!(g.nodes()[2].backend_def(), BackendDef::Graph(_)),
                     graph,
                     "{op:?} source_graph={source_graph} draw={draw}"
                 );
@@ -868,13 +860,7 @@ fn sensors(input: f32) -> crate::sensors::perception::SensorSnapshot {
         world_reads: Default::default(),
         local: StaticInputs {
             food_here: input,
-            neighbor_food: [0.0; 8],
-            neighbor_barrier: [0.0; 8],
-            neighbor_occupied: [0.0; 8],
-            age_ticks: 0.0,
-            own_colour: [0.0; 3],
-            energy_scale: 200.0,
-            previous_outcome: [0.0; 4],
+            ..StaticInputs::zeroed(200.0)
         },
         typed_local_food: TypedFoodLocalSnapshot {
             food_here_by_type: vec![input],

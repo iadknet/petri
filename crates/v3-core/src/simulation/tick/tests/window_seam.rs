@@ -762,7 +762,7 @@ fn a_victim_killed_before_or_after_its_turn_records_predation() {
 
 /// `genome` plus a priority bid, so it acts before an unbidding creature.
 fn bidding(mut genome: CreatureGenome) -> CreatureGenome {
-    let BackendDef::Vm(def) = genome.nodes[0].backend_edit().1 else {
+    let BackendDef::Vm(def) = genome.node_mut(0).unwrap().into_backend_edit().1 else {
         unreachable!("fixture genomes are VM");
     };
     let at = def.program.len() - 1;

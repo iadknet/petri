@@ -1,8 +1,8 @@
-//! The per-sample `bundles` block (T25.F11, T25.F12, `bundles-v2`): the
-//! bundles the living population carries, by wiring (`plain`, `ring`,
+//! The per-sample `bundles` block (T25.F11, T25.F12, T27.F02, `bundles-v3`):
+//! the bundles the living population carries, by wiring (`plain`, `ring`,
 //! `pair`), with their genomic and learned scales off zero, their members
 //! and members with a nonzero own modifier, the bundles on unreachable
-//! nodes, their learning by wiring (the bundles with each slot, the members
+//! nodes, each wiring's bundles by source family, their learning by wiring (the bundles with each slot, the members
 //! by policy and the crediting members), rows by wiring and target (a
 //! geometric wiring's kind, a `Plain` wiring's sink), and the run's
 //! creations by operator, wiring and form.
@@ -11,13 +11,15 @@ use std::collections::BTreeMap;
 
 use super::retention::{retained_struct, CheckpointRetention};
 use serde::{Deserialize, Serialize};
+use v3_core::genome::cgp::Wiring;
 use v3_core::genome::CreatureGenome;
-use v3_core::mutation::types::{MutationOperator, FORM_KEYS, WIRING_KEYS};
+use v3_core::mutation::event::BundleCreations;
+use v3_core::mutation::types::MutationOperator;
 use v3_core::neighborhood::bundles::{BundleCensus, BundleTarget, POLICY_KEYS};
 use v3_core::runtime::plasticity::LearnedState;
 
 /// The block's definition version.
-pub const BUNDLES_VERSION: &str = "bundles-v2";
+pub const BUNDLES_VERSION: &str = "bundles-v3";
 
 /// One wiring's totals over the reachable bundles.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,6 +37,22 @@ pub struct WiringTotals {
     pub own_nonzero: u64,
     /// Bundles of this wiring on unreachable nodes.
     pub unreachable: u64,
+    /// The reachable bundles by source family key (T27.F02): `memory` or
+    /// the input family a sensor source reads (`NearbyCreature`,
+    /// `AreaFoodSummary:0`, a ring); absent in reports stored before
+    /// T27.F02.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sources: Option<BTreeMap<String, SourceTotals>>,
+}
+
+/// One wiring's reachable bundles from one source family (T27.F02).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceTotals {
+    pub bundles: u64,
+    /// Bundles with `|scale| > 1e-3`.
+    pub genomic_nonzero: u64,
+    /// Members present.
+    pub members: u64,
 }
 
 /// One wiring's learning over the reachable bundles (T25.F12).
@@ -97,13 +115,14 @@ impl Bundles {
     /// creations: the readers' bundle census, labelled.
     pub fn census<'a>(
         creatures: impl IntoIterator<Item = (&'a CreatureGenome, &'a [usize], Option<&'a LearnedState>)>,
-        created_total: &std::collections::HashMap<MutationOperator, [[u64; 2]; 3]>,
+        created_total: &std::collections::HashMap<MutationOperator, BundleCreations>,
     ) -> Self {
         let census = BundleCensus::observe(creatures);
-        let wirings = WIRING_KEYS
+        let wirings = Wiring::KEYS
             .iter()
             .zip(census.wirings)
-            .map(|(key, total)| {
+            .zip(&census.sources)
+            .map(|((key, total), sources)| {
                 (
                     key.to_string(),
                     WiringTotals {
@@ -113,11 +132,26 @@ impl Bundles {
                         members: total.members,
                         own_nonzero: total.own_nonzero,
                         unreachable: total.unreachable,
+                        sources: Some(
+                            sources
+                                .iter()
+                                .map(|(family, counts)| {
+                                    (
+                                        family.clone(),
+                                        SourceTotals {
+                                            bundles: counts.bundles,
+                                            genomic_nonzero: counts.genomic_nonzero,
+                                            members: counts.members,
+                                        },
+                                    )
+                                })
+                                .collect(),
+                        ),
                     },
                 )
             })
             .collect();
-        let learning = WIRING_KEYS
+        let learning = Wiring::KEYS
             .iter()
             .zip(&census.wirings)
             .map(|(key, total)| {
@@ -144,7 +178,7 @@ impl Bundles {
                 (
                     (row.wiring, label.clone()),
                     BundleRow {
-                        wiring: WIRING_KEYS[row.wiring].to_string(),
+                        wiring: Wiring::KEYS[row.wiring].to_string(),
                         target: label,
                         count: row.count,
                         genomic_nonzero: row.genomic_nonzero,
@@ -155,19 +189,14 @@ impl Bundles {
             .collect();
         let created = created_total
             .iter()
-            .map(|(operator, by_wiring)| {
-                let by_wiring = WIRING_KEYS
-                    .iter()
-                    .zip(by_wiring)
-                    .map(|(wiring, by_form)| {
-                        let by_form = FORM_KEYS
-                            .iter()
-                            .zip(by_form)
-                            .map(|(form, count)| (form.to_string(), *count))
-                            .collect();
-                        (wiring.to_string(), by_form)
-                    })
-                    .collect();
+            .map(|(operator, creations)| {
+                let mut by_wiring: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+                for (wiring, form, count) in creations.iter() {
+                    by_wiring
+                        .entry(wiring.to_string())
+                        .or_default()
+                        .insert(form.as_key().to_string(), count);
+                }
                 (operator.as_key().to_string(), by_wiring)
             })
             .collect();
@@ -210,6 +239,7 @@ mod tests {
     use v3_core::creature::founder::v3alpha1_founder_genome;
     use v3_core::genome::cgp::{BundleBirth, BundleSource, Wiring};
     use v3_core::genome::BackendDef;
+    use v3_core::mutation::event::CreationForm;
     use v3_core::mutation::graph::GraphOperator;
 
     fn context() -> v3_core::contracts::SensorContext {
@@ -220,9 +250,8 @@ mod tests {
     /// node, the ring at `scale`.
     fn carrier(scale: f32) -> CreatureGenome {
         let mut genome = v3alpha1_founder_genome();
-        let node = genome
-            .nodes
-            .iter_mut()
+        let mut node = genome
+            .nodes_mut()
             .find(|node| matches!(node.backend_def(), BackendDef::Graph(_)))
             .expect("the founder carries a Graph node");
         let ring = node
@@ -258,12 +287,24 @@ mod tests {
     #[test]
     fn the_block_counts_bundles_by_wiring_and_target() {
         let genome = carrier(0.5);
-        let reachable: Vec<usize> = (0..genome.nodes.len()).collect();
-        let mut created = std::collections::HashMap::new();
-        created.insert(
-            MutationOperator::Graph(GraphOperator::AddBundleLive),
-            [[1, 0], [0, 2], [0, 0]],
+        let reachable: Vec<usize> = (0..genome.nodes().len()).collect();
+        let mut creations = BundleCreations::ZERO;
+        creations.record(
+            Wiring::Plain {
+                sink: v3_core::contracts::votes::VoteSink::Eat,
+            },
+            CreationForm::Uniform,
         );
+        let ring = Wiring::Ring {
+            kind: DirectedVoteKind::Move,
+            offset: 0,
+        };
+        creations.record(ring, CreationForm::Randomized);
+        creations.record(ring, CreationForm::Randomized);
+        let created = std::collections::HashMap::from([(
+            MutationOperator::Graph(GraphOperator::AddBundleLive),
+            creations,
+        )]);
         let block = Bundles::census([(&genome, reachable.as_slice(), None)], &created);
         assert_eq!(block.version, BUNDLES_VERSION);
         assert_eq!((block.creatures, block.carriers), (1, 1));
@@ -275,7 +316,14 @@ mod tests {
         assert_eq!(ring.learned_nonzero, None, "no runtime sampled");
         let plain = &block.wirings["plain"];
         assert_eq!((plain.bundles, plain.members), (1, 16));
-        assert_eq!(block.wirings["pair"], WiringTotals::default());
+        assert_eq!(
+            block.wirings["pair"],
+            WiringTotals {
+                sources: Some(BTreeMap::new()),
+                ..WiringTotals::default()
+            },
+            "a measured wiring with no bundle has empty sources"
+        );
         assert_eq!(
             block.created["Graph.AddBundleLive"]["ring"]["randomized"],
             2

@@ -8,13 +8,19 @@ import type { ReachableBiasConfig } from "./ReachableBiasConfig.ts";
  */
 export type MutationConfig = {
 	/**
-	 * Chance that one genome unit requests a mutation event at birth: the
-	 * only supply rule (T11.F19, T11.F20, T29.F02). A birth draws one
-	 * Bernoulli trial per unit of each chromosome, brain then body, so the
-	 * requested event count is `Binomial(units, per_unit_rate)` with `units`
-	 * the parent's own `genome_size()`.
+	 * Chance that one brain unit requests one brain event at birth (T11.F19,
+	 * T11.F20, T29.F02, T29.F04). A birth draws one Bernoulli trial per unit
+	 * of each chromosome, brain then body, each at its chromosome's rate, so
+	 * it requests `Binomial(brain_units(), per_unit_rate)` brain events with
+	 * `brain_units()` the parent's own.
 	 */
 	per_unit_rate: number;
+	/**
+	 * Chance that one body gene requests one body event at birth (T29.F04):
+	 * `Binomial(BodyGenome::UNITS, body_per_unit_rate)` body events after the
+	 * brain's.
+	 */
+	body_per_unit_rate: number;
 	/**
 	 * Probability of selecting the mesh (Topology) layer per mutation event.
 	 * Complement (1 - this) selects the node-internal layer (VM/Graph/InputRef).

@@ -17,7 +17,7 @@ use crate::genome::{BackendDef, HebbianRule, Learning, NodeGenome};
 use crate::mutation::event::{Broadcast, ComplexityEffect};
 use crate::mutation::graph::hebbian::{
     disable_retention_in_def, draw_retention, enable_retention_in_def, mutate_retention_in_def,
-    step_retention, RETENTION_DEFICIT_MIN,
+    step_retention, RATE_MIN,
 };
 use crate::mutation::graph::{GraphMutator, GraphOperator};
 use crate::mutation::MutationOperator;
@@ -284,11 +284,8 @@ fn mutate_retention_steps_each_targets_own_deficit() {
 #[test]
 fn the_retention_step_clamps_the_deficit() {
     assert_eq!(step_retention(0.0, 1.0), 0.0, "d = 1 cannot grow");
-    assert_eq!(
-        step_retention(1.0 - RETENTION_DEFICIT_MIN, -1.0),
-        1.0 - RETENTION_DEFICIT_MIN
-    );
-    assert_eq!(step_retention(0.999_999, 0.0), 1.0 - RETENTION_DEFICIT_MIN);
+    assert_eq!(step_retention(1.0 - RATE_MIN, -1.0), 1.0 - RATE_MIN);
+    assert_eq!(step_retention(0.999_999, 0.0), 1.0 - RATE_MIN);
     assert_eq!(step_retention(0.5, 1.0), 1.0 - 0.5 * (1.0 + 0.3 * 1.0));
 }
 
@@ -321,7 +318,7 @@ fn the_dispatch_reports_the_reach_and_keeps_the_graph_valid() {
             .unwrap();
             assert!(report.broadcast.is_some(), "{op:?}");
             assert_eq!(
-                validate_graph(&changed.nodes[0]),
+                validate_graph(&changed.nodes()[0]),
                 Ok(()),
                 "{op:?} seed {seed}"
             );
@@ -334,7 +331,7 @@ proptest! {
     #[test]
     fn the_enable_draw_keeps_the_deficit_in_range(seed in any::<u64>()) {
         let retention = draw_retention(&mut rng(seed));
-        prop_assert!((0.0..=1.0 - RETENTION_DEFICIT_MIN).contains(&retention), "{retention}");
+        prop_assert!((0.0..=1.0 - RATE_MIN).contains(&retention), "{retention}");
     }
 
     /// The step keeps every admitted retention decaying and in `[0, 1)`
@@ -342,6 +339,6 @@ proptest! {
     #[test]
     fn the_step_keeps_a_decaying_retention_in_range(retention in 0.0f32..1.0, u in -1.0f32..=1.0) {
         let stepped = step_retention(retention, u);
-        prop_assert!((0.0..=1.0 - RETENTION_DEFICIT_MIN).contains(&stepped), "{stepped}");
+        prop_assert!((0.0..=1.0 - RATE_MIN).contains(&stepped), "{stepped}");
     }
 }

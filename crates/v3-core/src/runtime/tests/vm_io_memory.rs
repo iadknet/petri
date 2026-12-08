@@ -3,8 +3,9 @@ use crate::config::EnergyConfig;
 use crate::contracts::votes::{
     ActionParamField, VoteSink, ACTION_PARAM_FIELD_COUNT, VOTE_SINK_COUNT,
 };
+use crate::contracts::SIGNAL_CHANNEL_COUNT;
 use crate::genome::body::BodyGenome;
-use crate::genome::body::Phenotype;
+use crate::genome::body::{MemoryMasks, Phenotype};
 
 // ── AddVote and WriteActionParam (T19.F04) ─────────────────────────────────
 
@@ -81,7 +82,7 @@ fn write_action_param_field_i_writes_surface_cell_i() {
         let (_, side) = run_single_param_write(field.index() as u8, 7.0);
         let mut expected = [0.0f32; ACTION_PARAM_FIELD_COUNT];
         expected[field.index()] = 7.0;
-        assert_eq!(side.action_params, expected, "{field:?}");
+        assert_eq!(side.surfaces.action_params, expected, "{field:?}");
     }
 }
 
@@ -92,7 +93,7 @@ fn write_action_param_ignores_and_charges_an_invalid_field() {
     let (valid_energy, _) = run_single_param_write(0, 7.0);
     for field_idx in [ACTION_PARAM_FIELD_COUNT as u8, 8, u8::MAX] {
         let (energy, side) = run_single_param_write(field_idx, 7.0);
-        assert_eq!(side.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
+        assert_eq!(side.surfaces.action_params, [0.0; ACTION_PARAM_FIELD_COUNT]);
         assert_eq!(
             energy.to_bits(),
             valid_energy.to_bits(),
@@ -142,7 +143,7 @@ fn write_action_param_overwrites_and_ignores_an_invalid_field() {
     );
     let mut expected = [0.0; ACTION_PARAM_FIELD_COUNT];
     expected[usize::from(REPRODUCE)] = -2.0;
-    assert_eq!(side.action_params, expected);
+    assert_eq!(side.surfaces.action_params, expected);
 }
 
 // ── ReadInput opcode ──────────────────────────────────────────────────────
@@ -179,14 +180,16 @@ fn read_input_upstream_slot() {
     let r = execute_vm_node(
         &def,
         &input_refs,
-        &upstream,
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &upstream,
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 42.0).abs() < 1e-6);
 }
@@ -356,14 +359,16 @@ fn store_and_load_slot() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 42.0).abs() < 1e-6);
     assert!((mem[10] - 42.0).abs() < f32::EPSILON); // memory committed
@@ -403,14 +408,16 @@ fn store_and_load_slot_imm() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 77.0).abs() < 1e-6);
     assert!((mem[4] - 77.0).abs() < f32::EPSILON);
@@ -454,14 +461,16 @@ fn slot_address_wraps_via_rem_euclid() {
     let r = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     assert!((r.output_slots[0] - 55.0).abs() < 1e-6);
 }
@@ -532,6 +541,7 @@ fn vm_eats_when_food_here() {
             200.0,
             0.2,
             0.2,
+            MemoryMasks::FOUNDER,
         )),
         0,
     )
@@ -629,6 +639,7 @@ fn vm_noop_when_no_food() {
             200.0,
             0.2,
             0.2,
+            MemoryMasks::FOUNDER,
         )),
         0,
     )
@@ -667,4 +678,129 @@ fn vm_noop_when_no_food() {
         Some(&crate::contracts::WorldAction::NoOp),
         "Expected NoOp when no food"
     );
+}
+
+// ── WriteSignal (T27.F02) ───────────────────────────────────────────────────
+
+/// `LoadConst r0 <- value; WriteSignal { channel, r0 }; Halt` on `energy`
+/// at nominal opcode costs.
+fn run_signal_write(channel: u8, value: f32, energy: f32) -> (NodeResult, MeshSideOutputs) {
+    let costed = RuntimeConfig {
+        vm: crate::config::VmRuntimeConfig {
+            opcode_cost_multiplier: 1.0,
+            step_ramp_cost: 0.0,
+            ..crate::config::VmRuntimeConfig::default()
+        },
+        ..config()
+    };
+    let (result, _, side) = run_vm_with_config(
+        vec![
+            VmInstruction::LoadConst {
+                dst: 0,
+                const_idx: 0,
+            },
+            VmInstruction::WriteSignal { channel, src: 0 },
+            VmInstruction::Halt,
+        ],
+        1,
+        vec![value],
+        &[],
+        zeroed_upstream(),
+        energy,
+        costed,
+    );
+    (result, side)
+}
+
+/// A committed `WriteSignal` writes the sanitized register to channel
+/// `channel % 8`, the channel `VmInstruction::signal_channel` names, and
+/// leaves every other channel unwritten.
+#[test]
+fn write_signal_commits_the_sanitized_value_to_its_wrapped_channel() {
+    for (channel, value, expected_channel, expected) in [
+        (3u8, 0.75f32, 3usize, 0.75f32),
+        (11, -2.0, 3, -2.0),
+        (u8::MAX, f32::INFINITY, 7, 1_000_000_000.0),
+        (0, f32::NAN, 0, 0.0),
+    ] {
+        let (result, side) = run_signal_write(channel, value, 100.0);
+        assert!(!result.energy_exhausted);
+        assert_eq!(
+            VmInstruction::WriteSignal { channel, src: 0 }.signal_channel(),
+            Some(expected_channel),
+            "the read API names the channel the VM writes"
+        );
+        let mut written = [None; SIGNAL_CHANNEL_COUNT];
+        written[expected_channel] = Some(expected);
+        assert_eq!(side.surfaces.signals, written, "channel {channel}");
+    }
+}
+
+/// A dispatch that exhausts its energy discards its signal writes, as it
+/// discards its memory writes: `LoadConst` (0.08), `WriteSignal` (0.12) and
+/// `Halt` (0.05) commit on 0.3, and on 0.22 the write executes and stages
+/// its value, `Halt` exhausts, and the staged write is lost.
+#[test]
+fn an_exhausted_dispatch_discards_its_signal_writes() {
+    let (committed, side) = run_signal_write(2, 1.0, 0.3);
+    assert!(!committed.energy_exhausted);
+    assert_eq!(side.surfaces.signals[2], Some(1.0));
+    let (exhausted, side) = run_signal_write(2, 1.0, 0.22);
+    assert!(exhausted.energy_exhausted);
+    assert_eq!(side.work_counters.vm_steps, 2, "the write executed");
+    assert_eq!(side.surfaces.signals, [None; SIGNAL_CHANNEL_COUNT]);
+}
+
+/// A later committed dispatch's write to a channel replaces an earlier one,
+/// and a channel it does not write keeps the earlier value.
+#[test]
+fn the_latest_committed_signal_write_wins() {
+    let def = |channel: u8, value: f32| VmBackendDef {
+        register_count: 1,
+        constants: vec![value],
+        program: vec![
+            VmInstruction::LoadConst {
+                dst: 0,
+                const_idx: 0,
+            },
+            VmInstruction::WriteSignal { channel, src: 0 },
+            VmInstruction::Halt,
+        ],
+    };
+    let ss = empty_sensor_snapshot();
+    let cfg = config();
+    let mut side = MeshSideOutputs::new(cfg.max_actions_per_turn);
+    let (mut energy, mut mem, prev) = (100.0, [0.0f32; 16], [0.0f32; 16]);
+    for (channel, value) in [(1, 0.5), (4, 2.0), (1, -0.25)] {
+        let _ = execute_vm_node(
+            &def(channel, value),
+            &[],
+            DispatchCtx {
+                sensors: &ss,
+                config: &cfg,
+                upstream_slots: &zeroed_upstream(),
+                prev_shared_memory: &prev,
+                energy_consumed: 0.0,
+                energy: &mut energy,
+                shared_memory: &mut mem,
+                side_outputs: &mut side,
+            },
+        );
+    }
+    let mut expected = [None; SIGNAL_CHANNEL_COUNT];
+    expected[1] = Some(-0.25);
+    expected[4] = Some(2.0);
+    assert_eq!(side.surfaces.signals, expected);
+}
+
+/// `WriteSignal` costs `StoreSlotImm`'s 0.12.
+#[test]
+fn write_signal_costs_what_store_slot_imm_costs() {
+    let signal = opcode_base_cost(&VmInstruction::WriteSignal { channel: 0, src: 0 });
+    let store = opcode_base_cost(&VmInstruction::StoreSlotImm {
+        slot_idx: 0,
+        src: 0,
+    });
+    assert_eq!(signal.to_bits(), store.to_bits());
+    assert_eq!(signal, 0.12);
 }

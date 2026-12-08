@@ -99,14 +99,16 @@ fn traced_steps(
     let (_result, trace) = execute_vm_node_traced(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
     trace
         .steps
@@ -244,14 +246,16 @@ fn a_dispatch_that_exhausts_mid_loop_leaves_energy_at_or_below_zero() {
     let result = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut e,
-        0.0,
-        &mut mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut side_outputs,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut e,
+            shared_memory: &mut mem,
+            side_outputs: &mut side_outputs,
+        },
     );
 
     assert!(result.energy_exhausted, "the dispatch must exhaust");
@@ -402,14 +406,16 @@ fn the_traced_and_untraced_executors_settle_the_same_energy() {
     let plain = execute_vm_node(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut plain_energy,
-        0.0,
-        &mut plain_mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut plain_side,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut plain_energy,
+            shared_memory: &mut plain_mem,
+            side_outputs: &mut plain_side,
+        },
     );
 
     let mut traced_energy = 60.0f32;
@@ -418,14 +424,16 @@ fn the_traced_and_untraced_executors_settle_the_same_energy() {
     let (traced, trace) = execute_vm_node_traced(
         &def,
         &[],
-        &zeroed_upstream(),
-        &mut traced_energy,
-        0.0,
-        &mut traced_mem,
-        &prev_mem,
-        &ss,
-        &cfg,
-        &mut traced_side,
+        DispatchCtx {
+            sensors: &ss,
+            config: &cfg,
+            upstream_slots: &zeroed_upstream(),
+            prev_shared_memory: &prev_mem,
+            energy_consumed: 0.0,
+            energy: &mut traced_energy,
+            shared_memory: &mut traced_mem,
+            side_outputs: &mut traced_side,
+        },
     );
 
     assert_eq!(plain_energy, traced_energy);

@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api/rest.ts";
 import { useSamplePlaybackStore } from "../stores/samplePlayback.ts";
 import { useSampleSessionStore } from "../stores/sampleSession.ts";
-import { zeroKindCounts, zeroRing } from "../test/traceFixtures.ts";
+import { staticInputsPayload } from "../test/fixtures.ts";
+import { zeroKindCounts } from "../test/traceFixtures.ts";
 import type { ExecutionSamplePayload } from "../types/generated/ExecutionSamplePayload.ts";
 import type { SampleResponse } from "../types/generated/SampleResponse.ts";
 import { useSampleSessionResource } from "./useSampleSessionResource.ts";
@@ -31,20 +32,14 @@ function buildSample(creatureId: number): ExecutionSamplePayload {
 				heading: "N",
 				energy_before: 10,
 				energy_after: 9,
-				static_inputs: {
-					food_here: 0,
-					neighbor_food: zeroRing(),
-					neighbor_barrier: zeroRing(),
-					neighbor_occupied: zeroRing(),
-					age_ticks: 5,
-					previous_outcome: [0, 0, 0, 0],
-				},
+				static_inputs: { ...staticInputsPayload(), age_ticks: 5 },
 				hops: [],
 				passes: [],
 				final_actions: ["NoOp"],
 				termination_reason: "NoDecision",
 				debug_perception: null,
 				priority_bid: 0,
+				signal_writes: [null, null, null, null, null, null, null, null],
 				commit_counts: zeroKindCounts(),
 			},
 		],

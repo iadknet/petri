@@ -1,9 +1,11 @@
+mod carrying;
 mod giving;
 mod predation;
 mod reproduction;
 mod transaction;
 
 use crate::creature::action_log::ActionType;
+pub(crate) use carrying::{apply_pick_up, apply_place, raise_barrier};
 pub(crate) use giving::apply_give_energy;
 pub use giving::GiveActionResult;
 pub(crate) use predation::apply_steal_energy;
@@ -203,13 +205,21 @@ pub fn apply_typed_eat(
 }
 
 /// The effort one move charges, successful or blocked (T26.F02): the move
-/// base scaled by the body's [`move_factor`], through
+/// base scaled by the body's [`move_factor`] and by the load of `occupied`
+/// carry slots, `1 + load_per_slot × occupied` (T28.F01), through
 /// [`EnergyConfig::action_effort`] at the actor's `complexity` and `age`, so
 /// the noop floor still holds.
 #[must_use]
-pub fn move_effort(body: &BodyGenome, energy: &EnergyConfig, complexity: u32, age: u64) -> f32 {
+pub fn move_effort(
+    body: &BodyGenome,
+    occupied: u8,
+    energy: &EnergyConfig,
+    complexity: u32,
+    age: u64,
+) -> f32 {
+    let load = 1.0 + energy.costs.load_per_slot * f32::from(occupied);
     energy.action_effort(
-        energy.costs.move_cost * move_factor(body, &energy.capacity),
+        energy.costs.move_cost * move_factor(body, &energy.capacity) * load,
         complexity,
         age,
     )
@@ -244,6 +254,7 @@ pub fn apply_move(
 
     let move_effort = move_effort(
         creature.genome().body(),
+        creature.carried.occupied(),
         &config.energy,
         creature.complexity(),
         creature.age,
@@ -271,7 +282,7 @@ mod tests {
         founder_genome, founder_reproduce_policy, v3alpha1_founder_genome,
     };
     use crate::genome::body::BodyGenome;
-    use crate::genome::body::Phenotype;
+    use crate::genome::body::{BodyGene, MemoryMasks, Phenotype};
     use crate::kernel::WorldState;
     use crate::simulation::seeding::seed_simulation;
     use crate::simulation::simulation::Simulation;
@@ -281,7 +292,7 @@ mod tests {
 
     /// A founder-phenotype body with the default identity.
     fn founder_body() -> BodyGenome {
-        BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+        BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
     }
 
     fn small_config() -> SimulationConfig {
@@ -1011,6 +1022,7 @@ mod tests {
             sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
             // Rate 1.0: every genome unit requests one event.
             sim.config.mutation.per_unit_rate = 1.0;
+            sim.config.mutation.body_per_unit_rate = 1.0;
             sim.config.mutation.phenotype.channel_change_chance = 0.0;
             sim.config.mutation.phenotype.polarity_flip_chance = 0.0;
             sim.config.mutation.phenotype.channel_step = 1;
@@ -1030,6 +1042,12 @@ mod tests {
                     .values()
                     .find(|c| c.generation == parent_generation + 1)
                     .expect("child must exist when reproduction spawned");
+                // A colour step is one of the seven body genes' events: only
+                // a birth that drew it must change the colour.
+                let colour = crate::mutation::MutationOperator::Body(BodyGene::Colour.into());
+                if !child.birth_mutation_operators.contains(&colour) {
+                    continue;
+                }
                 assert_ne!(
                     child.genome().body().colour().channels(),
                     parent_channels,
@@ -1047,7 +1065,7 @@ mod tests {
     }
 
     /// A birth whose brain events were all skipped still draws the body's
-    /// own supply (T29.F02 invariant 3): at rate 1.0 its five body events
+    /// own supply (T29.F02 invariant 3): at rate 1.0 its seven body events
     /// apply and the child's body is the parent's after them.
     #[test]
     fn a_birth_with_only_skipped_brain_events_still_applies_its_body_supply() {
@@ -1077,6 +1095,7 @@ mod tests {
             sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
             // Rate 1.0: every genome unit requests one event.
             sim.config.mutation.per_unit_rate = 1.0;
+            sim.config.mutation.body_per_unit_rate = 1.0;
             sim.config.mutation.phenotype.channel_change_chance = 0.0;
             sim.config.mutation.phenotype.polarity_flip_chance = 0.0;
             sim.config.mutation.phenotype.channel_step = 1;
@@ -1120,8 +1139,9 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
         // Stand in for lived ticks: the parent dispatched both mesh nodes.
-        for index in 0..sim.creatures[parent_id].genome().nodes.len() {
+        for index in 0..sim.creatures[parent_id].genome().nodes().len() {
             sim.creatures[parent_id]
                 .runtime_mut()
                 .dispatch_record
@@ -1165,6 +1185,7 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
         let mut rng = rand::rngs::SmallRng::seed_from_u64(100);
 
         // Act
@@ -1201,11 +1222,12 @@ mod tests {
         // Arrange: a duplicated node id leaves every mutated genome
         // unparseable, so each selected operator is rolled back and skipped.
         let mut genome = v3alpha1_founder_genome();
-        genome.nodes.push(genome.nodes[0].clone());
+        genome.append_node(genome.nodes()[0].clone());
         let (mut sim, parent_id) = make_sim_one_founder(genome, Position::new(5, 5), 400.0);
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
         let mut rng = rand::rngs::SmallRng::seed_from_u64(100);
 
         // Act
@@ -1214,7 +1236,7 @@ mod tests {
             ReproductionActionResult::Conceived
         );
 
-        // Assert: the rejected events are counted, and only the five body
+        // Assert: the rejected events are counted, and only the seven body
         // events, which no gate reads, applied.
         let skipped = skipped_funnel_total(&sim);
         assert!(skipped > 0, "a rejected operator is a skipped funnel event");
@@ -1252,6 +1274,7 @@ mod tests {
         sim.creatures[parent_id].age = sim.config.energy.lifecycle.min_reproduce_age;
         // Rate 1.0: every genome unit requests one event.
         sim.config.mutation.per_unit_rate = 1.0;
+        sim.config.mutation.body_per_unit_rate = 1.0;
 
         // Re-seeded by T25.F04 commit 1 (100 -> 101): `AddDirectionPairGroup`
         // remaps every Graph draw, and at seed 100 one VM-domain attempt finds
@@ -1261,7 +1284,11 @@ mod tests {
         // commit 2 (101 -> 100): the randomized creation operators and
         // `DetachGraphEdge` remap every Graph draw, and seed 101 meets a
         // domain-level skip; 100 is the first seed from 100 without one.
-        let mut rng = rand::rngs::SmallRng::seed_from_u64(100);
+        // Re-seeded by T28.F01 commit 2 (100 -> 101): kind draws `0..6`, sink
+        // draws 57 / 128 and field draws `0..7` remap every Graph draw, and
+        // seed 100 meets a domain-level skip; 101 is the first seed from 100
+        // without one.
+        let mut rng = rand::rngs::SmallRng::seed_from_u64(101);
         let result = reproduce_now(parent_id, &mut sim, Direction::N, 0.5, &mut rng);
         assert_eq!(result, ReproductionActionResult::Conceived);
 

@@ -9,26 +9,39 @@ struct Visit {
     energy: f32,
 }
 
+/// One visit over the fixture bus and previous-tick memory at `BASE_COST`.
+fn run_visit(
+    def: &CgpGraphBackendDef,
+    energy: &mut f32,
+    state: &mut GraphRuntimeState,
+    memory: &mut [f32; 16],
+    side: &mut MeshSideOutputs,
+) -> NodeResult {
+    execute_graph_node(
+        def,
+        &[],
+        0,
+        state,
+        DispatchCtx {
+            sensors: &sensors(),
+            config: &RuntimeConfig {
+                graph_node_base_cost: BASE_COST,
+                ..RuntimeConfig::default()
+            },
+            upstream_slots: &ramp(0.25),
+            prev_shared_memory: &ramp(0.0),
+            energy_consumed: 0.0,
+            energy,
+            shared_memory: memory,
+            side_outputs: side,
+        },
+    )
+}
+
 fn visit(def: &CgpGraphBackendDef, mut energy: f32, mut state: GraphRuntimeState) -> Visit {
     let mut memory = ramp(0.5);
     let mut side = side();
-    let result = execute_graph_node(
-        def,
-        &[],
-        &ramp(0.25),
-        &mut energy,
-        0.0,
-        0,
-        &mut state,
-        &sensors(),
-        &RuntimeConfig {
-            graph_node_base_cost: BASE_COST,
-            ..RuntimeConfig::default()
-        },
-        &mut side,
-        &mut memory,
-        &ramp(0.0),
-    );
+    let result = run_visit(def, &mut energy, &mut state, &mut memory, &mut side);
     Visit {
         result,
         state,
@@ -135,23 +148,7 @@ fn dormant_zero_edge_charges_one_visit_and_exhaustion_commits_no_effects() {
             let mut side = side();
             // Distinguish no stage on exhaustion/skipping from a committed zero.
             side.stage_vote_contribution(&[0.25; VOTE_SINK_COUNT]);
-            let result = execute_graph_node(
-                &def,
-                &[],
-                &ramp(0.25),
-                &mut energy,
-                0.0,
-                0,
-                &mut state,
-                &sensors(),
-                &RuntimeConfig {
-                    graph_node_base_cost: BASE_COST,
-                    ..RuntimeConfig::default()
-                },
-                &mut side,
-                &mut memory,
-                &ramp(0.0),
-            );
+            let result = run_visit(&def, &mut energy, &mut state, &mut memory, &mut side);
             assert_eq!(
                 energy,
                 initial_energy - if active { BASE_COST } else { 0.0 }
@@ -203,10 +200,10 @@ fn zero_edges_can_clear_overwrite_and_change_nonadditive_compute_outputs() {
             }
             OutputSinkKind::ActionParam(field) => {
                 assert_ne!(
-                    before.side.action_params[field.index()],
-                    after.side.action_params[field.index()]
+                    before.side.surfaces.action_params[field.index()],
+                    after.side.surfaces.action_params[field.index()]
                 );
-                assert_eq!(after.side.action_params[field.index()], 0.0);
+                assert_eq!(after.side.surfaces.action_params[field.index()], 0.0);
             }
             _ => unreachable!(),
         }
@@ -278,7 +275,7 @@ fn unaffordable_active_graph_keeps_incumbent_carried_state_and_commits_no_effect
         assert_eq!(run.side.work_counters.plasticity_updates, 0);
         assert_eq!(
             run.side.dispatch_effects(),
-            ([0.0; VOTE_SINK_COUNT], side().action_params)
+            ([0.0; VOTE_SINK_COUNT], side().surfaces.action_params)
         );
         assert_eq!(
             run.side.action_queue.into_actions(),
@@ -321,7 +318,7 @@ fn dormant_activation_changes_a_later_live_energy_read() {
     );
     reader.node_id = NodeId::new(1);
     wire(
-        graph_mut(&mut reader),
+        graph_mut(reader.backend_edit().1),
         OutputSinkKind::WriteSlot(0),
         edge(leaf(0, 0), 1.0),
     );
@@ -332,7 +329,7 @@ fn dormant_activation_changes_a_later_live_energy_read() {
     );
     let mut silent = base.clone();
     wire(
-        graph_mut(&mut silent.nodes[0]),
+        graph_mut(silent.node_mut(0).unwrap().into_backend_edit().1),
         OutputSinkKind::ActionVote(VoteSink::Eat),
         edge(memory(0, false), 0.0),
     );

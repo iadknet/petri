@@ -32,6 +32,22 @@ fn added_node_input_class_keys_are_stable() {
     );
 }
 
+/// Each read class converts to the added-node input class whose key is the
+/// read class's own serialized label.
+#[test]
+fn every_read_class_converts_to_the_input_class_of_its_label() {
+    for class in MeshReadClass::ALL {
+        let label = serde_json::to_string(&class).expect("a read class serializes");
+        let converted = MutationAddedNodeInputClass::from(class);
+        assert_eq!(label, format!("\"{}\"", converted.as_key()), "{class:?}");
+        assert_eq!(
+            serde_json::to_string(&converted).expect("an input class serializes"),
+            label,
+            "{class:?}"
+        );
+    }
+}
+
 #[test]
 fn mutation_skip_reason_keys_are_stable() {
     assert_eq!(
@@ -299,18 +315,20 @@ fn the_graph_catalog_is_a_bijection_onto_its_engine_operators() {
             | GraphOperator::DetachGraphEdge
             | GraphOperator::EnableRetention
             | GraphOperator::DisableRetention
-            | GraphOperator::MutateRetention => {}
+            | GraphOperator::MutateRetention
+            | GraphOperator::MutateExpectationRate => {}
         }
     }
     // T25.F12 invariant 9: `SetScope` and the three bundle retention
     // operators (weights 2, 1, 1, 4) leave, `ClearLearningOverride` (1) and
     // `ToggleCredits` (2) join (33 at weight 73); `InputRef.Add` is
     // `AddSensorLive` and `AddSensorSilent` (5 at weight 12, T25.F11).
-    assert_eq!(variants.len(), 33);
+    // T31.F02 invariant 7: `MutateExpectationRate` (4) joins, 34 at 77.
+    assert_eq!(variants.len(), 34);
     let weight = |weights: &mut dyn Iterator<Item = u8>| weights.map(u32::from).sum::<u32>();
     assert_eq!(
         weight(&mut GraphOperator::ALL.into_iter().map(GraphOperator::weight)),
-        73
+        77
     );
     assert_eq!(
         weight(
@@ -321,7 +339,7 @@ fn the_graph_catalog_is_a_bijection_onto_its_engine_operators() {
         12
     );
     assert_eq!(InputRefOperator::ALL.len(), 5);
-    assert_eq!(MutationOperator::ALL.len(), 72);
+    assert_eq!(MutationOperator::ALL.len(), 75);
 
     let image: HashSet<MutationOperator> = GraphOperator::ALL
         .into_iter()
@@ -448,7 +466,7 @@ fn operator_keys_are_unique_and_domain_qualified() {
 /// Every operator's key in the flat order (T30.F10 invariant 2, T25.F12
 /// invariant 9's catalog): the nested catalog reproduces it verbatim.
 #[rustfmt::skip]
-const KEYS: [&str; 72] = [
+const KEYS: [&str; 75] = [
     "Topology.AddNode", "Topology.RemoveNode", "Topology.RetargetNodeTarget",
     "Topology.AddRouteTarget", "Topology.AddFeedbackRoute", "Topology.RemoveRouteTarget",
     "Topology.ChangeEntryNode", "Topology.SwapNodeBackend", "Topology.CopyNode",
@@ -470,10 +488,11 @@ const KEYS: [&str; 72] = [
     "Graph.AddBundleLive", "Graph.AddBundleSilent", "Graph.AlterBundleScale",
     "Graph.ShiftBundleOffset", "Graph.RetargetBundle", "Graph.RemoveBundle",
     "Graph.ToggleCredits", "Graph.DetachGraphEdge", "Graph.EnableRetention",
-    "Graph.DisableRetention", "Graph.MutateRetention",
+    "Graph.DisableRetention", "Graph.MutateRetention", "Graph.MutateExpectationRate",
     "InputRef.AddSensorLive", "InputRef.AddSensorSilent", "InputRef.Prune", "InputRef.Swap",
     "InputRef.RawFieldMutation",
     "Body.Colour", "Body.KinTag", "Body.Capacity", "Body.StealShare", "Body.GiveShare",
+    "Body.MemoryProvisioning", "Body.MemoryUptake",
 ];
 
 /// T30.F10 invariants 1-3: the nested catalog derives every operator fact

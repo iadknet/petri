@@ -5,8 +5,19 @@ export function ActionBar({
 	noop,
 	steal,
 	give,
-}: { move: number; eat: number; reproduce: number; noop: number; steal: number; give: number }) {
-	const total = move + eat + reproduce + steal + give + noop || 1;
+	pickUp,
+	place,
+}: {
+	move: number;
+	eat: number;
+	reproduce: number;
+	noop: number;
+	steal: number;
+	give: number;
+	pickUp: number;
+	place: number;
+}) {
+	const total = move + eat + reproduce + steal + give + pickUp + place + noop || 1;
 	const pct = (n: number) => `${((n / total) * 100).toFixed(1)}%`;
 
 	return (
@@ -21,6 +32,8 @@ export function ActionBar({
 				/>
 				<div className="bg-red-500" style={{ width: pct(steal) }} title={`Steal: ${steal}`} />
 				<div className="bg-purple-400" style={{ width: pct(give) }} title={`Give: ${give}`} />
+				<div className="bg-lime-400" style={{ width: pct(pickUp) }} title={`Pick up: ${pickUp}`} />
+				<div className="bg-teal-400" style={{ width: pct(place) }} title={`Place: ${place}`} />
 				<div className="bg-slate-600" style={{ width: pct(noop) }} title={`Noop: ${noop}`} />
 			</div>
 			<div className="flex gap-3 text-[10px] text-slate-400">
@@ -43,6 +56,14 @@ export function ActionBar({
 				<span className="flex items-center gap-1">
 					<span className="w-2 h-2 bg-purple-400 rounded-sm" />
 					Give {give}
+				</span>
+				<span className="flex items-center gap-1">
+					<span className="w-2 h-2 bg-lime-400 rounded-sm" />
+					Pick up {pickUp}
+				</span>
+				<span className="flex items-center gap-1">
+					<span className="w-2 h-2 bg-teal-400 rounded-sm" />
+					Place {place}
 				</span>
 				<span className="flex items-center gap-1">
 					<span className="w-2 h-2 bg-slate-600 rounded-sm" />

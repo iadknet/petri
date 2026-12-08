@@ -34,6 +34,7 @@ fn search_config() -> v3_core::config::MutationConfig {
     // About 1.25 requested events per founder birth, the retired rule's
     // mean at trigger 1.0 (T11.F20).
     config.per_unit_rate = 0.013;
+    config.body_per_unit_rate = 0.013;
     config
 }
 
@@ -44,12 +45,16 @@ fn rich_perception_snapshot() -> PerceptionSnapshot {
         area_barrier: [0.1, 0.8, -0.4, 0.5, 0.2, -0.1, 0.7],
         area_occupancy: [0.6, -0.2, 0.3, 0.1, -0.4, 0.5, 0.9],
         // 4 slots × [present, rel_x, rel_y, dist, energy, ready, kin,
-        // red, green, blue].
+        // red, green, blue, signal0..signal7].
         nearby: [
             1.0, -1.0, 0.0, 0.2, 0.8, 1.0, 1.0, 1.0, 0.9, 0.2, //
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
             1.0, 1.0, 0.0, 0.3, 0.4, 0.0, 0.4, 0.0, 0.3, 0.7, //
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
             1.0, 0.0, -1.0, 0.4, 0.6, 1.0, 0.2, 0.0, 0.1, 0.5, //
-            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, //
+            0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
         ],
     }
 }
@@ -64,11 +69,8 @@ fn probe_cases() -> [ProbeCase; 4] {
                     food_here: 1.0,
                     neighbor_food: [0.9, 0.1, 0.8, 0.2, 0.7, 0.3, 0.6, 0.4],
                     neighbor_barrier: [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
-                    neighbor_occupied: [0.0; 8],
-                    energy_scale: 200.0,
                     age_ticks: 5.0,
-                    own_colour: [0.0; 3],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 typed_local_food: TypedFoodLocalSnapshot {
                     food_here_by_type: vec![1.0],
@@ -82,14 +84,10 @@ fn probe_cases() -> [ProbeCase; 4] {
             sensors: SensorSnapshot {
                 world_reads: Default::default(),
                 local: StaticInputs {
-                    food_here: 0.0,
                     neighbor_food: [1.0, 0.0, 0.8, 0.0, 0.6, 0.0, 0.4, 0.0],
-                    neighbor_barrier: [0.0; 8],
                     neighbor_occupied: [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
-                    energy_scale: 200.0,
                     age_ticks: 40.0,
-                    own_colour: [0.0; 3],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 typed_local_food: TypedFoodLocalSnapshot {
                     food_here_by_type: vec![0.0],
@@ -107,10 +105,8 @@ fn probe_cases() -> [ProbeCase; 4] {
                     neighbor_food: [0.0, 0.4, 0.0, 0.6, 0.0, 0.8, 0.0, 1.0],
                     neighbor_barrier: [1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0],
                     neighbor_occupied: [0.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 1.0],
-                    energy_scale: 200.0,
                     age_ticks: 120.0,
-                    own_colour: [0.0; 3],
-                    previous_outcome: [0.0; 4],
+                    ..StaticInputs::zeroed(200.0)
                 },
                 typed_local_food: TypedFoodLocalSnapshot {
                     food_here_by_type: vec![0.2],
@@ -121,28 +117,14 @@ fn probe_cases() -> [ProbeCase; 4] {
         },
         ProbeCase {
             energy: 100.0,
-            sensors: SensorSnapshot {
-                world_reads: Default::default(),
-                local: StaticInputs {
-                    food_here: 0.0,
-                    neighbor_food: [0.0; 8],
-                    neighbor_barrier: [0.0; 8],
-                    neighbor_occupied: [0.0; 8],
-                    energy_scale: 200.0,
-                    age_ticks: 0.0,
-                    own_colour: [0.0; 3],
-                    previous_outcome: [0.0; 4],
-                },
-                typed_local_food: TypedFoodLocalSnapshot::zeroed(1),
-                perception: PerceptionSnapshot::zeroed(1),
-            },
+            sensors: SensorSnapshot::zeroed(1, 200.0),
         },
     ]
 }
 
 fn genome_contains_reachable_priority_bid(genome: &CreatureGenome) -> bool {
     mesh_reachable_nodes(genome).into_iter().any(|node_idx| {
-        let Some(node) = genome.nodes.get(node_idx) else {
+        let Some(node) = genome.nodes().get(node_idx) else {
             return false;
         };
         match node.backend_def() {

@@ -13,7 +13,7 @@ use crate::config::{OrdinaryFoodTypeId, SimulationConfig};
 use crate::contracts::{ActionOutcome, CreatureId, Direction, Position, WorldAction};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::creature::state::CreatureState;
-use crate::genome::body::{BodyGenome, Phenotype};
+use crate::genome::body::{BodyGenome, MemoryMask, MemoryMasks, Phenotype};
 use crate::kernel::WorldState;
 use crate::ledger::{DeathCause, EnergyFlows};
 use crate::simulation::simulation::Simulation;
@@ -314,7 +314,7 @@ fn a_litter_above_the_childs_capacity_is_capped_and_the_overflow_booked() {
 fn a_lowered_range_clamps_the_next_unmutated_newborn_but_not_its_parent() {
     let (mut sim, ids) = sim_with(&[(Position::new(2, 2), 200.0), (Position::new(7, 7), 200.0)]);
     let (early, late) = (ids[0], ids[1]);
-    sim.config.mutation.per_unit_rate = 0.0;
+    sim.config.mutation.disable_supply();
     for &id in &ids {
         sim.creatures[id].age = sim.config.energy.lifecycle.min_reproduce_age;
     }
@@ -391,6 +391,32 @@ fn eat_caps_at_the_bodys_own_capacity() {
     assert_eq!(sim.creatures[id].energy, 50.0 - eat_effort(&sim, id));
 }
 
+/// The load term (T28.F01): no carried slot leaves the move base as it is,
+/// and four slots at the default `load_per_slot` 0.05 scale it by 1.2.
+#[test]
+fn a_carry_load_scales_the_move_base_per_occupied_slot() {
+    let (sim, ids) = sim_with(&[(Position::new(5, 5), 50.0)]);
+    let creature = &sim.creatures[ids[0]];
+    let energy = &sim.config.energy;
+    let at = |occupied, base| {
+        (
+            move_effort(
+                creature.genome().body(),
+                occupied,
+                energy,
+                creature.complexity(),
+                creature.age,
+            ),
+            energy.action_effort(base, creature.complexity(), creature.age),
+        )
+    };
+    let (empty, unloaded) = at(0, energy.costs.move_cost);
+    assert_eq!(empty, unloaded);
+    let (full, loaded) = at(4, energy.costs.move_cost * (1.0 + 0.05 * 4.0));
+    assert_eq!(full, loaded);
+    assert!(full > empty);
+}
+
 /// A body away from the reference scales the move base by its move factor
 /// before the multipliers: at β = 0.5 a body of 800 pays 2.5× the base.
 #[test]
@@ -410,6 +436,7 @@ fn a_large_body_pays_its_move_factor_on_the_move_base() {
     assert_eq!(
         move_effort(
             creature.genome().body(),
+            0,
             &sim.config.energy,
             creature.complexity(),
             creature.age
@@ -443,7 +470,7 @@ proptest::proptest! {
             body.with_capacity(1.0 + share * (reference * 4.0 - 1.0))
         });
         creature.age = age;
-        let effort = move_effort(creature.genome().body(), &sim.config.energy, creature.complexity(), creature.age);
+        let effort = move_effort(creature.genome().body(), 0, &sim.config.energy, creature.complexity(), creature.age);
         let noop = sim.config.energy.action_effort(
             sim.config.energy.costs.noop_cost,
             creature.complexity(),
@@ -459,7 +486,7 @@ proptest::proptest! {
             creature.age,
         );
         proptest::prop_assert_eq!(
-            move_effort(creature.genome().body(), &sim.config.energy, creature.complexity(), creature.age).to_bits(),
+            move_effort(creature.genome().body(), 0, &sim.config.energy, creature.complexity(), creature.age).to_bits(),
             today.to_bits()
         );
     }
@@ -534,6 +561,7 @@ fn child_body(per_unit_rate: f64, seed: u64) -> (BodyGenome, u32) {
     let (mut sim, ids) = sim_with(&[(Position::new(5, 5), 80.0)]);
     let parent = ids[0];
     sim.config.mutation.per_unit_rate = per_unit_rate;
+    sim.config.mutation.body_per_unit_rate = per_unit_rate;
     sim.config.mutation.phenotype.channel_change_chance = 0.5;
     sim.config.mutation.phenotype.polarity_flip_chance = 0.5;
     sim.creatures[parent].age = sim.config.energy.lifecycle.min_reproduce_age;
@@ -548,25 +576,40 @@ fn child_body(per_unit_rate: f64, seed: u64) -> (BodyGenome, u32) {
     (*child.genome().body(), child.lineage_id)
 }
 
-/// A birth's body supply (T29.F02 invariant 3): at rate 0.5 the five body
+/// A birth's body supply (T29.F02 invariant 3): at rate 0.5 the seven body
 /// units draw their events after the brain's, each on a uniformly drawn gene,
 /// and the child keeps its parent's lineage. Pinned on this seed: any change
-/// to a body draw, its order or its arithmetic moves the child.
+/// to a body draw, its order or its arithmetic moves the child. Re-pinned by
+/// T29.F03 (seven body units, each event's gene drawn over seven). Re-pinned by
+/// T28.F01 commit 2: the brain draws before the body's (kind draws `0..6`,
+/// sink draws 57 / 128, field draws `0..7`) move the body stream; T27.F02's
+/// 136-sink catalog and 40-opcode sampler leave this child unmoved.
+/// Re-pinned by T31.F02: the 34-operator Graph catalog at weight 77 moves
+/// the brain's operator draws before the body's.
 #[test]
 fn a_mutated_birth_applies_the_body_supply() {
     let parent = parent_body();
     let (child, lineage) = child_body(0.5, 7);
     assert_eq!(lineage, 0);
     assert_ne!(child, parent);
-    let colour = Phenotype::new(
-        [255, 0, 92, 92, 138, 138],
-        0,
-        [false, true, true, true, true, true],
-    )
-    .expect("channel 0 is in range");
     assert_eq!(
         child,
-        BodyGenome::new(colour, 3_757_204_636, 220.680_02, 0.238_271_95, 0.2)
+        BodyGenome::new(
+            Phenotype::new(
+                [255, 0, 91, 92, 138, 138],
+                2,
+                [false, true, false, true, true, true]
+            )
+            .unwrap(),
+            3_756_156_060,
+            173.400_07,
+            0.175_722_87,
+            0.2,
+            MemoryMasks {
+                provisioning: MemoryMask::from_bits(64_511),
+                uptake: MemoryMask::ALL,
+            }
+        )
     );
 }
 

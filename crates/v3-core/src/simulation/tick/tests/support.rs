@@ -3,7 +3,7 @@ use crate::contracts::{CreatureId, NodeId, Position, WorldAction};
 use crate::creature::founder::v3alpha1_founder_genome;
 use crate::creature::state::CreatureState;
 use crate::genome::body::BodyGenome;
-use crate::genome::body::Phenotype;
+use crate::genome::body::{MemoryMasks, Phenotype};
 use crate::genome::{BackendDef, CreatureGenome, NodeGenome, VmBackendDef, VmInstruction};
 use crate::kernel::WorldState;
 use crate::runtime::trace::domain::TerminationReason;
@@ -15,7 +15,7 @@ use slotmap::SlotMap;
 
 /// A founder-phenotype body with the default identity.
 fn founder_body() -> BodyGenome {
-    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2)
+    BodyGenome::new(Phenotype::FOUNDER, 0, 200.0, 0.2, 0.2, MemoryMasks::FOUNDER)
 }
 
 /// A cognition result committing `actions` with no compute charge.
@@ -28,6 +28,7 @@ pub(super) fn decision(actions: Vec<WorldAction>) -> MeshOutput {
         energy_observation: Default::default(),
         termination_reason: TerminationReason::NoDecision,
         heading: crate::contracts::Direction::N,
+        signal_writes: Default::default(),
         commit_counts: Default::default(),
     }
 }
@@ -77,8 +78,8 @@ pub(super) fn vm_raw_program_genome(program: Vec<VmInstruction>) -> CreatureGeno
     )
 }
 
-/// A one-node VM genome of exactly `units` genome units (`units >= 6`):
-/// the five body genes, the node and `units - 6` `Halt` instructions.
+/// A one-node VM genome of exactly `units` genome units (`units >= 8`):
+/// the seven body genes, the node and `units - 8` `Halt` instructions.
 pub(super) fn sized_genome(units: u32) -> CreatureGenome {
     let halts = units - 1 - crate::genome::body::BodyGenome::UNITS;
     let genome = vm_raw_program_genome(vec![VmInstruction::Halt; halts as usize]);

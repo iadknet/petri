@@ -1,4 +1,4 @@
-//! Input-use funnel (T20.F01, `input-use-v5`): per cohort parent, how far
+//! Input-use funnel (T20.F01, `input-use-v7`): per cohort parent, how far
 //! each input family and channel gets from declaration to connection,
 //! executed read, causal action effect and one-step retention, over
 //! T11.F26's cohorts, contexts and proposals.
@@ -34,9 +34,10 @@ use crate::genome::CreatureGenome;
 
 use super::battery::{first_action_difference, run_panel, Scenario};
 use super::mesh_execution::indices_for_node_ids;
-use super::mutation_effects::contexts::{recorded_contexts, Extension};
+use super::mutation_effects::contexts::Extension;
 use super::mutation_effects::{
-    genome_identity, proposal_seed_base, Cohort, CohortParent, Proposals, Sizes, WorldInputs,
+    genome_identity, proposal_seed_base, Cohort, CohortParent, CohortSetup, Proposals, Sizes,
+    WorldInputs,
 };
 use super::{Battery, EvalContext};
 use catalog::{addressed, shared_memory, Addressed, Channel, Declaration, Family};
@@ -44,11 +45,17 @@ pub(in crate::neighborhood) use consumers::ablated;
 use consumers::{declarations, fixed_channel, Inventory, Target};
 use reads::{ReadEvent, ReadRecording};
 
-/// `input-use-v5` since T25.F11: the beyond-draw-width `*` marker is gone;
-/// every `ActionQueue` channel below the configured width is drawn and a
-/// read past it is `OutOfWidth`, and `UpstreamBus` is a family. (`v4`,
+/// `input-use-v8` since T27.F04: the `OwnSignals` family joins the readings,
+/// channels 0 to 7 the held signals. (`v7`, T27.F02: `NearbyCreature` is 72
+/// wide, so slot `k` field `f` is channel `18k + f` and every earlier slot
+/// channel past slot 0 is remapped; `v6`, T28.F01: the four carry slot families
+/// (`CarriedSlot0` to `CarriedSlot3`) join the readings, and `CommitCounts`
+/// is 7 wide, `ActionVotes` / `PreviousPassVotes` 57; `v5`, T25.F11: the
+/// beyond-draw-width `*` marker is gone; every `ActionQueue` channel below
+/// the configured width is drawn and a read past it is `OutOfWidth`, and
+/// `UpstreamBus` is a family; `v4`,
 /// T27.F03: `CommitCounts` 5 wide, `ActionVotes` / `PreviousPassVotes` 39.)
-pub const VERSION: &str = "input-use-v5";
+pub const VERSION: &str = "input-use-v8";
 /// Children read for retention per parent with a causal channel.
 pub const RETENTION_CHILDREN: u32 = 10;
 
@@ -234,7 +241,7 @@ fn evaluate_parent(
         declared_channels: reachable
             .iter()
             .flat_map(|&index| {
-                genome.nodes[index]
+                genome.nodes()[index]
                     .input_refs()
                     .iter()
                     .flat_map(|reference| channels_of(reference, sensors))
@@ -505,7 +512,7 @@ fn observe_cohort(
     fold_cohort(cohort, parents_requested, &uses, wanted)
 }
 
-/// One world's complete `input-use-v5` reading.
+/// One world's complete `input-use-v7` reading.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Reading {
     pub founder: CohortUse,
@@ -530,54 +537,32 @@ pub fn observe(
     sizes: Sizes,
     retention_children: u32,
 ) -> Reading {
-    let one_event = MutationConfig {
-        per_unit_rate: 1.0,
-        ..mutation.clone()
-    };
-    let recorded = recorded_contexts(
-        inputs.sim,
-        inputs.world_seed,
-        sizes.recorded_contexts as usize,
-    );
-    let recorded_contexts = if recorded.is_empty() {
-        Err("extinct: no living creature at the terminal tick".to_string())
-    } else {
-        Ok(recorded.len() as u32)
-    };
-    let extension = Extension::new(recorded, battery);
+    let setup = CohortSetup::new(inputs, battery, mutation, sizes);
     let scenes = Scenes {
         battery,
-        extension: &extension,
+        extension: &setup.extension,
         context,
     };
-    let cohort = |cohort, parents: &[CohortParent], requested| {
+    let cohorts = setup.read_cohorts(inputs, sizes, |cohort, parents, requested| {
         observe_cohort(
             cohort,
             parents,
             requested,
             &scenes,
-            &one_event,
+            &setup.one_event,
             sizes,
             retention_children,
         )
-    };
-    let founder = [CohortParent {
-        index: 0,
-        depth_or_generation: 0,
-        genome: inputs.founder.clone(),
-    }];
+    });
     Reading {
-        founder: cohort(Cohort::Founder, &founder, 1),
-        drift: cohort(Cohort::Drift, inputs.drift, inputs.drift.len() as u32),
-        selected: inputs
-            .selected
-            .map(|parents| cohort(Cohort::Selected, parents, sizes.parents))
-            .map_err(str::to_string),
+        founder: cohorts.founder,
+        drift: cohorts.drift,
+        selected: cohorts.selected,
         original_executions: scenes.original_executions() as u32,
         extended_executions: scenes.extended_executions() as u32,
         recorded_requested: sizes.recorded_contexts,
-        recorded_contexts,
-        sequence_source: extension.sequence_source(),
+        recorded_contexts: setup.recorded_contexts,
+        sequence_source: setup.extension.sequence_source(),
         retention_children,
     }
 }

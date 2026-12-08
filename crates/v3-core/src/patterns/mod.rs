@@ -11,6 +11,8 @@ mod noise;
 mod spiral;
 mod star;
 
+use std::collections::HashSet;
+
 use rand::rngs::SmallRng;
 use rand::{Rng, SeedableRng};
 
@@ -19,12 +21,16 @@ use crate::kernel::paint::PaintPoint;
 
 /// Generate barrier cell positions for a pattern within the given bounds.
 ///
-/// Returns deduplicated `PaintPoint`s, all guaranteed within bounds.
+/// The bounds are first clipped into `u16` cell space
+/// ([`PatternBounds::clipped_to_cells`]), and every generator reads only the
+/// clipped bounds. Returns one `PaintPoint` per cell, all inside the bounds,
+/// strictly ascending in `(y, x)`.
 pub fn generate_pattern(
     bounds: PatternBounds,
     params: &PatternParams,
     rng: &mut impl Rng,
 ) -> Vec<PaintPoint> {
+    let bounds = bounds.clipped_to_cells();
     if bounds.width == 0 || bounds.height == 0 {
         return Vec::new();
     }
@@ -43,8 +49,6 @@ pub fn generate_pattern(
             else {
                 unreachable!()
             };
-            let width = u32::from(bounds.width).min(65536 - u32::from(bounds.x)) as u16;
-            let height = u32::from(bounds.height).min(65536 - u32::from(bounds.y)) as u16;
             // The field is sampled at world coordinates, so a bounded layer is
             // the whole-world layer cut to its bounds and nested same-seed
             // layers grade one region instead of reading unrelated noise.
@@ -56,8 +60,8 @@ pub fn generate_pattern(
                 rng.gen(),
             );
             let mut points = Vec::new();
-            for y in 0..height {
-                for x in 0..width {
+            for y in 0..bounds.height {
+                for x in 0..bounds.width {
                     let world_x = u32::from(bounds.x) + u32::from(x);
                     let world_y = u32::from(bounds.y) + u32::from(y);
                     if field.sample(world_x, world_y) > threshold {
@@ -140,6 +144,26 @@ pub fn generate_pattern_seeded(
     generate_pattern(bounds, params, &mut rng)
 }
 
+/// Adds the cell holding point `(x, y)` to `cells` when it lies inside
+/// `bounds` and is a `u16` cell.
+fn insert_cell_at(cells: &mut HashSet<(u16, u16)>, bounds: PatternBounds, x: f64, y: f64) {
+    if let Some(cell) = bounds.cell(x.floor() as i32, y.floor() as i32) {
+        cells.insert(cell);
+    }
+}
+
+/// A generator's cell set as the paint points it returns, one per cell,
+/// strictly ascending in `(y, x)`, so a pattern apply removes the creatures
+/// it covers in the same order every time.
+fn into_paint_points(cells: HashSet<(u16, u16)>) -> Vec<PaintPoint> {
+    let mut points: Vec<PaintPoint> = cells
+        .into_iter()
+        .map(|(x, y)| PaintPoint { x, y })
+        .collect();
+    points.sort_unstable_by_key(|p| (p.y, p.x));
+    points
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,6 +209,27 @@ mod tests {
             ray_length: 20,
             ray_thickness: 1,
         }
+    }
+
+    fn default_fbm() -> PatternParams {
+        PatternParams::FbmThreshold {
+            octaves: 3,
+            frequency: 0.1,
+            lacunarity: 2.0,
+            persistence: 0.5,
+            threshold: 0.0,
+        }
+    }
+
+    fn all_patterns() -> [PatternParams; 6] {
+        [
+            default_fbm(),
+            default_maze(),
+            default_spiral(),
+            default_noise(),
+            default_parallel_lines(),
+            default_star(),
+        ]
     }
 
     // --- Bounds validation ---
@@ -344,23 +389,25 @@ mod tests {
 
     // --- Generate function contract ---
 
+    /// Same bounds, parameters and seed return the identical point list,
+    /// order included, for every pattern type.
     #[test]
-    fn generate_pattern_seeded_is_deterministic() {
+    fn same_seed_returns_identical_points() {
         let bounds = PatternBounds {
-            x: 0,
-            y: 0,
+            x: 3,
+            y: 5,
             width: 50,
-            height: 50,
+            height: 40,
         };
-        let params = default_noise();
-        let result1 = generate_pattern_seeded(bounds, &params, 12345);
-        let result2 = generate_pattern_seeded(bounds, &params, 12345);
-        assert_eq!(result1.len(), result2.len());
-        let s1: std::collections::HashSet<(u16, u16)> =
-            result1.iter().map(|p| (p.x, p.y)).collect();
-        let s2: std::collections::HashSet<(u16, u16)> =
-            result2.iter().map(|p| (p.x, p.y)).collect();
-        assert_eq!(s1, s2);
+        for params in all_patterns() {
+            let first = generate_pattern_seeded(bounds, &params, 12345);
+            assert!(!first.is_empty(), "{params:?} drew nothing");
+            assert_eq!(
+                first,
+                generate_pattern_seeded(bounds, &params, 12345),
+                "{params:?}"
+            );
+        }
     }
 
     #[test]
@@ -378,6 +425,69 @@ mod tests {
         for p in &result {
             assert!(p.x >= bounds.x && p.x < bounds.x + bounds.width);
             assert!(p.y >= bounds.y && p.y < bounds.y + bounds.height);
+        }
+    }
+
+    /// Bounds whose far edge passes the last `u16` cell keep every emitted
+    /// point inside the rectangle: a cell past `u16::MAX` is dropped, not
+    /// wrapped to the world's near edge.
+    #[test]
+    fn bounds_past_the_last_cell_emit_no_wrapped_points() {
+        let bounds = PatternBounds {
+            x: u16::MAX,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
+        let params = PatternParams::ParallelLines {
+            spacing: 2,
+            thickness: 2,
+            jaggedness: 0.0,
+            angle_degrees: 0.0,
+        };
+        let points = generate_pattern_seeded(bounds, &params, 7);
+        assert!(!points.is_empty());
+        for p in &points {
+            assert_eq!(
+                (p.x, p.y < 2),
+                (u16::MAX, true),
+                "{p:?} is outside {bounds:?}"
+            );
+        }
+    }
+
+    proptest::proptest! {
+        /// Every pattern type returns, for bounds that end at or past the
+        /// last `u16` cell, points strictly ascending in `(y, x)` (so one per
+        /// cell) that all lie inside the input bounds, measured without
+        /// `u16` endpoints.
+        #[test]
+        fn traced_patterns_stay_inside_bounds(
+            x in 65_472u16..=u16::MAX,
+            y in 65_472u16..=u16::MAX,
+            width in 1u16..=96,
+            height in 1u16..=96,
+            seed in proptest::prelude::any::<u64>(),
+        ) {
+            let bounds = PatternBounds { x, y, width, height };
+            for params in all_patterns() {
+                let points = generate_pattern_seeded(bounds, &params, seed);
+                for p in &points {
+                    let dx = u32::from(p.x).checked_sub(u32::from(x));
+                    let dy = u32::from(p.y).checked_sub(u32::from(y));
+                    proptest::prop_assert!(
+                        dx.is_some_and(|d| d < u32::from(width))
+                            && dy.is_some_and(|d| d < u32::from(height)),
+                        "{:?} is outside {:?} for {:?}", p, bounds, params
+                    );
+                }
+                for pair in points.windows(2) {
+                    proptest::prop_assert!(
+                        (pair[0].y, pair[0].x) < (pair[1].y, pair[1].x),
+                        "{:?} then {:?} for {:?}", pair[0], pair[1], params
+                    );
+                }
+            }
         }
     }
 }

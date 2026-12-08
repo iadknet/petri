@@ -123,6 +123,7 @@ petri_run_mutation_events_attempted_total
 petri_run_mutation_events_applied_total
 petri_run_mutation_events_skipped_total
 petri_run_move_actions_attempted_total
+petri_run_signal_writes_total
 petri_run_mutation_reachable_target_total
 petri_run_mutation_unreachable_target_total
 petri_run_mutation_executed_target_total
@@ -153,6 +154,16 @@ petri_run_predation_kills_total
 petri_run_give_actions_attempted_total
 petri_run_give_actions_transferred_total
 petri_run_give_actions_rejected_total
+petri_run_pick_up_actions_attempted_total
+petri_run_pick_up_actions_applied_total
+petri_run_pick_up_actions_rejected_total
+petri_run_place_actions_attempted_total
+petri_run_place_actions_applied_total
+petri_run_place_actions_rejected_total
+petri_run_pick_up_by_slot_total
+petri_run_place_by_slot_total
+petri_run_material_flows
+petri_run_barrier_flows_total
 petri_run_deaths_total
 petri_run_deaths_by_cause_total
 petri_run_reproductive_success_creatures_observed_total
@@ -185,6 +196,9 @@ petri_run_mutation_outcome_summary_blocked_move_total
 petri_run_mutation_outcome_summary_invalid_reproduce_total
 petri_run_mutation_outcome_summary_invalid_action_total
 petri_tick_actions
+petri_tick_food_carried_by_type
+petri_tick_barriers_carried
+petri_tick_barrier_cells
 petri_tick_predation_kills
 petri_tick_compute_total_mean
 petri_tick_compute_total_min
@@ -221,6 +235,8 @@ petri_tick_learned_scale_drift
 petri_tick_learned_scales_at_bound
 petri_tick_plastic_edges_by_retention
 petri_tick_learned_scales_by_retention
+petri_tick_plastic_edges_by_reward_source
+petri_tick_learned_scales_by_reward_source
 petri_tick_sensor_declared
 petri_tick_sensor_wired
 petri_tick_sensor_read
@@ -229,8 +245,10 @@ petri_tick_sensor_read
 # Families over maps that hold only the keys a run met: those the workload
 # (seed 7, T ticks, telemetry/overhead-world.json) gives a key. It gives none
 # to mutation_events_skipped_total_by_operator,
-# mutation_skip_reasons_total_by_operator or four of the six reader-state
-# maps; a change in simulation behavior can change this list.
+# mutation_skip_reasons_total_by_operator,
+# mutation_added_node_world_inputs_by_operator (T28.F01 bucket draws 0..34)
+# or four of the six reader-state maps; a change in simulation behavior can
+# change this list.
 keyed_names='
 petri_run_bundles_created_total
 petri_run_mutation_events_attempted_by_domain_total
@@ -240,7 +258,6 @@ petri_run_mutation_events_applied_by_operator_total
 petri_run_mutation_events_skipped_by_reason_total
 petri_run_mutation_operator_funnel_total
 petri_run_mutation_added_node_input_classes_by_operator_total
-petri_run_mutation_added_node_world_inputs_by_operator_total
 petri_run_mutation_value_carriers_observed_total
 petri_run_mutation_value_survival_ticks_sum_total
 petri_run_mutation_value_offspring_spawned_sum_total
@@ -290,6 +307,8 @@ petri_run_eat_actions_failed_by_type_total
 petri_run_move_actions_blocked_by_cause_total
 petri_run_predation_actions_by_result_total
 petri_run_give_actions_by_result_total
+petri_run_pick_up_actions_by_result_total
+petri_run_place_actions_by_result_total
 '
 
 get() {

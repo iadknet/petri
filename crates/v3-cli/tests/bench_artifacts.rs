@@ -209,13 +209,98 @@ fn value_digest(value: &serde_json::Value) -> String {
     format!("sha256:{}", artifacts::sha256(&canonical))
 }
 
-/// Undoes T29.F02 on the resolved goal recipes: restoring
+/// Undoes T28.F02 on the resolved goal recipes: removing Orchards' one
+/// terrain entry, the boulder scatter, recovers the T28.F01 identities,
+/// whose configs it returns.
+fn undo_t28_f02(
+    mut configs: [v3_core::config::SimulationConfig; 3],
+) -> [v3_core::config::SimulationConfig; 3] {
+    let orchards = &mut configs[0].world.terrain;
+    assert_eq!(orchards.len(), 1, "Orchards' boulder scatter");
+    orchards.clear();
+    assert_eq!(
+        configs.each_ref().map(v3_core::config::config_digest),
+        [
+            "sha256:01c84bac062e29a3d54325135f54eb122d51b44981d0ed5d6cc7fee1b358e92e",
+            "sha256:ffa2133768eac62a68c0172774cb05668bd3f68ac1d8b4753752a42860f2e4f5",
+            "sha256:1626d6260cd0dc571c2f61336e0c4348d5b61385cffdd3c03f3c84697aa35ac4",
+        ]
+    );
+    configs
+}
+
+/// Undoes T28.F01 on the resolved goal recipes: removing
+/// `energy.costs.handling_cost` and `energy.costs.load_per_slot` (both 0.05)
+/// recovers the T29.F04 digests, whose values it returns.
+fn undo_t28_f01(configs: [v3_core::config::SimulationConfig; 3]) -> [Value; 3] {
+    let values = configs.map(|config| {
+        let mut value = serde_json::to_value(config).unwrap();
+        let costs = value["energy"]["costs"].as_object_mut().unwrap();
+        for key in ["handling_cost", "load_per_slot"] {
+            assert_eq!(costs.remove(key), Some(json!(0.05_f32)), "{key}");
+        }
+        value
+    });
+    assert_eq!(
+        values.each_ref().map(value_digest),
+        [
+            "sha256:e70140ed1bf2b6e42d52722358be6f59be3434889d3ae20f0ae9fea58509f516",
+            "sha256:fd139bf653c0995248d5d653e74e07744ca51bc551852f377944a9948b7e99c5",
+            "sha256:4968edc24a08c5f184162015f4ef587145545dd8637f59b8cd8c2d83e9cffd8d",
+        ]
+    );
+    values
+}
+
+/// Undoes T29.F04 on the T29.F04 values: removing
+/// `mutation.body_per_unit_rate` (the sweep's 0.1) recovers the T29.F03
+/// digests, whose values it returns.
+fn undo_t29_f04(values: [Value; 3]) -> [Value; 3] {
+    let values = values.map(|mut value| {
+        let mutation = value["mutation"].as_object_mut().unwrap();
+        assert_eq!(mutation.remove("body_per_unit_rate"), Some(json!(0.1)));
+        value
+    });
+    assert_eq!(
+        values.each_ref().map(value_digest),
+        [
+            "sha256:b608cd43f4d8e5689234545188b98038e2b9eebf1afae4b1869f62dfaaced80b",
+            "sha256:c5102b6317c1e34835dd2d2dda26767c3879a911d4bc64f24e2926ea95755da3",
+            "sha256:b04e7b79f2d079d6effddcbe3f88fd29098b058fa03eb8200f76b811b7d1d32d",
+        ]
+    );
+    values
+}
+
+/// Undoes T29.F03 on the T29.F03 values: restoring
+/// `mutation.per_unit_rate` `0.485 / 85` recovers the T29.F02 digests,
+/// whose values it returns.
+fn undo_t29_f03(values: [Value; 3]) -> [Value; 3] {
+    let values = values.map(|mut value| {
+        let mutation = value["mutation"].as_object_mut().unwrap();
+        assert_eq!(
+            mutation.insert("per_unit_rate".into(), json!(0.485 / 85.0)),
+            Some(json!(0.485 / 87.0))
+        );
+        value
+    });
+    assert_eq!(
+        values.each_ref().map(value_digest),
+        [
+            "sha256:bb8a5f0f04e12c6cca90d9184a7f23dae6a18f26c3ebc4110b9b4fa61f41d377",
+            "sha256:38b8cae6a9a527fa5c5fa48148b55cd880c3e9a4d01e470ac51aa7f711f89153",
+            "sha256:f8dd35e69e8387a382e5e380b1949dfc0e960b553cdeea72d72e0047222d072d",
+        ]
+    );
+    values
+}
+
+/// Undoes T29.F02 on the T29.F02 values: restoring
 /// `mutation.per_unit_rate` 0.0060625 (`0.485 / 80`) and the per-birth
 /// `chance` 0.1 of `mutation.capacity` and `mutation.share` recovers the
 /// T25.F11 digests, whose values it returns.
-fn undo_t29_f02(configs: [v3_core::config::SimulationConfig; 3]) -> [Value; 3] {
-    let values = configs.map(|config| {
-        let mut value = serde_json::to_value(config).unwrap();
+fn undo_t29_f02(values: [Value; 3]) -> [Value; 3] {
+    let values = values.map(|mut value| {
         let mutation = value["mutation"].as_object_mut().unwrap();
         assert_eq!(
             mutation.insert("per_unit_rate".into(), json!(0.006_062_5)),
@@ -418,7 +503,19 @@ fn undo_t25_f02(values: [Value; 3]) -> [Value; 3] {
 /// agreeing runs: the resolved `mutation.per_unit_rate` is `0.485 / 85` and
 /// `mutation.capacity` and `mutation.share` drop `chance` (b3fb34a7... ->
 /// bb8a5f0f..., 46e16952... -> 38b8cae6..., d04db7ab... -> f8dd35e6...);
-/// [`undo_t29_f02`] recovers them.
+/// [`undo_t29_f02`] recovers them. T29.F03 re-pinned all three after two
+/// agreeing runs: the resolved `mutation.per_unit_rate` is `0.485 / 87`
+/// (bb8a5f0f... -> b608cd43..., 38b8cae6... -> c5102b63..., f8dd35e6... ->
+/// b04e7b79...); [`undo_t29_f03`] recovers them. T29.F04 re-pinned all
+/// three: the resolved `mutation` adds `body_per_unit_rate` at the sweep's
+/// 0.1 (b608cd43... -> e70140ed..., c5102b63... -> fd139bf6..., b04e7b79... ->
+/// 4968edc2...); [`undo_t29_f04`] recovers them. T28.F01 re-pinned all
+/// three after two agreeing runs: the resolved `energy.costs` adds
+/// `handling_cost` and `load_per_slot` at 0.05 (e70140ed... -> 01c84bac...,
+/// fd139bf6... -> ffa21337..., 4968edc2... -> 1626d626...); [`undo_t28_f01`]
+/// recovers them. T28.F02 re-pinned Orchards alone: its recipe gains one
+/// terrain entry, the boulder scatter (01c84bac... -> 9b558be3...); Canyon
+/// and Confluence hold. [`undo_t28_f02`] recovers it.
 #[test]
 fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     let configs = GOAL_RECIPE_NAMES.map(resolve_checked_in_recipe);
@@ -434,14 +531,16 @@ fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
     assert_eq!(
         actual,
         [
-            "sha256:bb8a5f0f04e12c6cca90d9184a7f23dae6a18f26c3ebc4110b9b4fa61f41d377",
-            "sha256:38b8cae6a9a527fa5c5fa48148b55cd880c3e9a4d01e470ac51aa7f711f89153",
-            "sha256:f8dd35e69e8387a382e5e380b1949dfc0e960b553cdeea72d72e0047222d072d",
+            "sha256:9b558be3585807f225c88df1a2fc9d3dd9ffb7b09c17d3b3720322cd582dc591",
+            "sha256:ffa2133768eac62a68c0172774cb05668bd3f68ac1d8b4753752a42860f2e4f5",
+            "sha256:1626d6260cd0dc571c2f61336e0c4348d5b61385cffdd3c03f3c84697aa35ac4",
         ]
     );
 
     let input_values = undo_t25_f02(undo_t25_f08(undo_t26_f02(undo_t27_f03(undo_t25_f11(
-        undo_t29_f02(configs),
+        undo_t29_f02(undo_t29_f03(undo_t29_f04(undo_t28_f01(undo_t28_f02(
+            configs,
+        ))))),
     )))));
     assert_eq!(
         input_values.each_ref().map(value_digest),
@@ -596,6 +695,111 @@ fn checked_in_goal_recipe_identities_are_unchanged_by_json_precision() {
             "sha256:48722f834746b54ff6964afdb406dc69e321fa2946ebf4571d6977a609bba9b2",
         ]
     );
+}
+
+/// The synthetic report with a living checkpoint carrying the readings
+/// T27.F02 added: a `sensor_census` world-input `read`, a `bundles-v3`
+/// wiring's `sources` and the `signals` block.
+fn t27_f02_source() -> Value {
+    let mut raw: Value = serde_json::from_slice(&synthetic_full_report()).unwrap();
+    let sample = &mut raw["deterministic"]["goal_indicators"]["population_persistence"]["per_seed"]
+        [1]["samples"][0];
+    sample["sensor_census"] = json!({
+        "world_inputs": [{"key": "FoodHere:0", "creatures": 1, "read": 1}],
+        "decision_inputs": [],
+        "creatures_reading_shared_memory": 0,
+        "creatures_with_stateful_node": 0,
+        "creatures_with_any_stateful_read": 0,
+    });
+    sample["bundles"] = json!({
+        "version": "bundles-v3", "creatures": 1, "carriers": 1,
+        "wirings": {"plain": {"bundles": 1, "genomic_nonzero": 1, "members": 16,
+            "own_nonzero": 0, "unreachable": 0,
+            "sources": {"NearbyCreature": {"bundles": 1, "genomic_nonzero": 1, "members": 16}}}},
+        "created": {}, "rows": [], "learning": {},
+    });
+    sample["signals"] = json!({"version": "signals-v1", "creatures": 1, "channels": [
+        {"channel": 0, "writers": 1, "nonzero": 1, "mean": "0.250000",
+         "variance": "0.000000", "writes": 3}]});
+    raw
+}
+
+/// Undoes T27.F02 on a full report's checkpoints: removing every world-input
+/// `read`, every bundle wiring's `sources` (back to `bundles-v2`) and the
+/// `signals` block recovers the report shape written before T27.F02.
+fn undo_t27_f02(mut raw: Value) -> Value {
+    for seed in raw["deterministic"]["goal_indicators"]["population_persistence"]["per_seed"]
+        .as_array_mut()
+        .unwrap()
+    {
+        for sample in seed["samples"].as_array_mut().unwrap() {
+            let sample = sample.as_object_mut().unwrap();
+            if let Some(census) = sample.get_mut("sensor_census") {
+                for row in census["world_inputs"].as_array_mut().unwrap() {
+                    assert!(row.as_object_mut().unwrap().remove("read").is_some());
+                }
+            }
+            if let Some(bundles) = sample.get_mut("bundles") {
+                bundles["version"] = json!("bundles-v2");
+                for wiring in bundles["wirings"].as_object_mut().unwrap().values_mut() {
+                    assert!(wiring.as_object_mut().unwrap().remove("sources").is_some());
+                }
+            }
+            sample.remove("signals");
+        }
+    }
+    raw
+}
+
+/// The T27.F02 readings of the living checkpoint of `deterministic`:
+/// `read`, `sources` and `signals`, each `None` where absent.
+fn t27_f02_readings(deterministic: &Value) -> [Option<Value>; 3] {
+    let sample =
+        &deterministic["goal_indicators"]["population_persistence"]["per_seed"][1]["samples"][0];
+    [
+        sample["sensor_census"]["world_inputs"][0]
+            .get("read")
+            .cloned(),
+        sample["bundles"]["wirings"]["plain"]
+            .get("sources")
+            .cloned(),
+        sample.get("signals").cloned(),
+    ]
+}
+
+/// A report written before T27.F02 loads, compares and converts, and each
+/// of its absent T27.F02 readings stays absent through the typed report and
+/// the summary rather than becoming a default; the current shape keeps them.
+#[test]
+fn t27_f02_readings_stay_absent_in_a_report_that_predates_them() {
+    let current = t27_f02_source();
+    let historical = undo_t27_f02(current.clone());
+    for (source, present) in [(current, true), (historical, false)] {
+        let dir = Temp::new();
+        let raw_path = dir.0.join("raw.json");
+        let summary_path = dir.0.join("summary.json");
+        let raw = serde_json::to_vec(&source).unwrap();
+        std::fs::write(&raw_path, &raw).unwrap();
+        let report: bench::Report = serde_json::from_slice(&raw).unwrap();
+        let typed = serde_json::to_value(&report).unwrap();
+        artifacts::convert(&raw_path, &summary_path, &provenance()).unwrap();
+        let summary: Value =
+            serde_json::from_slice(&std::fs::read(&summary_path).unwrap()).unwrap();
+        let stored = t27_f02_readings(&source["deterministic"]);
+        assert!(stored.iter().all(|reading| reading.is_some() == present));
+        assert_eq!(t27_f02_readings(&summary["deterministic"]), stored);
+        // The typed report keeps `read` and `sources` as stored; it writes an
+        // absent `signals` as `null`, as it writes every absent sample block,
+        // which is why conversion projects the stored JSON.
+        let [read, sources, signals] = t27_f02_readings(&typed["deterministic"]);
+        assert_eq!([read, sources], [stored[0].clone(), stored[1].clone()]);
+        assert_eq!(signals, stored[2].clone().or(Some(Value::Null)));
+        assert!(assert_offline_reference_parity(
+            &report,
+            &raw_path,
+            &summary_path
+        ));
+    }
 }
 
 /// Every checked-in goal world carries grazing at the production defaults
@@ -1575,11 +1779,11 @@ fn world_mutation_effects_keeps_page_reads() {
     let founder = &kept["cohorts"][0];
     assert_eq!(founder["totals"], block["cohorts"][0]["totals"]);
     assert_eq!(founder["operators"], block["cohorts"][0]["operators"]);
-    // T29.F02: the founder is 85 units, 80 brain and 5 body (T25.F02: 80;
-    // 97 before it).
+    // T29.F03: the founder is 87 units, 80 brain and 7 body (T29.F02: 85;
+    // T25.F02: 80; 97 before it).
     assert_eq!(
         founder["parents"],
-        json!([{"depth_or_generation": 0, "genome_size": 85}])
+        json!([{"depth_or_generation": 0, "genome_size": 87}])
     );
     assert!(founder["coverage"].get("parents_evaluated").is_none());
     // An Undefined cohort stays its reason string.

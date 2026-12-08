@@ -35,7 +35,7 @@ This document does not define:
 
 Canonical creature identity state (T29.F02) is split by role:
 
-- `kin_tag: u32` is a body gene, one of the five genes of the body chromosome
+- `kin_tag: u32` is a body gene, one of the seven genes of the body chromosome
   (`BodyGenome`, `crates/v3-core/src/genome/body.rs`) that `CreatureGenome`
   carries; it costs one genome unit like any gene.
 - `lineage_id: u32` is provenance: `Provenance::lineage_id`
@@ -88,7 +88,8 @@ Canonical rules:
 - child's genome is a copy of the parent's, so it starts with the parent's
   `kin_tag`;
 - the body chromosome's own supply (`v3-mutation-spec.md`, body chromosome)
-  draws `Binomial(5, per_unit_rate)` body events after the brain's, each on a
+  draws its body events after the brain's, one trial per body gene at
+  `body_per_unit_rate` ([`v3-runtime-config-spec.md` Section 3](v3-runtime-config-spec.md#3-mutation-tuning-fields-canonical)), each event on a
   uniformly drawn gene; each `KinTag` event mutates `kin_tag` by the rule in
   Section 5, whatever the brain's events did.
 

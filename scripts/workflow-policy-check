@@ -1,0 +1,121 @@
+#!/bin/sh
+# Workflow policy: read-only workflow permissions, pinned actions, and no
+# job-level permissions except the Dependabot merge pair in ci.yml (SECURITY.md).
+set -eu
+
+fail() {
+  printf 'policy-check: %s\n' "$*" >&2
+  exit 1
+}
+
+[ "$#" -le 1 ] || { printf 'Usage: scripts/workflow-policy-check [workflow-directory]\n' >&2; exit 2; }
+workflow_dir=${1:-.github/workflows}
+
+# The only job-level permissions allowed anywhere, as "job|permission" lines.
+dependabot_permissions='dependabot-metadata|permissions:
+dependabot-metadata|pull-requests: read
+dependabot-merge|permissions:
+dependabot-merge|contents: write
+dependabot-merge|pull-requests: read'
+
+# Prints one record per line for the jobs of a workflow:
+#   job|<name>            every job
+#   permission|<job>|<text>  a job-level permissions key and each line under it
+#   need|<job>|<name>     each entry of a job's needs
+workflow_records() {
+  awk '
+    function indentation(text, i) {
+      for (i = 1; i <= length(text); i++) {
+        if (substr(text, i, 1) != " ") return i - 1
+      }
+      return length(text)
+    }
+    function emit_needs(text, count, parts, i) {
+      gsub(/[][[:space:]]/, "", text)
+      count = split(text, parts, ",")
+      for (i = 1; i <= count; i++) if (parts[i] != "") print "need|" job "|" parts[i]
+    }
+    /^[[:space:]]*($|#)/ { next }
+    {
+      indent = indentation($0)
+      text = substr($0, indent + 1)
+      sub(/[[:space:]]+#.*$/, "", text)
+      if (!in_jobs) {
+        if (indent == 0 && text ~ /^jobs:$/) {
+          in_jobs = 1
+          job_indent = -1
+        }
+        next
+      }
+      if (indent == 0) {
+        in_jobs = 0
+        next
+      }
+      if (job_indent < 0) job_indent = indent
+      if (indent == job_indent) {
+        job = text
+        sub(/:.*$/, "", job)
+        print "job|" job
+        if (text ~ /[{,][[:space:]]*permissions[[:space:]]*:/) print "permission|" job "|" text
+        property_indent = -1
+        block = ""
+        next
+      }
+      if (property_indent < 0 || indent < property_indent) property_indent = indent
+      if (indent == property_indent) {
+        block = ""
+        if (text ~ /^permissions:/) {
+          block = "permission"
+          print "permission|" job "|" text
+        } else if (text ~ /^needs:/) {
+          block = "need"
+          sub(/^needs:[[:space:]]*/, "", text)
+          emit_needs(text)
+        }
+        next
+      }
+      if (block == "permission") print "permission|" job "|" text
+      if (block == "need") {
+        sub(/^-[[:space:]]*/, "", text)
+        emit_needs(text)
+      }
+    }
+  ' "$1"
+}
+
+for workflow in "$workflow_dir"/*.yml "$workflow_dir"/*.yaml; do
+  [ -f "$workflow" ] || continue
+  grep -Eq '^permissions:$' "$workflow" || fail "$workflow lacks explicit permissions"
+  grep -Eq '^  contents: read$' "$workflow" || fail "$workflow does not use read-only contents permission"
+  if awk '
+    /^permissions:[[:space:]]*(#.*)?$/ { in_permissions = 1; next }
+    in_permissions && /^[^[:space:]]/ { in_permissions = 0 }
+    in_permissions && /^[[:space:]]+[A-Za-z-]+:[[:space:]]*write([[:space:]]*#.*)?$/ { found = 1 }
+    END { exit found ? 0 : 1 }
+  ' "$workflow"; then
+    fail "$workflow grants a write permission at workflow level"
+  fi
+
+  records=$(workflow_records "$workflow")
+  job_permissions=$(printf '%s\n' "$records" | sed -n 's/^permission|//p')
+  if [ -n "$job_permissions" ]; then
+    [ "${workflow##*/}" = ci.yml ] && [ "$job_permissions" = "$dependabot_permissions" ] ||
+      fail "$workflow contains job-level permissions other than the exact Dependabot merge pair in ci.yml"
+  fi
+  if printf '%s\n' "$records" | grep -qx 'job|dependabot-metadata'; then
+    other_jobs=$(printf '%s\n' "$records" | sed -n 's/^job|//p' | grep -vx -e dependabot-metadata -e dependabot-merge | sort)
+    needed_jobs=$(printf '%s\n' "$records" | sed -n 's/^need|dependabot-metadata|//p' | sort)
+    [ "$other_jobs" = "$needed_jobs" ] ||
+      fail "$workflow: dependabot-metadata must need every other job, so a merge waits for all of CI"
+  fi
+
+  uses_lines=$(sed -n 's/^[[:space:]]*-\{0,1\}[[:space:]]*uses[[:space:]]*:[[:space:]]*\([^ #]*\).*/\1/p' "$workflow")
+  if [ -n "$uses_lines" ]; then
+    printf '%s\n' "$uses_lines" | while IFS= read -r action; do
+      printf '%s\n' "$action" | grep -Eq '@[0-9a-f]{40}$' || {
+        printf 'policy-check: %s contains an unpinned action: %s\n' "$workflow" "$action" >&2
+        exit 1
+      }
+    done || exit 1
+  fi
+done

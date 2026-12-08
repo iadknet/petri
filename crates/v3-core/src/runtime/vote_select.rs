@@ -126,7 +126,7 @@ mod tests {
             selection.best[VoteKind::Move.index()],
             VoteSink::Directed(DirectedVoteKind::Move, 2)
         );
-        let second = select(&votes, &[1, 0, 0, 0, 0], Some(VoteKind::Eat), N);
+        let second = select(&votes, &[1, 0, 0, 0, 0, 0, 0], Some(VoteKind::Eat), N);
         assert_eq!(second.winner, Some(VoteKind::Move));
         assert_eq!(
             second.best[VoteKind::Move.index()],
@@ -150,7 +150,7 @@ mod tests {
         );
         // An incumbent that is not tied at the top does not win.
         assert_eq!(
-            select(&votes, &[0, 1, 0, 0, 0], Some(VoteKind::Move), N).winner,
+            select(&votes, &[0, 1, 0, 0, 0, 0, 0], Some(VoteKind::Move), N).winner,
             Some(VoteKind::Eat)
         );
     }
@@ -160,7 +160,7 @@ mod tests {
         let votes = votes_with(&[(VoteSink::Terminate, 5.0), (VoteSink::Decide, 5.0)]);
         assert_eq!(select(&votes, &[0; VOTE_KIND_COUNT], None, N).winner, None);
         let votes = votes_with(&[(VoteSink::Directed(DirectedVoteKind::Move, 1), 1.0)]);
-        assert_eq!(select(&votes, &[0, 1, 0, 0, 0], None, N).winner, None);
+        assert_eq!(select(&votes, &[0, 1, 0, 0, 0, 0, 0], None, N).winner, None);
     }
 
     #[test]
@@ -257,7 +257,7 @@ mod tests {
         #[test]
         fn selection_matches_the_commit_rule_definition(
             votes in prop::collection::vec(any_vote(), VOTE_SINK_COUNT),
-            bars in prop::array::uniform5(0u32..4),
+            bars in prop::array::uniform7(0u32..4),
             previous in prop::option::of(0usize..VOTE_KIND_COUNT),
             heading in 0usize..8,
         ) {
@@ -302,7 +302,7 @@ mod tests {
         #[test]
         fn an_unwired_drive_under_north_is_the_lowest_index_rule(
             votes in prop::collection::vec(any_vote(), VOTE_SINK_COUNT),
-            bars in prop::array::uniform5(0u32..4),
+            bars in prop::array::uniform7(0u32..4),
             previous in prop::option::of(0usize..VOTE_KIND_COUNT),
         ) {
             let mut votes: VoteVector = votes.try_into().unwrap();

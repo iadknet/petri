@@ -4,16 +4,15 @@
 //! VM programs and graph backends. Used by mutation operators, and available
 //! for sexual reproduction, visualization, and selective reproduction.
 
-use rand::Rng;
-
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::collections::HashSet;
 use std::collections::VecDeque;
 
-use crate::contracts::NodeId;
+use crate::contracts::{NodeId, SIGNAL_CHANNEL_COUNT};
 
 use super::cgp_analysis;
+use super::vm_isa::{OperandRole, OperandValue, VmEffect};
 use super::{BackendDef, CreatureGenome, VmInstruction};
 
 /// A detected functional gene: a set of indices within a backend array.
@@ -26,49 +25,13 @@ pub struct DetectedGene {
 
 // ── VM analysis helpers ─────────────────────────────────────────────────────
 
-/// Returns the `dst` register if the instruction writes one, `None` otherwise.
+/// The instruction's declared [`OperandRole::RegisterWrite`] register, if any.
+#[inline]
+#[must_use]
 pub fn vm_register_write(instr: &VmInstruction) -> Option<u8> {
-    match instr {
-        VmInstruction::LoadConst { dst, .. }
-        | VmInstruction::Move { dst, .. }
-        | VmInstruction::Add { dst, .. }
-        | VmInstruction::Sub { dst, .. }
-        | VmInstruction::Mul { dst, .. }
-        | VmInstruction::Div { dst, .. }
-        | VmInstruction::Min { dst, .. }
-        | VmInstruction::Max { dst, .. }
-        | VmInstruction::Abs { dst, .. }
-        | VmInstruction::Neg { dst, .. }
-        | VmInstruction::Clamp01 { dst, .. }
-        | VmInstruction::CmpGt { dst, .. }
-        | VmInstruction::CmpLt { dst, .. }
-        | VmInstruction::CmpEq { dst, .. }
-        | VmInstruction::And { dst, .. }
-        | VmInstruction::Or { dst, .. }
-        | VmInstruction::Not { dst, .. }
-        | VmInstruction::ToI32 { dst, .. }
-        | VmInstruction::ToU8 { dst, .. }
-        | VmInstruction::ToBool { dst, .. }
-        | VmInstruction::ReadInput { dst, .. }
-        | VmInstruction::ReadActionQueueLength { dst, .. }
-        | VmInstruction::ReadActionQueueType { dst, .. }
-        | VmInstruction::ReadActionQueueParam { dst, .. }
-        | VmInstruction::LoadSlot { dst, .. }
-        | VmInstruction::LoadSlotImm { dst, .. }
-        | VmInstruction::LoadSlotPrev { dst, .. } => Some(*dst),
-        VmInstruction::Noop
-        | VmInstruction::Halt
-        | VmInstruction::Jump { .. }
-        | VmInstruction::JumpIfZero { .. }
-        | VmInstruction::WriteInternalPayload { .. }
-        | VmInstruction::WriteActionParam { .. }
-        | VmInstruction::AddVote { .. }
-        | VmInstruction::WriteRouteGate { .. }
-        | VmInstruction::SetPriorityBid { .. }
-        | VmInstruction::StoreSlot { .. }
-        | VmInstruction::StoreSlotImm { .. }
-        | VmInstruction::ClearSlot { .. } => None,
-    }
+    instr
+        .operand(OperandRole::RegisterWrite)
+        .and_then(OperandValue::as_u8)
 }
 
 /// Safe bit-shift: returns `1u32 << reg` if `reg < 32`, else `0`.
@@ -82,65 +45,44 @@ pub fn vm_reg_bit(reg: u8) -> u32 {
     }
 }
 
-/// Returns a `u32` bitmask of registers read by the instruction.
+/// Returns a `u32` bitmask of registers read by the instruction: its declared
+/// [`OperandRole::RegisterRead`] and [`OperandRole::SlotRegister`] operands.
 /// Bit `i` set means register `i` is read.
+#[must_use]
 pub fn vm_register_read_mask(instr: &VmInstruction) -> u32 {
-    match instr {
-        VmInstruction::Noop | VmInstruction::Halt | VmInstruction::Jump { .. } => 0,
-        VmInstruction::LoadConst { .. }
-        | VmInstruction::LoadSlotImm { .. }
-        | VmInstruction::LoadSlotPrev { .. }
-        | VmInstruction::ClearSlot { .. }
-        | VmInstruction::ReadActionQueueLength { .. } => 0,
-        VmInstruction::Move { src, .. }
-        | VmInstruction::Abs { src, .. }
-        | VmInstruction::Neg { src, .. }
-        | VmInstruction::Clamp01 { src, .. }
-        | VmInstruction::Not { src, .. }
-        | VmInstruction::ToI32 { src, .. }
-        | VmInstruction::ToU8 { src, .. }
-        | VmInstruction::ToBool { src, .. } => vm_reg_bit(*src),
-        VmInstruction::ReadInput { .. } => 0,
-        VmInstruction::Add { a, b, .. }
-        | VmInstruction::Sub { a, b, .. }
-        | VmInstruction::Mul { a, b, .. }
-        | VmInstruction::Div { a, b, .. }
-        | VmInstruction::Min { a, b, .. }
-        | VmInstruction::Max { a, b, .. }
-        | VmInstruction::CmpGt { a, b, .. }
-        | VmInstruction::CmpLt { a, b, .. }
-        | VmInstruction::And { a, b, .. }
-        | VmInstruction::Or { a, b, .. } => vm_reg_bit(*a) | vm_reg_bit(*b),
-        VmInstruction::CmpEq { a, b, eps, .. } => {
-            vm_reg_bit(*a) | vm_reg_bit(*b) | vm_reg_bit(*eps)
-        }
-        VmInstruction::JumpIfZero { cond, .. } => vm_reg_bit(*cond),
-        VmInstruction::WriteInternalPayload { src, .. }
-        | VmInstruction::WriteActionParam { src, .. }
-        | VmInstruction::AddVote { src, .. }
-        | VmInstruction::WriteRouteGate { src, .. }
-        | VmInstruction::SetPriorityBid { src }
-        | VmInstruction::StoreSlotImm { src, .. } => vm_reg_bit(*src),
-        VmInstruction::LoadSlot { slot_reg, .. } => vm_reg_bit(*slot_reg),
-        VmInstruction::StoreSlot { slot_reg, src } => vm_reg_bit(*slot_reg) | vm_reg_bit(*src),
-        VmInstruction::ReadActionQueueType { index_src, .. } => vm_reg_bit(*index_src),
-        VmInstruction::ReadActionQueueParam { index_src, .. } => vm_reg_bit(*index_src),
-    }
+    instr
+        .operands()
+        .into_iter()
+        .filter(|(role, _)| role.reads_register())
+        .filter_map(|(_, value)| value.as_u8())
+        .fold(0, |mask, register| mask | vm_reg_bit(register))
 }
 
-/// Returns true if the instruction is an "output" (side-effecting write).
+/// Returns true if the instruction is an "output" (side-effecting write):
+/// its declared effect is a write.
+#[inline]
+#[must_use]
 pub fn vm_is_output_instruction(instr: &VmInstruction) -> bool {
-    matches!(
-        instr,
-        VmInstruction::WriteInternalPayload { .. }
-            | VmInstruction::WriteActionParam { .. }
-            | VmInstruction::AddVote { .. }
-            | VmInstruction::WriteRouteGate { .. }
-            | VmInstruction::SetPriorityBid { .. }
-            | VmInstruction::StoreSlot { .. }
-            | VmInstruction::StoreSlotImm { .. }
-            | VmInstruction::ClearSlot { .. }
-    )
+    instr.effect().is_write()
+}
+
+/// The instruction that ends a dispatch when control flow reaches it: its
+/// declared effect is terminal.
+#[inline]
+#[must_use]
+pub fn vm_is_terminal_instruction(instr: &VmInstruction) -> bool {
+    instr.effect() == VmEffect::Terminal
+}
+
+/// The program counter a jump at `pc` with `offset` lands on: `offset` is
+/// signed relative to the instruction after the jump and wraps modulo
+/// `program_len` (`rem_euclid`). The interpreter and the program edits'
+/// jump-reference repair read this one definition.
+#[inline]
+#[must_use]
+pub fn vm_jump_target(pc: usize, offset: i32, program_len: usize) -> usize {
+    let provisional = pc as i64 + 1 + i64::from(offset);
+    provisional.rem_euclid(program_len as i64) as usize
 }
 
 // ── VM slice functions ──────────────────────────────────────────────────────
@@ -175,25 +117,6 @@ pub fn vm_backward_slice(program: &[VmInstruction], anchor_idx: usize) -> Option
     })
 }
 
-/// Backward-slice from a randomly chosen output instruction.
-#[must_use]
-pub fn vm_backward_slice_random(
-    program: &[VmInstruction],
-    rng: &mut impl Rng,
-) -> Option<DetectedGene> {
-    let outputs: Vec<usize> = program
-        .iter()
-        .enumerate()
-        .filter(|(_, instr)| vm_is_output_instruction(instr))
-        .map(|(i, _)| i)
-        .collect();
-    if outputs.is_empty() {
-        return None;
-    }
-    let anchor = outputs[rng.gen_range(0..outputs.len())];
-    vm_backward_slice(program, anchor)
-}
-
 /// Forward-slice from a seed instruction (must write a register).
 ///
 /// Traces register dependencies forward through the program, collecting
@@ -222,25 +145,6 @@ pub fn vm_forward_slice(program: &[VmInstruction], seed_idx: usize) -> Option<De
     Some(DetectedGene {
         indices: gene_indices,
     })
-}
-
-/// Forward-slice from a randomly chosen register-writing instruction.
-#[must_use]
-pub fn vm_forward_slice_random(
-    program: &[VmInstruction],
-    rng: &mut impl Rng,
-) -> Option<DetectedGene> {
-    let writers: Vec<usize> = program
-        .iter()
-        .enumerate()
-        .filter(|(_, instr)| vm_register_write(instr).is_some())
-        .map(|(i, _)| i)
-        .collect();
-    if writers.is_empty() {
-        return None;
-    }
-    let seed_idx = writers[rng.gen_range(0..writers.len())];
-    vm_forward_slice(program, seed_idx)
 }
 
 /// The reachable mesh nodes that lie on a cycle: every node the mesh can
@@ -505,15 +409,17 @@ pub fn functional_complexity(genome: &CreatureGenome) -> u32 {
                 let mut live_consts = HashSet::new();
                 let mut consumed_refs = HashSet::new();
                 for &idx in &live {
-                    match &vm.program[idx] {
-                        VmInstruction::LoadConst { const_idx, .. } => {
-                            live_consts.insert(*const_idx);
-                        }
-                        VmInstruction::ReadInput { ref_idx, .. } => {
-                            consumed_refs.insert(*ref_idx);
-                        }
-                        _ => {}
-                    }
+                    let instruction = &vm.program[idx];
+                    live_consts.extend(
+                        instruction
+                            .operand(OperandRole::Constant)
+                            .and_then(OperandValue::as_u8),
+                    );
+                    consumed_refs.extend(
+                        instruction
+                            .operand(OperandRole::InputReference)
+                            .and_then(OperandValue::as_u16),
+                    );
                 }
                 score += live_consts.len() as u32;
                 score += consumed_refs.len() as u32;
@@ -525,6 +431,36 @@ pub fn functional_complexity(genome: &CreatureGenome) -> u32 {
     }
 
     score
+}
+
+// ── Signal writers (T27.F02) ────────────────────────────────────────────────
+
+/// The signal channels `genome` writes on its `reachable` node indices, by
+/// channel: a wired `WriteSignal(c)` sink of a Graph node, or a `WriteSignal`
+/// of a VM program whose [`VmInstruction::signal_channel`] is `c`.
+#[must_use]
+pub fn signal_channels_written(
+    genome: &CreatureGenome,
+    reachable: &[usize],
+) -> [bool; SIGNAL_CHANNEL_COUNT] {
+    let mut written = [false; SIGNAL_CHANNEL_COUNT];
+    for &index in reachable {
+        match genome.nodes()[index].backend_def() {
+            BackendDef::Vm(vm) => {
+                for channel in vm.program.iter().filter_map(VmInstruction::signal_channel) {
+                    written[channel] = true;
+                }
+            }
+            BackendDef::Graph(def) => {
+                for sink in def.output_sinks() {
+                    if let super::cgp::OutputSinkKind::WriteSignal(channel) = sink.kind {
+                        written[usize::from(channel)] |= !sink.inputs.is_empty();
+                    }
+                }
+            }
+        }
+    }
+    written
 }
 
 #[cfg(test)]

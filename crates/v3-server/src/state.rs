@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use slotmap::Key;
 use tokio::sync::{broadcast, Mutex};
 use v3_core::config::SimulationConfig;
+use v3_core::contracts::ActionType;
 use v3_core::creature::colour::channels_to_rgb;
 use v3_core::ledger::DeathCause;
 use v3_core::neighborhood::clades::CladeCensus;
@@ -92,7 +93,7 @@ impl SimHandle {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[cfg_attr(test, derive(ts_rs::TS))]
 pub struct LastTickActions {
     #[serde(rename = "move")]
@@ -102,6 +103,8 @@ pub struct LastTickActions {
     pub noop: u32,
     pub steal: u32,
     pub give: u32,
+    pub pick_up: u32,
+    pub place: u32,
     pub predation_kills: u32,
 }
 
@@ -194,7 +197,7 @@ pub struct FramePayload {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS, Default))]
 pub struct HealthPayload {
     pub population: usize,
     pub mean_energy: f32,
@@ -321,6 +324,52 @@ pub struct WsFrame {
     pub predation_events: Vec<PredationEventSnapshot>,
 }
 
+#[cfg(test)]
+impl WsFrame {
+    /// A paused test frame at tick 12 over `frame`: its status and health
+    /// are zero apart from a mean energy of 5.0 and the population, the
+    /// frame's creature count.
+    pub(crate) fn paused_for_tests(frame: FramePayload) -> Self {
+        let population = frame.creatures.len();
+        Self {
+            tick: 12,
+            status: StatusPayload {
+                state: SimulationStatus::Paused,
+                population,
+                mean_energy: 5.0,
+                last_tick_actions: LastTickActions::default(),
+                reproduction_actions_attempted_total: 0,
+                reproduction_actions_spawned_total: 0,
+                reproduction_actions_rejected_total: 0,
+                predation_actions_attempted_total: 0,
+                predation_actions_transferred_total: 0,
+                predation_actions_rejected_total: 0,
+                predation_kills_total: 0,
+                give_actions_attempted_total: 0,
+                give_actions_transferred_total: 0,
+                give_actions_rejected_total: 0,
+                last_tick_compute_total_mean: 0.0,
+                last_tick_compute_total_min: 0.0,
+                last_tick_compute_total_max: 0.0,
+                last_tick_compute_vm_mean: 0.0,
+                last_tick_compute_graph_mean: 0.0,
+                last_tick_food_occupancy_depletion_mean: 0.0,
+                last_tick_food_occupancy_depletion_occupied_cells: 0,
+                last_tick_food_growth_suppressed_by_occupancy_depletion: 0.0,
+                last_tick_food_cells_with_type_inhibition: 0,
+                last_tick_food_growth_suppressed_by_type_inhibition: 0.0,
+            },
+            frame,
+            health: HealthPayload {
+                population,
+                mean_energy: 5.0,
+                ..HealthPayload::default()
+            },
+            predation_events: Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub sim: Arc<Mutex<SimHandle>>,
@@ -358,12 +407,14 @@ pub fn build_ws_frame(handle: &SimHandle) -> WsFrame {
         population: sim.creatures.len(),
         mean_energy,
         last_tick_actions: LastTickActions {
-            move_count: stats.last_tick_move,
-            eat: stats.last_tick_eat,
-            reproduce: stats.last_tick_reproduce,
-            noop: stats.last_tick_noop,
-            steal: stats.last_tick_steal,
-            give: stats.last_tick_give,
+            move_count: stats.last_tick_actions[ActionType::Move],
+            eat: stats.last_tick_actions[ActionType::Eat],
+            reproduce: stats.last_tick_actions[ActionType::Reproduce],
+            noop: stats.last_tick_actions[ActionType::NoOp],
+            steal: stats.last_tick_actions[ActionType::StealEnergy],
+            give: stats.last_tick_actions[ActionType::GiveEnergy],
+            pick_up: stats.last_tick_actions[ActionType::PickUp],
+            place: stats.last_tick_actions[ActionType::Place],
             predation_kills: stats.last_tick_predation_kills,
         },
         reproduction_actions_attempted_total: stats.reproduction_actions_attempted_total,

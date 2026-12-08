@@ -31,6 +31,7 @@ export type VmInstruction =
 	| { WriteInternalPayload: { slot_idx: number; src: number } }
 	| { WriteActionParam: { field_idx: number; src: number } }
 	| { AddVote: { sink: number; src: number } }
+	| { WriteSignal: { channel: number; src: number } }
 	| { WriteRouteGate: { slot: number; src: number } }
 	| { ReadActionQueueLength: { dst: number } }
 	| { ReadActionQueueType: { index_src: number; dst: number } }

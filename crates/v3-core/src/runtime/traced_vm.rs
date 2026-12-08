@@ -1,41 +1,23 @@
 //! Trace recording adapter for the shared VM execution loop.
 
 use crate::config::RuntimeConfig;
+use crate::contracts::InputReference;
 use crate::contracts::OUTPUT_SLOT_COUNT;
-use crate::contracts::{InputReference, SHARED_MEMORY_SLOTS};
+use crate::genome::analysis::vm_register_write;
 use crate::genome::{VmBackendDef, VmInstruction};
+use crate::runtime::dispatch::DispatchCtx;
 use crate::runtime::trace::domain::{SlotWrite, VmStepTrace, VmTrace};
-use crate::runtime::types::{MeshSideOutputs, NodeResult};
+use crate::runtime::types::NodeResult;
 use crate::runtime::vm::{execute_vm_node_impl, nr, VmTraceSink};
-use crate::sensors::perception::SensorSnapshot;
 
 /// Execute a VM backend node with trace recording.
-#[allow(clippy::too_many_arguments)]
 pub(crate) fn execute_vm_node_traced(
     def: &VmBackendDef,
     input_refs: &[InputReference],
-    upstream_slots: &[f32; OUTPUT_SLOT_COUNT],
-    energy: &mut f32,
-    energy_consumed: f32,
-    shared_memory: &mut [f32; SHARED_MEMORY_SLOTS],
-    prev_shared_memory: &[f32; SHARED_MEMORY_SLOTS],
-    sensors: &SensorSnapshot,
-    config: &RuntimeConfig,
-    side_outputs: &mut MeshSideOutputs,
+    dispatch: DispatchCtx<'_>,
 ) -> (NodeResult, VmTrace) {
-    execute_vm_node_impl(
-        def,
-        input_refs,
-        upstream_slots,
-        energy,
-        energy_consumed,
-        shared_memory,
-        prev_shared_memory,
-        sensors,
-        config,
-        side_outputs,
-        RecordingVmTraceSink::new(def, config),
-    )
+    let sink = RecordingVmTraceSink::new(def, dispatch.config);
+    execute_vm_node_impl(def, input_refs, dispatch, sink)
 }
 
 struct RecordingVmTraceSink {
@@ -108,7 +90,7 @@ impl VmTraceSink for RecordingVmTraceSink {
 
         self.steps.push(VmStepTrace {
             pc,
-            instruction: instruction.clone(),
+            instruction: *instruction,
             energy_cost,
             energy_after,
             register_changes,
@@ -132,37 +114,10 @@ impl VmTraceSink for RecordingVmTraceSink {
     }
 }
 
+/// The register `instruction` writes: its declared write, normalized by
+/// [`nr`].
 fn written_register(instruction: &VmInstruction, register_count: usize) -> Option<usize> {
-    match instruction {
-        VmInstruction::LoadConst { dst, .. }
-        | VmInstruction::Move { dst, .. }
-        | VmInstruction::Add { dst, .. }
-        | VmInstruction::Sub { dst, .. }
-        | VmInstruction::Mul { dst, .. }
-        | VmInstruction::Div { dst, .. }
-        | VmInstruction::Min { dst, .. }
-        | VmInstruction::Max { dst, .. }
-        | VmInstruction::Abs { dst, .. }
-        | VmInstruction::Neg { dst, .. }
-        | VmInstruction::Clamp01 { dst, .. }
-        | VmInstruction::CmpGt { dst, .. }
-        | VmInstruction::CmpLt { dst, .. }
-        | VmInstruction::CmpEq { dst, .. }
-        | VmInstruction::And { dst, .. }
-        | VmInstruction::Or { dst, .. }
-        | VmInstruction::Not { dst, .. }
-        | VmInstruction::ToI32 { dst, .. }
-        | VmInstruction::ToU8 { dst, .. }
-        | VmInstruction::ToBool { dst, .. }
-        | VmInstruction::ReadInput { dst, .. }
-        | VmInstruction::ReadActionQueueLength { dst, .. }
-        | VmInstruction::ReadActionQueueType { dst, .. }
-        | VmInstruction::ReadActionQueueParam { dst, .. }
-        | VmInstruction::LoadSlot { dst, .. }
-        | VmInstruction::LoadSlotImm { dst, .. }
-        | VmInstruction::LoadSlotPrev { dst, .. } => Some(nr(*dst, register_count)),
-        _ => None,
-    }
+    vm_register_write(instruction).map(|dst| nr(dst, register_count))
 }
 
 #[cfg(test)]

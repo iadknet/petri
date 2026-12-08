@@ -3,4 +3,10 @@
 /**
  * A directed vote kind (a bundle's kind, a directed sink's kind).
  */
-export type DirectedVoteKind = "Move" | "Reproduce" | "StealEnergy" | "GiveEnergy";
+export type DirectedVoteKind =
+	| "Move"
+	| "Reproduce"
+	| "StealEnergy"
+	| "GiveEnergy"
+	| "PickUp"
+	| "Place";

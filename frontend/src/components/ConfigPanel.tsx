@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { DeepPartial } from "../api/rest.ts";
 import { ApiRequestError, api } from "../api/rest.ts";
 import { useConfigStore } from "../stores/config.ts";
+import { loadMissingConfigSources, useConfigDefaultsStore } from "../stores/configDefaults.ts";
 import { useSimulationStore } from "../stores/simulation.ts";
 import { useStartupConfigStore } from "../stores/startupConfig.ts";
 import { describeApiFailure } from "../types/errors.ts";
@@ -16,6 +17,7 @@ import {
 import { LiveScopeContext } from "./config-panel/shared/Category.tsx";
 import { Icon } from "./config-panel/shared/Icon.tsx";
 import { StartupBaselineContext } from "./config-panel/shared/baseline.ts";
+import { ConfigDefaultsContext } from "./config-panel/shared/defaults.ts";
 import {
 	type ConfigFilter,
 	ConfigFilterContext,
@@ -54,6 +56,33 @@ function isTyping(target: EventTarget | null): boolean {
 	);
 }
 
+/**
+ * What a tab shows until the live config and the defaults projection have both
+ * arrived: no field and no placeholder value, and a Retry after a failed fetch.
+ */
+function ConfigSourcesLoading({ failed }: { failed: boolean }) {
+	return (
+		<div
+			data-testid="config-loading"
+			className="flex flex-col items-center gap-2 px-6 py-8 text-center"
+		>
+			<p role={failed ? "alert" : "status"} className="text-xs text-slate-400">
+				{failed ? "Settings could not be loaded from the server." : "Loading settings…"}
+			</p>
+			{failed && (
+				<button
+					type="button"
+					data-testid="config-loading-retry"
+					onClick={() => void loadMissingConfigSources()}
+					className="rounded border border-slate-700 px-2 py-1 text-[11px] text-slate-200 hover:border-slate-600 hover:bg-slate-800"
+				>
+					Retry
+				</button>
+			)}
+		</div>
+	);
+}
+
 export function ConfigPanel() {
 	const localDraft = useConfigStore((s) => s.localDraft);
 	const serverConfig = useConfigStore((s) => s.serverConfig);
@@ -70,6 +99,8 @@ export function ConfigPanel() {
 	const addFertilityLayer = useStartupConfigStore((s) => s.addFertilityLayer);
 	const updateFertilityLayerTarget = useStartupConfigStore((s) => s.updateFertilityLayerTarget);
 	const randomizeSeed = useStartupConfigStore((s) => s.randomizeSeed);
+	const defaults = useConfigDefaultsStore((s) => s.defaults);
+	const sourcesStatus = useConfigDefaultsStore((s) => s.status);
 
 	const [scope, setScopeState] = useState<Scope>(readScope);
 	const [query, setQuery] = useState("");
@@ -101,16 +132,30 @@ export function ConfigPanel() {
 	const liveFilter: ConfigFilter = useMemo(() => ({ terms, changedOnly }), [terms, changedOnly]);
 	const restartFilter: ConfigFilter = useMemo(() => ({ terms, changedOnly: false }), [terms]);
 
-	const changedCount =
-		localDraft && serverConfig
-			? RUNTIME_PATCH_FIELDS.filter((field) => isFieldDirty(field, localDraft, serverConfig)).length
-			: 0;
-	const liveMatches =
-		localDraft && serverConfig
-			? visibleRuntimeFields(terms, changedOnly, localDraft, serverConfig).length
-			: 0;
-	const restartMatches = startupMatchCount(terms);
-	const restartChanges = startupChangedCount(startupPreset, serverConfig);
+	// Fields render only once the live config, the startup preset it hydrates
+	// and the defaults projection have all arrived.
+	const sources =
+		localDraft && serverConfig && startupPreset && defaults
+			? { localDraft, serverConfig, startupPreset, defaults }
+			: null;
+	const changedCount = sources
+		? RUNTIME_PATCH_FIELDS.filter((field) =>
+				isFieldDirty(field, sources.localDraft, sources.serverConfig),
+			).length
+		: 0;
+	const liveMatches = sources
+		? visibleRuntimeFields(
+				terms,
+				changedOnly,
+				sources.localDraft,
+				sources.serverConfig,
+				sources.defaults.founder,
+			).length
+		: 0;
+	const restartMatches = sources ? startupMatchCount(terms) : 0;
+	const restartChanges = sources
+		? startupChangedCount(sources.startupPreset, sources.serverConfig)
+		: 0;
 	const searching = terms.length > 0;
 	const locked = simState === "running";
 
@@ -358,45 +403,57 @@ export function ConfigPanel() {
 			)}
 
 			<div ref={scroller} className="config-scroll min-h-0 flex-1 overflow-y-auto">
-				<div
-					role="tabpanel"
-					id="config-tabpanel-live"
-					aria-labelledby="config-tab-live"
-					hidden={scope !== "live"}
-				>
-					<LiveScopeContext value={true}>
-						<ConfigFilterContext value={liveFilter}>
-							<RuntimeConfigPanel
-								localDraft={localDraft}
-								serverConfig={serverConfig}
-								simState={simState}
-								updateDraft={updateDraft}
-								fieldErrors={fieldErrors}
-							/>
-						</ConfigFilterContext>
-					</LiveScopeContext>
-				</div>
-				<div
-					role="tabpanel"
-					id="config-tabpanel-restart"
-					aria-labelledby="config-tab-restart"
-					hidden={scope !== "restart"}
-				>
-					<ConfigFilterContext value={restartFilter}>
-						<StartupBaselineContext value={serverConfig}>
-							<StartupConfigPanel
-								startupPreset={startupPreset}
-								updateStartupPreset={updateStartupPreset}
-								addFoodType={addFoodType}
-								removeFoodType={removeFoodType}
-								updateFoodType={updateFoodType}
-								addFertilityLayer={addFertilityLayer}
-								updateFertilityLayerTarget={updateFertilityLayerTarget}
-								randomizeSeed={randomizeSeed}
-							/>
-						</StartupBaselineContext>
-					</ConfigFilterContext>
-				</div>
+				<ConfigDefaultsContext value={defaults}>
+					<div
+						role="tabpanel"
+						id="config-tabpanel-live"
+						aria-labelledby="config-tab-live"
+						hidden={scope !== "live"}
+					>
+						{sources ? (
+							<LiveScopeContext value={true}>
+								<ConfigFilterContext value={liveFilter}>
+									<RuntimeConfigPanel
+										localDraft={sources.localDraft}
+										serverConfig={sources.serverConfig}
+										simState={simState}
+										updateDraft={updateDraft}
+										fieldErrors={fieldErrors}
+									/>
+								</ConfigFilterContext>
+							</LiveScopeContext>
+						) : (
+							<ConfigSourcesLoading failed={sourcesStatus === "failed"} />
+						)}
+					</div>
+					<div
+						role="tabpanel"
+						id="config-tabpanel-restart"
+						aria-labelledby="config-tab-restart"
+						hidden={scope !== "restart"}
+					>
+						{sources ? (
+							<ConfigFilterContext value={restartFilter}>
+								<StartupBaselineContext value={sources.serverConfig}>
+									<StartupConfigPanel
+										startupPreset={sources.startupPreset}
+										updateStartupPreset={updateStartupPreset}
+										addFoodType={() => addFoodType(sources.defaults.food_type)}
+										removeFoodType={removeFoodType}
+										updateFoodType={updateFoodType}
+										addFertilityLayer={() => addFertilityLayer(sources.defaults.fertility_layer)}
+										updateFertilityLayerTarget={updateFertilityLayerTarget}
+										randomizeSeed={randomizeSeed}
+										sharedEatReward={sources.serverConfig.energy.costs.eat_reward_per_food}
+										maxFoodDensity={sources.localDraft.world.food.shared.max_density}
+									/>
+								</StartupBaselineContext>
+							</ConfigFilterContext>
+						) : (
+							<ConfigSourcesLoading failed={sourcesStatus === "failed"} />
+						)}
+					</div>
+				</ConfigDefaultsContext>
 
 				{searching && currentMatches === 0 && (
 					<div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
@@ -416,7 +473,7 @@ export function ConfigPanel() {
 				)}
 			</div>
 
-			{scope === "live" && localDraft && serverConfig && (
+			{scope === "live" && sources && (
 				<div className="flex shrink-0 flex-col gap-2 border-t border-petri-border px-3 py-2.5">
 					{error && (
 						<p data-testid="config-error" role="alert" className="text-[11px] text-red-400">
