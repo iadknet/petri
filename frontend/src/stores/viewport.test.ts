@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { INSPECT_ZOOM_THRESHOLD, deriveViewRequest, useViewportStore } from "./viewport.ts";
+import { deriveViewRequest, INSPECT_ZOOM_THRESHOLD, useViewportStore } from "./viewport.ts";
 
 describe("ViewportStore", () => {
 	beforeEach(() => {

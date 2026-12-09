@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { buildStartupRequest, useStartupConfigStore } from "../../../stores/startupConfig.ts";
-import { WithMockDefaults, heldPreset, hydrateStartupPreset } from "../../../test/configPanel.tsx";
+import { heldPreset, hydrateStartupPreset, WithMockDefaults } from "../../../test/configPanel.tsx";
 import { TerrainSection } from "./TerrainSection.tsx";
 
 function Harness() {

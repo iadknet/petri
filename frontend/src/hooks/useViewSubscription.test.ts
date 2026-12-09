@@ -240,7 +240,7 @@ describe("useViewSubscription store helpers", () => {
 		const currentView = useWorldViewStore.getState().currentView;
 		expect(currentView?.kind).toBe("detail");
 		expect(currentView?.requestId).toBe(12);
-		if (!currentView || currentView.kind !== "detail") {
+		if (currentView?.kind !== "detail") {
 			throw new Error("expected detail view");
 		}
 		expect(currentView.payload.creatures[0]?.id).toBe(42);

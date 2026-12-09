@@ -1,7 +1,7 @@
 import type { StartupPreset } from "../../../stores/startupConfig.ts";
 import type { SimulationConfig } from "../../../types/generated/SimulationConfig.ts";
-import { Category, Unfiltered } from "../shared/Category.tsx";
 import { baselineValueAt } from "../shared/baseline.ts";
+import { Category, Unfiltered } from "../shared/Category.tsx";
 import { matchesTerms, useConfigFilter } from "../shared/filter.ts";
 import { sameConfigNumber } from "../shared/numberFormat.ts";
 import { getByPath } from "../shared/pathUtils.ts";

@@ -1,6 +1,7 @@
 import type { PatternParamsOf } from "../../types/pattern.ts";
 
 type NoiseParamsType = PatternParamsOf<"Noise">;
+
 import { ParamField } from "./ParamField.tsx";
 
 interface NoiseParamsProps {
