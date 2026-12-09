@@ -6,8 +6,8 @@ import type { BrainEdge } from "../../types/generated/BrainEdge.ts";
 import type { BrainSink } from "../../types/generated/BrainSink.ts";
 import type { GraphBrain } from "../../types/generated/GraphBrain.ts";
 import type { Site } from "../../types/generated/Site.ts";
-import { EdgeBundleList, coordinateMember } from "./EdgeBundleList.tsx";
 import { joinLearning } from "./brainLearning.ts";
+import { coordinateMember, EdgeBundleList } from "./EdgeBundleList.tsx";
 
 /** A member of bundle 0 as the brain view resolves it: every number given,
  * none composed here. */

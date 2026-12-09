@@ -2,10 +2,10 @@ import { memo } from "react";
 import type { PlaybackState, SamplerPosition } from "../../stores/samplePlayback.ts";
 import type { ExecutionSamplePayload } from "../../types/generated/ExecutionSamplePayload.ts";
 import { MeshHopTimeline } from "./MeshHopTimeline.tsx";
+import type { MeshSemantics } from "./mesh/meshSemantics.ts";
 import { SelectedHopBlock } from "./SelectedHopBlock.tsx";
 import { TickTimeline } from "./TickTimeline.tsx";
 import { VoteSurfaceBlock } from "./VoteSurfaceBlock.tsx";
-import type { MeshSemantics } from "./mesh/meshSemantics.ts";
 
 const SPEED_OPTIONS = [250, 500, 1000, 2000] as const;
 

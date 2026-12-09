@@ -1,4 +1,4 @@
-import { Component, type ErrorInfo, type ReactNode, Suspense, lazy, useEffect } from "react";
+import { Component, type ErrorInfo, lazy, type ReactNode, Suspense, useEffect } from "react";
 import { ConfigPanel } from "./components/ConfigPanel.tsx";
 import { ControlBar } from "./components/ControlBar.tsx";
 import { StatsPanel } from "./components/StatsPanel.tsx";

@@ -19,9 +19,9 @@ export function NodeMemorySlots({ sharedMemory, hasMemoryWrite }: NodeMemorySlot
 				</span>
 			</div>
 
-			<div className="grid grid-cols-4 gap-1" aria-label="Shared memory slots">
+			<ul className="grid grid-cols-4 gap-1" aria-label="Shared memory slots">
 				{sharedMemory.map((value, i) => (
-					<div
+					<li
 						// biome-ignore lint/suspicious/noArrayIndexKey: memory slots are indexed by position
 						key={i}
 						className={`flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono ${
@@ -30,9 +30,9 @@ export function NodeMemorySlots({ sharedMemory, hasMemoryWrite }: NodeMemorySlot
 					>
 						<span className="text-slate-400 w-3 text-right shrink-0">{i}</span>
 						<span className="truncate">{value.toFixed(3)}</span>
-					</div>
+					</li>
 				))}
-			</div>
+			</ul>
 		</div>
 	);
 }

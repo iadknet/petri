@@ -307,7 +307,7 @@ describe("WorldViewStore", () => {
 		const current = useWorldViewStore.getState();
 		expect(current.currentView?.requestId).toBe(11);
 		expect(current.currentView?.kind).toBe("detail");
-		if (!current.currentView || current.currentView.kind !== "detail") {
+		if (current.currentView?.kind !== "detail") {
 			throw new Error("expected detail view");
 		}
 		expect(current.currentView.payload.creatures[0]?.id).toBe(77);

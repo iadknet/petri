@@ -1,9 +1,9 @@
 import { type EdgeProps, getBezierPath } from "@xyflow/react";
 import type { MouseEvent, PointerEvent } from "react";
 import { TipBubble, useTipAnchor } from "../config-panel/shared/Tooltip.tsx";
-import { plasticityDetail } from "./PlasticEdgeList.tsx";
 import { composeTerms, policyLabel } from "./edgeBundleWeights.ts";
 import type { GraphModelEdge } from "./graphFullModel.ts";
+import { plasticityDetail } from "./PlasticEdgeList.tsx";
 
 /** An edge's tooltip facts: its endpoints' labels and the model's weights. */
 export interface EdgeTip
@@ -88,6 +88,7 @@ function EdgeHit({ d, tip }: { d: string; tip: EdgeTip | undefined }) {
 		show(new DOMRect(event.clientX, event.clientY, 0, 0));
 	return (
 		<>
+			{/* biome-ignore lint/a11y/noStaticElementInteractions: a pointer-only hit area for the edge tooltip, with no role of its own */}
 			<path
 				data-testid="edge-hit"
 				d={d}
