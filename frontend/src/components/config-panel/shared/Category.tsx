@@ -1,6 +1,6 @@
-import { type ReactNode, createContext, useContext, useId, useState } from "react";
-import { Icon } from "./Icon.tsx";
+import { createContext, type ReactNode, useContext, useId, useState } from "react";
 import { ConfigFilterContext, NO_FILTER } from "./filter.ts";
+import { Icon } from "./Icon.tsx";
 
 const COLLAPSED_KEY = "petri.config-panel.collapsed";
 

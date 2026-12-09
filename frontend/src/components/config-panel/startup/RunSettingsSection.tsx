@@ -1,8 +1,8 @@
 import { FieldGroup } from "../shared/FieldGroup.tsx";
 import { NUMBER_INPUT_CLASS, RowLabel } from "../shared/FieldRow.tsx";
+import { useRowFilter } from "../shared/filter.ts";
 import { NumberInput } from "../shared/NumberInput.tsx";
 import { RandomSeedButton } from "../shared/RandomSeedButton.tsx";
-import { useRowFilter } from "../shared/filter.ts";
 import type { FieldDef } from "../shared/types.ts";
 
 interface RunSettingsSectionProps {

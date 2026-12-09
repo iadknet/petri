@@ -10,9 +10,9 @@ import {
 import { useStatsHistoryStore } from "../stores/stats.ts";
 import { useWorldViewStore } from "../stores/worldView.ts";
 import { BandTab } from "./stats/BandTab.tsx";
-import { MechanicsTab } from "./stats/MechanicsTab.tsx";
 import { BAND_COLOR } from "./stats/bandColors.ts";
-import { type DockLayout, clampDockHeight, loadDock, saveDock } from "./stats/dockLayout.ts";
+import { clampDockHeight, type DockLayout, loadDock, saveDock } from "./stats/dockLayout.ts";
+import { MechanicsTab } from "./stats/MechanicsTab.tsx";
 import { type BandId, bandVerdict } from "./stats/readings.ts";
 
 const KEY_STEP = 24;

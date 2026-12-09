@@ -1,13 +1,13 @@
 import { useContext } from "react";
-import { type FieldBounds, clampToBounds } from "../runtime/bounds.ts";
-import { LiveScopeContext } from "./Category.tsx";
-import { Icon } from "./Icon.tsx";
-import { NumberInput } from "./NumberInput.tsx";
-import { Tooltip } from "./Tooltip.tsx";
+import { clampToBounds, type FieldBounds } from "../runtime/bounds.ts";
 import { useAppliedValue } from "./baseline.ts";
+import { LiveScopeContext } from "./Category.tsx";
 import { useDefaultValue } from "./defaults.ts";
 import { useRowFilter } from "./filter.ts";
+import { Icon } from "./Icon.tsx";
+import { NumberInput } from "./NumberInput.tsx";
 import { formatConfigNumber, sameConfigNumber } from "./numberFormat.ts";
+import { Tooltip } from "./Tooltip.tsx";
 import type { FieldDef } from "./types.ts";
 
 export const NUMBER_INPUT_CLASS =

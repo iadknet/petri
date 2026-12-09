@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { annotation, withAnnotations } from "../../../test/brainFixtures.ts";
 import type { BrainView } from "../../../types/generated/BrainView.ts";
 import {
-	type MeshAnalysis,
 	analyzeMesh,
 	collectMeshClosure,
+	type MeshAnalysis,
 	matchesBackendFilter,
 } from "./meshAnalysis.ts";
 
