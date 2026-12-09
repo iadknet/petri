@@ -3765,7 +3765,7 @@ async fn ws_updates_require_active_subscription() {
     );
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 1u64,
@@ -3900,7 +3900,7 @@ async fn ws_a_creatures_dig_and_build_reach_the_subscriber_as_a_barrier_diff() {
         state.publish_ws_frame(build_ws_frame(&handle));
     }
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 1u64,
@@ -3999,7 +3999,7 @@ async fn ws_startup_with_changed_dimensions_emits_updated_world_static_for_activ
     let (ws_url, server_task) = spawn_ws_app(state.clone()).await;
     let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 1u64,
@@ -4113,7 +4113,7 @@ async fn ws_latest_request_id_wins() {
     let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 2u64,
@@ -4130,7 +4130,7 @@ async fn ws_latest_request_id_wins() {
         .await
         .expect("send latest subscribe");
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 1u64,
@@ -4185,7 +4185,7 @@ async fn ws_unsubscribe_stops_delivery() {
     let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 4u64,
@@ -4212,7 +4212,7 @@ async fn ws_unsubscribe_stops_delivery() {
     );
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "unsubscribe_view"
             })
@@ -4250,7 +4250,7 @@ async fn ws_disconnect_cleans_up_session() {
     let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 7u64,
@@ -4314,7 +4314,7 @@ async fn ws_non_overlapping_paint_does_not_refresh_view() {
     let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 5u64,
@@ -4374,7 +4374,7 @@ async fn ws_non_overlapping_barrier_paint_rebroadcasts_the_barrier_mask_only() {
     let (mut socket, _) = connect_async(ws_url).await.expect("connect websocket");
 
     socket
-        .send(Message::Text(
+        .send(Message::text(
             serde_json::json!({
                 "type": "subscribe_view",
                 "request_id": 6u64,
