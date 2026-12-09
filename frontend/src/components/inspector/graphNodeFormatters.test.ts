@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-	VOTE_SINK_COUNT,
 	driveSinkIndex,
+	VOTE_SINK_COUNT,
 	voteSinkFromIndex,
 	voteSinkIndex,
 } from "../../types/vote-sinks.ts";

@@ -1,2 +1,2 @@
-export { api, ApiRequestError } from "./rest.ts";
-export { wsClient, WsClient } from "./websocket.ts";
+export { ApiRequestError, api } from "./rest.ts";
+export { WsClient, wsClient } from "./websocket.ts";

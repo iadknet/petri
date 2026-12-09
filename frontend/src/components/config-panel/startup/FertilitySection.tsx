@@ -3,15 +3,14 @@ import type { FertilityAlgorithm } from "../../../types/generated/FertilityAlgor
 import type { FertilityBlend } from "../../../types/generated/FertilityBlend.ts";
 import type { FertilityLayer } from "../../../types/generated/FertilityLayer.ts";
 import type { FertilityLayerTarget } from "../../../types/generated/FertilityLayerTarget.ts";
+import { useConfigDefaults } from "../shared/defaults.ts";
 import { FieldGroup } from "../shared/FieldGroup.tsx";
-import { FieldRow } from "../shared/FieldRow.tsx";
-import { NUMBER_INPUT_CLASS } from "../shared/FieldRow.tsx";
+import { FieldRow, NUMBER_INPUT_CLASS } from "../shared/FieldRow.tsx";
 import { NumberInput } from "../shared/NumberInput.tsx";
+import { getByPath } from "../shared/pathUtils.ts";
 import { RandomSeedButton } from "../shared/RandomSeedButton.tsx";
 import { ToggleRow } from "../shared/ToggleRow.tsx";
 import { Tooltip } from "../shared/Tooltip.tsx";
-import { useConfigDefaults } from "../shared/defaults.ts";
-import { getByPath } from "../shared/pathUtils.ts";
 import type { BooleanFieldDef, FieldDef, StartupSectionProps } from "../shared/types.ts";
 
 export const FERTILITY_TOGGLE: BooleanFieldDef = {

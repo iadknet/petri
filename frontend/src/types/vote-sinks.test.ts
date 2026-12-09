@@ -13,9 +13,9 @@ import {
 	ACTION_PARAM_FIELDS,
 	ACTION_TYPES,
 	DIRECTED_VOTE_KINDS,
+	driveSinkIndex,
 	VOTE_KINDS,
 	VOTE_SINK_COUNT,
-	driveSinkIndex,
 	voteSinkFromIndex,
 	voteSinkIndex,
 } from "./vote-sinks.ts";
@@ -113,6 +113,8 @@ describe("vote-sinks.json parity", () => {
 	});
 
 	it("lists the action codes in discriminant order", () => {
-		ACTION_TYPES.forEach(({ code }, index) => expect(code).toBe(index));
+		ACTION_TYPES.forEach(({ code }, index) => {
+			expect(code).toBe(index);
+		});
 	});
 });

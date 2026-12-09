@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { STARTUP_CONFIG, heldPreset, hydrateStartupPreset } from "../test/configPanel.tsx";
+import { heldPreset, hydrateStartupPreset, STARTUP_CONFIG } from "../test/configPanel.tsx";
 import { MOCK_CONFIG, MOCK_DEFAULTS } from "../test/fixtures.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
 import { buildStartupRequest, useStartupConfigStore } from "./startupConfig.ts";

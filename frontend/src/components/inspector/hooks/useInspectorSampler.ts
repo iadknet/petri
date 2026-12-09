@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useExecutionSampler } from "../../../hooks/useExecutionSampler.ts";
 import {
+	getDetailCount,
 	type PlaybackState,
 	type SamplerPosition,
-	getDetailCount,
 	useSamplePlaybackStore,
 } from "../../../stores/samplePlayback.ts";
 import { useSampleSessionStore } from "../../../stores/sampleSession.ts";

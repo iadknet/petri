@@ -241,7 +241,6 @@ export function useViewSubscription(client: WsClient = wsClient): void {
 		}
 	});
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: useEffectEvent returns stable callbacks by contract.
 	useEffect(() => {
 		const unsubscribeClient = client.subscribe(handleClientEvent);
 		// Panning and zoom glides move the camera every frame. The first change in

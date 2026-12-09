@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MOCK_DEFAULTS } from "../../../test/fixtures.ts";
 import { fieldTooltip } from "../shared/defaults.ts";
-import { MUTATION_FIELDS } from "./MutationSection.tsx";
 import { RUNTIME_CATEGORIES } from "./groups.ts";
+import { MUTATION_FIELDS } from "./MutationSection.tsx";
 
 function fieldFor(path: string) {
 	const field = MUTATION_FIELDS.find((candidate) => candidate.path === path);

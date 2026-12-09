@@ -1,6 +1,7 @@
 import type { PatternParamsOf } from "../../types/pattern.ts";
 
 type ParallelLinesParams = PatternParamsOf<"ParallelLines">;
+
 import { ParamField } from "./ParamField.tsx";
 
 interface LinesParamsProps {
