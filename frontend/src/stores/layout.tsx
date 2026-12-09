@@ -1,4 +1,4 @@
-import { type ReactNode, createContext, use, useCallback, useState } from "react";
+import { createContext, type ReactNode, use, useCallback, useState } from "react";
 
 export interface PanelLayout {
 	configOpen: boolean;

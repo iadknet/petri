@@ -1,6 +1,7 @@
 import type { PatternParamsOf } from "../../types/pattern.ts";
 
 type StarParamsType = PatternParamsOf<"Star">;
+
 import { ParamField } from "./ParamField.tsx";
 
 interface StarParamsProps {

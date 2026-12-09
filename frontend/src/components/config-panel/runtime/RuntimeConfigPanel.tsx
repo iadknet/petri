@@ -6,8 +6,8 @@ import { matchField, useConfigFilter } from "../shared/filter.ts";
 import { sameConfigNumber } from "../shared/numberFormat.ts";
 import { getByPath } from "../shared/pathUtils.ts";
 import type { AnyFieldDef, RuntimePanelProps } from "../shared/types.ts";
-import { RuntimeFieldGroup } from "./RuntimeFieldGroup.tsx";
 import { RUNTIME_CATEGORIES, RUNTIME_PATCH_FIELDS } from "./groups.ts";
+import { RuntimeFieldGroup } from "./RuntimeFieldGroup.tsx";
 
 export { RUNTIME_PATCH_FIELDS };
 

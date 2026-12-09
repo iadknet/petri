@@ -1,4 +1,4 @@
-import { Suspense, lazy } from "react";
+import { lazy, Suspense } from "react";
 import type { MeshFocusMode } from "../../../stores/inspectorWorkspace.ts";
 import type { MeshViewportCommand } from "./MeshWorkspaceController.ts";
 import type { MeshAnalysis } from "./meshAnalysis.ts";

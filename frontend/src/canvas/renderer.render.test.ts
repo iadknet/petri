@@ -1,16 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { MAX_PATCHES, buildBarrierGrid, patchBarrierGrid } from "../adapters/barrierGrid.ts";
+import { buildBarrierGrid, MAX_PATCHES, patchBarrierGrid } from "../adapters/barrierGrid.ts";
 import type { Frame } from "../types/protocol.ts";
 import type { CameraState } from "./camera.ts";
 import { FLASH_MS } from "./flash-overlay.ts";
-import type { RenderModel } from "./renderModel.ts";
 import {
 	BARRIER_RGB,
-	FERT_BARREN_RGB,
-	WorldRenderer,
 	energyBarFraction,
+	FERT_BARREN_RGB,
 	visibleCellBounds,
+	WorldRenderer,
 } from "./renderer.ts";
+import type { RenderModel } from "./renderModel.ts";
 
 type Point = [number, number];
 

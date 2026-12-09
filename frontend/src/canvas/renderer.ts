@@ -24,17 +24,17 @@ import {
 import { backingStoreSize, currentDevicePixelRatio } from "./dpr.ts";
 import { FlashOverlay } from "./flash-overlay.ts";
 import {
+	createOccupancy,
 	type Fillet,
 	type Occupancy,
-	createOccupancy,
 	tileCornerRadii,
 	tileFillets,
 } from "./foodTiles.ts";
 import {
+	birthPop,
 	type CellPoint,
 	type CellRect,
 	type CreatureMotion,
-	birthPop,
 	glideProgress,
 	nextGlideDuration,
 	oozeRect,

@@ -19,9 +19,9 @@ export function HeldSignals({ signals }: HeldSignalsProps) {
 					{signals.filter((v) => v !== 0).length}/{signals.length} nonzero
 				</span>
 			</div>
-			<div className="grid grid-cols-8 gap-1" aria-label="Held signal channels">
+			<ul className="grid grid-cols-8 gap-1" aria-label="Held signal channels">
 				{signals.map((value, i) => (
-					<div
+					<li
 						// biome-ignore lint/suspicious/noArrayIndexKey: signal channels are indexed by position
 						key={i}
 						title={`Signal ${i}: held until the creature rewrites it; neighbours read it as NearestK.signal${i}.`}
@@ -31,9 +31,9 @@ export function HeldSignals({ signals }: HeldSignalsProps) {
 					>
 						<span className="text-slate-400">{i}</span>
 						<span className="truncate">{value.toFixed(2)}</span>
-					</div>
+					</li>
 				))}
-			</div>
+			</ul>
 		</div>
 	);
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-	DEFAULT_DOCK,
-	MIN_DOCK_HEIGHT,
 	clampDockHeight,
+	DEFAULT_DOCK,
 	loadDock,
+	MIN_DOCK_HEIGHT,
 	saveDock,
 } from "./dockLayout.ts";
 

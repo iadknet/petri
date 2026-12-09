@@ -11,7 +11,10 @@ const BASELINE = "#1e293b";
 function strokeRuns(ctx: CanvasRenderingContext2D, runs: Point[][]) {
 	ctx.beginPath();
 	for (const run of runs) {
-		run.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+		run.forEach((p, i) => {
+			if (i === 0) ctx.moveTo(p.x, p.y);
+			else ctx.lineTo(p.x, p.y);
+		});
 		if (run.length === 1) ctx.lineTo(run[0]!.x + 0.01, run[0]!.y);
 	}
 	ctx.stroke();

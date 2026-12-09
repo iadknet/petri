@@ -59,7 +59,9 @@
 	height: 11px;
 	border-radius: 999px;
 	background: var(--color-slate-300);
-	transition: transform 140ms ease-out, background-color 140ms ease-out;
+	transition:
+		transform 140ms ease-out,
+		background-color 140ms ease-out;
 }
 .config-switch:checked::after {
 	transform: translateX(11px);

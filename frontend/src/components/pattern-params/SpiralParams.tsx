@@ -1,6 +1,7 @@
 import type { PatternParamsOf } from "../../types/pattern.ts";
 
 type SpiralParamsType = PatternParamsOf<"Spiral">;
+
 import { ParamField } from "./ParamField.tsx";
 
 interface SpiralParamsProps {

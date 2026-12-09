@@ -10,7 +10,7 @@ import type { NodeLearning } from "../../types/generated/NodeLearning.ts";
 import type { Site } from "../../types/generated/Site.ts";
 import type { Wiring } from "../../types/generated/Wiring.ts";
 import { Tip } from "../config-panel/shared/Tooltip.tsx";
-import { type LearningJoin, joinLearning } from "./brainLearning.ts";
+import { joinLearning, type LearningJoin } from "./brainLearning.ts";
 import { directionName } from "./directions.ts";
 import { composeTerms, policyLabel } from "./edgeBundleWeights.ts";
 import { describeInputRef, formatInputRef } from "./inputRefUtils.ts";

@@ -1,6 +1,7 @@
 import type { PatternParamsOf } from "../../types/pattern.ts";
 
 type Params = PatternParamsOf<"FbmThreshold">;
+
 import { ParamField } from "./ParamField.tsx";
 
 const fields = [
@@ -14,7 +15,10 @@ const fields = [
 export function FbmThresholdParams({
 	params,
 	onChange,
-}: { params: Params; onChange: (next: Params) => void }) {
+}: {
+	params: Params;
+	onChange: (next: Params) => void;
+}) {
 	return (
 		<div className="flex flex-col gap-2" data-testid="pattern-params-fbm-threshold">
 			<p className="text-xs text-slate-400">Values above the threshold become barriers.</p>
