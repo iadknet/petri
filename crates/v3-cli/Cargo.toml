@@ -30,6 +30,7 @@ serde = { workspace = true }
 # Stored numeric readings must round-trip without changing their last bit.
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 sha2 = { workspace = true }
+hex = "0.4"
 same-file = "=1.0.6"
 png = "=0.18.1"
 dhat = { version = "0.3", optional = true }
