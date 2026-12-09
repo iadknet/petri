@@ -10,17 +10,17 @@ import {
 	useMeshWorkspaceController,
 } from "../mesh/MeshWorkspaceController.ts";
 import {
-	type MeshAnalysis,
-	type MeshAnalyzedNode,
 	analyzeMesh,
 	collectMeshClosure,
+	type MeshAnalysis,
+	type MeshAnalyzedNode,
 	matchesBackendFilter,
 } from "../mesh/meshAnalysis.ts";
 import type { MeshLayout } from "../mesh/meshLayout.ts";
 import {
+	deriveMeshSemantics,
 	type MeshNodeSemantics,
 	type MeshSemantics,
-	deriveMeshSemantics,
 } from "../mesh/meshSemantics.ts";
 import { useMeshLayout } from "../mesh/useMeshLayout.ts";
 

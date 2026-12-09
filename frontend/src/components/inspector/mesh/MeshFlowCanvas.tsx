@@ -15,11 +15,11 @@ import { MeshFlowEdge } from "./MeshFlowEdge.tsx";
 import { MeshFlowNode } from "./MeshFlowNode.tsx";
 import type { MeshViewportCommand } from "./MeshWorkspaceController.ts";
 import type { MeshAnalysis } from "./meshAnalysis.ts";
-import { buildMeshFlowScene } from "./meshFlowAdapter.ts";
 import type {
 	MeshFlowEdge as MeshFlowEdgeModel,
 	MeshFlowNode as MeshFlowNodeModel,
 } from "./meshFlowAdapter.ts";
+import { buildMeshFlowScene } from "./meshFlowAdapter.ts";
 import type { MeshLayout } from "./meshLayout.ts";
 import type { MeshNodeSemantics } from "./meshSemantics.ts";
 

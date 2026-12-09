@@ -1,6 +1,6 @@
 import { startTransition, useEffect, useRef, useState } from "react";
 import type { MeshAnalysis } from "./meshAnalysis.ts";
-import { type MeshLayout, layoutMesh } from "./meshLayout.ts";
+import { layoutMesh, type MeshLayout } from "./meshLayout.ts";
 
 interface MeshLayoutState {
 	layout: MeshLayout | null;

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useId, useRef } from "react";
 import { resizeCameraKeepingCenter, wheelZoomFactor } from "../canvas/camera.ts";
 import { currentDevicePixelRatio, watchDevicePixelRatio } from "../canvas/dpr.ts";
-import { buildRenderModel } from "../canvas/renderModel.ts";
 import { WorldRenderer } from "../canvas/renderer.ts";
+import { buildRenderModel } from "../canvas/renderModel.ts";
 import { useCreatureSelection } from "../hooks/useCreatureSelection.ts";
 import { usePaintInteraction } from "../hooks/usePaintInteraction.ts";
 import { usePatternInteraction } from "../hooks/usePatternInteraction.ts";
@@ -18,7 +18,7 @@ import { useViewportStore } from "../stores/viewport.ts";
 import { useWorldViewStore } from "../stores/worldView.ts";
 import { PaintToolbar } from "./PaintToolbar.tsx";
 import { PatternToolbar } from "./PatternToolbar.tsx";
-import { ZoomControls, mapControlSurface } from "./ZoomControls.tsx";
+import { mapControlSurface, ZoomControls } from "./ZoomControls.tsx";
 
 const KEYBOARD_PAN_STEP = 48;
 

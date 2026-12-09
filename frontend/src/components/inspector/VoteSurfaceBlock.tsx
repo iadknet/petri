@@ -4,9 +4,9 @@ import type { TickTracePayload } from "../../types/generated/TickTracePayload.ts
 import type { WorldAction } from "../../types/generated/WorldAction.ts";
 import type { VoteKind } from "../../types/vote-sinks.ts";
 import {
+	driveSinkIndex,
 	VOTE_KINDS,
 	VOTE_SINK_COUNT,
-	driveSinkIndex,
 	voteSinkFromIndex,
 	voteSinkIndex,
 } from "../../types/vote-sinks.ts";

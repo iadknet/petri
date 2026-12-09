@@ -1,15 +1,15 @@
 import { useMemo } from "react";
 import type { StatsSample } from "../../stores/stats.ts";
-import { TrendCanvas } from "./TrendCanvas.tsx";
 import { BAND_COLOR } from "./bandColors.ts";
 import {
 	type BandId,
-	type Reading,
-	type Tone,
 	buildReadings,
 	changeOverWindow,
 	formatDelta,
+	type Reading,
+	type Tone,
 } from "./readings.ts";
+import { TrendCanvas } from "./TrendCanvas.tsx";
 
 const TONE_CLASS: Record<Tone, string> = {
 	good: "text-emerald-400",
@@ -93,8 +93,8 @@ function ReadingChart({
 	const word = change.delta == null ? "" : TONE_WORD[change.tone];
 
 	return (
+		// biome-ignore lint/a11y/useSemanticElements: a named group of one reading's value, change and chart
 		<section
-			// biome-ignore lint/a11y/useSemanticElements: a named group of one reading's value, change and chart
 			role="group"
 			aria-label={reading.label}
 			className="flex min-h-0 min-w-0 flex-col border-petri-border px-3 pt-2 pb-2 odd:border-r [&:nth-child(-n+2)]:border-b @3xl:border-r @3xl:last:border-r-0 @3xl:[&:nth-child(-n+2)]:border-b-0"

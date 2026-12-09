@@ -7,16 +7,16 @@ import type { CreatureDiagnosticsResponse } from "../../types/generated/Creature
 import type { CreaturePhenotypeResponse } from "../../types/generated/CreaturePhenotypeResponse.ts";
 import type { NodeLearning } from "../../types/generated/NodeLearning.ts";
 import { HeldSignals } from "./HeldSignals.tsx";
-import { InspectorDiagnosticsCards } from "./InspectorDiagnosticsCards.tsx";
-import { InspectorEmptyState } from "./InspectorEmptyState.tsx";
-import { NodeInspector } from "./NodeInspector.tsx";
-import { SamplerBar } from "./SamplerBar.tsx";
-import { VitalsBanner } from "./VitalsBanner.tsx";
 import { useInspectorSampler } from "./hooks/useInspectorSampler.ts";
 import { useMeshDerivation } from "./hooks/useMeshDerivation.ts";
+import { InspectorDiagnosticsCards } from "./InspectorDiagnosticsCards.tsx";
+import { InspectorEmptyState } from "./InspectorEmptyState.tsx";
 import { MeshCanvas } from "./mesh/MeshCanvas.tsx";
 import { MeshControls } from "./mesh/MeshControls.tsx";
 import { deriveTraceFocus } from "./mesh/traceFocus.ts";
+import { NodeInspector } from "./NodeInspector.tsx";
+import { SamplerBar } from "./SamplerBar.tsx";
+import { VitalsBanner } from "./VitalsBanner.tsx";
 
 interface UnifiedInspectorProps {
 	creatureId: number;
@@ -160,11 +160,7 @@ export function UnifiedInspector({
 
 	// ── Layout ──────────────────────────────────────────────────────────
 	return (
-		<div
-			role="complementary"
-			aria-label="Creature Inspector"
-			className="relative h-full min-h-0 min-w-0"
-		>
+		<aside aria-label="Creature Inspector" className="relative h-full min-h-0 min-w-0">
 			{/* Resize handle: straddles the border so its 24px target covers no inspector content */}
 			{/* biome-ignore lint/a11y/useSemanticElements: interactive resize handle cannot use <hr> */}
 			<div
@@ -285,6 +281,6 @@ export function UnifiedInspector({
 					onHopSelect={sampler.handleHopSelect}
 				/>
 			</div>
-		</div>
+		</aside>
 	);
 }

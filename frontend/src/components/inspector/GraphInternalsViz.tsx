@@ -8,7 +8,6 @@ import "@xyflow/react/dist/style.css";
 import { memo, useEffect, useMemo, useState } from "react";
 import { EdgeBundleList } from "./EdgeBundleList.tsx";
 import { GraphInternalsNode } from "./GraphInternalsNode.tsx";
-import { PlasticEdgeList } from "./PlasticEdgeList.tsx";
 import { buildGraphFlowScene } from "./graphFlowAdapter.ts";
 import { buildFullGraphModel } from "./graphFullModel.ts";
 import { BackwardWeightEdge, WeightEdge } from "./graphInternalsEdges.tsx";
@@ -19,6 +18,7 @@ import {
 	layoutGraphInternals,
 } from "./graphInternalsLayout.ts";
 import { buildComputeTraceOverlay, buildOutputTraceOverlay } from "./graphTraceOverlay.ts";
+import { PlasticEdgeList } from "./PlasticEdgeList.tsx";
 
 interface GraphInternalsVizProps {
 	graphDef: GraphBrain;

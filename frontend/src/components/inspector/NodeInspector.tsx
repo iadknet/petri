@@ -1,16 +1,16 @@
-import { Suspense, lazy, useMemo } from "react";
+import { lazy, Suspense, useMemo } from "react";
 import type { GraphTracePayload } from "../../types/generated/GraphTracePayload.ts";
 import type { MeshHopTracePayload } from "../../types/generated/MeshHopTracePayload.ts";
 import type { NodeLearning } from "../../types/generated/NodeLearning.ts";
 import type { VmTracePayload } from "../../types/generated/VmTracePayload.ts";
+import type { MeshAnalyzedNode } from "./mesh/meshAnalysis.ts";
+import { summarizeBackendDef } from "./mesh/meshPresentation.ts";
+import type { MeshNodeSemantics } from "./mesh/meshSemantics.ts";
 import { NodeBackendDetail } from "./NodeBackendDetail.tsx";
 import { NodeConnections } from "./NodeConnections.tsx";
 import { NodeExecutionTrace } from "./NodeExecutionTrace.tsx";
 import { NodeIdentity } from "./NodeIdentity.tsx";
 import { NodeMemorySlots } from "./NodeMemorySlots.tsx";
-import type { MeshAnalyzedNode } from "./mesh/meshAnalysis.ts";
-import { summarizeBackendDef } from "./mesh/meshPresentation.ts";
-import type { MeshNodeSemantics } from "./mesh/meshSemantics.ts";
 
 const GraphInternalsViz = lazy(async () => {
 	const module = await import("./GraphInternalsViz.tsx");

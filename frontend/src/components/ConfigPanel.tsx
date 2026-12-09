@@ -9,20 +9,20 @@ import { describeApiFailure } from "../types/errors.ts";
 import type { FieldError } from "../types/generated/FieldError.ts";
 import type { SimulationConfig } from "../types/generated/SimulationConfig.ts";
 import {
+	isFieldDirty,
 	RUNTIME_PATCH_FIELDS,
 	RuntimeConfigPanel,
-	isFieldDirty,
 	visibleRuntimeFields,
 } from "./config-panel/runtime/RuntimeConfigPanel.tsx";
-import { LiveScopeContext } from "./config-panel/shared/Category.tsx";
-import { Icon } from "./config-panel/shared/Icon.tsx";
 import { StartupBaselineContext } from "./config-panel/shared/baseline.ts";
+import { LiveScopeContext } from "./config-panel/shared/Category.tsx";
 import { ConfigDefaultsContext } from "./config-panel/shared/defaults.ts";
 import {
 	type ConfigFilter,
 	ConfigFilterContext,
 	searchTerms,
 } from "./config-panel/shared/filter.ts";
+import { Icon } from "./config-panel/shared/Icon.tsx";
 import { buildPatch, getByPath, mergePatch } from "./config-panel/shared/pathUtils.ts";
 import {
 	StartupConfigPanel,

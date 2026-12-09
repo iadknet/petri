@@ -4,7 +4,7 @@ import type { MeshReadClass } from "../../../types/generated/MeshReadClass.ts";
 import type { MeshWriteClass } from "../../../types/generated/MeshWriteClass.ts";
 import type { NodeAnnotation } from "../../../types/generated/NodeAnnotation.ts";
 import { formatInputRef } from "../inputRefUtils.ts";
-import { type MeshAnalysis, type MeshBackendKind, analyzeMesh } from "./meshAnalysis.ts";
+import { analyzeMesh, type MeshAnalysis, type MeshBackendKind } from "./meshAnalysis.ts";
 import type { RuntimeIoBadge } from "./runtimeIoSemantics.ts";
 import { classifyVmInstruction } from "./runtimeIoSemantics.ts";
 
