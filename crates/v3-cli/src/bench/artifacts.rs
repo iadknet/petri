@@ -160,7 +160,7 @@ pub struct Summary {
 }
 
 pub fn sha256(bytes: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(bytes))
+    hex::encode(Sha256::digest(bytes))
 }
 
 fn pick(source: &Value, fields: &[&str]) -> Value {
@@ -509,7 +509,7 @@ pub fn summarize_v1(
         measurement_evidence,
         conversion,
         raw: RawProvenance {
-            sha256: format!("{:x}", hasher.finalize()),
+            sha256: hex::encode(hasher.finalize()),
             bytes: offset,
             path: recorded_path(&resolved, &anchor),
             availability: "verified_local".into(),

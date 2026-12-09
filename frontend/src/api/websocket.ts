@@ -1,9 +1,9 @@
 import type { ClientMessage } from "../types/generated/ClientMessage.ts";
 import {
-	type WsClientEvent,
-	type WsConnectionStatus,
 	decodeServerMessage,
 	encodeClientMessage,
+	type WsClientEvent,
+	type WsConnectionStatus,
 } from "./protocol.ts";
 
 const BACKOFF_BASE = 1000;

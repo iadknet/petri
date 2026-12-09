@@ -1,13 +1,13 @@
 import { EnumRow } from "../shared/EnumRow.tsx";
 import { FieldGroup } from "../shared/FieldGroup.tsx";
 import { FieldRow } from "../shared/FieldRow.tsx";
-import { ToggleRow } from "../shared/ToggleRow.tsx";
 import { getByPath } from "../shared/pathUtils.ts";
+import { ToggleRow } from "../shared/ToggleRow.tsx";
 import {
 	type AnyFieldDef,
-	type RuntimePanelProps,
 	isEnumField,
 	isNumberField,
+	type RuntimePanelProps,
 } from "../shared/types.ts";
 import { resolveRuntimeBounds } from "./bounds.ts";
 

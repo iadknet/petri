@@ -92,7 +92,7 @@ use super::run::build_report;
 
 fn digest(value: &Value) -> String {
     let text = serde_json::to_string(value).expect("a JSON value serializes");
-    format!("{:x}", Sha256::digest(text.as_bytes()))
+    hex::encode(Sha256::digest(text.as_bytes()))
 }
 
 /// Compare each named block's digest to its pin, printing every moved

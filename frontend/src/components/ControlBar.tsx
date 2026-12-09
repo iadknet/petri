@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { ApiRequestError, type DeepPartial, api } from "../api/rest.ts";
+import { ApiRequestError, api, type DeepPartial } from "../api/rest.ts";
 import { useConfigStore } from "../stores/config.ts";
 import { loadMissingConfigSources } from "../stores/configDefaults.ts";
 import { usePanelLayout } from "../stores/layout.tsx";

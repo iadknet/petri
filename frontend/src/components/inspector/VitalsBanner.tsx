@@ -217,6 +217,8 @@ export const VitalsBanner = memo(function VitalsBanner({
 								<div
 									key={`${entry.tick}-${i}`}
 									data-testid="action-dot"
+									role="img"
+									aria-label={`T${entry.tick} ${entry.action_type}: ${entry.outcome}`}
 									className="rounded-full shrink-0"
 									style={{
 										width: 6,

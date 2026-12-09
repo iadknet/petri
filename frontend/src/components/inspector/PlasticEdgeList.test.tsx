@@ -5,15 +5,15 @@ import type { EdgeLearner } from "../../types/generated/EdgeLearner.ts";
 import type { GraphBrain } from "../../types/generated/GraphBrain.ts";
 import type { InputRef } from "../../types/generated/InputRef.ts";
 import type { NodeLearning } from "../../types/generated/NodeLearning.ts";
-import {
-	PlasticEdgeList,
-	collectPlasticEdges,
-	plasticityBadge,
-	plasticityDetail,
-} from "./PlasticEdgeList.tsx";
 import { joinLearning } from "./brainLearning.ts";
 import { buildFullGraphModel } from "./graphFullModel.ts";
 import { weightLabel } from "./graphInternalsEdges.tsx";
+import {
+	collectPlasticEdges,
+	PlasticEdgeList,
+	plasticityBadge,
+	plasticityDetail,
+} from "./PlasticEdgeList.tsx";
 
 const hebbian: EdgeLearner = learner({ rule: "Oja" });
 const rewarded: EdgeLearner = learner({

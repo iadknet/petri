@@ -1,9 +1,9 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { annotation } from "../../test/brainFixtures.ts";
-import { NodeInspector } from "./NodeInspector.tsx";
 import type { MeshAnalyzedNode } from "./mesh/meshAnalysis.ts";
 import type { MeshNodeSemantics } from "./mesh/meshSemantics.ts";
+import { NodeInspector } from "./NodeInspector.tsx";
 
 vi.mock("./NodeIdentity.tsx", () => ({
 	NodeIdentity: (props: { nodeId: number }) => (

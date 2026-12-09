@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-	MAX_PATCHES,
 	buildBarrierGrid,
 	forEachBarrierCell,
 	isBarrierCell,
+	MAX_PATCHES,
 	patchBarrierGrid,
 	patchesSince,
 } from "./barrierGrid.ts";
