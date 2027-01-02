@@ -4,11 +4,4 @@
  * An action's kind.
  */
 export type ActionType =
-	| "NoOp"
-	| "Eat"
-	| "Move"
-	| "Reproduce"
-	| "StealEnergy"
-	| "GiveEnergy"
-	| "PickUp"
-	| "Place";
+	"NoOp" | "Eat" | "Move" | "Reproduce" | "StealEnergy" | "GiveEnergy" | "PickUp" | "Place";

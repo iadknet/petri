@@ -5,5 +5,4 @@ import type { OrdinaryFoodTypeId } from "./OrdinaryFoodTypeId.ts";
  * One occupied carry slot (T28.F01).
  */
 export type CarriedSlotWire =
-	| { kind: "food"; food_type: OrdinaryFoodTypeId; amount: number }
-	| { kind: "barrier" };
+	{ kind: "food"; food_type: OrdinaryFoodTypeId; amount: number } | { kind: "barrier" };

@@ -4,8 +4,4 @@
  * Why one pass ended (T19.F04).
  */
 export type PassEndReasonPayload =
-	| "Decided"
-	| "PassCapReached"
-	| "NoTargets"
-	| "MissingNode"
-	| "EnergyExhausted";
+	"Decided" | "PassCapReached" | "NoTargets" | "MissingNode" | "EnergyExhausted";

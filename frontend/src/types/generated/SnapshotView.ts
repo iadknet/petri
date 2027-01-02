@@ -6,5 +6,4 @@ import type { ViewOverviewPayload } from "./ViewOverviewPayload.ts";
  * The snapshot's view: the overview or the detail payload, tagged by `kind`.
  */
 export type SnapshotView =
-	| ({ kind: "overview" } & ViewOverviewPayload)
-	| ({ kind: "detail" } & ViewDetailPayload);
+	({ kind: "overview" } & ViewOverviewPayload) | ({ kind: "detail" } & ViewDetailPayload);

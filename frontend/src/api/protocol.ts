@@ -5,8 +5,7 @@ import type { ServerMessage } from "../types/generated/ServerMessage.ts";
 export type WsConnectionStatus = "disconnected" | "connecting" | "connected";
 
 export type WsClientEvent =
-	| { type: "connection"; status: WsConnectionStatus }
-	| { type: "message"; message: ServerMessage };
+	{ type: "connection"; status: WsConnectionStatus } | { type: "message"; message: ServerMessage };
 
 function isServerMessage(value: unknown): value is ServerMessage {
 	return (
