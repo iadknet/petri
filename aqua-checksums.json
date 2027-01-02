@@ -121,23 +121,23 @@
       "algorithm": "sha256"
     },
     {
-      "id": "http/nodejs.org/dist/v24.20.0/node-v24.20.0-darwin-arm64.tar.gz",
-      "checksum": "40E5607E5ECB3DB9192723776DA2D75D966260FC74A7A9E731C1BD67DDA96BC8",
+      "id": "http/nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-arm64.tar.gz",
+      "checksum": "61736B6519ADCC3142ABA5A7CFFE0763CD750F96B58A27EA4C95F109D9FE6515",
       "algorithm": "sha256"
     },
     {
-      "id": "http/nodejs.org/dist/v24.20.0/node-v24.20.0-darwin-x64.tar.gz",
-      "checksum": "9E5B2644CF107BEFB6AEFCA676B96D3296BC10138096F022ED378D6233ED81F4",
+      "id": "http/nodejs.org/dist/v26.15.1/node-v26.15.1-darwin-x64.tar.gz",
+      "checksum": "E03BAED9EBDF74D98987BFF133984D3546458ACE517FE6669C6E995FF0C61A32",
       "algorithm": "sha256"
     },
     {
-      "id": "http/nodejs.org/dist/v24.20.0/node-v24.20.0-linux-arm64.tar.gz",
-      "checksum": "3515603E2487879A39BC75716F1A2AFFD027500C64BA50E845CF72CB33219013",
+      "id": "http/nodejs.org/dist/v26.15.1/node-v26.15.1-linux-arm64.tar.gz",
+      "checksum": "445CBE20F8DD106DABD470C81BCB0F7758684DAC81DC2B68DFFCB8AF6DE927B5",
       "algorithm": "sha256"
     },
     {
-      "id": "http/nodejs.org/dist/v24.20.0/node-v24.20.0-linux-x64.tar.gz",
-      "checksum": "855D581F8A4EB1A8117E3426DE25FE02770592FEBCFB31369AEE1FFBFEE9E8EC",
+      "id": "http/nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz",
+      "checksum": "1866B4E5A0116E006CDFFD40C32980429760613406DF18FA5E8900EFD0A662CD",
       "algorithm": "sha256"
     },
     {
