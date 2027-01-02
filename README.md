@@ -45,7 +45,7 @@ make run
 ```
 
 Open <http://localhost:5173>. `make setup` creates project-local Aqua links for
-the pinned Node 24.20.0 (with npm 11.19.0), uv 0.12.1 and the repository CLIs,
+the pinned Node 26.15.1 (with npm 11.21.3), uv 0.12.1 and the repository CLIs,
 installs hooks and installs frontend dependencies. Aqua downloads each pinned
 tool on first use after checking its committed checksum.
 

@@ -3,12 +3,14 @@ set -eu
 
 fail() { printf 'bootstrap-check: %s\n' "$*" >&2; exit 1; }
 command -v aqua >/dev/null 2>&1 || fail 'install Aqua >= 2.60.1'
-command -v rustc >/dev/null 2>&1 || fail 'install Rust 1.93.0'
+rust_pin=$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)
+[ -n "$rust_pin" ] || fail 'rust-toolchain.toml names no channel'
+command -v rustc >/dev/null 2>&1 || fail "install Rust $rust_pin"
 uv_version=$(uv --version | awk '{print $2}')
 [ "$uv_version" = 0.12.1 ] || fail "uv must be 0.12.1, found $uv_version"
 rust_version=$(rustc --version | awk '{print $2}')
-[ "$rust_version" = 1.93.0 ] || fail "Rust must be 1.93.0, found $rust_version"
+[ "$rust_version" = "$rust_pin" ] || fail "Rust must be $rust_pin, found $rust_version"
 node_version=$(node --version)
-[ "$node_version" = v24.20.0 ] || fail "Node must be v24.20.0, found $node_version"
+[ "$node_version" = v26.15.1 ] || fail "Node must be v26.15.1, found $node_version"
 npm_version=$(npm --version)
-[ "$npm_version" = 11.19.0 ] || fail "npm must be 11.19.0, found $npm_version"
+[ "$npm_version" = 11.21.3 ] || fail "npm must be 11.21.3, found $npm_version"
