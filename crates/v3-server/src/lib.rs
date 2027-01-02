@@ -34,15 +34,15 @@ pub fn router(state: state::AppState) -> axum::Router {
         )
         .route("/v3/simulation/pattern/apply", post(http::pattern::apply))
         .route(
-            "/v3/simulation/creature/:id",
+            "/v3/simulation/creature/{id}",
             get(http::creature::get_creature),
         )
         .route(
-            "/v3/simulation/creature/:id/sample",
+            "/v3/simulation/creature/{id}/sample",
             post(http::creature::start_sample),
         )
         .route(
-            "/v3/simulation/creature/:id/sample",
+            "/v3/simulation/creature/{id}/sample",
             get(http::creature::get_sample),
         )
         .route("/v3/ws", get(ws::ws_handler))
