@@ -4,5 +4,4 @@
  * What a bundle reads: a declared sensor's field set or a memory bank.
  */
 export type BundleSource =
-	| { Sensor: { ref_idx: number; field_set: number } }
-	| { Memory: { previous: boolean } };
+	{ Sensor: { ref_idx: number; field_set: number } } | { Memory: { previous: boolean } };

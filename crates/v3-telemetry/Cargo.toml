@@ -25,7 +25,7 @@ slotmap = { workspace = true }
 futures-executor = "=0.3.34"
 opentelemetry = { version = "=0.33.1", default-features = false, features = ["logs"] }
 opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["logs"] }
-opentelemetry-otlp = { version = "=0.33.0", default-features = false, features = ["logs", "http-proto", "reqwest-blocking-client"] }
+opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["logs", "http-proto", "reqwest-blocking-client"] }
 # The exporter's HTTP client (`export`) decodes partial-success responses; all
 # three crates are already in the exporter's dependency tree.
 opentelemetry-http = { version = "=0.33.1", default-features = false, features = ["reqwest-blocking"] }

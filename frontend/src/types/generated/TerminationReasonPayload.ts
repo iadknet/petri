@@ -4,7 +4,4 @@
  * Why the tick's pass loop ended (T19.F04).
  */
 export type TerminationReasonPayload =
-	| "NoDecision"
-	| "TerminateVoted"
-	| "ActionCapReached"
-	| "EnergyExhausted";
+	"NoDecision" | "TerminateVoted" | "ActionCapReached" | "EnergyExhausted";

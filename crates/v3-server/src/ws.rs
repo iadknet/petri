@@ -78,7 +78,7 @@ where
 /// Sends `batch` in order; `false` once a send fails.
 async fn send_batch<S: Sink<Message> + Unpin>(sender: &mut S, batch: Vec<Vec<u8>>) -> bool {
     for bytes in batch {
-        if sender.send(Message::Binary(bytes)).await.is_err() {
+        if sender.send(Message::Binary(bytes.into())).await.is_err() {
             return false;
         }
     }
@@ -588,8 +588,8 @@ mod tests {
             "canvas_height": 240,
             "zoom_tier": "overview"
         });
-        let receiver =
-            stream::iter([Ok(Message::Text(subscribe.to_string()))]).chain(stream::pending());
+        let receiver = stream::iter([Ok(Message::Text(subscribe.to_string().into()))])
+            .chain(stream::pending());
 
         // Every send fails, as a closed socket's does.
         let failing = Box::pin(sink::unfold((), |(), _: Message| async {
